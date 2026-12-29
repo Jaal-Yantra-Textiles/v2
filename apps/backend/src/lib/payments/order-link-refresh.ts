@@ -163,6 +163,24 @@ async function stamp(container: MedusaContainer, collectionId: string, patch: Re
   await payments.updatePaymentCollections(collectionId, { ...set, metadata: { ...(c.metadata ?? {}), ...patch } })
 }
 
+/**
+ * An open collection nobody was sent that asks for more than is owed. Core
+ * makes one when a payment lands in the middle of an edit: the paid link is
+ * already closed, the order has not heard of the money yet, so the edit opens
+ * a collection for the whole new total.
+ */
+async function trimUnsharedCollections(
+  container: MedusaContainer,
+  order: NonNullable<Awaited<ReturnType<typeof readOrder>>>
+) {
+  const payments: any = container.resolve(Modules.PAYMENT)
+  for (const c of order.collections.filter(isOpen)) {
+    if (Number(readAmount(c.amount)) <= Math.max(order.owed, 0) + 0.005) continue
+    if (await sharedLink(container, c, order.owed, order.currency_code)) continue
+    await payments.updatePaymentCollections(c.id, order.owed > 0.005 ? { amount: order.owed } : { status: "canceled" })
+  }
+}
+
 async function replaceLinks(
   container: MedusaContainer,
   orderId: string,
@@ -272,8 +290,11 @@ export async function reviewLatePayment(container: MedusaContainer, paymentId: s
       c.status !== "completed" &&
       (c.payment_sessions ?? []).some((s) => sameMoney(Number(readAmount(s.amount)), paid)) &&
       paid + 0.005 < Number(readAmount(c.amount))
-    if (!replaced && !short) return null
     if (await hasSchedule(container, orderId)) return null
+    if (!replaced && !short) {
+      await trimUnsharedCollections(container, order)
+      return null
+    }
 
     await stamp(
       container,

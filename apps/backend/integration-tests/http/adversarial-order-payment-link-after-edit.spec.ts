@@ -10,7 +10,7 @@
  */
 import crypto from "crypto"
 
-import { Modules } from "@medusajs/framework/utils"
+import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
 
 import { createAdminUser, getAuthHeaders } from "../helpers/create-admin-user"
 import { createTestCustomer } from "../helpers/create-customer"
@@ -148,7 +148,7 @@ setupSharedTestSuite(() => {
       return s
     }
     const settledOn = (owed: number, notThis?: string) => (s: State) =>
-      s.open.length === 1 && s.open[0].id !== notThis && Number(s.open[0].amount) === owed && !!s.open[0].metadata?.payment_link
+      s.open.length === 1 && s.open[0].id !== notThis && Number(s.open[0].amount) === owed && s.open[0].metadata?.payment_link?.amount === owed
 
     const notes = async (match: (n: any) => boolean) =>
       (await (getContainer().resolve(Modules.NOTIFICATION) as any).listNotifications({}, { take: 1000 })).filter(match)
@@ -296,6 +296,27 @@ setupSharedTestSuite(() => {
       const after = await until(id, (x) => x.owed === 2000)
       expect(after).toMatchObject({ total: 4000, paid: 2000, owed: 2000 })
       expect(after.payments.map((p) => p.canceled_at ?? null)).toEqual([null])
+    })
+
+    it("a collection core opened for too much is closed when the money lands", async () => {
+      await templateOn()
+      const { id, link } = await orderWithLink()
+      const old = await open(link, "pp_payu_payu")
+      const container = getContainer()
+      const add = async (amount: number) => {
+        const c = await (container.resolve(Modules.PAYMENT) as any).createPaymentCollections({ currency_code: "inr", amount })
+        await (container.resolve(ContainerRegistrationKeys.LINK) as any).create({
+          [Modules.ORDER]: { order_id: id },
+          [Modules.PAYMENT]: { payment_collection_id: c.id },
+        })
+        return c.id
+      }
+      const tooMuch = await add(3000)
+      payuPays(old)
+      await payuHook(old)
+      const s = await until(id, (x) => byId(x, tooMuch).status === "canceled")
+      expect(s).toMatchObject({ total: 2000, paid: 2000, owed: 0, open: [] })
+      expect(await alerts(id)).toEqual([]) // an ordinary payment
     })
 
     it("two edits in a row leave one link, for the last amount", async () => {

@@ -219,6 +219,8 @@ One section per partner module. Status: ✅ matches admin / ⚠️ drift identif
 
 No admin counterpart. When a confirmed edit (partner or admin) changes what the buyer owes and an unpaid payment link was already shared, `src/lib/payments/order-link-refresh.ts` closes that link and sends one for the new amount. The outcome is on `payment_collections[].metadata`: `payment_link` (sent, or why not), `payment_link_replaced`, and `payment_link_late` for money that still arrived on a closed link. `GET /partners/orders/:id` returns them and the portal shows them.
 
+A payment link opened with PayU, Stripe or Bitcoin uses the account of the shop the order was placed in. It used to look at the cart only, which an order link does not have, so a partner's own PayU was skipped and JYT's was charged.
+
 ### Product / Product Variant
 
 - **Status:** ⚠️ partial — partner-side product routes already exist and have heavy custom logic for partner inventory. Full audit deferred; needs special-case treatment because the `inventory_items` scope is genuinely different per partner.

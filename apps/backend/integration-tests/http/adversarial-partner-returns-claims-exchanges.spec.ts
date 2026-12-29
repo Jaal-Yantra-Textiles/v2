@@ -231,7 +231,7 @@ setupSharedTestSuite(() => {
       const r = await open("returns", me)
       await post(`/returns/${r.rma}`, { location_id: me.locationId })
       await post(`/returns/${r.rma}/items`, { items: [{ id: r.line, quantity: 1 }] })
-      expect((await post(`/returns/${r.rma}/request`)).status).toBe(200)
+      expect((await post(`/returns/${r.rma}/confirm`)).status).toBe(200)
       const stock = async () => {
         const v = (await get(`/stores/${me.storeId}/product-variants?id[0]=${me.variantId}&fields=*inventory.location_levels`)).data.variants[0]
         return Number(v.inventory[0].location_levels[0].stocked_quantity)

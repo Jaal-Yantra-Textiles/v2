@@ -58,7 +58,7 @@ setupSharedTestSuite(() => {
         await api.delete(`/admin/returns/${ra}/shipping-method/${act(sa, "SHIPPING_ADD")}`, admin),
         await api.delete(`/partners/returns/${rp}/shipping/${act(sp, "SHIPPING_ADD")}`, seller.auth)
       )
-      await both(`/returns/${ra}/request`, `/returns/${rp}/request`)
+      await both(`/returns/${ra}/request`, `/returns/${rp}/confirm`)
       expect(await money(op.id)).toEqual(await money(oa.id))
 
       await both(`/returns/${ra}/receive`, `/returns/${rp}/receive`)

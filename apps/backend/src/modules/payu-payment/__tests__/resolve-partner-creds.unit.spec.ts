@@ -109,8 +109,21 @@ describe("resolveSalesChannelForCollection", () => {
     })
   })
 
-  it("returns undefined when the collection has no linked cart", async () => {
-    const { scope } = makeScope({ graphResponses: [{ data: [] }] })
+  it("a payment link on an order has no cart: the order's channel decides whose account is charged", async () => {
+    const { scope, graph } = makeScope({
+      graphResponses: [
+        { data: [] },
+        { data: [{ order_id: "order_1" }] },
+        { data: [{ sales_channel_id: "sc_own" }] },
+      ],
+    })
+    expect(await resolveSalesChannelForCollection(scope, "paycol_1")).toBe("sc_own")
+    expect(graph.mock.calls[2][0]).toMatchObject({ entity: "order", filters: { id: "order_1" } })
+  })
+
+  it("returns undefined, and reads no order, when the collection has neither cart nor order", async () => {
+    const { scope, graph } = makeScope({ graphResponses: [{ data: [] }, { data: [] }] })
     expect(await resolveSalesChannelForCollection(scope, "paycol_x")).toBeUndefined()
+    expect(graph).toHaveBeenCalledTimes(2)
   })
 })
