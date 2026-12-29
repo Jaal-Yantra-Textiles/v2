@@ -46,6 +46,13 @@ export type INavItem = {
   from?: string
   nested?: string
   translationNs?: string
+  /**
+   * The one menu address the current page belongs to (lib/sidebar-menu
+   * `activeMenuPath`), or null for none. Given, exactly that link is
+   * highlighted and only its group is open. Left out (settings), each link
+   * decides for itself from the address.
+   */
+  activePath?: string | null
 }
 
 const BASE_NAV_LINK_CLASSES =
@@ -58,8 +65,12 @@ const SETTING_NAV_LINK_CLASSES = "pl-2 py-1"
 const getIsOpen = (
   to: string,
   items: NestedItemProps[] | undefined,
-  pathname: string
+  pathname: string,
+  activePath?: string | null
 ) => {
+  if (activePath !== undefined) {
+    return [to, ...(items?.map((i) => i.to) ?? [])].some((p) => p === activePath)
+  }
   return [to, ...(items?.map((i) => i.to) ?? [])].some((p) =>
     pathname.startsWith(p)
   )
@@ -112,13 +123,25 @@ type SubItemLinkProps = {
     isSetting?: boolean
   }) => string
   getLinkTarget: (target: string) => To
+  /** See INavItem.activePath. */
+  activePath?: string | null
 }
+
+/**
+ * NavLink announces the current page by its own address match. When the menu
+ * has already decided, say the same thing it highlights.
+ */
+const currentPage = (activePath: string | null | undefined, isCurrent: boolean) =>
+  activePath === undefined
+    ? {}
+    : { end: false, "aria-current": isCurrent ? ("page" as const) : (false as const) }
 
 const SubItemLink = ({
   item,
   isSetting,
   navLinkClassNames,
   getLinkTarget,
+  activePath,
 }: SubItemLinkProps) => {
   const { t } = useTranslation(item.translationNs as any)
   const itemLabel: string = item.translationNs ? t(item.label) : item.label
@@ -128,6 +151,7 @@ const SubItemLink = ({
       <NavLink
         to={getLinkTarget(item.to)}
         end
+        {...currentPage(activePath, item.to === activePath)}
         className={({ isActive }) => {
           return clx(
             navLinkClassNames({
@@ -226,12 +250,14 @@ const NavSubItems = ({
   isSetting,
   navLinkClassNames,
   getLinkTarget,
+  activePath,
 }: {
   parentTo: string
   items: NestedItemProps[]
   isSetting: boolean
   navLinkClassNames: SubItemLinkProps["navLinkClassNames"]
   getLinkTarget: SubItemLinkProps["getLinkTarget"]
+  activePath?: string | null
 }) => {
   const { editMode, orderChildren, setChildrenOrder, isHidden, toggleHidden } =
     useLayoutEdit()
@@ -244,7 +270,7 @@ const NavSubItems = ({
   )
 
   const ordered = orderChildren(items, (it) => childId(it.to))
-  const shared = { isSetting, navLinkClassNames, getLinkTarget }
+  const shared = { isSetting, navLinkClassNames, getLinkTarget, activePath }
 
   if (!editMode) {
     return (
@@ -303,10 +329,11 @@ export const NavItem = ({
   type = "core",
   from,
   translationNs,
+  activePath,
 }: INavItem) => {
   const { t } = useTranslation(translationNs as any)
   const { pathname, search } = useLocation()
-  const [open, setOpen] = useState(getIsOpen(to, items, pathname))
+  const [open, setOpen] = useState(getIsOpen(to, items, pathname, activePath))
   // While the layout is being edited, force the nested list open so every
   // route's children are visible and reorderable, not just the active route's.
   const { editMode } = useLayoutEdit()
@@ -315,8 +342,14 @@ export const NavItem = ({
   const displayLabel: string = translationNs ? t(label) : label
 
   useEffect(() => {
-    setOpen(getIsOpen(to, items, pathname))
-  }, [pathname, to, items])
+    setOpen(getIsOpen(to, items, pathname, activePath))
+  }, [pathname, to, items, activePath])
+
+  // The header opens the same page as one of its items ("Stock & buying" and
+  // Stock): the item carries the highlight, and the phone menu's repeat of the
+  // header link would only list that page twice.
+  const itemHasHeaderPage =
+    activePath !== undefined && !!items?.some((i) => i.to === to)
 
   const navLinkClassNames = useCallback(
     ({
@@ -330,7 +363,9 @@ export const NavItem = ({
       isNested?: boolean
       isSetting?: boolean
     }) => {
-      if (["core", "setting"].includes(type)) {
+      if (activePath !== undefined) {
+        isActive = to === activePath && (isNested || !itemHasHeaderPage)
+      } else if (["core", "setting"].includes(type)) {
         isActive = to === "/" ? pathname === "/" : pathname.startsWith(to)
       }
 
@@ -340,7 +375,7 @@ export const NavItem = ({
         [SETTING_NAV_LINK_CLASSES]: isSetting,
       })
     },
-    [type, pathname, editMode]
+    [type, pathname, editMode, activePath, itemHasHeaderPage]
   )
 
   const getLinkTarget = useCallback(
@@ -362,6 +397,7 @@ export const NavItem = ({
         <NavLink
           to={getLinkTarget(to)}
           end={items?.some((i) => i.to === pathname)}
+          {...currentPage(activePath, to === activePath && !itemHasHeaderPage)}
           state={
             from
               ? {
@@ -403,34 +439,38 @@ export const NavItem = ({
           <RadixCollapsible.Content>
             <div className="flex flex-col gap-y-0.5 pb-2 pt-0.5">
               <ul className="flex flex-col gap-y-0.5">
-                <li className="flex w-full items-center gap-x-1 lg:hidden">
-                  <NavItemTooltip to={to}>
-                    <NavLink
-                      to={getLinkTarget(to)}
-                      end
-                      className={({ isActive }) => {
-                        return clx(
-                          navLinkClassNames({
-                            to,
-                            isActive,
-                            isSetting,
-                            isNested: true,
-                          })
-                        )
-                      }}
-                    >
-                      <Text size="small" weight="plus" leading="compact">
-                        {displayLabel}
-                      </Text>
-                    </NavLink>
-                  </NavItemTooltip>
-                </li>
+                {!itemHasHeaderPage && (
+                  <li className="flex w-full items-center gap-x-1 lg:hidden">
+                    <NavItemTooltip to={to}>
+                      <NavLink
+                        to={getLinkTarget(to)}
+                        end
+                        {...currentPage(activePath, to === activePath)}
+                        className={({ isActive }) => {
+                          return clx(
+                            navLinkClassNames({
+                              to,
+                              isActive,
+                              isSetting,
+                              isNested: true,
+                            })
+                          )
+                        }}
+                      >
+                        <Text size="small" weight="plus" leading="compact">
+                          {displayLabel}
+                        </Text>
+                      </NavLink>
+                    </NavItemTooltip>
+                  </li>
+                )}
                 <NavSubItems
                   parentTo={to}
                   items={items}
                   isSetting={isSetting}
                   navLinkClassNames={navLinkClassNames}
                   getLinkTarget={getLinkTarget}
+                  activePath={activePath}
                 />
               </ul>
             </div>

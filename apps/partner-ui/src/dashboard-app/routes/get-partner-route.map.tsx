@@ -378,7 +378,7 @@ export function getPartnerRouteMap(): RouteObject[] {
                 {
                   path: "dropship-makers",
                   lazy: () => import("../../routes/products/dropship-makers"),
-                  handle: { breadcrumb: () => "Find drop-ship makers" },
+                  handle: { breadcrumb: () => "Find drop-ship makers", breadcrumbRoot: true },
                 },
                 {
                   path: "made-by-you",
@@ -406,6 +406,7 @@ export function getPartnerRouteMap(): RouteObject[] {
                   errorElement: <ErrorBoundary />,
                   handle: {
                     breadcrumb: () => "Stock",
+                    breadcrumbRoot: true,
                   },
                   children: [
                     {
@@ -786,7 +787,7 @@ export function getPartnerRouteMap(): RouteObject[] {
                 {
                   path: "purchases",
                   lazy: () => import("../../routes/orders/purchase-list"),
-                  handle: { breadcrumb: () => "Buy handwoven material" },
+                  handle: { breadcrumb: () => "Buy handwoven material", breadcrumbRoot: true },
                   children: [
                     {
                       path: "create",
