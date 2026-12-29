@@ -1,0 +1,92 @@
+import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
+
+import { resolveApprovalCurrency } from "../../workflows/production-runs/approval-pricing"
+
+/**
+ * The currency a work order's money is really in.
+ *
+ * 🔴 The unified copy of a work order (core order / `work_order` row) is
+ * stamped with the HOUSE store's default when the source did not name a
+ * currency at that moment. That default is EUR, so partners read a ₹16,000
+ * inventory order as €16,000. The amounts are the source record's, so the
+ * currency must be too: the inventory order's `currency_code`, or the run's
+ * `cost_currency` (then its design's, the same rule approval prices by).
+ */
+
+type Row = Record<string, any>
+
+const list = (v: unknown): string[] => (Array.isArray(v) ? v : v ? [v] : []).map(String)
+
+const runIdsOf = (row: Row): string[] => {
+  const m = row.metadata ?? {}
+  const many = list(m.production_run_ids)
+  return many.length ? many : list(m.production_run_id ?? m.legacy_id)
+}
+
+/** PURE: one currency for the runs on an order, or null when they do not agree. */
+export function runsCurrency(
+  runs: Array<{ cost_currency?: string | null; design_id?: string | null }>,
+  designCurrency: Map<string, string | null | undefined>
+): string | null {
+  const all = new Set(
+    runs.map((r) =>
+      resolveApprovalCurrency({
+        runCurrency: r.cost_currency,
+        designCurrency: r.design_id ? designCurrency.get(r.design_id) : null,
+      })
+    )
+  )
+  return all.size === 1 ? [...all][0] : null
+}
+
+/**
+ * Rows need `order_kind` and `metadata`. Retail rows, and any row whose source
+ * cannot be read, come back as they were.
+ */
+export async function withOwnCurrency<T extends Row>(container: any, rows: T[]): Promise<T[]> {
+  const inventoryIds = rows
+    .filter((r) => r.order_kind === "inventory")
+    .flatMap((r) => list(r.metadata?.legacy_id))
+  const runIds = rows.filter((r) => r.order_kind === "design").flatMap(runIdsOf)
+  if (!inventoryIds.length && !runIds.length) return rows
+
+  const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
+  const read = async (entity: string, fields: string[], ids: string[]): Promise<Row[]> => {
+    if (!ids.length) return []
+    const { data } = await query.graph({ entity, fields, filters: { id: [...new Set(ids)] } })
+    return data ?? []
+  }
+
+  try {
+    const [inventoryOrders, runs] = await Promise.all([
+      read("inventory_orders", ["id", "currency_code"], inventoryIds),
+      read("production_runs", ["id", "cost_currency", "design_id"], runIds),
+    ])
+    const designs = await read(
+      "design",
+      ["id", "cost_currency"],
+      runs.filter((r) => !r.cost_currency && r.design_id).map((r) => r.design_id)
+    )
+    const inventoryCurrency = new Map(inventoryOrders.map((o) => [o.id, o.currency_code]))
+    const designCurrency = new Map(designs.map((d) => [d.id, d.cost_currency]))
+    const runById = new Map(runs.map((r) => [r.id, r]))
+
+    return rows.map((row) => {
+      const own =
+        row.order_kind === "inventory"
+          ? inventoryCurrency.get(row.metadata?.legacy_id)
+          : row.order_kind === "design"
+            ? runsCurrency(
+                runIdsOf(row).flatMap((id) => runById.get(id) ?? []) as Row[],
+                designCurrency
+              )
+            : null
+      return own ? { ...row, currency_code: String(own).toLowerCase() } : row
+    })
+  } catch (e: any) {
+    container
+      .resolve(ContainerRegistrationKeys.LOGGER)
+      .warn(`[work-orders] could not read the orders' own currency: ${e?.message}`)
+    return rows
+  }
+}
