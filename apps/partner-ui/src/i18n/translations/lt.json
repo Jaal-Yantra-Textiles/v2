@@ -273,7 +273,17 @@
         "webStore": "Internetinė parduotuvė",
         "content": "Turinys",
         "theme": "Temą",
-        "analytics": "Analitika"
+        "analytics": "Analitika",
+        "stockAndBuying": "Atsargos ir pirkimas",
+        "buyHandwoven": "Pirkti rankų darbo audinį",
+        "findDropshipMakers": "Rasti tiesiogiai siunčiančius gamintojus",
+        "madeByYou": "Jūsų pagaminta",
+        "media": "Medija",
+        "allMedia": "Visa medija",
+        "allCustomers": "Visi klientai",
+        "coupons": "Kuponai",
+        "storeCredit": "Parduotuvės kreditas",
+        "quotesAndRequests": "Pasiūlymai ir užklausos"
       },
       "settings": {
         "header": "Nustatymai",

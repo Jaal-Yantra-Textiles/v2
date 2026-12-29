@@ -174,6 +174,38 @@ export function getPartnerRouteMap(): RouteObject[] {
               ],
             },
             {
+              // The partner's own files; the folders JYT shares are their own page.
+              path: "/media",
+              errorElement: <ErrorBoundary />,
+              handle: {
+                breadcrumb: () => "Media",
+              },
+              children: [
+                {
+                  path: "",
+                  lazy: () => import("../../routes/media/media-library"),
+                  children: [
+                    {
+                      path: "upload",
+                      lazy: () => import("../../routes/media/media-upload"),
+                    },
+                    {
+                      path: "folders/create",
+                      lazy: () => import("../../routes/media/media-folder-form"),
+                    },
+                    {
+                      path: "folders/:folderId/edit",
+                      lazy: () => import("../../routes/media/media-folder-form"),
+                    },
+                    {
+                      path: ":id",
+                      lazy: () => import("../../routes/media/media-detail"),
+                    },
+                  ],
+                },
+              ],
+            },
+            {
               path: "/shared-folders",
               errorElement: <ErrorBoundary />,
               handle: {

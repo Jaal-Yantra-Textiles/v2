@@ -273,7 +273,17 @@
         "webStore": "เว็บสโตร์",
         "content": "เนื้อหา",
         "theme": "ธีม",
-        "analytics": "การวิเคราะห์"
+        "analytics": "การวิเคราะห์",
+        "stockAndBuying": "สต๊อกและการซื้อ",
+        "buyHandwoven": "ซื้อผ้าทอมือ",
+        "findDropshipMakers": "ค้นหาผู้ผลิตที่ส่งตรงถึงลูกค้า",
+        "madeByYou": "ผลงานของคุณ",
+        "media": "สื่อ",
+        "allMedia": "สื่อทั้งหมด",
+        "allCustomers": "ลูกค้าทั้งหมด",
+        "coupons": "คูปอง",
+        "storeCredit": "เครดิตร้านค้า",
+        "quotesAndRequests": "ใบเสนอราคาและคำขอ"
       },
       "settings": {
         "header": "การตั้งค่า",

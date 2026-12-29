@@ -273,7 +273,17 @@
         "webStore": "Webáruház",
         "content": "Tartalom",
         "theme": "Téma",
-        "analytics": "Elemzések"
+        "analytics": "Elemzések",
+        "stockAndBuying": "Készlet és beszerzés",
+        "buyHandwoven": "Kézzel szőtt anyag vásárlása",
+        "findDropshipMakers": "Közvetlenül szállító készítők keresése",
+        "madeByYou": "Az Ön munkái",
+        "media": "Média",
+        "allMedia": "Összes média",
+        "allCustomers": "Összes ügyfél",
+        "coupons": "Kuponok",
+        "storeCredit": "Bolti jóváírás",
+        "quotesAndRequests": "Árajánlatok és kérések"
       },
       "settings": {
         "header": "Beállítások",

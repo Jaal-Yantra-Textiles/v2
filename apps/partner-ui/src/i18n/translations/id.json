@@ -273,7 +273,17 @@
         "webStore": "WebStore",
         "content": "Konten",
         "theme": "Tema",
-        "analytics": "Analitik"
+        "analytics": "Analitik",
+        "stockAndBuying": "Stok & pembelian",
+        "buyHandwoven": "Beli kain tenun tangan",
+        "findDropshipMakers": "Cari perajin yang kirim langsung",
+        "madeByYou": "Buatan Anda",
+        "media": "Media",
+        "allMedia": "Semua media",
+        "allCustomers": "Semua pelanggan",
+        "coupons": "Kupon",
+        "storeCredit": "Kredit toko",
+        "quotesAndRequests": "Penawaran & permintaan"
       },
       "settings": {
         "header": "Pengaturan",

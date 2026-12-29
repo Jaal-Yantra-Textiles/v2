@@ -302,7 +302,17 @@
         "webStore": "Tienda web",
         "content": "Contenido",
         "theme": "Tema",
-        "analytics": "Analíticas"
+        "analytics": "Analíticas",
+        "stockAndBuying": "Stock y compras",
+        "buyHandwoven": "Comprar material tejido a mano",
+        "findDropshipMakers": "Buscar artesanos con envío directo",
+        "madeByYou": "Hecho por ti",
+        "media": "Archivos multimedia",
+        "allMedia": "Todos los archivos",
+        "allCustomers": "Todos los clientes",
+        "coupons": "Cupones",
+        "storeCredit": "Crédito de la tienda",
+        "quotesAndRequests": "Presupuestos y solicitudes"
       },
       "settings": {
         "header": "Configuraciones",

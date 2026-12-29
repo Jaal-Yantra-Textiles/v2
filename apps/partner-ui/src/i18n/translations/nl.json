@@ -273,7 +273,17 @@
         "webStore": "Webwinkel",
         "content": "Inhoud",
         "theme": "Thema",
-        "analytics": "Analyse"
+        "analytics": "Analyse",
+        "stockAndBuying": "Voorraad en inkoop",
+        "buyHandwoven": "Handgeweven stof kopen",
+        "findDropshipMakers": "Makers met directe verzending zoeken",
+        "madeByYou": "Door jou gemaakt",
+        "media": "Media",
+        "allMedia": "Alle media",
+        "allCustomers": "Alle klanten",
+        "coupons": "Kortingscodes",
+        "storeCredit": "Winkeltegoed",
+        "quotesAndRequests": "Offertes en aanvragen"
       },
       "settings": {
         "header": "Instellingen",

@@ -273,7 +273,17 @@
         "webStore": "वेबस्टोर",
         "content": "सामग्री",
         "theme": "थीम",
-        "analytics": "विश्लेषण"
+        "analytics": "विश्लेषण",
+        "stockAndBuying": "स्टॉक और खरीद",
+        "buyHandwoven": "हाथ से बुना कपड़ा खरीदें",
+        "findDropshipMakers": "सीधे ग्राहक को भेजने वाले कारीगर खोजें",
+        "madeByYou": "आपका बनाया",
+        "media": "मीडिया",
+        "allMedia": "सारा मीडिया",
+        "allCustomers": "सभी ग्राहक",
+        "coupons": "कूपन",
+        "storeCredit": "स्टोर क्रेडिट",
+        "quotesAndRequests": "कोटेशन और अनुरोध"
       },
       "settings": {
         "header": "सेटिंग्स",

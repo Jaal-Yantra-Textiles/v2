@@ -273,7 +273,17 @@
         "webStore": "חנות אינטרנט",
         "content": "תוכן",
         "theme": "ערכת נושא",
-        "analytics": "ניתוח נתונים"
+        "analytics": "ניתוח נתונים",
+        "stockAndBuying": "מלאי וקנייה",
+        "buyHandwoven": "קניית בד ארוג ביד",
+        "findDropshipMakers": "מציאת יצרנים עם משלוח ישיר",
+        "madeByYou": "תוצרת שלך",
+        "media": "מדיה",
+        "allMedia": "כל המדיה",
+        "allCustomers": "כל הלקוחות",
+        "coupons": "קופונים",
+        "storeCredit": "זיכוי לחנות",
+        "quotesAndRequests": "הצעות מחיר ובקשות"
       },
       "settings": {
         "header": "הגדרות",

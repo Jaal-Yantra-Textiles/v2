@@ -1073,6 +1073,36 @@
                 },
                 "hideCommerce": {
                   "type": "string"
+                },
+                "stockAndBuying": {
+                  "type": "string"
+                },
+                "buyHandwoven": {
+                  "type": "string"
+                },
+                "findDropshipMakers": {
+                  "type": "string"
+                },
+                "madeByYou": {
+                  "type": "string"
+                },
+                "media": {
+                  "type": "string"
+                },
+                "allMedia": {
+                  "type": "string"
+                },
+                "allCustomers": {
+                  "type": "string"
+                },
+                "coupons": {
+                  "type": "string"
+                },
+                "storeCredit": {
+                  "type": "string"
+                },
+                "quotesAndRequests": {
+                  "type": "string"
                 }
               },
               "required": [
@@ -1099,7 +1129,17 @@
                 "theme",
                 "analytics",
                 "showCommerce",
-                "hideCommerce"
+                "hideCommerce",
+                "stockAndBuying",
+                "buyHandwoven",
+                "findDropshipMakers",
+                "madeByYou",
+                "media",
+                "allMedia",
+                "allCustomers",
+                "coupons",
+                "storeCredit",
+                "quotesAndRequests"
               ],
               "additionalProperties": false
             },
@@ -17665,6 +17705,316 @@
           ],
           "additionalProperties": false
         },
+        "media": {
+          "type": "object",
+          "properties": {
+            "title": {
+              "type": "string"
+            },
+            "upload": {
+              "type": "string"
+            },
+            "newFolder": {
+              "type": "string"
+            },
+            "editFolder": {
+              "type": "string"
+            },
+            "search": {
+              "type": "string"
+            },
+            "kindLabel": {
+              "type": "string"
+            },
+            "kinds": {
+              "type": "object",
+              "properties": {
+                "all": {
+                  "type": "string"
+                },
+                "image": {
+                  "type": "string"
+                },
+                "video": {
+                  "type": "string"
+                },
+                "document": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "all",
+                "image",
+                "video",
+                "document"
+              ],
+              "additionalProperties": false
+            },
+            "folders": {
+              "type": "string"
+            },
+            "files": {
+              "type": "string"
+            },
+            "folderPath": {
+              "type": "string"
+            },
+            "showMore": {
+              "type": "string"
+            },
+            "empty": {
+              "type": "string"
+            },
+            "emptyHint": {
+              "type": "string"
+            },
+            "folderEmpty": {
+              "type": "string"
+            },
+            "folderEmptyHint": {
+              "type": "string"
+            },
+            "noMatch": {
+              "type": "string"
+            },
+            "noMatchHint": {
+              "type": "string"
+            },
+            "failed": {
+              "type": "string"
+            },
+            "tryAgain": {
+              "type": "string"
+            },
+            "folderGone": {
+              "type": "string"
+            },
+            "fileGone": {
+              "type": "string"
+            },
+            "file": {
+              "type": "string"
+            },
+            "folder": {
+              "type": "string"
+            },
+            "noFolder": {
+              "type": "string"
+            },
+            "folderName": {
+              "type": "string"
+            },
+            "insideFolder": {
+              "type": "string"
+            },
+            "folderMade": {
+              "type": "string"
+            },
+            "folderSaved": {
+              "type": "string"
+            },
+            "folderDeleted": {
+              "type": "string"
+            },
+            "deleteFolderTitle": {
+              "type": "string"
+            },
+            "deleteFolderHint": {
+              "type": "string"
+            },
+            "uploadTitle": {
+              "type": "string"
+            },
+            "uploadHint": {
+              "type": "string"
+            },
+            "uploadInto": {
+              "type": "string"
+            },
+            "dropLabel": {
+              "type": "string"
+            },
+            "dropHint": {
+              "type": "string"
+            },
+            "uploadCount": {
+              "type": "string"
+            },
+            "uploadCarriesOn": {
+              "type": "string"
+            },
+            "uploaded": {
+              "type": "string"
+            },
+            "uploadFailed": {
+              "type": "string"
+            },
+            "tooLarge": {
+              "type": "string"
+            },
+            "done": {
+              "type": "string"
+            },
+            "open": {
+              "type": "string"
+            },
+            "moved": {
+              "type": "string"
+            },
+            "usedOn": {
+              "type": "string"
+            },
+            "notUsed": {
+              "type": "string"
+            },
+            "places": {
+              "type": "object",
+              "properties": {
+                "design": {
+                  "type": "string"
+                },
+                "production_run": {
+                  "type": "string"
+                },
+                "product": {
+                  "type": "string"
+                },
+                "storefront": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "design",
+                "production_run",
+                "product",
+                "storefront"
+              ],
+              "additionalProperties": false
+            },
+            "storeDesign": {
+              "type": "string"
+            },
+            "takeOff": {
+              "type": "string"
+            },
+            "takeOffFrom": {
+              "type": "string"
+            },
+            "takenOff": {
+              "type": "string"
+            },
+            "takeOffFirst": {
+              "type": "string"
+            },
+            "addTo": {
+              "type": "string"
+            },
+            "addToKind": {
+              "type": "string"
+            },
+            "addToWhich": {
+              "type": "string"
+            },
+            "addToSearch": {
+              "type": "string"
+            },
+            "add": {
+              "type": "string"
+            },
+            "added": {
+              "type": "string"
+            },
+            "runLabel": {
+              "type": "string"
+            },
+            "deleteTitle": {
+              "type": "string"
+            },
+            "deleteHint": {
+              "type": "string"
+            },
+            "deleteUsed": {
+              "type": "string"
+            },
+            "deleteOwnServer": {
+              "type": "string"
+            },
+            "deleteAnyway": {
+              "type": "string"
+            },
+            "deleted": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "title",
+            "upload",
+            "newFolder",
+            "editFolder",
+            "search",
+            "kindLabel",
+            "kinds",
+            "folders",
+            "files",
+            "folderPath",
+            "showMore",
+            "empty",
+            "emptyHint",
+            "folderEmpty",
+            "folderEmptyHint",
+            "noMatch",
+            "noMatchHint",
+            "failed",
+            "tryAgain",
+            "folderGone",
+            "fileGone",
+            "file",
+            "folder",
+            "noFolder",
+            "folderName",
+            "insideFolder",
+            "folderMade",
+            "folderSaved",
+            "folderDeleted",
+            "deleteFolderTitle",
+            "deleteFolderHint",
+            "uploadTitle",
+            "uploadHint",
+            "uploadInto",
+            "dropLabel",
+            "dropHint",
+            "uploadCount",
+            "uploadCarriesOn",
+            "uploaded",
+            "uploadFailed",
+            "tooLarge",
+            "done",
+            "open",
+            "moved",
+            "usedOn",
+            "notUsed",
+            "places",
+            "storeDesign",
+            "takeOff",
+            "takeOffFrom",
+            "takenOff",
+            "takeOffFirst",
+            "addTo",
+            "addToKind",
+            "addToWhich",
+            "addToSearch",
+            "add",
+            "added",
+            "runLabel",
+            "deleteTitle",
+            "deleteHint",
+            "deleteUsed",
+            "deleteOwnServer",
+            "deleteAnyway",
+            "deleted"
+          ],
+          "additionalProperties": false
+        },
         "jytBalance": {
           "type": "object",
           "properties": {
@@ -17897,7 +18247,8 @@
         "designs",
         "dedicated",
         "jytBalance",
-        "stepTemplates"
+        "stepTemplates",
+        "media"
       ],
       "additionalProperties": false
     }
