@@ -92,6 +92,7 @@ import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/util
 import { getPartnerFromAuthContext } from "../helpers";
 import { TASKS_MODULE } from "../../../modules/tasks";
 import TaskService from "../../../modules/tasks/service";
+import { withoutRunParents } from "../../../lib/run-parent-task";
 import { withRunStepOrder } from "../../../lib/run-step-order";
 import { withProductionRun } from "../../../workflows/production-runs/lib/run-partner-tasks";
 
@@ -159,8 +160,8 @@ export async function GET(
         // Show parent tasks + actionable subtasks (pending/assigned/in_progress)
         // This ensures subtasks from completed parent tasks are still visible
         const actionableStatuses = new Set(["pending", "assigned", "in_progress", "accepted"])
-        const visibleTasks = allTasks.filter((task: any) => {
-            // Always show parent tasks
+        const visibleTasks = withoutRunParents<any>(allTasks as any[]).filter((task: any) => {
+            // Always show parent tasks (a run's own is not work: its steps show instead)
             if (!task.parent_task_id) return true
             // Show subtasks that are still actionable
             return actionableStatuses.has(task.status)

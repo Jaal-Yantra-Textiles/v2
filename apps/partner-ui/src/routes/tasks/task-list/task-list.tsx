@@ -50,7 +50,7 @@ export const TaskList = () => {
         if (status !== statusFilter.toLowerCase()) {
           return false
         }
-      } else if (EXCLUDED_TASK_STATUSES.includes(task.status)) {
+      } else if (EXCLUDED_TASK_STATUSES.includes(task.status ?? "")) {
         return false
       }
 
@@ -68,6 +68,7 @@ export const TaskList = () => {
       return (
         title.includes(text) ||
         description.includes(text) ||
+        String(task.production_run?.design_name || "").toLowerCase().includes(text) ||
         status.includes(text) ||
         priority.includes(text)
       )
@@ -126,7 +127,16 @@ export const TaskList = () => {
     () => [
       columnHelper.accessor("title", {
         header: () => "Title",
-        cell: ({ getValue }) => (getValue() ? String(getValue()) : "-"),
+        cell: ({ getValue, row }) => (
+          <div className="flex min-w-0 flex-col">
+            <span className="truncate">{getValue() ? String(getValue()) : "-"}</span>
+            {row.original.production_run?.design_name ? (
+              <span className="text-ui-fg-muted txt-compact-xsmall truncate">
+                {row.original.production_run.design_name}
+              </span>
+            ) : null}
+          </div>
+        ),
       }),
       columnHelper.accessor("status", {
         header: () => "Status",

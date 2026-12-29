@@ -3,6 +3,7 @@ import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/util
 
 import partnerTaskLink from "../../../../links/partner-task"
 import submissionTasksLink from "../../../../links/submission-tasks-link"
+import { withoutRunParents } from "../../../../lib/run-parent-task"
 import { taskPayableVerdict } from "../../../../workflows/payment_submissions/lib/task-payable"
 import { getPartnerFromAuthContext } from "../../helpers"
 
@@ -82,6 +83,7 @@ export const GET = async (
       "cost_type",
       "completed_at",
       "created_at",
+      "metadata",
     ],
     filters: { id: taskIds },
   })
@@ -105,7 +107,8 @@ export const GET = async (
       .map((l) => String(l?.task_id))
   )
 
-  const rows = (tasks as any[]).map((task) => {
+  // A run is billed as a run, never again through the task that holds its steps.
+  const rows = withoutRunParents(tasks as any[]).map((task) => {
     const verdict = taskPayableVerdict(task)
     const isClaimed = claimed.has(String(task.id))
 
