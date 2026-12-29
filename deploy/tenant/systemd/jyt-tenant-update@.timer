@@ -1,0 +1,11 @@
+[Unit]
+Description=Every hour: is it night for dedicated store %i?
+
+[Timer]
+# The script reads the shop's own time zone; this only wakes it up.
+OnCalendar=hourly
+RandomizedDelaySec=600
+Persistent=false
+
+[Install]
+WantedBy=timers.target

@@ -53,8 +53,8 @@ tagged and the next one is tried.
 
 The build commit and time are in the image (`JYT_BUILD_COMMIT`,
 `JYT_BUILD_TIME`). The server reports them to JYT over the link, and the
-partner reads them in Settings → Dedicated server. Stores do not update
-themselves: somebody runs `update`.
+partner reads them in Settings → Dedicated server. Somebody runs `update`, or the
+store does it itself at night where that is switched on (below).
 
 ## Commands
 ```bash
@@ -70,10 +70,49 @@ export TENANT_BOX=ubuntu@<public ip>   # required: no default
 ```
 `update`, step by step: pull, dump the database into `backups/` (and check the
 dump is complete), write the running digest to `previous-image`, start the new
-digest, wait until healthy. Not healthy: it starts the previous digest again and
-exits non-zero. The database is not rolled back by itself: the older image
-runs on the newer tables; the dump is there if that is not enough. It refuses
-when the image is pinned in a `compose.override.yml`: remove the pin first.
+digest, wait until healthy, then ask the shop for its products and open
+`TENANT_STORE_PAGE` (when set in `.env`). Not working: it starts the previous
+digest again and exits non-zero. The database is never rolled back by itself,
+because orders may have come in since. It compares the tables before and after
+(`schema-diff.py`) and says which it is: nothing changed, only additions (the
+previous version runs on those), or **going back is not safe by itself**. The
+dump is there for that case. It cannot see a migration that rewrites data
+without changing a table. It refuses when the image is pinned in a
+`compose.override.yml`: remove the pin first.
+
+One update at a time: `.updating` in the tenant's directory marks a running one.
+An update that was cut off leaves it, and every later one stops until somebody
+has looked and removed it (`rmdir`).
+
+## Nightly updates (off until switched on, store by store)
+`self-update.sh <slug>` runs on the box every hour and does something once a
+night, in the shop's own time zone. It takes `store-stable-arm64` only when its
+signature is right, the store is not pinned, and JYT answers that the **same**
+version has run on its main server for a full day and still does. It asks again
+after the backup, right before the switch, so a version pulled back from the
+main server does not go out. Then it runs `tenant.sh update`. A version that
+failed on a store is not tried there again.
+
+The full day is counted per version: each deploy of the main server starts it
+over. With a deploy every day, no version reaches a full day and stores wait.
+
+The result goes to JYT over the store's link: the partner sees "Last update" on
+the Dedicated server page, staff get a notification when it failed.
+
+To switch it on for one store, on its box, by hand:
+1. Install `cosign`, and copy `tenant.sh`, `self-update.sh`, `schema.sql`,
+   `schema-diff.py` and `compose.yml` to `/opt/tenants/.tools/`. Replace files
+   with `mv`, never write into one that may be running.
+2. In `/opt/tenants/<slug>/.env`: `TENANT_TZ=Asia/Kolkata`,
+   `TENANT_STORE_PAGE=https://<a page buyers open>`, and `TENANT_UPDATE_HOUR`
+   if 3 at night does not suit. `RUN_MIGRATIONS_ON_BOOT` must be 1.
+3. `/opt/tenants/.tools/self-update.sh <slug> --dry-run` and read what it says.
+4. Copy `systemd/*` to `/etc/systemd/system/`, `systemctl daemon-reload`, then
+   `systemctl enable --now jyt-tenant-update@<slug>.timer`.
+
+Off again: `systemctl disable --now jyt-tenant-update@<slug>.timer`.
+`./test-self-update.sh` tries all of it on this machine with throwaway
+containers (stand-in store, stand-in JYT, stand-in cosign).
 
 Links: a store always starts with the SAFE link command (`pnpm predeploy`).
 Never run `--execute-all-links` / `predeploy:force` on a store: it deletes the
