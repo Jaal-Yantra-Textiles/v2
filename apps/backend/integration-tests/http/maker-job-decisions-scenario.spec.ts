@@ -437,6 +437,11 @@ setupSharedTestSuite(() => {
         await tap(j.phone, `decline_note_${j.run}`, "Turn it down")
         expect(await mine(j)).toBe(true)
 
+        // Asked why, and a yes before anything was typed.
+        await tap(j.phone, `decline_other_${j.run}`, "Other")
+        await tap(j.phone, `decline_note_${j.run}`, "Turn it down")
+        expect(await mine(j)).toBe(true)
+
         await tap(j.phone, `decline_other_${j.run}`, "Other")
         await ds.inbound(j.phone, { text: "Too far" })
         expect(said(await tap(j.phone, `decline_keep_${j.run}`, "Keep the job"))).toContain("stays with you")
