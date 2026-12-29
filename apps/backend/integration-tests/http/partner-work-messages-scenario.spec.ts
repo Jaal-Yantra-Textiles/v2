@@ -52,6 +52,7 @@ setupSharedTestSuite(() => {
     let outsider: any
     let designId: string
     let request: any
+    let openRequest: any
     let runId: string
     let parentRunId: string
 
@@ -143,16 +144,43 @@ setupSharedTestSuite(() => {
           } as any,
         })
       }
-      designId = (
-        await api.post("/partners/designs", { name: "Matka <b>top</b>", description: "x", design_type: "Original", priority: "High" }, producer.headers)
-      ).data.design.id
-      request = (
-        await api.post(
-          `/partners/designs/${designId}/estimate-requests`,
-          { maker_ids: [maker.id, maker2.id], facets: { technique: "stitching", quantity: 6 } },
+      const design = async (name: string) =>
+        (await api.post("/partners/designs", { name, description: "x", design_type: "Original", priority: "High" }, producer.headers)).data.design.id as string
+      const ask = async (id: string) =>
+        (
+          await api.post(
+            `/partners/designs/${id}/estimate-requests`,
+            { maker_ids: [maker.id, maker2.id], facets: { technique: "stitching", quantity: 6 } },
+            producer.headers
+          )
+        ).data.estimate_request
+      openRequest = await ask(await design("Khadi <b>stole</b>"))
+
+      // The other design: priced, accepted and paid, so the maker has the job.
+      designId = await design("Matka <b>top</b>")
+      request = await ask(designId)
+      await api.post(`/partners/inquiries/${request.id}/submit`, { verdict: "can_make", unit_price: 800 }, maker.headers)
+      const [chosen] = await svc(DESIGN_INQUIRY_MODULE).listDesignInquiryResponses({ inquiry_id: request.id, partner_id: maker.id })
+      const took = await attempt(
+        api.post(
+          `/partners/designs/${designId}/estimate-requests/${request.id}/accept`,
+          { response_id: chosen.id, payment_mode: "full" },
           producer.headers
         )
-      ).data.estimate_request
+      )
+      expect([took.status, took.data?.message]).toEqual([201, undefined])
+      const bills = svc(ORDER_INVENTORY_MODULE)
+      const [pending] = await bills.listPurchaseBillPayments({ bill_id: took.data.bill.id, status: "pending" })
+      await processPayuLinkWebhook(
+        getContainer(),
+        { status: "success", udf1: `pbill:${pending.id}`, txnid: `T-${pending.id}` },
+        { verifyTransaction: (async (_t: string, _m?: number, ref?: string) => ({ paid: true, status: "success", amount: null, raw: { udf1: ref } })) as any }
+      )
+      const [line] = await bills.listPurchaseBillJobs({ bill_id: took.data.bill.id })
+      runId = line.production_run_id
+      const run = await svc(PRODUCTION_RUNS_MODULE).retrieveProductionRun(runId)
+      expect(run.partner_id).toBe(maker.id)
+      parentRunId = run.parent_run_id
     })
 
     beforeEach(() => {
@@ -179,7 +207,7 @@ setupSharedTestSuite(() => {
     afterEach(() => restoreWa())
 
     it("an estimate request: one named maker is reminded, until they answer", async () => {
-      const about = { about_type: "design_inquiry", about_id: request.id }
+      const about = { about_type: "design_inquiry", about_id: openRequest.id }
       const which = await send(producer, { ...about, kind: "reminder", text: "Could you send a price?" })
       expect(which.status).toBe(400)
       expect(which.data.message).toContain("maker_id")
@@ -188,46 +216,24 @@ setupSharedTestSuite(() => {
       expect(r.status).toBe(201)
       expect(r.data.message).toMatchObject({ kind: "reminder", text: "Could you send a price?", mine: true, from: { name: "Studio Producer" } })
       // The other maker asked sees nothing of it, and has nothing to answer.
-      expect((await read(maker2, "design_inquiry", request.id)).data.messages).toEqual([])
+      expect((await read(maker2, "design_inquiry", openRequest.id)).data.messages).toEqual([])
       expect((await reply(maker2, r.data.message.id, { text: "Yes" })).status).toBe(404)
-      const mine = (await read(maker, "design_inquiry", request.id)).data
-      expect(mine).toMatchObject({ role: "maker", other: { name: "Studio Producer" }, about: { label: "Matka top" } })
+      const mine = (await read(maker, "design_inquiry", openRequest.id)).data
+      expect(mine).toMatchObject({ role: "maker", other: { name: "Studio Producer" }, about: { label: "Khadi stole" } })
       expect(mine.messages).toHaveLength(1)
       expect(mine.messages[0]).toMatchObject({ mine: false, can_reply: true, delivery: null })
 
-      await api.post(`/partners/inquiries/${request.id}/submit`, { verdict: "can_make", unit_price: 800 }, maker.headers)
+      await api.post(`/partners/inquiries/${openRequest.id}/submit`, { verdict: "can_make", unit_price: 800 }, maker.headers)
       const late = await send(producer, { ...about, maker_id: maker.id, kind: "reminder", text: "Any news?" })
       expect(late.status).toBe(400)
       expect(late.data.message).toContain("already answered")
-      expect((await read(producer, "design_inquiry", request.id, `&maker_id=${maker.id}`)).data).toMatchObject({
+      expect((await read(producer, "design_inquiry", openRequest.id, `&maker_id=${maker.id}`)).data).toMatchObject({
         can_message: { allowed: true },
         can_remind: { allowed: false },
       })
     })
 
     it("a job: message, reminder and answer reach the right side, with a record both and staff can read", async () => {
-      const [chosen] = await svc(DESIGN_INQUIRY_MODULE).listDesignInquiryResponses({ inquiry_id: request.id, partner_id: maker.id })
-      const took = await attempt(
-        api.post(
-          `/partners/designs/${designId}/estimate-requests/${request.id}/accept`,
-          { response_id: chosen.id, payment_mode: "full" },
-          producer.headers
-        )
-      )
-      expect([took.status, took.data?.message]).toEqual([201, undefined])
-      const bills = svc(ORDER_INVENTORY_MODULE)
-      const [pending] = await bills.listPurchaseBillPayments({ bill_id: took.data.bill.id, status: "pending" })
-      await processPayuLinkWebhook(
-        getContainer(),
-        { status: "success", udf1: `pbill:${pending.id}`, txnid: `T-${pending.id}` },
-        { verifyTransaction: (async (_t: string, _m?: number, ref?: string) => ({ paid: true, status: "success", amount: null, raw: { udf1: ref } })) as any }
-      )
-      const [line] = await bills.listPurchaseBillJobs({ bill_id: took.data.bill.id })
-      runId = line.production_run_id
-      const run = await svc(PRODUCTION_RUNS_MODULE).retrieveProductionRun(runId)
-      expect(run.partner_id).toBe(maker.id)
-      parentRunId = run.parent_run_id
-
       // WhatsApp closed, no phone: it says so, and no template goes in its place.
       const first = await send(producer, { ...job(), text: "<script>steal()</script>Use the <b>blue</b> thread please" })
       expect(first.status).toBe(201)
@@ -349,7 +355,7 @@ setupSharedTestSuite(() => {
     })
 
     it("nobody reaches a partner they share no work with", async () => {
-      const [one] = await saved({ about_id: runId, kind: "message" })
+      const one = (await send(producer, { ...job(), text: "Is the fabric cut?" })).data.message
       for (const who of [outsider, maker2]) {
         expect((await send(who, { ...job(), text: "Hi" })).status).toBe(404)
         expect((await send(who, { ...job(parentRunId), text: "Hi" })).status).toBe(404)
@@ -367,7 +373,7 @@ setupSharedTestSuite(() => {
       // No recipient can be named from outside.
       expect((await send(producer, { ...job(), text: "Hi", to_partner_id: outsider.id })).status).toBe(400)
       expect(await saved({ to_partner_id: outsider.id })).toHaveLength(0)
-      expect((await saved({ about_id: runId })).length).toBe(3)
+      expect(await saved({ about_id: runId })).toHaveLength(1)
     })
 
     it("an ended, unsent or paused job", async () => {
