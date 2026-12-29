@@ -18,7 +18,7 @@ import { useParams } from "react-router-dom"
 
 import { RouteFocusModal } from "../../../components/modals"
 import { EstimateAnswer } from "./estimate-answer"
-import { Skeleton } from "../../../components/common/skeleton"
+import { FormSkeleton } from "../../../components/common/skeleton"
 import { FileUpload, type FileType } from "../../../components/common/file-upload"
 import {
   IncomingAnswer,
@@ -311,17 +311,10 @@ export const InquiryDetail = () => {
     return (
       <RouteFocusModal>
         <RouteFocusModal.Header>
-          <RouteFocusModal.Title>Loading…</RouteFocusModal.Title>
+          <RouteFocusModal.Title className="sr-only">Enquiry</RouteFocusModal.Title>
         </RouteFocusModal.Header>
         <RouteFocusModal.Body className="overflow-y-auto px-6 py-6">
-          <div className="space-y-4">
-            {Array.from({ length: 6 }).map((_, i) => (
-              <div key={i} className="space-y-1.5">
-                <Skeleton className="h-3 w-32" />
-                <Skeleton className="h-9 w-full rounded-md" />
-              </div>
-            ))}
-          </div>
+          <FormSkeleton fields={6} className="" />
         </RouteFocusModal.Body>
       </RouteFocusModal>
     )

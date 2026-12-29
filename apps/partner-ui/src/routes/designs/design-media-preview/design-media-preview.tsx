@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { useLocation } from "react-router-dom"
 
+import { LoadingRegion, Skeleton } from "../../../components/common/skeleton"
 import { RouteFocusModal } from "../../../components/modals"
 import { usePartnerDesign } from "../../../hooks/api/partner-designs"
 import { useResolvedDesignId } from "../../../hooks/use-resolved-design-id"
@@ -190,11 +191,9 @@ const Canvas = ({
   const { t } = useTranslation()
   if (isLoading) {
     return (
-      <div className="bg-ui-bg-subtle flex size-full items-center justify-center p-6">
-        <Text size="small" className="text-ui-fg-subtle">
-          {t("labels.loading")}
-        </Text>
-      </div>
+      <LoadingRegion className="bg-ui-bg-subtle flex h-full items-center justify-center p-6">
+        <Skeleton className="h-3/5 w-3/5 rounded-xl" />
+      </LoadingRegion>
     )
   }
 

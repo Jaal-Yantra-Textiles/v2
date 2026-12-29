@@ -2,6 +2,7 @@ import { Badge, Button, Container, Heading, Text } from "@medusajs/ui"
 import { useTranslation } from "react-i18next"
 import { Link } from "react-router-dom"
 
+import { SectionSkeleton } from "../../../../components/common/skeleton"
 import { usePartnerDesignInventory } from "../../../../hooks/api/partner-design-inventory"
 import { PartnerDesign } from "../../../../hooks/api/partner-designs"
 import { useDesignEstimateRequests } from "../../../../hooks/api/partner-estimate-requests"
@@ -82,7 +83,8 @@ export const useDesignNextStep = (design: PartnerDesign) => {
 export const DesignNextStepSection = ({ design }: { design: PartnerDesign }) => {
   const { t } = useTranslation()
   const next = useDesignNextStep(design)
-  if (next.isPending) return null
+  // The hook stays pending for someone who does not own the design: nothing is coming.
+  if (next.isPending) return design.is_owner ? <SectionSkeleton rows={1} /> : null
   const { step, milestones } = next
 
   return (
