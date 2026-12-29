@@ -93,6 +93,19 @@ export const GET = async (req: MedusaRequest, res: MedusaResponse) => {
     )
   }
 
+  if (collection.status === "canceled") {
+    return sendHtml(
+      res,
+      410,
+      buildStripePaymentPageHtml({
+        state: "unavailable",
+        title: "Payment link",
+        message:
+          "This order has changed, so this link no longer works. Please use the newest payment link we emailed you.",
+      })
+    )
+  }
+
   /**
    * Paid is a first-class page, not a 404 — the same rule the balance page
    * follows. A buyer who pays and then reopens the link must be told the money

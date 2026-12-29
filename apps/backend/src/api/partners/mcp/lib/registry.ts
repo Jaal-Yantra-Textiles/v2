@@ -2508,8 +2508,10 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
     description: "List returns for the partner's sales channel (optionally filtered by order_id).",
     method: "GET",
     path: "/partners/returns",
-    queryParams: ["order_id"],
+    queryParams: ["order_id", "limit", "offset"],
     inputSchema: obj({
+      limit: PAGINATION.limit,
+      offset: PAGINATION.offset,
       order_id: STR("Filter to returns for a specific order id."),
     }),
   },
@@ -2526,7 +2528,8 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
     description: "List order claims for the partner's sales channel.",
     method: "GET",
     path: "/partners/claims",
-    inputSchema: obj({}),
+    queryParams: ["order_id", "limit", "offset"],
+    inputSchema: obj({ order_id: STR("Only those of one order."), limit: PAGINATION.limit, offset: PAGINATION.offset }),
   },
   {
     name: "get_claim",
@@ -2541,7 +2544,8 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
     description: "List order exchanges for the partner's sales channel.",
     method: "GET",
     path: "/partners/exchanges",
-    inputSchema: obj({}),
+    queryParams: ["order_id", "limit", "offset"],
+    inputSchema: obj({ order_id: STR("Only those of one order."), limit: PAGINATION.limit, offset: PAGINATION.offset }),
   },
   {
     name: "get_exchange",
@@ -4425,14 +4429,22 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
   {
     name: "delete_campaign",
     description:
-      "Delete a campaign. Its coupons are not deleted.",
+      "Delete a campaign. Its coupons are taken out of it and stay. If the campaign has a budget or dates, its coupons would then have no limit, so ask the partner first and pass their answer in `coupons`; without it nothing is deleted. Sensitive.",
     method: "DELETE",
     path: "/partners/campaigns/:id",
     pathParams: ["id"],
     write: true,
+    sensitive: true,
+    previewPath: "/partners/campaigns/:id",
+    queryParams: ["coupons"],
     inputSchema: obj(
       {
         id: STR("Campaign id."),
+        coupons: {
+          type: "string",
+          enum: ["keep", "stop"],
+          description: "keep: the coupons go on working with no budget or dates. stop: they are switched off.",
+        },
       },
       ["id"]
     ),
@@ -4440,7 +4452,7 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
   {
     name: "set_campaign_coupons",
     description:
-      "Put this store's coupons into a campaign, or take them out. Sensitive: the campaign's dates and budget then apply to them.",
+      "Put this store's coupons into a campaign, or take them out. Sensitive: inside, the campaign's dates and budget apply to them; taken out, they have no limit.",
     method: "POST",
     path: "/partners/campaigns/:id/promotions",
     pathParams: ["id"],
@@ -5100,8 +5112,8 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
     description: "List stock reservations (quantity held against orders), paginated.",
     method: "GET",
     path: "/partners/reservations",
-    queryParams: ["q", "limit", "offset"],
-    inputSchema: obj({ ...PAGINATION }),
+    queryParams: ["q", "limit", "offset", "line_item_id"],
+    inputSchema: obj({ ...PAGINATION, line_item_id: STR("Only what is held for this order line.") }),
   },
   {
     name: "get_reservation",
@@ -5118,9 +5130,10 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
     method: "POST",
     path: "/partners/reservations",
     write: true,
-    bodyParams: ["inventory_item_id", "location_id", "quantity", "description"],
+    bodyParams: ["inventory_item_id", "location_id", "quantity", "line_item_id", "description"],
     inputSchema: obj(
       {
+        line_item_id: STR("Optional. The order line this stock is held for (list_reservations shows what is held already)."),
         inventory_item_id: STR("Inventory item to reserve from."),
         location_id: STR("Stock location id (the store's default_location_id)."),
         quantity: INT("Quantity to reserve (> 0)."),

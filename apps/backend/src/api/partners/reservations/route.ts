@@ -1,6 +1,8 @@
 import { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/http"
-import { Modules, MedusaError } from "@medusajs/framework/utils"
+import { ContainerRegistrationKeys, Modules, MedusaError } from "@medusajs/framework/utils"
+import { createReservationsWorkflow } from "@medusajs/medusa/core-flows"
 
+import { assertNotWorkOrder, validatePartnerOrderOwnership } from "../helpers"
 import { applyReservationListFilters } from "./list-filters"
 import { assertPartnerCanReserveAt, partnerReservableLocationIds } from "./reservation-scope"
 
@@ -8,7 +10,7 @@ import { assertPartnerCanReserveAt, partnerReservableLocationIds } from "./reser
  * GET /partners/reservations
  *
  * List reservation items scoped to the partner's stock locations.
- * Accepts: q, limit, offset, inventory_item_id[], location_id[]
+ * Accepts: q, limit, offset, inventory_item_id[], line_item_id[]
  */
 export const GET = async (
   req: AuthenticatedMedusaRequest,
@@ -48,6 +50,12 @@ export const GET = async (
     filters.inventory_item_id = Array.isArray(inventoryItemId)
       ? inventoryItemId
       : [inventoryItemId]
+  }
+
+  // Optional: what is held for these order lines (the order page asks this).
+  const lineItemId = req.query.line_item_id
+  if (lineItemId) {
+    filters.line_item_id = Array.isArray(lineItemId) ? lineItemId : [lineItemId]
   }
 
   // Fetch the FULL partner-scoped set, then apply `q` + pagination in-app.
@@ -91,7 +99,9 @@ export const POST = async (
     inventory_item_id: string
     location_id: string
     quantity: number
-    description?: string
+    line_item_id?: string | null
+    description?: string | null
+    metadata?: Record<string, unknown> | null
   }
 
   if (!body.inventory_item_id || !body.location_id || body.quantity == null) {
@@ -100,6 +110,10 @@ export const POST = async (
       "inventory_item_id, location_id, and quantity are required"
     )
   }
+  if (!(body.quantity > 0)) {
+    throw new MedusaError(MedusaError.Types.INVALID_DATA, "quantity must be more than 0")
+  }
+  if (body.line_item_id) await assertLineIsPartners(req, body.line_item_id)
 
   // Fail closed: the location must be one of this partner's (store locations
   // or home warehouse) and the item must be stocked there. Previously a
@@ -111,13 +125,34 @@ export const POST = async (
     inventoryItemId: body.inventory_item_id,
   })
 
-  const inventoryService = req.scope.resolve(Modules.INVENTORY) as any
-  const reservation = await inventoryService.createReservationItems({
-    inventory_item_id: body.inventory_item_id,
-    location_id: body.location_id,
-    quantity: body.quantity,
-    description: body.description,
+  const { result } = await createReservationsWorkflow(req.scope).run({
+    input: {
+      reservations: [
+        {
+          inventory_item_id: body.inventory_item_id,
+          location_id: body.location_id,
+          quantity: body.quantity,
+          line_item_id: body.line_item_id ?? undefined,
+          description: body.description ?? undefined,
+          metadata: body.metadata ?? undefined,
+        },
+      ],
+    },
   })
 
-  res.status(201).json({ reservation })
+  res.status(201).json({ reservation: result[0] })
+}
+
+/** Stock may be held for a line only when that line is on one of the partner's own shop orders. */
+async function assertLineIsPartners(req: AuthenticatedMedusaRequest, lineItemId: string): Promise<void> {
+  const query = req.scope.resolve(ContainerRegistrationKeys.QUERY)
+  const { data } = await query.graph({
+    entity: "order_item",
+    fields: ["order_id"],
+    filters: { item_id: lineItemId } as any,
+  })
+  const orderId = (data?.[0] as any)?.order_id
+  if (!orderId) throw new MedusaError(MedusaError.Types.NOT_FOUND, "Order not found")
+  await validatePartnerOrderOwnership(req.auth_context, orderId, req.scope)
+  await assertNotWorkOrder(orderId, req.scope)
 }

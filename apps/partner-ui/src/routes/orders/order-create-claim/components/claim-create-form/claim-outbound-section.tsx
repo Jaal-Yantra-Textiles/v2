@@ -1,11 +1,10 @@
 import {
   AdminClaim,
-  AdminInventoryLevel,
   AdminOrder,
   AdminOrderPreview,
 } from "@medusajs/types"
 import { Alert, Button, Heading, Text, toast } from "@medusajs/ui"
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo } from "react"
 import { useFieldArray, UseFormReturn } from "react-hook-form"
 import { useTranslation } from "react-i18next"
 
@@ -24,7 +23,7 @@ import {
   useRemoveClaimOutboundItem,
   useUpdateClaimOutboundItems,
 } from "../../../../../hooks/api/claims"
-import { sdk } from "../../../../../lib/client"
+import { useVariantStockLevels } from "../../../../../hooks/api/product-variants"
 import { OutboundShippingPlaceholder } from "../../../common/placeholders"
 import { AddClaimOutboundItemsTable } from "../add-claim-outbound-items-table"
 import { ClaimOutboundItem } from "./claim-outbound-item"
@@ -32,7 +31,6 @@ import { ItemPlaceholder } from "./item-placeholder"
 import { CreateClaimSchemaType } from "./schema"
 import { useOrderShippingOptions } from "../../../../../hooks/api/orders"
 import { getFormattedShippingOptionLocationName } from "../../../../../lib/shipping-options"
-import { ExtendedVariant } from "../../../../product-variants/product-variant-detail/constants"
 
 type ClaimOutboundSectionProps = {
   order: AdminOrder
@@ -53,9 +51,6 @@ export const ClaimOutboundSection = ({
   const { t } = useTranslation()
 
   const { setIsOpen } = useStackedModal()
-  const [inventoryMap, setInventoryMap] = useState<
-    Record<string, AdminInventoryLevel[]>
-  >({})
 
   /**
    * HOOKS
@@ -232,6 +227,10 @@ export const ClaimOutboundSection = ({
     }
   }
 
+  const inventoryMap = useVariantStockLevels(
+    outboundItems.map((item) => item?.variant_id)
+  )
+
   const showLevelsWarning = useMemo(() => {
     if (!locationId) {
       return false
@@ -259,41 +258,6 @@ export const ClaimOutboundSection = ({
 
     return !allItemsHaveLocation
   }, [outboundItems, inventoryMap, locationId])
-
-  useEffect(() => {
-    // TODO: Ensure inventory validation occurs correctly
-    const getInventoryMap = async () => {
-      const ret: Record<string, AdminInventoryLevel[]> = {}
-
-      if (!outboundItems.length) {
-        return ret
-      }
-
-      const variantIds = outboundItems
-        .map((item) => item?.variant_id)
-        .filter(Boolean) as string[]
-
-      const variants = (
-        await sdk.client.fetch<any>("/partners/product-variants", {
-          method: "GET",
-          query: {
-            id: variantIds,
-            fields: "*inventory.location_levels",
-          },
-        })
-      ).variants as ExtendedVariant[]
-
-      variants.forEach((variant) => {
-        ret[variant.id] = variant.inventory?.[0]?.location_levels || []
-      })
-
-      return ret
-    }
-
-    getInventoryMap().then((map) => {
-      setInventoryMap(map)
-    })
-  }, [outboundItems])
 
   return (
     <div>

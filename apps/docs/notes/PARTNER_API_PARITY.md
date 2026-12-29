@@ -167,7 +167,8 @@ One section per partner module. Status: ✅ matches admin / ⚠️ drift identif
   - A campaign or promotion that is not the partner's reads as `404`. One foreign promotion refuses the whole request.
   - `?fields=` is limited to `PARTNER_CAMPAIGN_FIELDS`, and a campaign's `promotions` holds the partner's own only.
   - `/partners/promotions` accepts `campaign_id` for an own campaign (it used to be refused). A campaign JYT put the coupon in is hidden.
-- **Same as admin, worth knowing:** `campaign_identifier` is unique across the whole server, so two partners cannot both use `SUMMER`. Deleting a campaign leaves its promotions in place.
+- **`campaign_identifier` belongs to the partner:** it is stored with a hidden per-partner prefix (`src/lib/partner-campaign-identifier.ts`), so two partners can both use `SUMMER`. Every answer, filter and error shows the plain name.
+- **Delete detaches its coupons:** they keep working as plain coupons. When the campaign's budget or dates limited them, `DELETE` answers `400` until the caller adds `?coupons=keep` (no limit from now on) or `?coupons=stop` (switched off).
 
 ### Draft order edit
 
@@ -193,6 +194,30 @@ One section per partner module. Status: ✅ matches admin / ⚠️ drift identif
 - **Intentional divergences:**
   - Only the store's own shipping options. Negative prices and quantities are `400`, on the older item routes too.
   - Adding or changing items or shipping is refused (`not_allowed`) on an order with a deposit and balance: confirming an edit does not move the payment schedule, so the balance would ask for the old amount. This covers the older item routes too. Undoing a staged change is allowed.
+
+### Return, claim and exchange
+
+- **Status:** aligned, on admin's bodies, envelopes and errors
+- **Admin source:** `@medusajs/medusa/dist/api/admin/{returns,claims,exchanges}/`
+- **Partner source:** `apps/backend/src/api/partners/{returns,claims,exchanges}/`, all handled in `src/api/partners/lib/order-rma.ts`
+- **Paths that keep their partner name** (the phone apps use them):
+
+| Admin | Partner |
+|---|---|
+| `returns/:id/request-items`, `shipping-method` | `returns/:id/items`, `shipping` |
+| `DELETE returns/:id/request`, `DELETE returns/:id/receive` | `POST returns/:id/request/cancel`, `POST returns/:id/receive/cancel` |
+| `claims/:id/inbound/items`, `inbound/shipping-method`, `outbound/items`, `outbound/shipping-method` | `claims/:id/inbound-items`, `inbound-shipping`, `outbound-items`, `outbound-shipping` |
+| the same four under `exchanges/:id` | the same four names under `exchanges/:id` |
+| `DELETE claims/:id/request`, `DELETE exchanges/:id/request` | `POST .../request/cancel` |
+
+- **Scoping:** the record in the path must be on the partner's own shop order (`404`). Every line, variant, location, shipping option and staged action in the body or path is checked too. The checked ids are written after the body, so an id in the body never replaces one.
+- **Refused on purpose:** negative amounts, and claims or exchanges on an order with a deposit and a balance.
+- **Money:** none of these routes charges or refunds. They change what the order comes to; a refund is `POST /partners/payments/:id/refund`, and extra is asked for with a payment link.
+- **Like admin, worth knowing:** a confirmed exchange does not hold stock for the replacement; a claim does.
+
+### Payment link after an order edit
+
+No admin counterpart. When a confirmed edit (partner or admin) changes what the buyer owes and an unpaid payment link was already shared, `src/lib/payments/order-link-refresh.ts` closes that link and sends one for the new amount. The outcome is on `payment_collections[].metadata`: `payment_link` (sent, or why not), `payment_link_replaced`, and `payment_link_late` for money that still arrived on a closed link. `GET /partners/orders/:id` returns them and the portal shows them.
 
 ### Product / Product Variant
 

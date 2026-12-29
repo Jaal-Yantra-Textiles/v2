@@ -10,6 +10,7 @@ import {
   listStoreProductIds,
   presentPromotion,
 } from "../../../lib/partner-promotions"
+import { storeCampaignIdentifier, withPlainIdentifiers } from "../../../lib/partner-campaign-identifier"
 import { linkCampaignToPartner, listPartnerCampaignIds } from "../../../lib/partner-campaigns"
 import { getPartnerSalesChannelId } from "../helpers"
 import { partnerIdOf } from "./helpers"
@@ -36,7 +37,7 @@ export const GET = async (req: AuthenticatedMedusaRequest, res: MedusaResponse) 
   })
   const ownCampaigns = new Set(await listPartnerCampaignIds(req.scope, partnerId))
   res.json({
-    promotions: (data || []).map((p: any) => presentPromotion(p, ownCampaigns)),
+    promotions: (data || []).map((p: any) => presentPromotion(p, ownCampaigns, partnerId)),
     count: metadata?.count ?? (data || []).length,
     offset: metadata?.skip ?? skip,
     limit: metadata?.take ?? take,
@@ -56,9 +57,11 @@ export const POST = async (req: AuthenticatedMedusaRequest<any>, res: MedusaResp
     ownCampaigns
   )
 
-  const { result } = await createPromotionsWorkflow(req.scope).run({
-    input: { promotionsData: [body], additional_data },
-  })
+  // A campaign made along with the coupon is named per partner like any other.
+  const named = rest.campaign ? { ...body, campaign: storeCampaignIdentifier(partnerId, rest.campaign) } : body
+  const { result } = await withPlainIdentifiers(partnerId, () =>
+    createPromotionsWorkflow(req.scope).run({ input: { promotionsData: [named], additional_data } })
+  )
   const created = (result as any[])[0]
 
   // Made in the same call as the coupon, so it is this partner's campaign too.
@@ -83,5 +86,5 @@ export const POST = async (req: AuthenticatedMedusaRequest<any>, res: MedusaResp
   }
 
   const promotion = await refetchPromotion(created.id, req.scope, req.queryConfig.fields)
-  res.status(200).json({ promotion: presentPromotion(promotion as any, ownCampaigns) })
+  res.status(200).json({ promotion: presentPromotion(promotion as any, ownCampaigns, partnerId) })
 }

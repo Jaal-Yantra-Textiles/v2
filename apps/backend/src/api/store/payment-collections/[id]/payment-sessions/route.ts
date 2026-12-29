@@ -22,7 +22,7 @@ import { saveCardSessionData } from "../../../../../lib/payments/save-card-inten
 import { stripReservedPayuSessionKeys } from "../../../../../lib/payments/payu-session-reserved-keys"
 import { ensureCartPaymentCollection } from "../../../../../lib/payments/ensure-cart-collection"
 import { syncCodFeeForSession } from "../../../../../lib/cod/cod-fee"
-import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
+import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils"
 
 const DEFAULT_FIELDS = ["id", "currency_code", "amount", "*payment_sessions"]
 
@@ -57,6 +57,8 @@ export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
     provider_id: string
     data?: Record<string, unknown>
   }
+
+  await assertLinkOpen(req, collectionId)
 
   let context: Record<string, unknown> | undefined
   const pid = String(provider_id || "")
@@ -177,6 +179,22 @@ export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
   })
 
   res.status(200).json({ payment_collection: paymentCollection })
+}
+
+/** A payment link replaced after an order edit takes no new payment. */
+async function assertLinkOpen(req: MedusaRequest, collectionId: string) {
+  const query: any = req.scope.resolve(ContainerRegistrationKeys.QUERY)
+  const { data } = await query.graph({
+    entity: "payment_collection",
+    filters: { id: collectionId },
+    fields: ["id", "status"],
+  })
+  if (data?.[0]?.status === "canceled") {
+    throw new MedusaError(
+      MedusaError.Types.NOT_ALLOWED,
+      "This payment link no longer works. Please use the newest one we sent you."
+    )
+  }
 }
 
 async function cartIdForCollection(

@@ -70,6 +70,14 @@ export async function assertOnOrder(
   if (!(data?.[0]?.[relation] ?? []).some((r: any) => r?.id === id)) throw missing(label)
 }
 
+/** Every line named in a body must be on this order now. */
+export async function assertItemsOnOrder(container: MedusaContainer, orderId: string, itemIds: string[]): Promise<void> {
+  const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
+  const { data } = await query.graph({ entity: "order", fields: ["id", "items.id"], filters: { id: orderId } })
+  const on = new Set((data?.[0]?.items ?? []).map((i: any) => i?.id))
+  if (itemIds.some((id) => !on.has(id))) throw missing("Item")
+}
+
 /** An action named in the path must be part of this order's OPEN edit. */
 export async function assertActionOnOpenEdit(
   container: MedusaContainer,
@@ -116,7 +124,7 @@ export async function assertEditKeepsBalance(container: MedusaContainer, orderId
   if (await schedules.findByOrderId(orderId)) {
     throw new MedusaError(
       MedusaError.Types.NOT_ALLOWED,
-      "This order is paid in a deposit and a balance. Changing its items or shipping would leave the balance asking for the old amount, so ask JYT to make this change."
+      "This order has a deposit and a balance, and the balance would still ask for the old amount after a change, so ask JYT to edit it."
     )
   }
 }

@@ -883,6 +883,26 @@ export function getPartnerRouteMap(): RouteObject[] {
                         import("../../routes/orders/order-create-return"),
                     },
                     {
+                      path: "returns/:return_id/receive",
+                      lazy: () =>
+                        import("../../routes/orders/order-receive-return"),
+                    },
+                    {
+                      path: "claims",
+                      lazy: () =>
+                        import("../../routes/orders/order-create-claim"),
+                    },
+                    {
+                      path: "exchanges",
+                      lazy: () =>
+                        import("../../routes/orders/order-create-exchange"),
+                    },
+                    {
+                      path: "allocate-items",
+                      lazy: () =>
+                        import("../../routes/orders/order-allocate-items"),
+                    },
+                    {
                       path: "edits",
                       lazy: () =>
                         import("../../routes/orders/order-create-edit"),

@@ -28,6 +28,7 @@ import { partnerBillIdFromLinkRef, settlePartnerBillFromPayu } from "../../../..
 import { planCartCollection } from "../../../../lib/payments/deposit-collection"
 import { PAYMENT_SCHEDULE_MODULE } from "../../../../modules/payment_schedule"
 import {
+  alertUnmatchedPayuPayment,
   isExtraPayment,
   PAYU_CLAIMED_TXNIDS_KEY,
   PAYU_COMPLETED_TXNID_KEY,
@@ -64,6 +65,35 @@ export async function processPayuLinkWebhook(
   const cartId = String(payload.udf1 || "")
   const txnid = String(payload.txnid || "")
 
+  // 1) Primary re-verification: classic verify_payment (needs only key+salt+txnid).
+  const verify =
+    deps.verifyTransaction ??
+    (async (id: string, min?: number) => {
+      const key = process.env.PAYU_MERCHANT_KEY
+      const salt = process.env.PAYU_MERCHANT_SALT
+      if (!key || !salt || !id) return null
+      return verifyPayuTransaction({
+        key,
+        salt,
+        mode: process.env.PAYU_MODE,
+        txnid: id,
+        minAmount: min,
+      })
+    })
+
+  /**
+   * The webhook names nothing we can settle (no reference at all, or a record
+   * that is gone or not asking for money). If PayU really took the money, staff
+   * must know. PayU not answering is not a yes, so it says nothing then.
+   */
+  const unmatched = async (reason: string): Promise<ProcessResult> => {
+    if (txnid) {
+      const answer = await verify(txnid, undefined, cartId).catch(() => null)
+      await alertUnmatchedPayuPayment(scope, { claimed: cartId || null, txnid, verified: answer })
+    }
+    return { completed: false, order_id: null, reason }
+  }
+
   // #2732 — a producer's PURCHASE BILL link carries `pbill:<payment id>`:
   // no cart either; the bill's supplier orders are sent once it is verified.
   const billPaymentId = billPaymentIdFromLinkRef(payload.udf1)
@@ -71,6 +101,7 @@ export async function processPayuLinkWebhook(
     const settled = await settlePurchaseBillPayment(scope, billPaymentId, payload, {
       verifyTransaction: deps.verifyTransaction,
     })
+    if (settled.reason === "payment_not_found") return unmatched(settled.reason)
     return { completed: settled.settled, order_id: null, reason: settled.reason }
   }
 
@@ -80,6 +111,7 @@ export async function processPayuLinkWebhook(
     const settled = await settlePartnerBillFromPayu(scope, partnerBillId, payload, {
       verifyTransaction: deps.verifyTransaction,
     })
+    if (settled.reason === "bill_not_found") return unmatched(settled.reason)
     return { completed: settled.settled, order_id: null, reason: settled.reason }
   }
 
@@ -90,6 +122,9 @@ export async function processPayuLinkWebhook(
     const settled = await settlePayuBalance(scope, balanceScheduleId, payload, {
       verifyTransaction: deps.verifyTransaction,
     })
+    if (["schedule_not_found", "no_order", "balance_not_due"].includes(settled.reason)) {
+      return { ...(await unmatched(settled.reason)), order_id: settled.order_id }
+    }
     return { completed: settled.settled, order_id: settled.order_id, reason: settled.reason }
   }
 
@@ -104,7 +139,7 @@ export async function processPayuLinkWebhook(
   }
 
   if (!cartId) {
-    return { completed: false, order_id: null, reason: "no_cart_id" }
+    return unmatched("no_cart_id")
   }
 
   const { data: carts } = await query.graph({
@@ -120,7 +155,7 @@ export async function processPayuLinkWebhook(
   })
   const cart = carts?.[0] as any
   if (!cart) {
-    return { completed: false, order_id: null, reason: "cart_not_found" }
+    return unmatched("cart_not_found")
   }
   /**
    * The payment must cover what was DUE: the deposit on a quote cart (#1451),
@@ -143,30 +178,17 @@ export async function processPayuLinkWebhook(
     /* fall back to the cart total */
   }
 
-  // 1) Primary re-verification: classic verify_payment (needs only key+salt+txnid).
-  const verify =
-    deps.verifyTransaction ??
-    (async (id: string, min?: number) => {
-      const key = process.env.PAYU_MERCHANT_KEY
-      const salt = process.env.PAYU_MERCHANT_SALT
-      if (!key || !salt || !id) return null
-      return verifyPayuTransaction({
-        key,
-        salt,
-        mode: process.env.PAYU_MODE,
-        txnid: id,
-        minAmount: min,
-      })
-    })
-
   let paid = false
   let verified: VerifyResult | null = null
+  // PayU's answer when it says the money was for something else, or not for what.
+  let elsewhere: VerifyResult | null = null
   try {
     const v = await verify(txnid, minAmount, cartId)
     if (v && v.status === "success" && !verifiedTxnIsFor(v, cartId)) {
       // 🔴 A real payment, but PayU says it was for something else: it never
       // completes (or flags) THIS cart. The link's own invoice is checked below.
       logger.warn(`[PayU Webhook] txn ${txnid} was not paid for cart ${cartId}; not counting it`)
+      elsewhere = v
     } else {
       verified = v
       if (v?.paid) paid = true
@@ -241,6 +263,7 @@ export async function processPayuLinkWebhook(
       })
       return { completed: false, order_id: null, reason: "paid_short" }
     }
+    await alertUnmatchedPayuPayment(scope, { claimed: cartId, txnid, verified: elsewhere })
     return { completed: false, order_id: null, reason: "not_verified" }
   }
 
@@ -256,6 +279,13 @@ export async function processPayuLinkWebhook(
     ...((cart.payment_collection?.payment_sessions ?? []) as any[]).map((ps) => ps?.data?.txnid),
   ]
   const flagExtra = async () => {
+    // 🔴 Only the invoice vouched for this cart, and it was paid by the payment
+    // that completed it. PayU did not tie THIS txn to the cart, so nothing goes
+    // on the cart; staff hear of it only if PayU says it is real money.
+    if (!verified?.paid) {
+      await alertUnmatchedPayuPayment(scope, { claimed: cartId, txnid, verified: elsewhere })
+      return { completed: false, order_id: null, reason: "extra_payment" } as ProcessResult
+    }
     await recordPayuPaymentIssue(scope, cartId, {
       kind: "extra",
       txnid,

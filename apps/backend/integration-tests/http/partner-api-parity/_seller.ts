@@ -110,7 +110,24 @@ export async function makeSeller(api: any, adminHeaders: Record<string, any>, ta
     (await api.post("/partners/campaigns", { name: "Festive", campaign_identifier: `fest-${Math.random().toString(36).slice(2, 10)}`, ...body }, auth)).data
       .campaign
 
-  return { auth, partnerId: partnerRes.data.partner.id as string, storeId: store.store.id as string, optionId, makeOption, variantId, makeDraft, makeOrder, makeCoupon, makeCampaign }
+  /** An order for 2 × 1000, paid in full and delivered: something that can come back. */
+  const makeDelivered = async () => {
+    const id = await makeOrder()
+    const read = async () =>
+      (await api.get(`/admin/orders/${id}?fields=id,*summary,*items,*payment_collections,*fulfillments`, adminHeaders)).data.order
+    let order = await read()
+    const pc =
+      order.payment_collections[0]?.id ??
+      (await api.post("/admin/payment-collections", { order_id: id, amount: order.summary.pending_difference }, adminHeaders)).data.payment_collection.id
+    await api.post(`/admin/payment-collections/${pc}/mark-as-paid`, { order_id: id }, adminHeaders)
+    const line = order.items[0].id as string
+    await api.post(`/admin/orders/${id}/fulfillments`, { location_id: store.location.id, items: [{ id: line, quantity: 2 }] }, adminHeaders)
+    order = await read()
+    await api.post(`/admin/orders/${id}/fulfillments/${order.fulfillments[0].id}/mark-as-delivered`, {}, adminHeaders)
+    return { id, line }
+  }
+
+  return { auth, makeDelivered, locationId: store.location.id as string, partnerId: partnerRes.data.partner.id as string, storeId: store.store.id as string, optionId, makeOption, variantId, makeDraft, makeOrder, makeCoupon, makeCampaign }
 }
 
 export type Seller = Awaited<ReturnType<typeof makeSeller>>

@@ -329,6 +329,11 @@ export async function ensureStripeSessionForCollection(
     return { collection: null, session: null, created: false }
   }
 
+  // A replaced link takes no more money (see order-link-refresh).
+  if (collection.status === "canceled") {
+    return { collection, session: null, created: false }
+  }
+
   const existing = pickStripeSession(collection)
   if (existing && !isStaleStripeSession(collection, existing)) {
     return { collection, session: existing, created: false }

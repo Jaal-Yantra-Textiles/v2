@@ -12,7 +12,7 @@ const ownCampaignIds = async (req: AuthenticatedMedusaRequest) =>
 export const GET = async (req: AuthenticatedMedusaRequest, res: MedusaResponse) => {
   const { id } = await assertPartnerOwnsPromotion(req.scope, partnerIdOf(req), req.params.id)
   const promotion = await refetchPromotion(id, req.scope, req.queryConfig.fields)
-  res.status(200).json({ promotion: presentPromotion(promotion as any, await ownCampaignIds(req)) })
+  res.status(200).json({ promotion: presentPromotion(promotion as any, await ownCampaignIds(req), partnerIdOf(req)) })
 }
 
 export const POST = async (req: AuthenticatedMedusaRequest<any>, res: MedusaResponse) => {
@@ -24,7 +24,7 @@ export const POST = async (req: AuthenticatedMedusaRequest<any>, res: MedusaResp
     input: { promotionsData: [{ id, ...fencePromotionUpdate(rest, await ownCampaignIds(req)) }], additional_data },
   })
   const promotion = await refetchPromotion(id, req.scope, req.queryConfig.fields)
-  res.status(200).json({ promotion: presentPromotion(promotion as any, await ownCampaignIds(req)) })
+  res.status(200).json({ promotion: presentPromotion(promotion as any, await ownCampaignIds(req), partnerIdOf(req)) })
 }
 
 export const DELETE = async (req: AuthenticatedMedusaRequest, res: MedusaResponse) => {

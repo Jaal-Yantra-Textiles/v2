@@ -321,6 +321,26 @@ export const useMarkOrderFulfillmentAsDelivered = (
   })
 }
 
+/** Email the buyer a link for what the order still owes (made if there is none). */
+export const useSendOrderPaymentLink = (
+  orderId: string,
+  options?: UseMutationOptions<{ sent: boolean; to: string }, FetchError, void>
+) => {
+  return useMutation({
+    mutationFn: () =>
+      sdk.client.fetch<{ sent: boolean; to: string }>(
+        `/partners/orders/${orderId}/payment-link`,
+        { method: "POST", body: { confirm: true } }
+      ),
+    ...options,
+    onSuccess: (data, variables, onMutateResult, context) => {
+      queryClient.invalidateQueries({ queryKey: ordersQueryKeys.details() })
+
+      options?.onSuccess?.(data, variables, onMutateResult, context)
+    },
+  })
+}
+
 export const useCancelOrder = (
   orderId: string,
   options?: UseMutationOptions<HttpTypes.AdminOrderResponse, FetchError, void>

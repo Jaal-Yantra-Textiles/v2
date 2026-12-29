@@ -1,18 +1,4 @@
-import { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/http"
-import { cancelReturnReceiveWorkflow } from "@medusajs/medusa/core-flows"
-import { validatePartnerOrderEntityOwnership } from "../../../../helpers"
+import { discardReceive } from "../../../../lib/order-rma"
 
-export const POST = async (
-  req: AuthenticatedMedusaRequest,
-  res: MedusaResponse
-) => {
-  await validatePartnerOrderEntityOwnership(req.auth_context, "return", req.params.id, req.scope)
-
-  const { result } = await cancelReturnReceiveWorkflow(req.scope).run({
-    input: {
-      return_id: req.params.id,
-    },
-  })
-
-  res.json({ return: result })
-}
+/** Admin's DELETE /receive. */
+export const POST = discardReceive

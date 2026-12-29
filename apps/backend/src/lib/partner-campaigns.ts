@@ -1,8 +1,14 @@
 import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/framework/utils"
 import type { MedusaContainer } from "@medusajs/framework/types"
+import {
+  addOrRemoveCampaignPromotionsWorkflow,
+  deleteCampaignsWorkflow,
+  updatePromotionsWorkflow,
+} from "@medusajs/medusa/core-flows"
 
 import PartnerCampaignLink from "../links/partner-campaign"
 import { PARTNER_MODULE } from "../modules/partner"
+import { showCampaignIdentifier, storeIdentifierFilters } from "./partner-campaign-identifier"
 import { listPartnerPromotionIds, presentPromotion } from "./partner-promotions"
 
 /**
@@ -136,9 +142,90 @@ export async function readPartnerCampaigns(
   const { data, metadata } = await query.graph({
     entity: "campaign",
     fields: nested ? [...new Set([...input.fields, "promotions.id"])] : input.fields,
-    filters: { ...(input.filters || {}), id: input.ids },
+    filters: { ...storeIdentifierFilters(partnerId, input.filters || {}), id: input.ids },
     ...(input.pagination ? { pagination: input.pagination } : {}),
   })
   const own = nested ? new Set(await listPartnerPromotionIds(container, partnerId)) : new Set<string>()
-  return { campaigns: (data || []).map((c: any) => presentCampaign(c, own)), metadata }
+  return {
+    campaigns: (data || []).map((c: any) => showCampaignIdentifier(partnerId, presentCampaign(c, own))),
+    metadata,
+  }
+}
+
+/** What happens to the coupons of a campaign that is deleted. */
+export type CouponsOnDelete = "keep" | "stop"
+
+/**
+ * PURE — does this campaign hold its coupons back? Only then does taking a
+ * coupon out of it change what a buyer can do. A start date already passed no
+ * longer limits anything; an end date does even when passed, because it is
+ * what keeps the coupon switched off.
+ */
+export function campaignLimits(
+  campaign: { starts_at?: any; ends_at?: any; budget?: { limit?: any } | null },
+  now: Date = new Date()
+): boolean {
+  if (campaign.ends_at) return true
+  if (campaign.starts_at && new Date(campaign.starts_at) > now) return true
+  return campaign.budget?.limit !== null && campaign.budget?.limit !== undefined
+}
+
+/**
+ * Delete a campaign without leaving its coupons pointing at it.
+ *
+ * Core soft-deletes the campaign and leaves `campaign_id` on every coupon. They
+ * keep working, but the budget and dates are gone with the campaign: even a
+ * coupon from an ended campaign comes back to life, with no limit. Here they
+ * are taken out first, and when the campaign limited them the partner chooses:
+ * `keep` them working, or `stop` them (inactive). With no choice given nothing
+ * is deleted.
+ */
+export async function deletePartnerCampaign(
+  container: MedusaContainer,
+  partnerId: string,
+  campaignId: string,
+  coupons?: CouponsOnDelete
+): Promise<void> {
+  const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
+  const { data } = await query.graph({
+    entity: "campaign",
+    fields: ["id", "starts_at", "ends_at", "budget.limit", "promotions.id", "promotions.status"],
+    filters: { id: campaignId },
+  })
+  const campaign = data?.[0]
+  if (!campaign) throw notFound(campaignId)
+
+  const inside: Array<{ id: string; status: string }> = (campaign.promotions || []).filter(Boolean)
+  const ids = inside.map((p) => p.id)
+  if (ids.length) {
+    const own = new Set(await listPartnerPromotionIds(container, partnerId))
+    if (ids.some((id) => !own.has(id))) {
+      throw new MedusaError(
+        MedusaError.Types.NOT_ALLOWED,
+        "This campaign has a coupon you do not manage, so ask JYT to take it out first."
+      )
+    }
+    const active = inside.filter((p) => p.status === "active").map((p) => p.id)
+    if (!coupons && campaignLimits(campaign)) {
+      throw new MedusaError(
+        MedusaError.Types.NOT_ALLOWED,
+        `This campaign's budget or dates limit ${ids.length} coupon(s). Without it they have no limit. Send coupons=keep to keep them working with no limit, or coupons=stop to switch them off.`
+      )
+    }
+    // Off before out: a coupon must never be live and without its limit in between.
+    if (coupons === "stop" && active.length) {
+      await updatePromotionsWorkflow(container).run({
+        input: { promotionsData: active.map((id) => ({ id, status: "inactive" as const })) },
+      })
+    }
+    await addOrRemoveCampaignPromotionsWorkflow(container).run({ input: { id: campaignId, remove: ids } })
+  }
+
+  try {
+    await deleteCampaignsWorkflow(container).run({ input: { ids: [campaignId] } })
+  } catch (e) {
+    // The campaign is still there, so its coupons go back under its limits.
+    if (ids.length) await addOrRemoveCampaignPromotionsWorkflow(container).run({ input: { id: campaignId, add: ids } })
+    throw e
+  }
 }

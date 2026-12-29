@@ -93,7 +93,9 @@ export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
     collectionId
   )
 
-  if (!collection) {
+  // "canceled" is a link we replaced: the page then tells the buyer to use the
+  // newest one or ask for it, as for any link that is not valid.
+  if (!collection || collection.status === "canceled") {
     res.status(404).json({ message: "This payment link is not valid." })
     return
   }

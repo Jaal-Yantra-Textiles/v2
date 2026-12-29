@@ -2,6 +2,7 @@ import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/util
 import type { MedusaContainer } from "@medusajs/framework/types"
 
 import PartnerPromotionLink from "../links/partner-promotion"
+import { showCampaignIdentifier } from "./partner-campaign-identifier"
 
 /**
  * Coupons a partner makes for their own store.
@@ -142,14 +143,20 @@ export const hideFence = <T extends { attribute?: string | null }>(rules: T[] | 
 
 /**
  * PURE — a promotion as a partner sees it. With `ownCampaignIds`, a campaign
- * that is not the partner's (ours, say) is left out too.
+ * that is not the partner's (ours, say) is left out too, and their own is shown
+ * under the identifier they typed.
  */
-export function presentPromotion<T extends Record<string, any>>(promotion: T, ownCampaignIds?: Set<string>): T {
+export function presentPromotion<T extends Record<string, any>>(
+  promotion: T,
+  ownCampaignIds?: Set<string>,
+  partnerId?: string
+): T {
   if (!promotion) return promotion
   const out: any = { ...promotion }
   if (Array.isArray(promotion.rules)) out.rules = hideFence(promotion.rules)
   if (ownCampaignIds) {
     if (promotion.campaign && !ownCampaignIds.has(promotion.campaign.id)) out.campaign = null
+    else if (promotion.campaign && partnerId) out.campaign = showCampaignIdentifier(partnerId, promotion.campaign)
     if (promotion.campaign_id && !ownCampaignIds.has(promotion.campaign_id)) out.campaign_id = null
   }
   return out

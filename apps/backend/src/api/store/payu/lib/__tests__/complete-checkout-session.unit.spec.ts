@@ -19,6 +19,8 @@ const scopeWith = (opts: {
       return { data: opts.links ?? [] }
     }
     if (entity === "cart") return { data: opts.cart ? [opts.cart] : [] }
+    // No cart: is it a payment link on an order? Not here.
+    if (entity === "payment_session") return { data: [] }
     throw new Error(`unexpected entity ${entity}`)
   })
   return {

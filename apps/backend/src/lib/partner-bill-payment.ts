@@ -3,6 +3,7 @@ import type { INotificationModuleService } from "@medusajs/framework/types"
 import * as Handlebars from "handlebars"
 
 import { createPayuLink } from "../api/admin/lib/create-payu-link"
+import { alertUnmatchedPayuPayment } from "./payments/payu-payment-issues"
 import { verifiedTxnIsFor, verifyPayuTransaction, type VerifyResult } from "../api/store/payu/lib/verify-payment"
 import { EMAIL_TEMPLATES_MODULE } from "../modules/email_templates"
 import { PARTNER_BILLING_MODULE } from "../modules/partner_billing"
@@ -315,8 +316,10 @@ export async function settlePartnerBillFromPayu(
   let paid = false
   // The txnid recorded: only one PayU tied to THIS bill (else keep the invoice reference).
   let paidTxnid: string | null = null
+  let answer: VerifyResult | null = null
   try {
     const v = await verify(txnid, expected, ref)
+    answer = v
     if (v?.paid && verifiedTxnIsFor(v, ref)) {
       paid = true
       paidTxnid = txnid || null
@@ -335,7 +338,10 @@ export async function settlePartnerBillFromPayu(
       logger?.warn?.(`[partner-bill] PayU OneAPI check error for ${bill.payment_reference}: ${e?.message ?? e}`)
     }
   }
-  if (!paid) return { settled: false, bill_id: billId, reason: "not_verified" }
+  if (!paid) {
+    await alertUnmatchedPayuPayment(container, { claimed: ref, txnid, verified: answer })
+    return { settled: false, bill_id: billId, reason: "not_verified" }
+  }
 
   if (bill.status === "void") {
     await alertAdmin(

@@ -1,7 +1,9 @@
 import type { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/http"
-import { deleteCampaignsWorkflow, updateCampaignsWorkflow } from "@medusajs/medusa/core-flows"
+import { MedusaError } from "@medusajs/framework/utils"
+import { updateCampaignsWorkflow } from "@medusajs/medusa/core-flows"
 
-import { assertPartnerOwnsCampaign, readPartnerCampaigns } from "../../../../lib/partner-campaigns"
+import { storeCampaignIdentifier, withPlainIdentifiers } from "../../../../lib/partner-campaign-identifier"
+import { assertPartnerOwnsCampaign, deletePartnerCampaign, readPartnerCampaigns } from "../../../../lib/partner-campaigns"
 import { partnerIdOf } from "../../promotions/helpers"
 
 const respond = async (req: AuthenticatedMedusaRequest, res: MedusaResponse, partnerId: string) => {
@@ -22,16 +24,28 @@ export const POST = async (req: AuthenticatedMedusaRequest<any>, res: MedusaResp
   const partnerId = partnerIdOf(req)
   await assertPartnerOwnsCampaign(req.scope, partnerId, req.params.id)
   const { additional_data, ...rest } = req.validatedBody as any
-  await updateCampaignsWorkflow(req.scope).run({
-    // The id goes last: core's update schema is not strict about extra keys.
-    input: { campaignsData: [{ ...rest, id: req.params.id }], additional_data },
-  })
+  await withPlainIdentifiers(partnerId, () =>
+    updateCampaignsWorkflow(req.scope).run({
+      // The id goes last: core's update schema is not strict about extra keys.
+      input: { campaignsData: [{ ...storeCampaignIdentifier(partnerId, rest), id: req.params.id }], additional_data },
+    })
+  )
   await respond(req, res, partnerId)
 }
 
+/**
+ * DELETE /partners/campaigns/:id. Its coupons come out and keep working as
+ * plain coupons. When the campaign limited them, `?coupons=keep|stop` has to
+ * say what becomes of them; admin's route has no such parameter.
+ */
 export const DELETE = async (req: AuthenticatedMedusaRequest, res: MedusaResponse) => {
   const { id } = req.params
-  await assertPartnerOwnsCampaign(req.scope, partnerIdOf(req), id)
-  await deleteCampaignsWorkflow(req.scope).run({ input: { ids: [id] } })
+  const partnerId = partnerIdOf(req)
+  const { coupons } = req.query
+  if (coupons !== undefined && coupons !== "keep" && coupons !== "stop") {
+    throw new MedusaError(MedusaError.Types.INVALID_DATA, "coupons must be keep or stop.")
+  }
+  await assertPartnerOwnsCampaign(req.scope, partnerId, id)
+  await deletePartnerCampaign(req.scope, partnerId, id, coupons)
   res.status(200).json({ id, object: "campaign", deleted: true })
 }

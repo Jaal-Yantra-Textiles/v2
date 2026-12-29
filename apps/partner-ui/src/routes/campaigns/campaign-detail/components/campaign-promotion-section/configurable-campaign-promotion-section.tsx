@@ -9,6 +9,7 @@ import { usePromotions } from "../../../../../hooks/api/promotions"
 import { createTableAdapter } from "../../../../../lib/table/table-adapters"
 // Registers the `promotion_method` / `promotion_status` renderers globally.
 import "../../../../promotions/promotion-list/components/promotion-list-table/promotion-list-table-renderers"
+import { removeText } from "../../../common/utils/campaign-limits"
 import { PromotionActions } from "./campaign-promotion-section"
 
 const ALLOWED_FILTERS = [
@@ -40,9 +41,7 @@ export const ConfigurableCampaignPromotionSection = ({
             title: t("campaigns.promotions.remove.title", {
               count: ids.length,
             }),
-            description: t("campaigns.promotions.remove.description", {
-              count: ids.length,
-            }),
+            description: removeText(campaign, ids.length),
             confirmText: t("actions.continue"),
             cancelText: t("actions.cancel"),
           })
@@ -53,7 +52,7 @@ export const ConfigurableCampaignPromotionSection = ({
         },
       },
     ],
-    [t, prompt, mutateAsync]
+    [t, prompt, mutateAsync, campaign]
   )
 
   const adapter = useMemo(
@@ -85,7 +84,7 @@ export const ConfigurableCampaignPromotionSection = ({
         },
         getRowHref: (row) => `/promotions/${row.id}`,
         renderRowActions: (row) => (
-          <PromotionActions promotion={row} campaignId={campaign.id} />
+          <PromotionActions promotion={row} campaign={campaign} />
         ),
         transformColumns: (columns) =>
           columns.map((column) => ({
@@ -95,7 +94,7 @@ export const ConfigurableCampaignPromotionSection = ({
               : column.filter,
           })),
       }),
-    [t, campaign.id, commands]
+    [t, campaign, commands]
   )
 
   return (

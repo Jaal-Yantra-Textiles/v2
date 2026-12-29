@@ -1,6 +1,7 @@
 import type { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import { createCampaignsWorkflow, deleteCampaignsWorkflow } from "@medusajs/medusa/core-flows"
 
+import { storeCampaignIdentifier, withPlainIdentifiers } from "../../../lib/partner-campaign-identifier"
 import {
   linkCampaignToPartner,
   listPartnerCampaignIds,
@@ -33,9 +34,11 @@ export const GET = async (req: AuthenticatedMedusaRequest, res: MedusaResponse) 
 export const POST = async (req: AuthenticatedMedusaRequest<any>, res: MedusaResponse) => {
   const partnerId = partnerIdOf(req)
   const { additional_data, ...rest } = req.validatedBody as any
-  const { result } = await createCampaignsWorkflow(req.scope).run({
-    input: { campaignsData: [rest], additional_data },
-  })
+  const { result } = await withPlainIdentifiers(partnerId, () =>
+    createCampaignsWorkflow(req.scope).run({
+      input: { campaignsData: [storeCampaignIdentifier(partnerId, rest)], additional_data },
+    })
+  )
   const id = (result as any[])[0].id as string
 
   // An unlinked campaign belongs to no one, so undo the create if the link fails.

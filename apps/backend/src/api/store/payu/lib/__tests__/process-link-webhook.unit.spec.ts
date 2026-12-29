@@ -271,8 +271,52 @@ describe("processPayuLinkWebhook — a txn completes only the cart it was paid f
     )
     expect(out).toMatchObject({ completed: false, reason: "not_verified" })
     expect(completeCart).not.toHaveBeenCalled()
-    // and it is not mistaken for a short/extra payment on THIS cart
-    expect(createNotifications).not.toHaveBeenCalled()
+    // Staff hear of it, but nothing is written on a cart PayU did not name.
+    expect(createNotifications).toHaveBeenCalledTimes(1)
+    const [[note]] = createNotifications.mock.calls[0]
+    expect(note).toMatchObject({ channel: "feed", idempotency_key: "payu-unmatched:T-other" })
+    expect(note.data.description).toContain("₹1100.00")
+    expect(note.data.description).toContain("cart_2")
+    expect(updateCarts).not.toHaveBeenCalled()
+  })
+
+  it("🔴 a completed cart whose INVOICE is paid gets nothing written for a txn PayU does not tie to it", async () => {
+    Object.assign(process.env, { PAYU_CLIENT_ID: "c", PAYU_CLIENT_SECRET: "s", PAYU_MERCHANT_ID: "m" })
+    const realFetch = global.fetch
+    global.fetch = jest.fn(async (url: any) => ({
+      json: async () =>
+        String(url).includes("token")
+          ? { access_token: "t" }
+          : { status: 0, result: { data: [{ status: "success", settledAmount: 1100, transactionId: "T-real" }] } },
+    })) as any
+    try {
+      const cart = {
+        id: "cart_1",
+        total: 1100,
+        completed_at: "2026-12-01T00:00:00Z",
+        metadata: { payu_invoice_number: "inv1", payu_completed_txnid: "T-real" },
+      }
+      // Forged: PayU has no such payment. Silence.
+      const forged = await processPayuLinkWebhook(
+        scopeWith(cart).scope,
+        { status: "success", udf1: "cart_1", txnid: "made-up" },
+        { verifyTransaction: jest.fn(async () => ({ paid: false, status: null, amount: null, raw: {} })) }
+      )
+      expect(forged.completed).toBe(false)
+      expect(createNotifications).not.toHaveBeenCalled()
+      // Real money, but PayU says it was for another cart: told, not written.
+      await processPayuLinkWebhook(
+        scopeWith(cart).scope,
+        { status: "success", udf1: "cart_1", txnid: "T-other" },
+        { verifyTransaction: paidFor("cart_2") }
+      )
+      expect(createNotifications).toHaveBeenCalledTimes(1)
+      expect(updateCarts).not.toHaveBeenCalled()
+      expect(completeCart).not.toHaveBeenCalled()
+    } finally {
+      global.fetch = realFetch
+      for (const k of ["PAYU_CLIENT_ID", "PAYU_CLIENT_SECRET", "PAYU_MERCHANT_ID"]) delete process.env[k]
+    }
   })
 
   it("🔴 fails closed when PayU's answer carries no udf1", async () => {
@@ -284,5 +328,29 @@ describe("processPayuLinkWebhook — a txn completes only the cart it was paid f
     )
     expect(out.completed).toBe(false)
     expect(completeCart).not.toHaveBeenCalled()
+    expect(createNotifications).toHaveBeenCalledTimes(1)
+    expect(updateCarts).not.toHaveBeenCalled()
+  })
+
+  it("🔴 says nothing when PayU does not confirm the money, or cannot be reached", async () => {
+    for (const verifyTransaction of [
+      jest.fn(async () => ({ paid: false, status: "pending", amount: 1100, raw: {} })),
+      jest.fn(async () => null),
+      jest.fn(async () => {
+        throw new Error("PayU is down")
+      }),
+    ]) {
+      const { scope } = scopeWith({ id: "cart_1", total: 1100, metadata: {} })
+      await processPayuLinkWebhook(scope, { status: "success", udf1: "cart_1", txnid: "T-x" }, { verifyTransaction })
+      await processPayuLinkWebhook(scope, { status: "success", txnid: "T-x" }, { verifyTransaction })
+    }
+    expect(createNotifications).not.toHaveBeenCalled()
+  })
+
+  it("a confirmed payment whose webhook names nothing is told to staff", async () => {
+    const { scope } = scopeWith({ id: "cart_1", total: 1100, metadata: {} })
+    const out = await processPayuLinkWebhook(scope, { status: "success", txnid: "T-x" }, { verifyTransaction: paidFor(undefined) })
+    expect(out.reason).toBe("no_cart_id")
+    expect(createNotifications).toHaveBeenCalledTimes(1)
   })
 })

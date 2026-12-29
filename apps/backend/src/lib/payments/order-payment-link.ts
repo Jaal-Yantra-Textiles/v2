@@ -1,4 +1,4 @@
-import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils"
+import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/framework/utils"
 import type { MedusaContainer } from "@medusajs/framework/types"
 import { createOrderPaymentCollectionWorkflow } from "@medusajs/medusa/core-flows"
 
@@ -6,6 +6,7 @@ import { sendNotificationEmailWorkflow } from "../../workflows/email/workflows/s
 import { formatMoneyFor, readAmount } from "../../workflows/email/workflows/order-confirmation-email-lib"
 import { resolvePickupPoint, type PickupPoint } from "../../workflows/email/lib/pickup-point"
 import { PAYMENT_SCHEDULE_MODULE } from "../../modules/payment_schedule"
+import { OPEN_COLLECTION, PAYMENT_LINK_KEY, withOrderLinkLock, type SentLink } from "./order-link-record"
 
 /**
  * Email a buyer the link to pay what an order still owes.
@@ -21,9 +22,6 @@ import { PAYMENT_SCHEDULE_MODULE } from "../../modules/payment_schedule"
  * link (`send_order_invoice` / `request_order_balance`). This refuses them.
  */
 export const ORDER_PAYMENT_LINK_TEMPLATE = "order-payment-link"
-
-/** Statuses of a collection that can still take this payment. */
-const OPEN_COLLECTION = new Set(["not_paid", "awaiting"])
 
 /**
  * PURE: the storefront page a buyer opens to pay one collection. The id is the
@@ -73,17 +71,23 @@ export type SendOrderPaymentLinkResult = {
   pickup: PickupPoint | null
 }
 
-export async function sendOrderPaymentLink(
+export type SendOrderPaymentLinkInput = {
+  order_id: string
+  preview?: boolean
+  /**
+   * false: make (or reuse) the link but send no email, so a partner can
+   * share it themselves (WhatsApp, SMS). Default true.
+   */
+  notify?: boolean
+}
+
+export const sendOrderPaymentLink = (container: MedusaContainer, input: SendOrderPaymentLinkInput) =>
+  withOrderLinkLock(container, input.order_id, () => sendOrderPaymentLinkLocked(container, input))
+
+/** The same, for a caller that already holds the order's link lock. */
+export async function sendOrderPaymentLinkLocked(
   container: MedusaContainer,
-  input: {
-    order_id: string
-    preview?: boolean
-    /**
-     * false: make (or reuse) the link but send no email, so a partner can
-     * share it themselves (WhatsApp, SMS). Default true.
-     */
-    notify?: boolean
-  }
+  input: SendOrderPaymentLinkInput
 ): Promise<SendOrderPaymentLinkResult> {
   const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
   const { data } = await query.graph({
@@ -177,29 +181,46 @@ export async function sendOrderPaymentLink(
     pickup,
   }
   if (input.preview) return { ...base, sent: false, preview: true }
-  if (input.notify === false) return { ...base, sent: false, preview: false }
 
-  await sendNotificationEmailWorkflow(container).run({
-    input: {
-      to: order.email,
-      template: ORDER_PAYMENT_LINK_TEMPLATE,
-      data: {
-        customer_first_name:
-          order.shipping_address?.first_name || order.billing_address?.first_name || "there",
-        order_display_id: order.display_id ? `#${order.display_id}` : order.id,
-        // The order's own id: whose shop it is (their own wording).
-        _order_id: order.id,
-        amount_due: money(outstanding),
-        pay_url: payUrl,
-        items: (order.items || []).map((i: any) => ({
-          title: i?.title || "Item",
-          variant_title: i?.variant_title || null,
-          quantity: i?.quantity ?? 1,
-        })),
-        pickup,
-        current_year: String(new Date().getFullYear()),
-      },
-    } as any,
-  })
+  // Remembered on the collection, so an order edit knows this link is out.
+  const remember = async (link: Omit<SentLink, "amount" | "at">) => {
+    const payments: any = container.resolve(Modules.PAYMENT)
+    const c = await payments.retrievePaymentCollection(collectionId, { select: ["id", "metadata"] })
+    const sent: SentLink = { amount: outstanding, at: new Date().toISOString(), ...link }
+    await payments.updatePaymentCollections(collectionId, { metadata: { ...(c.metadata ?? {}), [PAYMENT_LINK_KEY]: sent } })
+  }
+  if (input.notify === false) {
+    await remember({ emailed: false })
+    return { ...base, sent: false, preview: false }
+  }
+
+  try {
+    await sendNotificationEmailWorkflow(container).run({
+      input: {
+        to: order.email,
+        template: ORDER_PAYMENT_LINK_TEMPLATE,
+        data: {
+          customer_first_name:
+            order.shipping_address?.first_name || order.billing_address?.first_name || "there",
+          order_display_id: order.display_id ? `#${order.display_id}` : order.id,
+          // The order's own id: whose shop it is (their own wording).
+          _order_id: order.id,
+          amount_due: money(outstanding),
+          pay_url: payUrl,
+          items: (order.items || []).map((i: any) => ({
+            title: i?.title || "Item",
+            variant_title: i?.variant_title || null,
+            quantity: i?.quantity ?? 1,
+          })),
+          pickup,
+          current_year: String(new Date().getFullYear()),
+        },
+      } as any,
+    })
+  } catch (e: any) {
+    await remember({ emailed: false, error: e?.message ?? String(e) })
+    throw e
+  }
+  await remember({ emailed: true })
   return { ...base, sent: true, preview: false }
 }

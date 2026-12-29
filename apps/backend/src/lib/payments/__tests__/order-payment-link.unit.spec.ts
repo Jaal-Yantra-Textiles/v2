@@ -10,7 +10,7 @@ jest.mock("../../../workflows/email/lib/pickup-point", () => ({
   resolvePickupPoint: async () => ({ name: "Australia — In Person (Melbourne)", place: "Melbourne, VIC" }),
 }))
 
-import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
+import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
 import {
   orderPaymentLinkUrl,
   pickReusableCollection,
@@ -30,6 +30,15 @@ const ORDER = {
   payment_collections: [] as any[],
 }
 
+/** What each collection's metadata was set to. */
+let stored: Record<string, any> = {}
+const payment = {
+  retrievePaymentCollection: async (id: string) => ({ id, metadata: stored[id] ?? { kept: true } }),
+  updatePaymentCollections: async (id: string, patch: any) => {
+    stored[id] = patch.metadata
+  },
+}
+
 const container = (order: any, schedule: any = null) =>
   ({
     resolve: (k: string) =>
@@ -37,10 +46,15 @@ const container = (order: any, schedule: any = null) =>
         ? { graph: async () => ({ data: order ? [order] : [] }) }
         : k === PAYMENT_SCHEDULE_MODULE
           ? { findByOrderId: async () => schedule }
-          : undefined,
+          : k === Modules.LOCKING
+            ? { execute: async (_key: string, run: () => unknown) => run() }
+            : k === Modules.PAYMENT
+              ? payment
+              : undefined,
   }) as any
 
 beforeEach(() => {
+  stored = {}
   createPc.mockReset().mockResolvedValue({ result: [{ id: "paycol_new" }] })
   sendEmail.mockReset().mockResolvedValue({})
   delete process.env.MEDUSA_STOREFRONT_URL
@@ -83,6 +97,16 @@ describe("order payment link", () => {
     expect(sent.to).toBe("levi@example.com")
     expect(sent.template).toBe("order-payment-link")
     expect(sent.data).toMatchObject({ customer_first_name: "Levi", order_display_id: "#42", pay_url: r.pay_url, pickup: { place: "Melbourne, VIC" } })
+  })
+
+  it("remembers on the collection what was sent, and why a send failed", async () => {
+    await sendOrderPaymentLink(container({ ...ORDER }), { order_id: "order_1" })
+    expect(stored.paycol_new).toMatchObject({ kept: true, payment_link: { amount: 120, emailed: true } })
+    await sendOrderPaymentLink(container({ ...ORDER }), { order_id: "order_1", notify: false })
+    expect(stored.paycol_new.payment_link).toMatchObject({ emailed: false })
+    sendEmail.mockRejectedValueOnce(new Error("mail is down"))
+    await expect(sendOrderPaymentLink(container({ ...ORDER }), { order_id: "order_1" })).rejects.toThrow("mail is down")
+    expect(stored.paycol_new.payment_link).toMatchObject({ emailed: false, error: "mail is down" })
   })
 
   it("a resend reuses the same link", async () => {

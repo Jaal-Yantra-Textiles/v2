@@ -131,6 +131,97 @@ setupSharedTestSuite(() => {
         expect((await get("/partners/campaigns")).data.count).toBe(0)
       })
 
+      it("two partners both run SUMMER and neither ever sees the other, or the hidden prefix", async () => {
+        const mine = await me.makeCampaign({ name: "Mine", campaign_identifier: "SUMMER" })
+        const theirs = await other.makeCampaign({ name: "Theirs", campaign_identifier: "SUMMER" })
+        expect([mine.campaign_identifier, theirs.campaign_identifier]).toEqual(["SUMMER", "SUMMER"])
+        const coupon = await me.makeCoupon({ campaign_id: mine.id })
+        const spring = await me.makeCampaign({ name: "Spring", campaign_identifier: "SPRING" })
+
+        const seen = [
+          await get(`/partners/campaigns/${mine.id}`),
+          await get("/partners/campaigns?campaign_identifier=SUMMER"),
+          await get("/partners/campaigns?$or[0][campaign_identifier]=SUMMER"),
+          await get("/partners/campaigns?q=Mine"),
+          await post(`/partners/campaigns/${mine.id}`, { campaign_identifier: "SUMMER", description: "Same name again" }),
+          await post(`/partners/campaigns/${mine.id}/promotions`, { remove: [coupon.id] }),
+          await post(`/partners/campaigns/${mine.id}/promotions`, { add: [coupon.id] }),
+          await get(`/partners/promotions/${coupon.id}?fields=id,*campaign`),
+          await get("/partners/promotions?fields=id,*campaign"),
+          // A clash inside one shop, made and renamed.
+          await post("/partners/campaigns", { name: "Twice", campaign_identifier: "SUMMER" }),
+          await post(`/partners/campaigns/${spring.id}`, { campaign_identifier: "SUMMER" }),
+        ]
+        expect(seen.map((r) => r.status)).toEqual([200, 200, 200, 200, 200, 200, 200, 200, 200, 400, 400])
+        for (const i of [1, 2, 3]) expect(seen[i].data.campaigns.map((c: any) => [c.id, c.campaign_identifier])).toEqual([[mine.id, "SUMMER"]])
+        for (const i of [9, 10]) expect(seen[i].data.message).toMatch(/SUMMER.*already exists/)
+        for (const r of seen) {
+          expect(JSON.stringify(r.data)).not.toMatch(new RegExp(`::|${me.partnerId}|${other.partnerId}`))
+        }
+        // A name typed as another shop's stored one stays a plain name of mine.
+        const typed = `${other.partnerId}::SUMMER`
+        const odd = await post("/partners/campaigns", { name: "Odd", campaign_identifier: typed })
+        expect([odd.status, odd.data.campaign.campaign_identifier]).toEqual([200, typed])
+        expect((await get(`/partners/campaigns?campaign_identifier=${encodeURIComponent(typed)}`)).data.campaigns.map((c: any) => c.id)).toEqual([odd.data.campaign.id])
+      })
+
+      it("deleting a campaign never frees a limited coupon without being asked, and never leaves one pointing at it", async () => {
+        const couponOf = async (id: string) => (await api.get(`/admin/promotions/${id}?fields=id,status,campaign_id`, admin)).data.promotion
+        /** What the coupon takes off a buyer's 2000 draft. */
+        const worth = async (code: string) => {
+          const draft = await me.makeDraft()
+          const E = `/partners/draft-orders/${draft.id}/edit`
+          await api.post(E, {}, me.auth)
+          const r = await post(`${E}/promotions`, { promo_codes: [code] })
+          return r.status === 200 ? Number(r.data.draft_order_preview.discount_total) : r.status
+        }
+        const plain = await me.makeCampaign()
+        const free = await me.makeCoupon({ campaign_id: plain.id })
+        expect((await del(`/partners/campaigns/${plain.id}`)).status).toBe(200)
+        expect(await couponOf(free.id)).toMatchObject({ status: "active", campaign_id: null })
+        expect(await worth(free.code)).toBe(200)
+
+        const limits: Array<[string, any]> = [
+          ["ended", { ends_at: "2020-01-01T00:00:00.000Z" }],
+          ["not started", { starts_at: "2099-01-01T00:00:00.000Z" }],
+          ["budget", { budget: { type: "usage", limit: 1 } }],
+        ]
+        for (const [what, body] of limits) {
+          const campaign = await me.makeCampaign(body)
+          const coupon = await me.makeCoupon({ campaign_id: campaign.id })
+          const asked = await del(`/partners/campaigns/${campaign.id}`)
+          expect([what, asked.status]).toEqual([what, 400])
+          expect(asked.data.message).toMatch(/keep.*stop/s)
+          expect([what, (await del(`/partners/campaigns/${campaign.id}?coupons=maybe`)).status]).toEqual([what, 400])
+          expect(await couponOf(coupon.id)).toMatchObject({ status: "active", campaign_id: campaign.id })
+
+          expect((await del(`/partners/campaigns/${campaign.id}?coupons=stop`)).status).toBe(200)
+          expect([what, await couponOf(coupon.id)]).toEqual([what, expect.objectContaining({ status: "inactive", campaign_id: null })])
+          expect(await worth(coupon.code)).not.toBe(200)
+        }
+
+        const campaign = await me.makeCampaign({ ends_at: "2099-01-01T00:00:00.000Z" })
+        const kept = await me.makeCoupon({ campaign_id: campaign.id })
+        expect((await del(`/partners/campaigns/${campaign.id}?coupons=keep`)).status).toBe(200)
+        expect(await couponOf(kept.id)).toMatchObject({ status: "active", campaign_id: null })
+        expect(await worth(kept.code)).toBe(200)
+      })
+
+      it("a campaign with JYT's coupon in it is not deleted, and that coupon stays as it was", async () => {
+        const mine = await me.makeCampaign()
+        const jyt = (
+          await api.post("/admin/promotions", {
+            code: `IN${Date.now()}`, type: "standard", status: "active", campaign_id: mine.id,
+            application_method: { type: "percentage", target_type: "order", value: 5 },
+          }, admin)
+        ).data.promotion
+        for (const qs of ["", "?coupons=stop", "?coupons=keep"]) {
+          expect((await del(`/partners/campaigns/${mine.id}${qs}`)).status).toBe(400)
+        }
+        const row = (await api.get(`/admin/promotions/${jyt.id}?fields=id,status,campaign_id`, admin)).data.promotion
+        expect(row).toMatchObject({ status: "active", campaign_id: mine.id })
+      })
+
       it("nobody signed in gets nothing", async () => {
         expect((await settle(api.get("/partners/campaigns"))).status).toBe(401)
         expect((await settle(api.post("/partners/draft-orders/order_x/edit", {}))).status).toBe(401)
@@ -338,7 +429,8 @@ setupSharedTestSuite(() => {
         })
         const add = await post(`${E}/shipping-method`, { shipping_option_id: me.optionId })
         expect(add.status).toBe(400)
-        expect(add.data.message).toMatch(/deposit/)
+        // Why, in one plain line.
+        expect(add.data.message).toMatch(/^[^\n]*deposit and a balance[^\n]*$/)
         expect((await post(`${E}/shipping-method/${act}`, { custom_amount: 5 })).status).toBe(400)
         await refusedAll([
           ["add an item", () => post(`${E}/items`, { items: [{ variant_id: me.variantId, quantity: 1 }] })],

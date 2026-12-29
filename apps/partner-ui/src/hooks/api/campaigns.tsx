@@ -7,7 +7,11 @@ import {
   useMutation,
   useQuery,
 } from "@tanstack/react-query"
-import { partnerCampaign } from "../../lib/client/partner-campaign"
+import {
+  deletePartnerCampaign,
+  partnerCampaign,
+  type CouponsOnDelete,
+} from "../../lib/client/partner-campaign"
 import { queryClient } from "../../lib/query-client"
 import { queryKeysFactory } from "../../lib/query-key-factory"
 import { promotionsQueryKeys } from "./promotions"
@@ -102,12 +106,12 @@ export const useDeleteCampaign = (
   options?: UseMutationOptions<
     HttpTypes.DeleteResponse<"campaign">,
     FetchError,
-    void
+    CouponsOnDelete | undefined
   >
 ) => {
   return useMutation({
     ...options,
-    mutationFn: () => partnerCampaign.delete(id),
+    mutationFn: (coupons) => deletePartnerCampaign(id, coupons),
     onSuccess: (data, variables, onMutateResult, context) => {
       queryClient.invalidateQueries({ queryKey: campaignsQueryKeys.lists() })
       queryClient.invalidateQueries({ queryKey: campaignsQueryKeys.details() })
