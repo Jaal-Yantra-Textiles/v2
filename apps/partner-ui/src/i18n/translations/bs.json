@@ -3942,7 +3942,6 @@
         "dropHint": "Prevucite datoteke ovdje ili kliknite za pregled",
         "existing": "Postojeće",
         "selected": "Odabrano",
-        "loadingDesign": "Učitavanje dizajna...",
         "addAtLeastOne": "Dodajte najmanje jednu datoteku",
         "uploadFailed": "Prijenos datoteka nije uspio",
         "attached": "Medij priložen",
@@ -3992,7 +3991,6 @@
       "construction": {
         "heading": "Dodaj detalj konstrukcije",
         "details": "Detalji konstrukcije",
-        "loading": "Učitavanje tehnika…",
         "hint": "Odaberite tehniku ili unaprijed postavljene postavke s lijeve strane — njezini parametri i pravila za tkaninu se automatski popunjavaju ovdje.",
         "label": "Oznaka",
         "parameters": "Parametri",

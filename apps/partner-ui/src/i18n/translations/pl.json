@@ -4085,7 +4085,6 @@
         "dropHint": "Upuść pliki tutaj lub kliknij, aby przeglądać",
         "existing": "Istniejące",
         "selected": "Wybrane",
-        "loadingDesign": "Wczytywanie projektu...",
         "addAtLeastOne": "Dodaj co najmniej jeden plik",
         "uploadFailed": "Nie udało się przesłać plików",
         "attached": "Multimedia zostały załączone",
@@ -4135,7 +4134,6 @@
       "construction": {
         "heading": "Dodaj szczegół konstrukcyjny",
         "details": "Szczegóły konstrukcyjne",
-        "loading": "Wczytywanie technik…",
         "hint": "Wybierz technikę lub szablon po lewej stronie — jej parametry i zasady dotyczące tkaniny zostaną automatycznie uzupełnione.",
         "label": "Etykieta",
         "parameters": "Parametry",

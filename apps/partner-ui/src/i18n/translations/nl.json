@@ -3943,7 +3943,6 @@
         "dropHint": "Sleep bestanden hierheen of klik om te bladeren",
         "existing": "Bestaand",
         "selected": "Geselecteerd",
-        "loadingDesign": "Ontwerp laden...",
         "addAtLeastOne": "Voeg minimaal één bestand toe",
         "uploadFailed": "Uploaden van bestanden mislukt",
         "attached": "Media gekoppeld",
@@ -3993,7 +3992,6 @@
       "construction": {
         "heading": "Constructiedetail toevoegen",
         "details": "Constructiedetails",
-        "loading": "Technieken laden…",
         "hint": "Kies links een techniek of voorinstelling — de parameters en verwerkingsregels worden hier automatisch ingevuld.",
         "label": "Label",
         "parameters": "Parameters",

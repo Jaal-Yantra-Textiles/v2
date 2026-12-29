@@ -3,6 +3,7 @@ import { useState, type ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 import { Link } from "react-router-dom"
 
+import { ListSkeleton } from "../../../components/common/skeleton"
 import { SingleColumnPage } from "../../../components/layout/pages"
 import {
   DEDICATED_STATUS_QUERY_KEY,
@@ -250,11 +251,7 @@ export const SettingsDedicated = () => {
             </Text>
           </div>
         ) : isPending ? (
-          <div className="px-6 py-4">
-            <Text size="small" className="text-ui-fg-subtle">
-              {t("labels.loading")}
-            </Text>
-          </div>
+          <ListSkeleton rows={4} />
         ) : isError || !status ? (
           <div className="px-6 py-4">
             <Text size="small" className="text-ui-fg-subtle">

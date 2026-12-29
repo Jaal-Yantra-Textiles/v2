@@ -1,7 +1,8 @@
 import { QueryKey, useInfiniteQuery } from "@tanstack/react-query"
 import { ReactNode, useEffect, useMemo, useRef } from "react"
 import { toast } from "@medusajs/ui"
-import { Spinner } from "@medusajs/icons"
+
+import { ListSkeleton } from "../skeleton"
 
 type InfiniteListProps<TResponse, TEntity, TParams> = {
   queryKey: QueryKey
@@ -34,6 +35,7 @@ export const InfiniteList = <
     hasPreviousPage,
     hasNextPage,
     isFetching,
+    isFetchingNextPage,
     isPending,
   } = useInfiniteQuery({
     queryKey: queryKey,
@@ -128,11 +130,7 @@ export const InfiniteList = <
   }, [error])
 
   if (isPending) {
-    return (
-      <div className="flex h-full flex-col items-center justify-center">
-        <Spinner className="animate-spin" />
-      </div>
-    )
+    return <ListSkeleton rows={6} thumbnail />
   }
 
   return (
@@ -141,11 +139,7 @@ export const InfiniteList = <
         ? items.map((item) => <div key={item.id}>{renderItem(item)}</div>)
         : renderEmpty()}
 
-      {isFetching && (
-        <div className="flex flex-col items-center justify-center py-4">
-          <Spinner className="animate-spin" />
-        </div>
-      )}
+      {isFetchingNextPage && <ListSkeleton rows={2} thumbnail />}
     </div>
   )
 }

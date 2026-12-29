@@ -19,6 +19,7 @@ import { useEffect, useMemo, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { Link, useParams, useSearchParams } from "react-router-dom"
 
+import { FormSkeleton } from "../../../components/common/skeleton"
 import { RouteFocusModal, useRouteModal } from "../../../components/modals"
 import { usePartnerCapabilityRates } from "../../../hooks/api/partner-capability-rates"
 import { usePartnerDesignInventory } from "../../../hooks/api/partner-design-inventory"
@@ -144,10 +145,8 @@ const EstimateRequestForm = ({ designId }: { designId: string }) => {
     return (
       <div className="flex h-full flex-col overflow-hidden">
         <RouteFocusModal.Header />
-        <RouteFocusModal.Body className="flex flex-1 items-center justify-center">
-          <Text size="small" className="text-ui-fg-subtle">
-            {t("labels.loading")}
-          </Text>
+        <RouteFocusModal.Body className="flex-1 overflow-hidden">
+          <FormSkeleton fields={5} className="mx-auto max-w-[720px] px-6 py-8" />
         </RouteFocusModal.Body>
       </div>
     )

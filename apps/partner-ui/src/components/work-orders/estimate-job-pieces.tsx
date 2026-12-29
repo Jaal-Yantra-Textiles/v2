@@ -2,7 +2,7 @@ import { Badge, Button, Drawer, Heading, Input, Label, Select, Switch, Text, Tex
 import { useState } from "react"
 import { useTranslation } from "react-i18next"
 
-import { RowsSkeleton } from "../common/skeleton/rows-skeleton"
+import { ListSkeleton } from "../common/skeleton"
 import {
   useCancelGoodsTransfer,
   usePartnerGoodsTransfers,
@@ -58,7 +58,7 @@ export const EstimateJobPieces = ({ makerRunId, cancelled }: { makerRunId: strin
   })
 
   if (delivery.isPending || transfersQuery.isPending) {
-    return <RowsSkeleton rows={2} />
+    return <ListSkeleton rows={2} />
   }
 
   if (delivery.isError || transfersQuery.isError || !delivery.data) {

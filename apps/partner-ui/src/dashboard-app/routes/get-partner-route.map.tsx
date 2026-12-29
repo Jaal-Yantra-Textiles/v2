@@ -3,6 +3,7 @@ import type { UIMatch } from "react-router-dom"
 import { Navigate, Outlet, RouteObject } from "react-router-dom"
 
 import { ProtectedRoute } from "../../components/authentication/protected-route"
+import { AppShellSkeleton } from "../../components/common/skeleton"
 import { MainLayout } from "../../components/layout/main-layout"
 import { SettingsLayout } from "../../components/layout/settings-layout"
 import { PublicLayout } from "../../components/layout/public-layout"
@@ -34,6 +35,8 @@ export function getPartnerRouteMap(): RouteObject[] {
   return [
     {
       element: <ProtectedRoute />,
+      // The very first page: its code and data are still on their way.
+      HydrateFallback: AppShellSkeleton,
       errorElement: <ErrorBoundary />,
       children: [
         {

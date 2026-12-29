@@ -3,6 +3,7 @@ import { Badge, Button, Heading, Input, Select, Text, Textarea, clx, toast } fro
 import { useMemo, useState } from "react"
 import { Link, useNavigate } from "react-router-dom"
 
+import { CardGridSkeleton } from "../../../components/common/skeleton"
 import { RouteFocusModal, useRouteModal } from "../../../components/modals"
 import {
   CatalogMaterial,
@@ -159,7 +160,7 @@ const PurchaseForm = () => {
       <RouteFocusModal.Body className="overflow-auto">
         <div className="mx-auto flex max-w-[1080px] flex-col gap-y-5 px-6 py-6">
           {eligibilityPending ? (
-            <Text size="small" className="text-ui-fg-subtle">Loading…</Text>
+            <CardGridSkeleton picture />
           ) : !producer ? (
             <div className="flex flex-col items-start gap-y-3">
               <Text size="small" className="text-ui-fg-subtle">
@@ -219,7 +220,7 @@ const PurchaseForm = () => {
               ) : null}
 
               {catalogPending ? (
-                <Text size="small" className="text-ui-fg-subtle">Loading materials…</Text>
+                <CardGridSkeleton picture />
               ) : !shown.length ? (
                 <Text size="small" className="text-ui-fg-subtle">
                   {materials.length ? "Nothing matches your search." : "No materials are listed yet."}

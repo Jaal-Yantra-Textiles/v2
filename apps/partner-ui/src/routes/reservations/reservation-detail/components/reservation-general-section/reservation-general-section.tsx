@@ -1,6 +1,7 @@
 import { AdminReservationResponse } from "@medusajs/types"
 import { Container, Heading } from "@medusajs/ui"
 
+import { SectionSkeleton } from "../../../../../components/common/skeleton"
 import { ActionMenu } from "../../../../../components/common/action-menu"
 import { PencilSquare } from "@medusajs/icons"
 import { SectionRow } from "../../../../../components/common/section"
@@ -17,11 +18,15 @@ export const ReservationGeneralSection = ({
 }: ReservationGeneralSectionProps) => {
   const { t } = useTranslation()
 
-  const { inventory_item: inventoryItem, isPending: isLoadingInventoryItem } =
+  const { inventory_item: inventoryItem, isPending: isLoadingInventoryItem, isError: isItemError, error: itemError } =
     useInventoryItem(reservation.inventory_item_id)
 
-  const { stock_location: location, isPending: isLoadingLocation } =
+  const { stock_location: location, isPending: isLoadingLocation, isError: isLocationError, error: locationError } =
     useStockLocation(reservation.location_id)
+
+  if (isItemError || isLocationError) {
+    throw itemError ?? locationError
+  }
 
   if (
     isLoadingInventoryItem ||
@@ -29,7 +34,7 @@ export const ReservationGeneralSection = ({
     isLoadingLocation ||
     !location
   ) {
-    return <div>Loading...</div>
+    return <SectionSkeleton rows={5} />
   }
 
   const locationLevel = inventoryItem.location_levels!.find(

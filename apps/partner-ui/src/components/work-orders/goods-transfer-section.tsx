@@ -13,6 +13,7 @@ import {
 import { useState } from "react"
 import { useTranslation } from "react-i18next"
 
+import { ListSkeleton } from "../common/skeleton"
 import {
   useCancelGoodsTransfer,
   useCreatePartnerGoodsTransfer,
@@ -200,7 +201,9 @@ export const GoodsTransferSection = ({ runId, isCompleted }: Props) => {
         </Button>
       </div>
 
-      {isLoading ? null : transfers.length === 0 ? (
+      {isLoading ? (
+        <ListSkeleton rows={1} className="" />
+      ) : transfers.length === 0 ? (
         <Text size="small" className="text-ui-fg-subtle">
           This run's output hasn't moved. Record where it goes next — a
           finishing or QC partner, a packaging warehouse, or into stock — so the

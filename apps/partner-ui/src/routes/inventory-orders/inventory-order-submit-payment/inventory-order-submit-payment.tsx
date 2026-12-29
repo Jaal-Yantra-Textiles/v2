@@ -3,7 +3,7 @@ import { useQueryClient } from "@tanstack/react-query"
 import { useState } from "react"
 import { useTranslation } from "react-i18next"
 
-import { RowsSkeleton } from "../../../components/common/skeleton/rows-skeleton"
+import { ListSkeleton, TextSkeleton } from "../../../components/common/skeleton"
 import { RouteDrawer, useRouteModal } from "../../../components/modals"
 import { ordersQueryKeys } from "../../../hooks/api/orders"
 import { usePartnerInventoryOrder, useSubmitPartnerInventoryOrderPayment } from "../../../hooks/api/partner-inventory-orders"
@@ -96,7 +96,7 @@ const InventoryOrderSubmitPaymentContent = () => {
   if (id && isLoadingOrder) {
     return (
       <RouteDrawer.Body>
-        <RowsSkeleton className="py-4" />
+        <ListSkeleton className="py-4" />
       </RouteDrawer.Body>
     )
   }
@@ -161,7 +161,7 @@ const InventoryOrderSubmitPaymentContent = () => {
           <Label>Payment Method (optional)</Label>
           <Select value={paidToId} onValueChange={setPaidToId} disabled={isLoadingPaymentMethods}>
             <Select.Trigger>
-              <Select.Value placeholder={isLoadingPaymentMethods ? "Loading methods..." : "Select a method"} />
+              {isLoadingPaymentMethods ? <TextSkeleton characters={12} /> : <Select.Value placeholder="Select a method" />}
             </Select.Trigger>
             <Select.Content>
               <Select.Item value="__none__">None</Select.Item>

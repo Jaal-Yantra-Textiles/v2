@@ -4240,7 +4240,6 @@
         "dropHint": "Arrastra archivos aquí o haz clic para explorar",
         "existing": "Existente",
         "selected": "Seleccionado",
-        "loadingDesign": "Cargando diseño...",
         "addAtLeastOne": "Añade al menos un archivo",
         "uploadFailed": "Error al subir los archivos",
         "attached": "Multimedia adjuntado",
@@ -4290,7 +4289,6 @@
       "construction": {
         "heading": "Añadir detalle de confección",
         "details": "Detalles de confección",
-        "loading": "Cargando técnicas…",
         "hint": "Selecciona una técnica o ajuste preestablecido a la izquierda; sus parámetros y reglas de tejido se completarán automáticamente aquí.",
         "label": "Etiqueta",
         "parameters": "Parámetros",

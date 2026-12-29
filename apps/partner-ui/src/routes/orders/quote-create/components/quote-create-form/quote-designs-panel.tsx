@@ -3,6 +3,7 @@ import { Badge, Checkbox, Input, Select, Text, Tooltip } from "@medusajs/ui"
 import { useState } from "react"
 import { useTranslation } from "react-i18next"
 
+import { ListSkeleton } from "../../../../../components/common/skeleton"
 import {
   usePartnerMintDesignVariant,
   usePartnerQuotableDesigns,
@@ -205,9 +206,7 @@ export const QuoteDesignsPanel = ({
           />
 
           {isLoading ? (
-            <Text size="small" className="text-ui-fg-subtle">
-              {t("quotes.create.designs.loading", "Loading designs…")}
-            </Text>
+            <ListSkeleton className="py-2" />
           ) : !designs.length ? (
             <Text size="small" className="text-ui-fg-subtle">
               {t(

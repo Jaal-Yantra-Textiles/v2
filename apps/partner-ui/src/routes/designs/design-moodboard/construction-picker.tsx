@@ -2,6 +2,7 @@ import { Badge, Button, FocusModal, Heading, Input, Label, Text, Textarea, toast
 import { useMemo, useState } from "react"
 import { useTranslation } from "react-i18next"
 
+import { CardGridSkeleton } from "../../../components/common/skeleton"
 import {
   useConstructionTechniques,
   useCreateConstructionDetail,
@@ -128,11 +129,7 @@ export const ConstructionPicker = ({ designId, open, onOpenChange, onAdded }: Pr
         </FocusModal.Header>
         <FocusModal.Body className="flex min-h-0 flex-1 overflow-hidden">
           {isPending ? (
-            <div className="p-6">
-              <Text size="small" className="text-ui-fg-subtle">
-                {t("partner.designs.construction.loading")}
-              </Text>
-            </div>
+            <CardGridSkeleton className="flex w-1/2 flex-col gap-y-3 border-r p-6" cardClassName="h-20 shrink-0" />
           ) : (
             <div className="flex h-full w-full min-h-0">
               {/* Left — categorized technique catalog */}

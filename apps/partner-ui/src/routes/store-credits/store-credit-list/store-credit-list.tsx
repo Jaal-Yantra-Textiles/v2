@@ -3,6 +3,7 @@ import { Badge, Button, Container, Heading, Table, Text, Tooltip, toast, useProm
 import { useTranslation } from "react-i18next"
 import { Link } from "react-router-dom"
 
+import { ListSkeleton } from "../../../components/common/skeleton"
 import { ActionMenu } from "../../../components/common/action-menu"
 import { SingleColumnPage } from "../../../components/layout/pages"
 import { useStoreCredits, useVoidStoreCredit } from "../../../hooks/api/store-credits"
@@ -56,11 +57,7 @@ export const StoreCreditList = () => {
         </div>
 
         {isPending ? (
-          <div className="px-6 py-4">
-            <Text size="small" className="text-ui-fg-subtle">
-              {t("storeCredits.loading")}
-            </Text>
-          </div>
+          <ListSkeleton rows={4} amount />
         ) : isError ? (
           <div className="px-6 py-4">
             <Text size="small" className="text-ui-fg-error">

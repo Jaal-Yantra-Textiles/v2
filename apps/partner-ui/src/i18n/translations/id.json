@@ -3940,7 +3940,6 @@
         "dropHint": "Tarik file ke sini atau klik untuk mencari",
         "existing": "Ada",
         "selected": "Dipilih",
-        "loadingDesign": "Memuat desain...",
         "addAtLeastOne": "Tambahkan setidaknya satu file",
         "uploadFailed": "Gagal mengunggah file",
         "attached": "Media terlampir",
@@ -3990,7 +3989,6 @@
       "construction": {
         "heading": "Tambah detail konstruksi",
         "details": "Detail konstruksi",
-        "loading": "Memuat teknik…",
         "hint": "Pilih teknik atau preset di sebelah kiri — parameter dan aturan kainnya akan terisi otomatis di sini.",
         "label": "Label",
         "parameters": "Parameter",

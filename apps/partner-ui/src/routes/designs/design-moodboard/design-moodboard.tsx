@@ -8,6 +8,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "rea
 import { Excalidraw } from "@excalidraw/excalidraw"
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types"
 import type { BinaryFileData, ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types"
+import { LoadingRegion, Skeleton } from "../../../components/common/skeleton"
 import { normalizeMoodboardScene } from "../../../lib/moodboard-scene"
 import { inlineMoodboardImages } from "../../../lib/inline-moodboard-images"
 import {
@@ -809,11 +810,9 @@ export const DesignMoodboard = () => {
             </Text>
           </div>
         ) : isPending || boardsPending ? (
-          <div className="px-6 py-4">
-            <Text size="small" className="text-ui-fg-subtle">
-              {t("labels.loading")}
-            </Text>
-          </div>
+          <LoadingRegion className="h-[calc(100dvh-160px)] p-4">
+            <Skeleton className="h-full w-full rounded-lg" />
+          </LoadingRegion>
         ) : (
           <div className="flex h-[calc(100dvh-160px)] w-full flex-col">
             {/*

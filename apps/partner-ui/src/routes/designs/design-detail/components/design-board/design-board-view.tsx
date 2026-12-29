@@ -13,6 +13,7 @@ import { ButtonHTMLAttributes, ReactNode, forwardRef, useMemo, useState } from "
 import { useTranslation } from "react-i18next"
 import { Link } from "react-router-dom"
 
+import { LoadingRegion, Skeleton } from "../../../../../components/common/skeleton"
 import { RunStagePanel } from "../../../../../components/work-orders/run-stage-panel"
 import { PartnerDesign } from "../../../../../hooks/api/partner-designs"
 import {
@@ -253,6 +254,11 @@ export const DesignBoardView = ({ design, onShowList }: Props) => {
           </div>
         </Container>
 
+        {next.isPending && design.is_owner && (
+          <LoadingRegion>
+            <Skeleton className="h-[120px] w-full rounded-lg" />
+          </LoadingRegion>
+        )}
         {!next.isPending && (
           <Container className={look.band} data-testid="design-next-step" role="region" aria-labelledby="jyt-board-next">
             <div className={look.bandText}>

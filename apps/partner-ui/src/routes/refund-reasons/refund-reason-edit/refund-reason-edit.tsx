@@ -1,6 +1,8 @@
 import { Heading } from "@medusajs/ui"
+import { ComponentProps } from "react"
 import { useTranslation } from "react-i18next"
 import { useParams } from "react-router-dom"
+import { FormSkeleton } from "../../../components/common/skeleton"
 import { RouteDrawer } from "../../../components/modals"
 import { useRefundReason } from "../../../hooks/api/refund-reasons"
 import { RefundReasonEditForm } from "./components/refund-reason-edit-form"
@@ -27,7 +29,8 @@ export const RefundReasonEdit = () => {
           {t("refundReasons.edit.subtitle")}
         </RouteDrawer.Description>
       </RouteDrawer.Header>
-      {ready && <RefundReasonEditForm refundReason={refund_reason} />}
+      {isPending && <FormSkeleton />}
+      {ready && <RefundReasonEditForm refundReason={refund_reason as ComponentProps<typeof RefundReasonEditForm>["refundReason"]} />}
     </RouteDrawer>
   )
 }

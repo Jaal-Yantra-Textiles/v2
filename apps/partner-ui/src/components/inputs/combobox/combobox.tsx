@@ -491,7 +491,7 @@ const ComboboxImpl = <T extends Value = string>(
         {!!fetchNextPage && <div ref={lastOptionRef} className="w-px" />}
         {isFetchingNextPage && (
           <div className="transition-fg bg-ui-bg-base flex items-center rounded-[4px] px-2 py-1.5">
-            <div className="bg-ui-bg-component size-full h-5 w-full animate-pulse rounded-[4px]" />
+            <div className="bg-ui-bg-component-pressed size-full h-5 w-full animate-pulse rounded-[4px]" />
           </div>
         )}
         {!results.length &&

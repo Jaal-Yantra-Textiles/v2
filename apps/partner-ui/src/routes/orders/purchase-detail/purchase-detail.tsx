@@ -1,6 +1,7 @@
 import { Badge, Container, Heading, Text } from "@medusajs/ui"
 import { Link, useParams } from "react-router-dom"
 
+import { ListSkeleton } from "../../../components/common/skeleton"
 import { SingleColumnPage } from "../../../components/layout/pages"
 import { useExtension } from "../../../providers/extension-provider"
 import { Purchase, usePartnerPurchase } from "../../../hooks/api/partner-purchases"
@@ -26,9 +27,11 @@ export const PurchaseDetail = () => {
       }}
     >
       <Container className="divide-y p-0">
-        {isPending || !purchase ? (
+        {isPending ? (
+          <ListSkeleton rows={4} amount />
+        ) : !purchase ? (
           <div className="px-6 py-4">
-            <Text size="small" className="text-ui-fg-subtle">Loading…</Text>
+            <Text size="small" className="text-ui-fg-subtle">This purchase could not be found.</Text>
           </div>
         ) : (
           <>

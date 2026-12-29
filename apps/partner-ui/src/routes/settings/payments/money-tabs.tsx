@@ -3,7 +3,7 @@ import { useState, type ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 import { Link } from "react-router-dom"
 
-import { RowsSkeleton } from "../../../components/common/skeleton/rows-skeleton"
+import { ListSkeleton } from "../../../components/common/skeleton"
 import { usePartnerCredits, usePartnerFees, type PartnerFee } from "../../../hooks/api/partner-money-ledger"
 import { feeParts, openCreditTotals } from "../../../lib/partner-money-ledger"
 import { money } from "../../../lib/payment-submission-money"
@@ -47,7 +47,7 @@ const Ledger = ({
         ) : null}
       </div>
       {loading ? (
-        <RowsSkeleton rows={4} amount />
+        <ListSkeleton rows={4} amount />
       ) : note ? (
         <div className="flex items-center justify-between gap-x-4 px-6 py-4">
           <Text size="small" className="text-ui-fg-subtle">

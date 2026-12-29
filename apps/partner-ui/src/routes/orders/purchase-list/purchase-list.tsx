@@ -1,6 +1,7 @@
 import { Button, Container, Heading, Text } from "@medusajs/ui"
 import { Link } from "react-router-dom"
 
+import { ListSkeleton } from "../../../components/common/skeleton"
 import { SingleColumnPage } from "../../../components/layout/pages"
 import { useExtension } from "../../../providers/extension-provider"
 import {
@@ -67,9 +68,7 @@ export const PurchaseList = () => {
         ) : null}
 
         {isPending ? (
-          <div className="px-6 py-4">
-            <Text size="small" className="text-ui-fg-subtle">Loading…</Text>
-          </div>
+          <ListSkeleton rows={4} amount />
         ) : !purchases.length ? (
           producer ? (
             <div className="px-6 py-4">

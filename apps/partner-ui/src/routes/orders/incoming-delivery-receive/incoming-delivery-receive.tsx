@@ -2,6 +2,7 @@ import { Button, Heading, Input, Text, Textarea, toast } from "@medusajs/ui"
 import { useEffect, useMemo, useState } from "react"
 import { useParams } from "react-router-dom"
 
+import { CardGridSkeleton } from "../../../components/common/skeleton"
 import { RouteFocusModal, useRouteModal } from "../../../components/modals"
 import { WorkOrderLineCard } from "../../../components/work-orders/work-order-line-card"
 import {
@@ -82,7 +83,7 @@ const ReceiveForm = () => {
       <RouteFocusModal.Body className="overflow-auto">
         <div className="mx-auto flex max-w-[720px] flex-col gap-y-4 px-6 py-6">
           {isPending ? (
-            <Text size="small" className="text-ui-fg-subtle">Loading…</Text>
+            <CardGridSkeleton cards={3} className="flex flex-col gap-y-4" cardClassName="h-16" />
           ) : !delivery ? (
             <Text size="small" className="text-ui-fg-subtle">This delivery could not be found.</Text>
           ) : !delivery.can_confirm ? (

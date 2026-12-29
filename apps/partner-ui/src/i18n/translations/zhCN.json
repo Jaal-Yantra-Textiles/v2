@@ -3940,7 +3940,6 @@
         "dropHint": "将文件拖到此处或点击浏览",
         "existing": "现有",
         "selected": "已选",
-        "loadingDesign": "正在加载设计...",
         "addAtLeastOne": "请至少添加一个文件",
         "uploadFailed": "文件上传失败",
         "attached": "媒体已附加",
@@ -3990,7 +3989,6 @@
       "construction": {
         "heading": "添加结构细节",
         "details": "结构细节",
-        "loading": "正在加载工艺…",
         "hint": "在左侧选择一种工艺或预设 —— 其参数和面料规则将在此自动填充。",
         "label": "标签",
         "parameters": "参数",

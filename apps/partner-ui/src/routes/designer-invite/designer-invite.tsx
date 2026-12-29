@@ -9,6 +9,7 @@ import { useEffect, useMemo, useState } from "react"
 import { useForm } from "react-hook-form"
 import { Link, useNavigate, useParams } from "react-router-dom"
 
+import { HeadingSkeleton, LoadingRegion, Skeleton, TextSkeleton } from "../../components/common/skeleton"
 import { Form } from "../../components/common/form"
 import AvatarBox from "../../components/common/logo-box/avatar-box"
 import { sdk } from "../../lib/client"
@@ -191,9 +192,11 @@ export const DesignerInvite = () => {
         {/* Left — the brief the admin authored + a read-only moodboard preview */}
         <div className="bg-ui-bg-base shadow-elevation-card-rest flex w-full flex-col rounded-lg border p-6 lg:w-3/5">
           {isPending ? (
-            <Text size="small" className="text-ui-fg-subtle">
-              Loading the brief…
-            </Text>
+            <LoadingRegion className="flex flex-col gap-y-2">
+              <HeadingSkeleton level="h2" characters={18} />
+              <TextSkeleton characters={14} />
+              <Skeleton className="mt-2 h-64 w-full rounded-lg" />
+            </LoadingRegion>
           ) : notUsable ? (
             <div className="flex flex-col gap-y-2">
               <Heading level="h2">Invite unavailable</Heading>

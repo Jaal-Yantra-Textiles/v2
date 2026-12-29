@@ -6,7 +6,7 @@ import { useTranslation } from "react-i18next"
 import { useParams } from "react-router-dom"
 
 import { Form } from "../../../components/common/form"
-import { Skeleton } from "../../../components/common/skeleton"
+import { FormSkeleton } from "../../../components/common/skeleton"
 import { CountrySelect } from "../../../components/inputs/country-select"
 import { RouteDrawer, useRouteModal } from "../../../components/modals"
 import { KeyboundForm } from "../../../components/utilities/keybound-form"
@@ -33,16 +33,7 @@ export const EnquiryEdit = () => {
       <RouteDrawer.Header>
         <Heading>{t("enquiries.edit.title", "Edit buying request")}</Heading>
       </RouteDrawer.Header>
-      {isPending && (
-        <div className="space-y-4 p-6">
-          {Array.from({ length: 4 }).map((_, i) => (
-            <div key={i} className="space-y-1.5">
-              <Skeleton className="h-3 w-24" />
-              <Skeleton className="h-9 w-full rounded-md" />
-            </div>
-          ))}
-        </div>
-      )}
+      {isPending && <FormSkeleton />}
       {enquiry && (role !== "buyer" || enquiry.status !== "open") ? (
         <RouteDrawer.Body>
           <Text size="small" className="text-ui-fg-subtle">

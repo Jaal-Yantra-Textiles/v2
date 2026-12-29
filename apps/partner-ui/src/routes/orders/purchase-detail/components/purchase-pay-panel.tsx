@@ -1,6 +1,7 @@
 import { Badge, Button, Text, toast } from "@medusajs/ui"
 import { useState } from "react"
 
+import { FormSkeleton } from "../../../../components/common/skeleton"
 import {
   Purchase,
   PurchaseBill,
@@ -87,7 +88,8 @@ const StartPayment = ({ purchase }: { purchase: Purchase }) => {
 const BillPanel = ({ billId, sent }: { billId: string; sent: boolean }) => {
   const { bill, isPending } = usePurchaseBill(billId)
   const { mutateAsync, isPending: isPaying } = usePayPurchaseBill(billId)
-  if (isPending || !bill) return null
+  if (isPending) return <FormSkeleton fields={1} className="px-6 py-4" />
+  if (!bill) return null
 
   const pay = async () => {
     // An open link for the right amount is reused; otherwise /pay mints one.
