@@ -18,7 +18,7 @@ import { useTranslation } from "react-i18next"
 import { Form } from "../../../../../components/common/form"
 import { CountrySelect } from "../../../../../components/inputs/country-select"
 import { Combobox } from "../../../../../components/inputs/combobox"
-import { RouteFocusModal } from "../../../../../components/modals"
+import { RouteFocusModal, StackedDrawer } from "../../../../../components/modals"
 import { KeyboundForm } from "../../../../../components/utilities/keybound-form"
 import type { PartnerEnquiry } from "../../../../../hooks/api/partner-enquiries"
 import {
@@ -29,7 +29,8 @@ import {
 } from "../../../../../hooks/api/partner-quotes"
 import { useProducts } from "../../../../../hooks/api/products"
 import { getLocaleAmount } from "../../../../../lib/money-amount-helpers"
-import { enquiryQuotesGoTo } from "../../../common/enquiry-helpers"
+import { enquiryQuotesGoTo, enquiryShipTo, requestedQuoteLines } from "../../../common/enquiry-helpers"
+import { EnquiryPieces, hasPieces } from "../../../common/enquiry-pieces"
 import { QuoteMintedPanel } from "../quote-create-form/quote-minted-panel"
 import {
   EnquiryQuoteSchema,
@@ -142,6 +143,11 @@ export const EnquiryQuoteForm = ({
   /** Who the page names as the quote's recipient. */
   const recipientName = toCustomer ? customerName : producerName
 
+  /** Sent by a buyer from this shop (#2984): there is no producer to name. */
+  const fromShop = enquiry.from_shop === true
+  // A maker JYT invites later does not sell this shop's pieces: they pick their own.
+  const [asked] = useState(() => requestedQuoteLines(enquiry))
+
   const storeCurrency = (defaultCurrency ?? currencies[0] ?? "inr").toLowerCase()
 
   const form = useForm<EnquiryQuoteValues>({
@@ -152,8 +158,8 @@ export const EnquiryQuoteForm = ({
       // A customer-addressed quote takes her name from the request, and no
       // company: the producer's company on her quote would be wrong.
       recipient_name: "",
-      recipient_company: toCustomer ? "" : enquiry.buyer_partner?.name ?? "",
-      buyer_tax_id: "",
+      recipient_company: fromShop ? enquiry.for_customer_company ?? "" : toCustomer ? "" : enquiry.buyer_partner?.name ?? "",
+      buyer_tax_id: fromShop ? enquiry.for_customer_tax_id ?? "" : "",
       buyer_tax_id_type: "",
       partner_note: "",
       destination_country_code:
@@ -216,6 +222,11 @@ export const EnquiryQuoteForm = ({
     if (preselected.current || !products.length) return
     preselected.current = true
     if (form.getValues("lines.0.product_id")) return
+    const mine = asked.filter((l) => products.some((p) => p.variants?.some((v) => v.id === l.variant_id)))
+    if (mine.length) {
+      lineArray.replace(mine.map((l) => ({ ...l, override: null, unit_weight_grams: null })))
+      return
+    }
     const match = matchProductByTitle(enquiry.title, products)
     if (!match) return
     form.setValue("lines.0.product_id", match.id)
@@ -223,7 +234,7 @@ export const EnquiryQuoteForm = ({
     if (variants.length === 1) {
       form.setValue("lines.0.variant_id", variants[0].id)
     }
-  }, [products, enquiry.title, form])
+  }, [products, enquiry.title, form, asked, lineArray])
 
   const values = useWatch({ control: form.control }) as EnquiryQuoteValues
   const lines = values.lines ?? []
@@ -499,12 +510,7 @@ export const EnquiryQuoteForm = ({
   const summaryExtras = buildExtrasPayload(values.extras)
   const quoteCurrency = String(values.currency_code || storeCurrency).toLowerCase()
 
-  const shipToParts = [
-    enquiry.ship_to_address_1,
-    enquiry.ship_to_city,
-    enquiry.ship_to_postal_code,
-    enquiry.destination_country_code?.toUpperCase(),
-  ].filter((p): p is string => !!p && !!String(p).trim())
+  const shipTo = enquiryShipTo(enquiry)
 
   const destinationUpper = String(values.destination_country_code || "").toUpperCase()
 
@@ -557,11 +563,15 @@ export const EnquiryQuoteForm = ({
                           ? `${customerName} (${enquiry.for_customer_email.trim()})`
                           : customerName
                       }
-                      hint={t(
-                        "quotes.enquiryForm.customerPaysYou",
-                        "{{producer}}'s customer. Accepts and pays you directly",
-                        { producer: producerName }
-                      )}
+                      hint={
+                        fromShop
+                          ? t("quotes.enquiryForm.buyerPaysYou", "Asked from your shop. Accepts and pays you directly")
+                          : t(
+                              "quotes.enquiryForm.customerPaysYou",
+                              "{{producer}}'s customer. Accepts and pays you directly",
+                              { producer: producerName }
+                            )
+                      }
                     />
                   ) : (
                     <Fact
@@ -583,8 +593,8 @@ export const EnquiryQuoteForm = ({
                   <Fact
                     label={t("quotes.enquiryForm.shipTo", "Ship to")}
                     value={
-                      shipToParts.length
-                        ? shipToParts.join(", ")
+                      shipTo
+                        ? shipTo
                         : t("quotes.enquiryForm.shipToUnknown", "Not given yet")
                     }
                     hint={
@@ -601,7 +611,8 @@ export const EnquiryQuoteForm = ({
                     {enquiry.details.trim()}
                   </Text>
                 ) : null}
-                {enquiry.quantity !== null && enquiry.quantity !== undefined ? (
+                {hasPieces(enquiry) ? <AskedDrawer enquiry={enquiry} /> : null}
+                {!enquiry.lines?.length && enquiry.quantity !== null && enquiry.quantity !== undefined ? (
                   <Text size="small" className="text-ui-fg-subtle">
                     {t("quotes.create.enquiryQuantity", "They asked for {{quantity}}.", {
                       quantity: enquiry.quantity,
@@ -1070,7 +1081,13 @@ export const EnquiryQuoteForm = ({
                       "quotes.enquiryForm.taxNote",
                       "Tax is worked out on the quote."
                     )}{" "}
-                {toCustomer
+                {fromShop
+                  ? t(
+                      "quotes.enquiryForm.buyerSees",
+                      "{{customer}} gets this quote by email and pays you directly. Their deposit comes off what they pay.",
+                      { customer: customerName }
+                    )
+                  : toCustomer
                   ? t(
                       "quotes.enquiryForm.customerSees",
                       "{{customer}} gets this quote by email and pays you directly. {{producer}} sees it too.",
@@ -1288,6 +1305,30 @@ const ExtraRow = ({
         {t("actions.remove", "Remove")}
       </Button>
     </div>
+  )
+}
+
+/** The pieces, notes and photos, one layer up, so the form stays short. */
+const AskedDrawer = ({ enquiry }: { enquiry: PartnerEnquiry }) => {
+  const { t } = useTranslation()
+  const title = String(t("quotes.enquiryForm.whatTheyAsked", "See their pieces, notes and photos"))
+  return (
+    <StackedDrawer id="enquiry-pieces">
+      <StackedDrawer.Trigger asChild>
+        <Button type="button" variant="secondary" size="small" className="self-start">
+          {title}
+        </Button>
+      </StackedDrawer.Trigger>
+      <StackedDrawer.Content>
+        <StackedDrawer.Header>
+          <StackedDrawer.Title>{t("enquiries.pieces.title", "What they want")}</StackedDrawer.Title>
+          <StackedDrawer.Description className="sr-only">{title}</StackedDrawer.Description>
+        </StackedDrawer.Header>
+        <StackedDrawer.Body className="overflow-y-auto p-0">
+          <EnquiryPieces enquiry={enquiry} />
+        </StackedDrawer.Body>
+      </StackedDrawer.Content>
+    </StackedDrawer>
   )
 }
 

@@ -76,7 +76,7 @@ export const EnquiryList = () => {
               )
               : t(
                 "enquiries.subtitle.supplier",
-                "Producers looking for what you make. Send a quote from your own store, or decline."
+                "Buyers looking for what you make. Send a quote from your own store, or decline."
               )
           }
         />

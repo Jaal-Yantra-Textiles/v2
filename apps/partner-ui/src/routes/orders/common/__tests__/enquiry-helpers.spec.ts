@@ -6,10 +6,12 @@ import {
   canAcceptQuote,
   customerQuoteStatusLine,
   enquiryQuotesGoTo,
+  enquiryShipTo,
   enquirySummaryLine,
   mySupplierRow,
   quoteCreatePathForEnquiry,
   quoteEffectiveStatus,
+  requestedQuoteLines,
 } from "../enquiry-helpers"
 
 const NOW = Date.parse("2026-12-11T12:00:00Z")
@@ -154,5 +156,38 @@ describe("a quote addressed to the producer's customer", () => {
     expect(enquiryQuotesGoTo({ for_customer_email: "richa@example.com" })).toBe("customer")
     expect(enquiryQuotesGoTo({ for_customer_email: "  " })).toBe("producer")
     expect(enquiryQuotesGoTo({})).toBe("producer")
+  })
+})
+
+describe("a buyer's request from the shop (#2984)", () => {
+  const line = (over: object) => ({
+    id: "l",
+    product_id: "prod_1",
+    variant_id: "var_1",
+    title: "Shawl",
+    variant_title: null,
+    options: [],
+    thumbnail: null,
+    quantity: 5,
+    note: null,
+    ...over,
+  })
+
+  it("prices each variant once, adding up the same piece asked for twice", () => {
+    expect(
+      requestedQuoteLines({
+        lines: [line({}), line({ id: "l2", quantity: 3 }), line({ id: "l3", variant_id: "var_2" }), line({ id: "l4", variant_id: null })],
+      })
+    ).toEqual([
+      { product_id: "prod_1", variant_id: "var_1", quantity: 8 },
+      { product_id: "prod_1", variant_id: "var_2", quantity: 5 },
+    ])
+    expect(requestedQuoteLines({})).toEqual([])
+  })
+
+  it("writes the address without gaps", () => {
+    expect(
+      enquiryShipTo({ ship_to_address_1: "12 Test Road", ship_to_address_2: " ", ship_to_city: "Mumbai", ship_to_province: null, destination_country_code: "in" })
+    ).toBe("12 Test Road, Mumbai, IN")
   })
 })
