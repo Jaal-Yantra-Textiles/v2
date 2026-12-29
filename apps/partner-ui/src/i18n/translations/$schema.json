@@ -15887,9 +15887,6 @@
                 "selected": {
                   "type": "string"
                 },
-                "loadingDesign": {
-                  "type": "string"
-                },
                 "addAtLeastOne": {
                   "type": "string"
                 },
@@ -15921,7 +15918,6 @@
                 "dropHint",
                 "existing",
                 "selected",
-                "loadingDesign",
                 "addAtLeastOne",
                 "uploadFailed",
                 "attached",
@@ -16127,9 +16123,6 @@
                 "details": {
                   "type": "string"
                 },
-                "loading": {
-                  "type": "string"
-                },
                 "hint": {
                   "type": "string"
                 },
@@ -16167,7 +16160,6 @@
               "required": [
                 "heading",
                 "details",
-                "loading",
                 "hint",
                 "label",
                 "parameters",

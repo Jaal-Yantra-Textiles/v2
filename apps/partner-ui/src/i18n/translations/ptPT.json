@@ -4015,7 +4015,6 @@
         "dropHint": "Arraste ficheiros para aqui ou clique para procurar",
         "existing": "Existente",
         "selected": "Selecionado",
-        "loadingDesign": "A carregar design...",
         "addAtLeastOne": "Adicione pelo menos um ficheiro",
         "uploadFailed": "Falha ao carregar ficheiros",
         "attached": "Multimédia anexada",
@@ -4065,7 +4064,6 @@
       "construction": {
         "heading": "Adicionar detalhe de construção",
         "details": "Detalhes de construção",
-        "loading": "A carregar técnicas…",
         "hint": "Escolha uma técnica ou predefinição à esquerda — os seus parâmetros e regras de tecido serão preenchidos automaticamente aqui.",
         "label": "Rótulo",
         "parameters": "Parâmetros",

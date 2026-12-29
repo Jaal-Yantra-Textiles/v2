@@ -2509,7 +2509,6 @@
     "domain": "Store credit",
     "subtitle": "Money you give a customer to spend in your store. You pay for it: when it is spent, it comes off what you earn on that order.",
     "give": "Give credit",
-    "loading": "Loading…",
     "loadError": "Could not load your store credit. Please reload the page.",
     "empty": {
       "heading": "No store credit given yet",
@@ -4711,7 +4710,6 @@
         "dropHint": "Drop files here or click to browse",
         "existing": "Existing",
         "selected": "Selected",
-        "loadingDesign": "Loading design...",
         "addAtLeastOne": "Add at least one file",
         "uploadFailed": "Failed to upload files",
         "attached": "Media attached",
@@ -4775,7 +4773,6 @@
       "construction": {
         "heading": "Add construction detail",
         "details": "Construction details",
-        "loading": "Loading techniques…",
         "hint": "Pick a technique or a preset on the left — its parameters and fabric rules auto-fill here.",
         "label": "Label",
         "parameters": "Parameters",

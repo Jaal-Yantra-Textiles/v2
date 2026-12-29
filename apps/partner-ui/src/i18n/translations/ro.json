@@ -3944,7 +3944,6 @@
         "dropHint": "Pune fișierele aici sau click pentru a răsfoi",
         "existing": "Existente",
         "selected": "Selectate",
-        "loadingDesign": "Încărcare design...",
         "addAtLeastOne": "Adaugă cel puțin un fișier",
         "uploadFailed": "Eroare la încărcarea fișierelor",
         "attached": "Media atașată",
@@ -3994,7 +3993,6 @@
       "construction": {
         "heading": "Adaugă detaliu de construcție",
         "details": "Detalii de construcție",
-        "loading": "Încărcare tehnici…",
         "hint": "Alege o tehnică sau un preset din stânga — parametrii și regulile de material se completează automat aici.",
         "label": "Etichetă",
         "parameters": "Parametri",

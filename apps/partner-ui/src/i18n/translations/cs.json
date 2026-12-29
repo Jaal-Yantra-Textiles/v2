@@ -3940,7 +3940,6 @@
         "dropHint": "Přetáhněte soubory sem nebo klikněte pro procházení",
         "existing": "Stávající",
         "selected": "Vybráno",
-        "loadingDesign": "Načítání návrhu...",
         "addAtLeastOne": "Přidejte alespoň jeden soubor",
         "uploadFailed": "Nahrávání souborů se nezdařilo",
         "attached": "Média připojena",
@@ -3990,7 +3989,6 @@
       "construction": {
         "heading": "Přidat detail konstrukce",
         "details": "Detaily konstrukce",
-        "loading": "Načítání technik…",
         "hint": "Vyberte techniku nebo předvolbu vlevo — její parametry a pravidla pro látku se automaticky vyplní zde.",
         "label": "Označení",
         "parameters": "Parametry",

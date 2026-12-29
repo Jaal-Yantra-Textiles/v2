@@ -3944,7 +3944,6 @@
         "dropHint": "Išmeskite failus čia arba spustelkite naršyti",
         "existing": "Esami",
         "selected": "Pasirinkti",
-        "loadingDesign": "Kraunamas projektas...",
         "addAtLeastOne": "Pridėkite bent vieną failą",
         "uploadFailed": "Nepavyko įkelti failų",
         "attached": "Medija prisegta",
@@ -3994,7 +3993,6 @@
       "construction": {
         "heading": "Pridėti konstrukcijos detalę",
         "details": "Konstrukcijos detalės",
-        "loading": "Kraunamos technikos...",
         "hint": "Kairėje pasirinkite techniką arba iš anksto nustatytą variantą — jo parametrai ir audinio taisyklės bus užpildyti automatiškai.",
         "label": "Etiketė",
         "parameters": "Parametrai",

@@ -3957,7 +3957,6 @@
         "dropHint": "Trascina i file qui o clicca per sfogliare",
         "existing": "Esistente",
         "selected": "Selezionato",
-        "loadingDesign": "Caricamento design...",
         "addAtLeastOne": "Aggiungi almeno un file",
         "uploadFailed": "Impossibile caricare i file",
         "attached": "Media allegato",
@@ -4007,7 +4006,6 @@
       "construction": {
         "heading": "Aggiungi dettaglio confezione",
         "details": "Dettagli confezione",
-        "loading": "Caricamento tecniche in corso…",
         "hint": "Scegli una tecnica o un preset a sinistra: i relativi parametri e regole del tessuto si compileranno automaticamente qui.",
         "label": "Etichetta",
         "parameters": "Parametri",
