@@ -203,3 +203,19 @@ describe("a waived bill step (founder 2026-12-23)", () => {
     })
   })
 })
+
+describe("a purchase cancelled before payment", () => {
+  const off = [{ kind: "credit", status: "active", amount: 4000, reason: "purchase_cancelled", inventory_order_id: "o1" }]
+
+  it("the deposit is a share of what is left, not of the old total", () => {
+    const bill = { total: 6000, payment_mode: "deposit" as const, deposit_pct: 50 }
+    expect(nextBillStep(bill, [], off)).toEqual({ kind: "deposit", amount: 1000 })
+    // Any other credit leaves the agreed deposit alone, as before.
+    expect(nextBillStep(bill, [], [{ ...off[0], amount: 1000, reason: "partial_credit" }])).toEqual({ kind: "deposit", amount: 3000 })
+  })
+
+  it("a cancelled credit row counts for nothing", () => {
+    const bill = { total: 6000, payment_mode: "deposit" as const, deposit_pct: 50 }
+    expect(nextBillStep(bill, [], [{ ...off[0], status: "cancelled" }])).toEqual({ kind: "deposit", amount: 3000 })
+  })
+})

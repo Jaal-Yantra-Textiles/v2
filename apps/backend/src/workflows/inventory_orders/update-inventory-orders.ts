@@ -28,6 +28,7 @@ import {
   requireDeliveryCounts,
 } from "./lib/deliver-helpers";
 import type { DeliveredLine } from "./lib/cancel-helpers";
+import { assertNotOnUnpaidBill } from "../../lib/purchase-cancel-bill";
 import {
   buildMaterialLookupByInventoryId,
   type MaterialInfo,
@@ -128,6 +129,7 @@ export const fetchOriginalOrderStep = createStep(
       // arrives, so it stays editable past Processing (and never posts stock).
       { isSample: !!(originalOrder as any).is_sample }
     );
+    if (input.data?.status === "Cancelled") await assertNotOnUnpaidBill(container, input.id);
     // #2289 S2 — Delivered posts only what was counted; no counts, no update.
     const counted = requireDeliveryCounts(postStock, input.data?.received_lines);
     return new StepResponse({ originalOrder, postStock, counted }, originalOrder); // Save original for compensation

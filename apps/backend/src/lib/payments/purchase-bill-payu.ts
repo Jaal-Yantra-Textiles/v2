@@ -141,13 +141,14 @@ export async function sendBillOrdersToSuppliers(container: any, billId: string):
   if (owner && owner.first_payment_amount != null && !billReleased(owner, owner.payments ?? [], owner.adjustments ?? [])) return []
   const { data } = await query.graph({
     entity: "inventory_orders",
-    fields: ["id", "status", "supplier_partner_id", "partner_assignment_id", "metadata", "partner.id"],
+    fields: ["id", "status", "cancelled_at", "supplier_partner_id", "partner_assignment_id", "metadata", "partner.id"],
     filters: { bill_id: billId },
   })
   const sent: string[] = []
   for (const o of data ?? []) {
     const linked = Array.isArray(o.partner) ? o.partner.length > 0 : !!o.partner
-    if (o.status !== "Pending" || linked || o.partner_assignment_id || !o.supplier_partner_id) continue
+    // `cancelled_at` comes first, the status a moment later: never send one being cancelled.
+    if (o.status !== "Pending" || o.cancelled_at || linked || o.partner_assignment_id || !o.supplier_partner_id) continue
     try {
       await sendInventoryOrderToPartnerWorkflow(container).run({
         input: {

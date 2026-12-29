@@ -267,7 +267,7 @@ export async function tieBillOrdersToJobs(container: any, billId: string): Promi
       const { rows } = await pg.raw(
         `update inventory_orders set for_production_run_id = ?, updated_at = now()
           where bill_id = ? and deliver_to_partner_id = ? and origin_location_id is not null
-            and for_production_run_id is null and deleted_at is null
+            and for_production_run_id is null and cancelled_at is null and deleted_at is null
           returning id`,
         [job.production_run_id, billId, job.maker_partner_id]
       )

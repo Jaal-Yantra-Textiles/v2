@@ -6117,6 +6117,7 @@
       "sentTo": "sent to {{name}}",
       "jyt": "JYT",
       "offBill": "Taken off this bill",
+      "cancelled": "Cancelled, taken off below",
       "total": "Total",
       "paid": "Paid",
       "due": "Due now",

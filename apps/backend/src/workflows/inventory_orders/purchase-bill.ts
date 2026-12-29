@@ -135,7 +135,7 @@ export const putPurchasesOnBillStep = createStep(
     if (reuse_bill_id) {
       // Same purchases, same bill: the bill's set must be exactly these.
       const bill = await svc.retrievePurchaseBill(reuse_bill_id, { relations: ["orders"] })
-      const onBill = new Set((bill.orders ?? []).map((o: any) => o.id))
+      const onBill = new Set((bill.orders ?? []).filter((o: any) => o.status !== "Cancelled").map((o: any) => o.id))
       const asked = new Set(input.purchase_ids)
       const same = onBill.size === asked.size && Array.from(asked).every((id) => onBill.has(id))
       if (!same) {

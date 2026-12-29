@@ -23356,6 +23356,9 @@
             "offBill": {
               "type": "string"
             },
+            "cancelled": {
+              "type": "string"
+            },
             "total": {
               "type": "string"
             },
@@ -23383,6 +23386,7 @@
             "sentTo",
             "jyt",
             "offBill",
+            "cancelled",
             "total",
             "paid",
             "due",

@@ -68,6 +68,7 @@ export type BillAdjustmentLike = {
   status: "active" | "cancelled" | string
   purchase_bill_material_id?: string | null
   inventory_order_id?: string | null
+  reason?: string | null
 }
 
 const live = (adjustments: BillAdjustmentLike[] | null | undefined, kind: "credit" | "refund") =>
@@ -195,7 +196,9 @@ export function nextBillStep(
     const depositPaid = (payments ?? []).some((p) => p.kind === "deposit" && stepDone(p))
     if (!depositPaid) {
       const pct = n(bill.deposit_pct) || DEFAULT_DEPOSIT_PCT
-      const deposit = Math.min(remaining, Math.max(1, Math.round((total * pct) / 100)))
+      // A purchase cancelled before payment was never bought: the deposit is a share of the rest.
+      const cancelled = (adjustments ?? []).filter((a) => a?.reason === "purchase_cancelled")
+      const deposit = Math.min(remaining, Math.max(1, Math.round(((total - billCreditsTotal(cancelled)) * pct) / 100)))
       return { kind: "deposit", amount: deposit }
     }
     return { kind: "balance", amount: remaining }
