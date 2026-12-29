@@ -74,6 +74,8 @@ export type PartnerProductionRunsListResponse = {
 }
 
 export type PartnerProductionRunDetailResponse = {
+  /** The order this run is shown on. Null for an old run that has none. */
+  unified_order_id?: string | null
   production_run: PartnerProductionRun
   tasks: Array<Record<string, any>>
 }

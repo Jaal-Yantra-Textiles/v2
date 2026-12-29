@@ -1,6 +1,7 @@
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 
 import { paymentCollectedBy } from "../dropship-supplier-pay"
+import { ordersPaidAtSellerPickup } from "../pickup-cash"
 import {
   PLUGIN_STORE_CREDIT,
   RESTORE_LEDGER_REFERENCE,
@@ -130,6 +131,7 @@ const plansFromLedger = async (
     [...debits.values()].flat().map((d) => String(d.account_id))
   )
   const storeCache = new Map<string, string | null>()
+  const pickupCash = await ordersPaidAtSellerPickup(container, orders.map((o) => o.id))
   for (const order of orders) {
     const cartId = carts.get(order.id)
     const own = cartId ? debits.get(cartId) : undefined
@@ -140,7 +142,7 @@ const plansFromLedger = async (
     }
     const plans = redemptionsForOrder(own, grants, {
       storePartnerId: storeCache.get(channel) ?? null,
-      collectedBy: paymentCollectedBy(order),
+      collectedBy: paymentCollectedBy(order, undefined, pickupCash.has(order.id)),
     })
     if (plans.length) out.set(order.id, { plans, cartId, debits: own })
   }

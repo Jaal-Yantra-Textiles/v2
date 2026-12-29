@@ -1,5 +1,5 @@
 import { Button, Heading, Text, clx } from "@medusajs/ui"
-import { useState } from "react"
+import { useRef, useState, type MouseEvent } from "react"
 import { useTranslation } from "react-i18next"
 
 import { useWorkMessages, type WorkMessageRef } from "../../hooks/api/partner-work-messages"
@@ -17,6 +17,16 @@ export const WorkMessages = ({ about, className }: { about: WorkMessageRef; clas
   const { getRelativeDate } = useDate()
   const { data } = useWorkMessages(about)
   const [open, setOpen] = useState<"message" | "reminder" | null>(null)
+  const opener = useRef<HTMLElement | null>(null)
+  const openAs = (kind: "message" | "reminder") => (e: MouseEvent<HTMLElement>) => {
+    opener.current = e.currentTarget
+    setOpen(kind)
+  }
+  const close = () => {
+    setOpen(null)
+    // Back to where they were, once the drawer has let go of the focus.
+    setTimeout(() => opener.current?.focus())
+  }
   if (!data) return null
   const can = messageActions(data)
   if (can.hidden) return null
@@ -28,12 +38,12 @@ export const WorkMessages = ({ about, className }: { about: WorkMessageRef; clas
         <Heading level="h3">{t("partner.workMessages.heading")}</Heading>
         <div className="flex items-center gap-2">
           {can.remind ? (
-            <Button type="button" size="small" variant="transparent" onClick={() => setOpen("reminder")}>
+            <Button type="button" size="small" variant="transparent" onClick={openAs("reminder")}>
               {t("partner.workMessages.remind")}
             </Button>
           ) : null}
           {can.write || can.answer ? (
-            <Button type="button" size="small" variant="secondary" onClick={() => setOpen("message")}>
+            <Button type="button" size="small" variant="secondary" onClick={openAs("message")}>
               {can.write
                 ? t("partner.workMessages.messageMaker")
                 : t(awaitsAnswer(data.messages) ? "partner.workMessages.answer" : "partner.workMessages.writeAgain")}
@@ -46,7 +56,7 @@ export const WorkMessages = ({ about, className }: { about: WorkMessageRef; clas
           type="button"
           className="focus-visible:shadow-borders-focus rounded text-left outline-none"
           aria-label={t("partner.workMessages.seeAll")}
-          onClick={() => setOpen("message")}
+          onClick={openAs("message")}
         >
           <Text size="xsmall" className="text-ui-fg-muted">
             {last.mine ? t("partner.workMessages.you") : last.from.name} · {getRelativeDate(last.created_at)}
@@ -61,7 +71,7 @@ export const WorkMessages = ({ about, className }: { about: WorkMessageRef; clas
           ) : null}
         </button>
       ) : null}
-      {open ? <WorkMessagesDrawer about={about} kind={open} onClose={() => setOpen(null)} /> : null}
+      {open ? <WorkMessagesDrawer about={about} kind={open} onClose={close} /> : null}
     </div>
   )
 }

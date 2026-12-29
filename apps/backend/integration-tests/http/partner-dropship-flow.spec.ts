@@ -36,6 +36,7 @@ import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
 import { createAdminUser, getAuthHeaders } from "../helpers/create-admin-user"
 import { PARTNER_MODULE } from "../../src/modules/partner"
 import { PARTNER_PLAN_MODULE } from "../../src/modules/partner-plan"
+import { createPickupOption } from "../helpers/pickup-option"
 import { markSystemSessionPaidOutOfBand } from "../helpers/pick-payment-provider"
 import { setupQuoteFixture, TEST_PARTNER_PASSWORD, type QuoteFixture } from "../helpers/setup-quote-fixture"
 import { getSharedTestEnv, setupSharedTestSuite } from "./shared-test-setup"
@@ -617,6 +618,63 @@ setupSharedTestSuite(() => {
       expect(sellerRows.data.store_sales.find((r: any) => r.order_id === orderId)).toEqual(
         expect.objectContaining({ status: "seller_collected", collected_by: "seller", payable: 0 })
       )
+    })
+
+    it("the buyer paid the seller in cash at the seller's own place: JYT does not pay the maker", async () => {
+      await api().post(`/partners/products/${seller.productId}/dropship`, { supplier_partner_id: supplier.id }, sellerHeaders)
+      const pickup = await createPickupOption(container(), seller.locationId, `cash ${seller.unique}`)
+      const cart = (
+        await api().post(
+          "/store/carts",
+          {
+            region_id: seller.regionId,
+            email: `buyer-cash-${seller.unique}@jaalyantra.test`,
+            items: [{ variant_id: seller.variantA.id, quantity: 1 }],
+            shipping_address: {
+              first_name: "Cash",
+              last_name: "Buyer",
+              address_1: "9 MG Road",
+              city: "Bengaluru",
+              province: "KA",
+              postal_code: "560001",
+              country_code: "in",
+              phone: "+919000000003",
+            },
+          },
+          storeHeaders
+        )
+      ).data.cart
+      await api().post(`/store/carts/${cart.id}/shipping-methods`, { option_id: pickup }, storeHeaders)
+      const pc = (await api().post("/store/payment-collections", { cart_id: cart.id }, storeHeaders)).data
+        .payment_collection
+      await api().post(
+        `/store/payment-collections/${pc.id}/payment-sessions`,
+        { provider_id: "pp_system_default" },
+        storeHeaders
+      )
+      const done = await api().post(`/store/carts/${cart.id}/complete`, {}, storeHeaders)
+      expect(done.data?.type).toBe("order")
+      const orderId = done.data.order.id as string
+
+      // The maker sends it, so their pay is worked out as always.
+      await api().post(`/partners/dropship-shipments/${orderId}/accept`, {}, supplier.headers)
+      const label = await api().post(
+        `/partners/dropship-shipments/${orderId}/label`,
+        { carrier: "delhivery", weight_grams: 900 },
+        supplier.headers
+      )
+      const knex: any = container().resolve(ContainerRegistrationKeys.PG_CONNECTION)
+      await knex("fulfillment")
+        .where({ id: label.data.shipment.shipment.fulfillment_id })
+        .update({ shipped_at: new Date() })
+
+      const owed = await api().get(
+        `/admin/payment-submissions/payable-dropship?partner_id=${supplier.id}&include_paid=true`,
+        adminHeaders
+      )
+      const row = owed.data.payable_dropship.find((r: any) => r.order_id === orderId)
+      expect(row).toEqual(expect.objectContaining({ collected_by: "seller", payable: 0, status: "shipped" }))
+      expect(row.amount).toBeGreaterThan(0)
     })
 
     it("order edited after the maker accepted: their pay follows; money paid outside JYT is never owed twice", async () => {

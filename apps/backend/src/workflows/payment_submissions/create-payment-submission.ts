@@ -1716,8 +1716,8 @@ const validateDropshipLinesStep = createStep(
       if (row.collected_by === "seller") {
         throw new MedusaError(
           MedusaError.Types.NOT_ALLOWED,
-          `Drop-ship order #${row.display_id ?? line.order_id} was paid into the seller's own ` +
-            `payment account, so JYT never held the money. The seller pays the maker for it.`
+          `Drop-ship order #${row.display_id ?? line.order_id} was paid to the seller: into the seller's own ` +
+            `payment account, or in cash at their pickup point. JYT never held the money. The seller pays the maker for it.`
         )
       }
       if (!(amount > 0)) {
@@ -1798,7 +1798,7 @@ const validateStoreSaleLinesStep = createStep(
       if (row.status === "seller_collected") {
         throw new MedusaError(
           MedusaError.Types.NOT_ALLOWED,
-          `${name} was paid into the seller's own payment account, so JYT never held the money.`
+          `${name} was paid to the seller: into the seller's own payment account, or in cash at their pickup point. JYT never held the money.`
         )
       }
       if (row.status === "awaiting_delivery") {

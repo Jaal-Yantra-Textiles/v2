@@ -37,6 +37,7 @@ import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/frame
 import { PAYMENT_SUBMISSIONS_MODULE } from "../modules/payment_submissions"
 import { listPartnerSubmissionItems } from "../workflows/payment_submissions/lib/run-claims"
 import { readDropshipState } from "./dropship"
+import { ordersPaidAtSellerPickup } from "./pickup-cash"
 import { loadSupplierShipments, type SupplierShipment } from "./dropship-supplier"
 import { containerMakerOrderDeps, makerPayHold, makerSideOrders, type MakerOrderRow } from "./jyt-link-maker-orders"
 import {
@@ -157,11 +158,17 @@ const ORDER_PAY_FIELDS = [
  *   - PayU:           `partner_merchant_key`
  *   - Stripe Connect: `connect_account_id`
  *   - BTCPay:         `btcpay_store_id` that is not ours (BTCPAY_SERVER_ID)
+ *
+ * Cash carries no such mark. Cash handed over at the seller's own pickup point
+ * is the seller's: pass what `ordersPaidAtSellerPickup` says of the order.
+ * Courier cash on delivery comes to JYT.
  */
 export function paymentCollectedBy(
   order: any,
-  platformBtcpayStoreId: string | undefined = process.env.BTCPAY_SERVER_ID
+  platformBtcpayStoreId: string | undefined = process.env.BTCPAY_SERVER_ID,
+  cashAtSellerPickup = false
 ): "jyt" | "seller" {
+  if (cashAtSellerPickup) return "seller"
   const payments = (order?.payment_collections || []).flatMap((pc: any) => pc?.payments || [])
   for (const p of payments) {
     if (!p || p.canceled_at) continue
@@ -435,6 +442,7 @@ export async function listPayableDropshipShipments(
     filters: { id: shipments.map((s) => s.order_id) },
   })
   const orderById = new Map<string, any>((orders || []).map((o: any) => [o.id, o]))
+  const pickupCash = await ordersPaidAtSellerPickup(container, shipments.map((s) => s.order_id))
 
   const rows: PayableDropshipShipment[] = []
   for (const s of shipments) {
@@ -443,7 +451,7 @@ export async function listPayableDropshipShipments(
     const snap = locked ?? (await computeSupplierPay(container, partnerId, s, order))
     const claimed = claims.get(s.order_id) ?? 0
     const paidOutside = round2(readPaidOutside(order?.metadata, partnerId).reduce((t, p) => t + p.amount, 0))
-    const collectedBy = paymentCollectedBy(order)
+    const collectedBy = paymentCollectedBy(order, undefined, pickupCash.has(s.order_id))
     const payable = collectedBy === "seller" ? 0 : round2(Math.max(0, snap.total - claimed - paidOutside))
     if (!opts.includePaid && !(payable > 0)) continue
     rows.push({

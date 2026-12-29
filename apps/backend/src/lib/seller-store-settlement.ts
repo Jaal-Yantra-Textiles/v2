@@ -23,7 +23,8 @@
  *     (founder 2026-12-07): `recoverOverpaidStoreSale` opens a partner credit
  *     for the overpaid amount, which staff apply to the next payout.
  *
- * A sale paid into the seller's OWN payment account is theirs already:
+ * A sale paid into the seller's OWN payment account, or in cash at their own
+ * pickup point (`lib/pickup-cash.ts`), is theirs already:
  * `collected_by: "seller"`, nothing payable.
  *
  * Store credit (founder 2026-12-23, `lib/store-credit`):
@@ -61,6 +62,7 @@ import {
 } from "./dropship-supplier-pay"
 import { applyRate, fetchExchangeRate } from "./fx/exchange-rate"
 import { SHIPPING_BILLED_FROM } from "./partner-bill"
+import { ordersPaidAtSellerPickup } from "./pickup-cash"
 import { ORDER_CREDIT_FIELDS, creditUseByOrder } from "./store-credit/redemptions"
 import type { OrderCreditUse } from "./store-credit/rules"
 import { readShippingCharges } from "../modules/partner_billing/shipping-ledger"
@@ -80,7 +82,7 @@ export type StoreSaleStatus =
   | "return_window"
   /** Delivered and past the window: payable. */
   | "payable"
-  /** Paid into the seller's own account: nothing for JYT to pay. */
+  /** Paid into the seller's own account, or in cash at their pickup point: nothing for JYT to pay. */
   | "seller_collected"
 
 export type StoreSaleLine = {
@@ -601,6 +603,7 @@ export async function listStoreSaleSettlements(
   })
   const fees = await storeFeesByOrder(container, partnerId, live.map((o: any) => o.id))
   const credit = await creditUseByOrder(container, live)
+  const pickupCash = await ordersPaidAtSellerPickup(container, live.map((o: any) => o.id))
 
   const rows: StoreSaleSettlement[] = []
   for (const order of live) {
@@ -608,7 +611,15 @@ export async function listStoreSaleSettlements(
     const makerPay = await makerPayByLine(order, productMeta, fxRate)
     const fee = applyRate(storeFeeFor(order, fees.get(order.id) ?? [], makerPay, fxRate), fxRate)
     const shipping = applyRate(shippingShortfall(order, fees.get(order.id) ?? []), fxRate)
-    const base = settleStoreSale(order, { fxRate, makerPay, fee, shipping, now: opts.now, credit: credit.get(order.id) })
+    const base = settleStoreSale(order, {
+      fxRate,
+      makerPay,
+      fee,
+      shipping,
+      now: opts.now,
+      credit: credit.get(order.id),
+      collectedBy: paymentCollectedBy(order, undefined, pickupCash.has(order.id)),
+    })
     const claimed = claims.get(order.id) ?? 0
     // #2815 — settled by an older payout of another kind: nothing more is owed.
     const settledElsewhere = paidElsewhere.has(order.id)

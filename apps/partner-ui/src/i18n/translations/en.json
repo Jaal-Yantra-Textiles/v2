@@ -5928,7 +5928,7 @@
       },
       "note": {
         "cancelled": "This order was cancelled, so nothing is paid for it.",
-        "own": "The buyer paid into your own account, so JYT pays nothing for it.",
+        "own": "The buyer paid you directly, so JYT pays nothing for it.",
         "recover": "You were already paid {{paid}}. {{recover}} comes off your next payout.",
         "paid": "This is already on a payout.",
         "part_paid": "{{paid}} of this is already on a payout.",
