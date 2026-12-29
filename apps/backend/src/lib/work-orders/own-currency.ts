@@ -17,7 +17,8 @@ type Row = Record<string, any>
 
 const list = (v: unknown): string[] => (Array.isArray(v) ? v : v ? [v] : []).map(String)
 
-const runIdsOf = (row: Row): string[] => {
+/** The runs a design work order carries. */
+export const runIdsOf = (row: Row): string[] => {
   const m = row.metadata ?? {}
   const many = list(m.production_run_ids)
   return many.length ? many : list(m.production_run_id ?? m.legacy_id)

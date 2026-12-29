@@ -113,6 +113,7 @@ import { inRunStepOrder } from "../../../../lib/run-step-order"
 import { workOrderIdForRun, workOrderReadsEnabled } from "../../../../lib/work-orders/read-work-orders"
 import { findEstimateMakerRun } from "../../../../workflows/production-runs/lib/estimate-job-parent"
 import { readEstimateJob } from "../../../admin/estimate-jobs/lib/read-estimate-jobs"
+import { withRunMoney } from "../../../../lib/work-orders/expected-pay"
 import { isStalled, STALL_DAYS } from "../../../../lib/producer-run-sends"
 import {
   buyerForPartner,
@@ -317,8 +318,14 @@ export async function GET(
       )
     : undefined
 
+  // What the job's money is in, and what the maker can expect for it before a
+  // price is agreed. The pay is the maker's own; anyone else reads null.
+  const [money] = await withRunMoney(req.scope, partnerId, [{ ...(node as any), id }])
+
   const runWithMaterials = {
     ...(node as any),
+    currency_code: money.currency_code,
+    expected_pay: money.expected_pay,
     tasks,
     send_to: sendTo,
     materials: allocation,

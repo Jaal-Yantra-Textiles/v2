@@ -7,6 +7,7 @@ import {
   matchesQ,
   type ExtraOrderKind,
 } from "../../lib/partner-order-extras"
+import { withOrderPay } from "../../lib/work-orders/expected-pay"
 import { withOwnCurrency } from "../../lib/work-orders/own-currency"
 import {
   listPartnerWorkOrderIds,
@@ -127,7 +128,8 @@ async function listTagged(
       ? await listPartnerWorkOrderIds(container, input.partnerId)
       : { design: [], inventory: [] }
   const tagged = tagOrderKinds(page.orders, input.kind, ids)
-  return { ...page, orders: await withOwnCurrency(container, tagged) }
+  const priced = await withOwnCurrency(container, tagged)
+  return { ...page, orders: await withOrderPay(container, input.partnerId, priced) }
 }
 
 export type PartnerOrderRowKind = "retail" | "design" | "inventory"
