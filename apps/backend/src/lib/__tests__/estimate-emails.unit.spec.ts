@@ -1,4 +1,6 @@
+import { PARTNER_ONBOARDING_PROFILE_MODULE } from "../../modules/partner-onboarding-profile"
 import {
+  commissionPct,
   emailMakerEstimateAsked,
   emailProducerEstimateAnswered,
   estimateAnswerChanged,
@@ -34,7 +36,7 @@ const answered = (over: Partial<EstimateAnsweredFacts> = {}): EstimateAnsweredFa
 })
 const ids = { inquiry_id: "dinq_1", response_id: "dires_1", submitted_at: new Date("2026-12-29T10:00:00Z") }
 
-const setup = (o: { admins?: any[]; row?: any; send?: jest.Mock; graph?: jest.Mock } = {}) => {
+const setup = (o: { admins?: any[]; row?: any; send?: jest.Mock; graph?: jest.Mock; profile?: jest.Mock } = {}) => {
   const send = o.send ?? jest.fn()
   const warn = jest.fn()
   const admins = o.admins ?? [{ email: "Owner@x.test", first_name: "Meera", role: "owner" }]
@@ -43,6 +45,7 @@ const setup = (o: { admins?: any[]; row?: any; send?: jest.Mock; graph?: jest.Mo
       if (key === "logger") return { warn }
       if (key === "query") return { graph: o.graph ?? jest.fn().mockResolvedValue({ data: [{ id: "p1", admins }] }) }
       if (key === "notification") return { createNotifications: send }
+      if (key === PARTNER_ONBOARDING_PROFILE_MODULE) return { findByPartner: o.profile ?? jest.fn().mockResolvedValue(null) }
       return {
         getTemplateByKey: async () => {
           if (!o.row) throw new Error("no template row")
@@ -93,6 +96,43 @@ describe("email to the maker", () => {
     const m = await send1(asked({ design_name: '<script>x</script>\r\nBcc: a@b.test "R&D"', note: "<b>hi</b>" }))
     expect(m.html).not.toMatch(/<script>|<b>hi/)
     expect(m.subject).toBe('A producer would like your price for <script>x</script> Bcc: a@b.test "R&D"')
+  })
+})
+
+describe("what JYT keeps, in the maker's email", () => {
+  const LINE = "of your price. You will see exactly what you receive before you send it."
+  const saved = process.env.PLATFORM_COMMISSION_FEE_BPS
+  beforeEach(() => void delete process.env.PLATFORM_COMMISSION_FEE_BPS)
+  afterAll(() => void (saved === undefined ? null : (process.env.PLATFORM_COMMISSION_FEE_BPS = saved)))
+  const html = async (profile?: jest.Mock) => {
+    const s = setup({ profile })
+    expect(await emailMakerEstimateAsked(s.container, "maker_1", "dires_1", asked())).toEqual(["owner@x.test"])
+    if (profile) expect(profile).toHaveBeenCalledWith("maker_1")
+    return mail(s.send).html
+  }
+
+  it("the usual 15%, right above the button", async () => {
+    const m = await html()
+    expect(m).toContain(`JYT keeps 15% ${LINE}`)
+    expect(m).toMatch(/before you send it\.<\/p><p[^>]*><a [^>]*>Give your price/)
+  })
+
+  it("the maker's own agreed rate, half percents too", async () => {
+    expect(await html(jest.fn().mockResolvedValue({ commission_bps: 1250 }))).toContain(`JYT keeps 12.5% ${LINE}`)
+    expect([1500, 1250, 1000, 0, null, undefined, NaN].map((b) => commissionPct(b as any))).toEqual(["15", "12.5", "10", "", "", "", ""])
+  })
+
+  it("nothing is said when JYT keeps nothing, or the rate cannot be read; the email still goes", async () => {
+    expect(await html(jest.fn().mockResolvedValue({ commission_bps: 0 }))).not.toMatch(/JYT keeps/)
+    expect(await html(jest.fn().mockRejectedValue(new Error("db")))).not.toMatch(/JYT keeps/)
+  })
+
+  it("no email to the producer mentions it", async () => {
+    for (const verdict of ["can_make", "with_changes", "cannot_make"] as const) {
+      const s = setup({ profile: jest.fn().mockResolvedValue({ commission_bps: 1250 }) })
+      await emailProducerEstimateAnswered(s.container, "producer_1", ids, answered({ verdict }))
+      expect(JSON.stringify(s.send.mock.calls)).not.toMatch(/commission|JYT keeps|12\.5/i)
+    }
   })
 })
 
