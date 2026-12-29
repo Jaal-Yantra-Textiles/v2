@@ -1,3 +1,15 @@
+# [13.205.0](https://github.com/Jaal-Yantra-Textiles/v2/compare/v13.204.0...v13.205.0) (2026-12-29)
+
+
+### Bug Fixes
+
+* **assistant:** sensitive actions always go through the approval card ([#3184](https://github.com/Jaal-Yantra-Textiles/v2/issues/3184)) ([65e98cd](https://github.com/Jaal-Yantra-Textiles/v2/commit/65e98cd41fde0cc87c539d88adedab9251565899))
+
+
+### Features
+
+* **runs:** one final reminder for work accepted and never started, and an answer to "which one?" ([#1232](https://github.com/Jaal-Yantra-Textiles/v2/issues/1232)) ([#3179](https://github.com/Jaal-Yantra-Textiles/v2/issues/3179)) ([b42e7f7](https://github.com/Jaal-Yantra-Textiles/v2/commit/b42e7f7db514931f452671a15d413d03a60a61a4))
+
 # [13.204.0](https://github.com/Jaal-Yantra-Textiles/v2/compare/v13.203.2...v13.204.0) (2026-12-29)
 
 
