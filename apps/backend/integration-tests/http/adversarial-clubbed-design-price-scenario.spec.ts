@@ -11,6 +11,7 @@
 import { DESIGN_INQUIRY_MODULE } from "../../src/modules/design_inquiry"
 import { lapseExpiredMaterialHolds } from "../../src/lib/jyt-materials"
 import { billRefundDue, nextBillStep } from "../../src/modules/inventory_orders/lib/purchase-bill"
+import { withdrawEstimateAcceptanceWorkflow } from "../../src/workflows/design-inquiries/withdraw-estimate-acceptance"
 import { getInventoryOrderRoute } from "../../src/workflows/inventory_orders/lib/repoint-route"
 import { answer, clubbedWorld, payuPaid, type ClubbedWorld } from "../helpers/clubbed-design"
 import { settlePurchaseBillPayment } from "../../src/lib/payments/purchase-bill-payu"
@@ -250,6 +251,36 @@ setupSharedTestSuite(() => {
     expect(again.status).toBe(201)
     expect(again.data.bill.total).toBe(18575)
     expect(await w.payBill(again.data.bill.id)).toBe(14575)
+  })
+
+  it("the payment lands while she is withdrawing: the withdrawal is refused, and the job still goes to the maker", async () => {
+    const w = await world()
+    const designId = await w.design(w.rina, "Top")
+    const est = await w.estimate(w.rina, designId, w.neem)
+    const silk = await w.buySilk(w.rina)
+    const billId = (await w.accept(w.rina, designId, est, { purchase_ids: [silk.id] })).data.bill.id
+    const pending = await w.pendingPayment(billId)
+    const original = w.bills.listPurchaseBillJobs.bind(w.bills)
+    let paid = false
+    // The withdraw has read the bill as unpaid; then the money is recorded.
+    w.bills.listPurchaseBillJobs = async (...args: any[]) => {
+      const rows = await original(...args)
+      if (!paid) {
+        paid = true
+        await w.bills.updatePurchaseBillPayments({ id: pending.id, status: "paid", paid_at: new Date() })
+      }
+      return rows
+    }
+    const error = await withdrawEstimateAcceptanceWorkflow(getContainer())
+      .run({ input: { producer_partner_id: w.rina.id, design_id: designId, inquiry_id: est.requestId } })
+      .then(() => null, (e: any) => e)
+      .finally(() => void (w.bills.listPurchaseBillJobs = original))
+    expect(String(error?.message)).toMatch(/Money has already come in/)
+    const bill = await w.bill(billId)
+    expect(bill.status).not.toBe("cancelled")
+    expect(bill.orders.map((o: any) => o.id)).toEqual([silk.id])
+    expect(bill.jobs[0].status).toBe("sent")
+    expect(paidOn(bill)).toBe(8800)
   })
 
   it("something fails half way through accepting, or withdrawing: everything is as it was", async () => {

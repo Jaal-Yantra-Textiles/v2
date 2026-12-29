@@ -479,10 +479,6 @@ export async function returnFabricFromBill(container: any, billId: string): Prom
   const back = await pg.transaction(async (trx: any) => {
     const now = new Date()
     await trx("inventory_purchase_bill").select("id").where({ id: billId }).forUpdate()
-    const payments: any[] = await trx("inventory_purchase_bill_payment").select("status").where({ bill_id: billId }).whereNull("deleted_at").forUpdate()
-    if (payments.some((p) => p.status === "paid" || p.status === "waived")) {
-      throw refuse("Money has already come in on this bill, so it can no longer be taken apart.")
-    }
     const lines: any[] = await trx("inventory_purchase_bill_material")
       .select("id", "origin_bill_id")
       .where({ bill_id: billId, status: "awaiting_payment" })
@@ -495,6 +491,12 @@ export async function returnFabricFromBill(container: any, billId: string): Prom
       .whereNotNull("origin_location_id")
       .whereNull("deleted_at")
       .forUpdate()
+    // The maker's work alone: nothing to hand back, so nothing to refuse here.
+    if (!lines.length && !orders.length) return { lines, orders, totals: [] as any[] }
+    const payments: any[] = await trx("inventory_purchase_bill_payment").select("status").where({ bill_id: billId }).whereNull("deleted_at").forUpdate()
+    if (payments.some((p) => p.status === "paid" || p.status === "waived")) {
+      throw refuse("Money has already come in on this bill, so it can no longer be taken apart.")
+    }
     const origins: string[] = Array.from(new Set([...lines, ...orders].map((r) => r.origin_bill_id).filter(Boolean)))
     if (origins.length) {
       await trx("inventory_purchase_bill")
