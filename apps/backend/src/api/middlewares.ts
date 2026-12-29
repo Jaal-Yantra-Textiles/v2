@@ -538,6 +538,8 @@ import {
   PartnerUpdateDraftOrderReq,
 } from "./partners/draft-orders/validators";
 import { AdminCreateQuoteEnquiryReq, AdminEnquiryPaymentLinkReq, AdminUpdateQuoteEnquiryReq } from "./admin/quote-enquiries/validators";
+import { StoreBuyingRequestFile, StoreCreateBuyingRequest } from "./store/b2b/buying-requests/validators";
+import { PartnerB2bRequestSettings } from "./partners/b2b-request-settings/validators";
 import { PartnerAcceptEnquiryQuoteReq, PartnerUpdateEnquiryReq } from "./partners/enquiries/validators";
 import { PartnerPostInquiryAnswersReq, PartnerPostInquirySubmitReq, PartnerListInquiriesQuery, PartnerPostCapabilitySampleReq, PartnerListCapabilitySamplesQuery } from "./partners/inquiries/validators";
 import { PartnerCreateCapabilityRateReq, PartnerUpdateCapabilityRateReq, PartnerListCapabilityRatesQuery, PartnerUpdateCapabilitySampleReq, PartnerCapabilitySettingsReq } from "./partners/capabilities/validators";
@@ -9776,6 +9778,49 @@ export default defineMiddlewares({
       matcher: "/admin/quote-enquiries/:id/payment-link",
       method: "POST",
       middlewares: [validateAndTransformBody(wrapSchema(AdminEnquiryPaymentLinkReq))],
+    },
+    /**
+     * Buying requests from a partner's shop (#2984). Public: the shop's key
+     * says whose shop, the buyer's token whose request. The deposit is the
+     * main filter; the limits stop one address from filling the table. They
+     * are wide because every buyer of a shop reaches us through the shop's
+     * own server, which may count as one address.
+     */
+    {
+      matcher: "/store/b2b/buying-requests",
+      method: "POST",
+      middlewares: [
+        createRateLimitMiddleware({ key: "buying-request", windowMs: 10 * 60_000, max: 30 }),
+        validateAndTransformBody(wrapSchema(StoreCreateBuyingRequest)),
+      ],
+    },
+    {
+      matcher: "/store/b2b/buying-requests/:token/files",
+      method: "POST",
+      bodyParser: { sizeLimit: "15mb" },
+      middlewares: [
+        createRateLimitMiddleware({ key: "buying-request-files", windowMs: 10 * 60_000, max: 300 }),
+        validateAndTransformBody(wrapSchema(StoreBuyingRequestFile)),
+      ],
+    },
+    {
+      matcher: "/store/b2b/buying-requests/:token",
+      method: "GET",
+      middlewares: [createRateLimitMiddleware({ key: "buying-request-status", max: 300 })],
+    },
+    {
+      matcher: "/partners/b2b-request-settings",
+      method: "GET",
+      middlewares: [createCorsPartnerMiddleware(), authenticate("partner", ["session", "bearer"])],
+    },
+    {
+      matcher: "/partners/b2b-request-settings",
+      method: "POST",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+        validateAndTransformBody(wrapSchema(PartnerB2bRequestSettings)),
+      ],
     },
     {
       // Artwork upload: base64 JSON, so the body limit is raised for THIS route

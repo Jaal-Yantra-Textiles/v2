@@ -2,7 +2,7 @@ import { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/
 import { MedusaError } from "@medusajs/framework/utils"
 
 import { PARTNER_QUOTE_MODULE } from "../../../modules/partner-quote"
-import { buildEnquiryViews, enquiryPaging } from "../../../modules/partner-quote/lib/enquiry-view"
+import { buildEnquiryViews, ENQUIRY_RELATIONS, enquiryPaging } from "../../../modules/partner-quote/lib/enquiry-view"
 import { getPartnerFromAuthContext } from "../helpers"
 
 /**
@@ -44,7 +44,7 @@ export const GET = async (req: AuthenticatedMedusaRequest, res: MedusaResponse) 
   const [rows, count] = await service.listAndCountPartnerQuoteEnquiries(filters, {
     take,
     skip,
-    relations: ["suppliers"],
+    relations: ENQUIRY_RELATIONS,
     order: { created_at: "DESC" },
   })
   const enquiries = await buildEnquiryViews(req.scope, rows ?? [], role, partner.id)

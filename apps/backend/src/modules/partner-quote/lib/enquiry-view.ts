@@ -27,7 +27,7 @@ import { partnerStorefrontOrigin } from "../../../lib/carts/recovery-link"
 
 export type EnquiryAudience = "admin" | EnquiryRole
 
-const ENQUIRY_RELATIONS = ["suppliers"]
+export const ENQUIRY_RELATIONS = ["suppliers", "lines", "deposits"]
 
 export async function retrieveEnquiryRow(scope: any, id: string): Promise<EnquiryRow | null> {
   const service: any = scope.resolve(PARTNER_QUOTE_MODULE)
@@ -169,7 +169,7 @@ export async function buildEnquiryViews(
 
   const partnerIds: string[] = []
   for (const r of rows) {
-    partnerIds.push(r.buyer_partner_id)
+    if (r.buyer_partner_id) partnerIds.push(r.buyer_partner_id)
     for (const s of r.suppliers ?? []) {
       // A supplier never needs the other suppliers' names — don't even read them.
       if (audience !== "supplier" || s.supplier_partner_id === viewerPartnerId) {
@@ -234,6 +234,7 @@ export function enquiryPaging(q: Record<string, unknown>): { take: number; skip:
  * it can't quote its own enquiry.
  *
  * Returns the producer's contact, which defaults the quote's buyer email/name.
+ * A request from a shop has no producer: the buyer is on the request itself.
  */
 export async function resolveSupplierQuoteEnquiry(
   scope: any,
@@ -249,6 +250,10 @@ export async function resolveSupplierQuoteEnquiry(
   const problem = supplierQuoteProblem(found.row, mine)
   if (problem) throw new MedusaError(MedusaError.Types.NOT_ALLOWED, problem)
 
+  // A null filter would match every partner.
+  if (!found.row.buyer_partner_id) {
+    return { enquiry: found.row, buyer: { email: null, name: null, company: null } }
+  }
   const query: any = scope.resolve(ContainerRegistrationKeys.QUERY)
   const { data } = await query.graph({
     entity: "partners",

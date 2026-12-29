@@ -4183,21 +4183,79 @@
       "created_by_id",
       "created_by_type",
       "deleted_at",
+      "deposits",
       "destination_country_code",
       "details",
+      "files",
+      "for_customer_company",
       "for_customer_email",
       "for_customer_name",
       "for_customer_phone",
+      "for_customer_tax_id",
       "id",
+      "lines",
       "metadata",
       "quantity",
       "ship_to_address_1",
+      "ship_to_address_2",
       "ship_to_city",
       "ship_to_postal_code",
+      "ship_to_province",
       "status",
+      "store_id",
       "suppliers",
       "title",
+      "updated_at",
+      "wants_jyt_help"
+    ]
+  },
+  "PartnerQuoteEnquiryDeposit (modules/partner-quote/models/partner-quote-enquiry-deposit.ts)": {
+    "file": "modules/partner-quote/models/partner-quote-enquiry-deposit.ts",
+    "fields": [
+      "amount",
+      "country_code",
+      "created_at",
+      "credited_cart_id",
+      "credited_quote_id",
+      "currency_code",
+      "deleted_at",
+      "enquiry",
+      "id",
+      "paid_at",
+      "partner_id",
+      "payment_collection_id",
+      "payment_id",
+      "raw_amount",
+      "refund_attempts",
+      "refund_due_at",
+      "refund_error",
+      "refund_reason",
+      "refunded_at",
+      "region_id",
+      "sales_channel_id",
+      "status",
+      "store_id",
+      "token_hash",
       "updated_at"
+    ]
+  },
+  "PartnerQuoteEnquiryLine (modules/partner-quote/models/partner-quote-enquiry-line.ts)": {
+    "file": "modules/partner-quote/models/partner-quote-enquiry-line.ts",
+    "fields": [
+      "created_at",
+      "deleted_at",
+      "enquiry",
+      "id",
+      "note",
+      "options",
+      "position",
+      "product_id",
+      "quantity",
+      "thumbnail",
+      "title",
+      "updated_at",
+      "variant_id",
+      "variant_title"
     ]
   },
   "PartnerQuoteEnquirySupplier (modules/partner-quote/models/partner-quote-enquiry-supplier.ts)": {
@@ -4254,6 +4312,18 @@
       "raw_quoted_unit_amount",
       "updated_at",
       "variant_id"
+    ]
+  },
+  "PartnerQuoteStoreSetting (modules/partner-quote/models/partner-quote-store-setting.ts)": {
+    "file": "modules/partner-quote/models/partner-quote-store-setting.ts",
+    "fields": [
+      "created_at",
+      "deleted_at",
+      "id",
+      "partner_id",
+      "receives_b2b_requests",
+      "store_id",
+      "updated_at"
     ]
   },
   "PartnerSubscription (modules/partner-plan/models/partner-subscription.ts)": {

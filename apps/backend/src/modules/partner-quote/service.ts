@@ -10,6 +10,9 @@ import PartnerQuoteBriefQuestion from "./models/partner-quote-brief-question"
 import PartnerQuoteBriefUpdate from "./models/partner-quote-brief-update"
 import PartnerQuoteEnquiry from "./models/partner-quote-enquiry"
 import PartnerQuoteEnquirySupplier from "./models/partner-quote-enquiry-supplier"
+import PartnerQuoteEnquiryLine from "./models/partner-quote-enquiry-line"
+import PartnerQuoteEnquiryDeposit from "./models/partner-quote-enquiry-deposit"
+import PartnerQuoteStoreSetting from "./models/partner-quote-store-setting"
 
 class PartnerQuoteService extends MedusaService({
   PartnerQuote,
@@ -23,6 +26,9 @@ class PartnerQuoteService extends MedusaService({
   PartnerQuoteBriefUpdate,
   PartnerQuoteEnquiry,
   PartnerQuoteEnquirySupplier,
+  PartnerQuoteEnquiryLine,
+  PartnerQuoteEnquiryDeposit,
+  PartnerQuoteStoreSetting,
 }) {
   /**
    * Look up a quote by the sha256 of its raw token. Returns null when no row

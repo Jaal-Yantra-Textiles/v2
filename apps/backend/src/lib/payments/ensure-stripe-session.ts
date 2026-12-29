@@ -53,6 +53,7 @@ import {
   CONNECT_CHECKOUT_PROVIDER_ID,
 } from "../../modules/stripe-connect-payment/lib/resolve-connect"
 import { resolveSalesChannelForCollection } from "../../modules/payu-payment/lib/resolve-partner-creds"
+import { depositForCollection } from "../buying-requests/deposit-lookup"
 import { resolveCollectionPaymentContext } from "./resolve-collection-customer"
 import { isPayuProviderId } from "./is-payu-provider"
 import { STRIPE_AU_PROVIDER_ID } from "./stripe-accounts"
@@ -226,6 +227,8 @@ export async function resolveCollectionOrderRouting(
   collectionId: string
 ): Promise<{
   orderId?: string
+  /** Set for a buying request deposit (#2984), which has no order and no cart. */
+  depositId?: string
   regionId?: string
   salesChannelId?: string
   regionProviderIds: string[]
@@ -282,6 +285,9 @@ export async function resolveCollectionOrderRouting(
     }
   }
 
+  const deposit = holder || orderId ? null : await depositForCollection(scope, collectionId)
+  if (deposit) holder = deposit
+
   if (!holder?.region_id) {
     return { ...(orderId ? { orderId } : {}), regionProviderIds: [] }
   }
@@ -300,6 +306,7 @@ export async function resolveCollectionOrderRouting(
 
   return {
     ...(orderId ? { orderId } : {}),
+    ...(deposit ? { depositId: deposit.id } : {}),
     regionId: holder.region_id ?? undefined,
     salesChannelId: holder.sales_channel_id ?? undefined,
     regionProviderIds,

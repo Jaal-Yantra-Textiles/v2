@@ -10560,17 +10560,18 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
 
   // ===== Producer enquiries (#2856) ========================================
   // A producer partner asks for goods ("5 Pashminas"); the suppliers we invite
-  // each answer with their own partner quote. Writes here send NOTHING.
+  // each answer with their own partner quote. A newly invited supplier is emailed
+  // and gets a bell + phone push (`notifySuppliersOfEnquiry`).
   {
     name: "list_quote_enquiries",
     description:
-      "List producer enquiries, newest first: title, quantity, the producer (buyer partner), each invited supplier and their status (invited/quoted/declined), and the quotes received so far. Read.",
+      "List buying requests, newest first: title, quantity, the producer (buyer partner), each invited supplier and their status (invited/quoted/declined), and the quotes received so far. `from_shop: true` = a buyer sent it from that partner's own shop: there is no producer, `lines` are the pieces, `files` the photos and `deposit` the refundable deposit they paid. Read.",
     method: "GET",
     path: "/admin/quote-enquiries",
     queryParams: ["buyer_partner_id", "status", "limit", "offset"],
     inputSchema: obj({
       buyer_partner_id: STR("Only enquiries for this producer partner."),
-      status: STR("'open' | 'closed' | 'cancelled'."),
+      status: STR("'open' | 'closed' | 'cancelled' | 'awaiting_deposit' (sent from a shop, deposit not paid; hidden unless asked for)."),
       limit: INT("Max enquiries (default 20, max 100)."),
       offset: INT("Pagination offset."),
     }),
@@ -10579,7 +10580,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
   {
     name: "create_quote_enquiry",
     description:
-      "Post an enquiry FOR a producer partner (the buyer) and invite supplier partners to quote on it. The producer sees it in their partner app; each invited supplier sees it (but never the other suppliers) and answers with a normal quote from their own store. Sends no message. Sensitive: requires confirm:true.",
+      "Post an enquiry FOR a producer partner (the buyer) and invite supplier partners to quote on it. The producer sees it in their partner app; each invited supplier sees it (but never the other suppliers) and answers with a normal quote from their own store. MESSAGES the suppliers: each one is emailed and gets an app notification straight away. Sensitive: requires confirm:true.",
     method: "POST",
     path: "/admin/quote-enquiries",
     write: true,
@@ -10611,7 +10612,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
       },
       ["buyer_partner_id", "title", "supplier_partner_ids"]
     ),
-    sideEffects: "Creates the enquiry and one 'invited' row per supplier. The producer and suppliers see it in their apps. Nobody is messaged.",
+    sideEffects: "Creates the enquiry and one 'invited' row per supplier. The producer and suppliers see it in their apps. Every invited supplier is emailed and notified in the app.",
     nextSteps: ["list_quote_enquiries"],
   },
   {
@@ -10651,7 +10652,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
       },
       ["id"]
     ),
-    sideEffects: "Producer and suppliers see the change on their next view. Sends nothing.",
+    sideEffects: "Producer and suppliers see the change on their next view. Suppliers this edit newly invites are emailed and notified in the app; nobody else is. Closing or cancelling a shop buyer's request (from_shop) with no quote sent REFUNDS their deposit.",
   },
   {
     name: "add_quote_brief_partner",

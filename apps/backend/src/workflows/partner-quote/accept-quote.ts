@@ -25,6 +25,7 @@ import {
   QUOTE_FREIGHT_OPTION_TYPE_CODE,
   quoteFreightOptionName,
 } from "../../modules/partner-quote/lib/quote-freight-option"
+import { creditDepositToCart, uncreditDeposit } from "../../lib/buying-requests/deposit"
 import { PARTNER_QUOTE_MODULE } from "../../modules/partner-quote"
 import { resolveQuoteRegion } from "../../modules/partner-quote/lib/resolve-region"
 import { PARTNER_QUOTE_EVENTS } from "../../modules/partner-quote/events"
@@ -819,6 +820,38 @@ const addQuoteExtrasStep = createStep(
   }
 )
 
+/**
+ * The quote answers a buying request whose buyer already paid a small deposit
+ * (#2984): take it off the cart, so the schedule below splits what is left.
+ */
+const creditEnquiryDepositStep = createStep(
+  "credit-enquiry-deposit-step",
+  async (
+    input: { cart_id: string; quote: any; total: number; currency_code: string },
+    { container }
+  ) => {
+    const credit = await creditDepositToCart(container, {
+      enquiry_id: input.quote?.enquiry_id,
+      quote_id: input.quote?.id,
+      cart_id: input.cart_id,
+    })
+    if (!credit?.credited) return new StepResponse({ total: input.total }, null)
+    const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
+    const { data } = await query.graph({
+      entity: "cart",
+      fields: ["id", "total"],
+      filters: { id: input.cart_id },
+    })
+    return new StepResponse(
+      { total: Number(data?.[0]?.total) },
+      { deposit_id: credit.deposit_id, cart_id: input.cart_id }
+    )
+  },
+  async (undo, { container }) => {
+    if (undo) await uncreditDeposit(container, undo.deposit_id, undo.cart_id)
+  }
+)
+
 /** Open the deposit/balance ledger for this cart. */
 const openPaymentScheduleStep = createStep(
   "open-quote-payment-schedule-step",
@@ -1071,10 +1104,17 @@ export const acceptQuoteWorkflow = createWorkflow(
         currency_code: totals.currency_code,
       })
 
-      const schedule = openPaymentScheduleStep({
+      const afterDeposit = creditEnquiryDepositStep({
         cart_id: cart.cart_id,
         quote: loaded.quote,
         total: withExtras.total,
+        currency_code: withExtras.currency_code,
+      })
+
+      const schedule = openPaymentScheduleStep({
+        cart_id: cart.cart_id,
+        quote: loaded.quote,
+        total: afterDeposit.total,
         currency_code: withExtras.currency_code,
         tax_divergence: totals.tax_divergence,
       })

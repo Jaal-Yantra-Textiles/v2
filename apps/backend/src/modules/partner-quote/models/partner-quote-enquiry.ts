@@ -1,5 +1,7 @@
 import { model } from "@medusajs/framework/utils"
 
+import PartnerQuoteEnquiryDeposit from "./partner-quote-enquiry-deposit"
+import PartnerQuoteEnquiryLine from "./partner-quote-enquiry-line"
 import PartnerQuoteEnquirySupplier from "./partner-quote-enquiry-supplier"
 
 /**
@@ -18,8 +20,15 @@ const PartnerQuoteEnquiry = model
   .define("partner_quote_enquiry", {
     id: model.id({ prefix: "qenq" }).primaryKey(),
 
-    /** The producer partner asking for the goods. */
-    buyer_partner_id: model.text(),
+    /**
+     * The producer partner asking for the goods.
+     *
+     * 🔑 NULL = there is no producer: a person asked from a partner's own shop
+     * (#2984). The buyer is then `for_customer_*`, and the supplier's quote is
+     * always addressed to them. Never put the shop's own partner here: they
+     * would become buyer AND supplier of the same request.
+     */
+    buyer_partner_id: model.text().nullable(),
 
     title: model.text(),
     details: model.text().nullable(),
@@ -44,19 +53,42 @@ const PartnerQuoteEnquiry = model
     ship_to_address_1: model.text().nullable(),
     ship_to_city: model.text().nullable(),
     ship_to_postal_code: model.text().nullable(),
+    ship_to_address_2: model.text().nullable(),
+    ship_to_province: model.text().nullable(),
+    for_customer_company: model.text().nullable(),
+    for_customer_tax_id: model.text().nullable(),
 
-    status: model.enum(["open", "closed", "cancelled"]).default("open"),
+    /** The shop it was sent from (#2984); null for an admin's request. */
+    store_id: model.text().nullable(),
+    /** Reference photos, in the shape a quote brief keeps its files. */
+    files: model.json().nullable(),
+    /** The buyer ticked "Ask JYT to step in". */
+    wants_jyt_help: model.boolean().default(false),
 
-    created_by_type: model.enum(["admin", "partner"]),
+    /**
+     * `awaiting_deposit` = sent from a shop, the deposit is not confirmed. It
+     * has no supplier row yet, so no partner can see it.
+     */
+    status: model
+      .enum(["awaiting_deposit", "open", "closed", "cancelled"])
+      .default("open"),
+
+    created_by_type: model.enum(["admin", "partner", "customer"]),
     created_by_id: model.text().nullable(),
 
     suppliers: model.hasMany(() => PartnerQuoteEnquirySupplier, {
       mappedBy: "enquiry",
     }),
+    lines: model.hasMany(() => PartnerQuoteEnquiryLine, {
+      mappedBy: "enquiry",
+    }),
+    deposits: model.hasMany(() => PartnerQuoteEnquiryDeposit, {
+      mappedBy: "enquiry",
+    }),
 
     metadata: model.json().nullable(),
   })
-  .cascades({ delete: ["suppliers"] })
+  .cascades({ delete: ["suppliers", "lines", "deposits"] })
   .indexes([
     { on: ["buyer_partner_id"], where: "deleted_at IS NULL" },
   ])

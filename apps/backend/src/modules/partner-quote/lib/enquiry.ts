@@ -17,7 +17,9 @@ import {
   type QuoteExtra,
 } from "./quote-extras"
 
-export type EnquiryStatus = "open" | "closed" | "cancelled"
+/** `awaiting_deposit`: sent from a shop, not paid yet; no partner can see it (#2984). */
+export type EnquiryStatus = "awaiting_deposit" | "open" | "closed" | "cancelled"
+export type EnquiryCreatorType = "admin" | "partner" | "customer"
 export type EnquirySupplierStatus = "invited" | "quoted" | "declined"
 export type EnquiryRole = "buyer" | "supplier"
 
@@ -28,9 +30,36 @@ export type EnquirySupplierRow = {
   quote_id: string | null
 }
 
+export type EnquiryLineRow = {
+  id: string
+  product_id: string | null
+  variant_id: string | null
+  title: string
+  variant_title: string | null
+  options: { label: string; value: string }[] | null
+  thumbnail: string | null
+  quantity: number
+  note: string | null
+  position: number
+}
+
+export type EnquiryFile = { url: string; name: string; type: string; size: number }
+
+export type EnquiryDepositRow = {
+  status: string
+  amount: number | string
+  currency_code: string
+  paid_at: Date | string | null
+  refund_due_at: Date | string | null
+  refunded_at: Date | string | null
+  refund_reason: string | null
+  refund_error: string | null
+}
+
 export type EnquiryRow = {
   id: string
-  buyer_partner_id: string
+  /** Null = no producer: a person asked from a partner's shop (#2984). */
+  buyer_partner_id: string | null
   title: string
   details: string | null
   quantity: number | null
@@ -42,11 +71,20 @@ export type EnquiryRow = {
   ship_to_address_1?: string | null
   ship_to_city?: string | null
   ship_to_postal_code?: string | null
+  ship_to_address_2?: string | null
+  ship_to_province?: string | null
+  for_customer_company?: string | null
+  for_customer_tax_id?: string | null
+  store_id?: string | null
+  files?: EnquiryFile[] | null
+  wants_jyt_help?: boolean | null
   status: EnquiryStatus
-  created_by_type: "admin" | "partner"
+  created_by_type: EnquiryCreatorType
   created_at: Date | string
   updated_at: Date | string
   suppliers?: EnquirySupplierRow[] | null
+  lines?: EnquiryLineRow[] | null
+  deposits?: EnquiryDepositRow[] | null
 }
 
 export type PartnerRef = { id: string; name: string | null; handle: string | null }
@@ -107,10 +145,14 @@ export type QuoteSummary = {
 
 export type QuoteAddressedTo = "producer" | "customer"
 
-/** PURE: who an enquiry's quotes go to. An email for the customer decides it. */
+/**
+ * PURE: who an enquiry's quotes go to. An email for the customer decides it;
+ * with no producer there is nobody else they could go to.
+ */
 export function enquiryQuotesGoTo(
-  enquiry: Pick<EnquiryRow, "for_customer_email"> | null | undefined
+  enquiry: { for_customer_email?: string | null; buyer_partner_id?: string | null } | null | undefined
 ): QuoteAddressedTo {
+  if (enquiry?.buyer_partner_id === null) return "customer"
   return typeof enquiry?.for_customer_email === "string" && enquiry.for_customer_email.trim()
     ? "customer"
     : "producer"
@@ -157,7 +199,7 @@ export type EnquiryQuoteAddress = {
 export function enquiryQuoteAddressing(
   enquiry: Pick<
     EnquiryRow,
-    "buyer_partner_id" | "for_customer_name" | "for_customer_email" | "ship_to_city" | "ship_to_postal_code"
+    "buyer_partner_id" | "for_customer_company" | "for_customer_name" | "for_customer_email" | "ship_to_city" | "ship_to_postal_code"
   >,
   producer: { email: string | null; name: string | null; company: string | null },
   body: {
@@ -175,9 +217,9 @@ export function enquiryQuoteAddressing(
   if (enquiryQuotesGoTo(enquiry) === "customer") {
     return {
       addressed_to: "customer",
-      buyer_email: String(enquiry.for_customer_email).trim().toLowerCase(),
+      buyer_email: clean(enquiry.for_customer_email)?.toLowerCase() ?? null,
       recipient_name: clean(enquiry.for_customer_name) ?? clean(body.recipient_name),
-      recipient_company: clean(body.recipient_company),
+      recipient_company: clean(body.recipient_company) ?? clean(enquiry.for_customer_company),
       destination_city,
       destination_postal_code,
       buyer_partner_id: null,
@@ -263,9 +305,22 @@ export function quotePaymentState(input: {
   }
 }
 
+/** The deposit on a shop's request. The reason a refund failed is for staff only. */
+export type EnquiryDepositView = {
+  status: string
+  amount: number
+  currency_code: string
+  paid_at: string | null
+  refund_due_at: string | null
+  refunded_at: string | null
+  refund_reason: string | null
+  refund_error?: string | null
+}
+
 export type EnquiryView = {
   id: string
-  buyer_partner_id: string
+  /** Null for staff, "" for partners, when there is no producer (the phone apps need text). */
+  buyer_partner_id: string | null
   buyer_partner: PartnerRef | null
   title: string
   details: string | null
@@ -279,8 +334,18 @@ export type EnquiryView = {
   ship_to_postal_code?: string | null
   /** Who a supplier's quote on this request is addressed to (see `enquiryQuoteAddressing`). */
   quotes_go_to?: QuoteAddressedTo
+  ship_to_address_2?: string | null
+  ship_to_province?: string | null
+  for_customer_company?: string | null
+  for_customer_tax_id?: string | null
+  /** A buyer sent it from the supplier's own shop; there is no producer. */
+  from_shop: boolean
+  wants_jyt_help: boolean
+  lines: Omit<EnquiryLineRow, "position">[]
+  files: EnquiryFile[]
+  deposit: EnquiryDepositView | null
   status: EnquiryStatus
-  created_by_type: "admin" | "partner"
+  created_by_type: EnquiryCreatorType
   created_at: Date | string
   updated_at: Date | string
   suppliers: Array<{
@@ -321,10 +386,10 @@ export function normaliseSupplierIds(ids: readonly string[] | null | undefined):
  * 400, or null when the set is fine.
  */
 export function supplierSetProblem(
-  buyerPartnerId: string,
+  buyerPartnerId: string | null,
   supplierIds: readonly string[]
 ): string | null {
-  if (supplierIds.includes(buyerPartnerId)) {
+  if (buyerPartnerId && supplierIds.includes(buyerPartnerId)) {
     return "The producer can't be invited as a supplier on its own enquiry."
   }
   return null
@@ -492,10 +557,49 @@ export function shapeEnquiry(
     quotes = opts.quotes.filter((q) => q.partner_id === me && myQuoteIds.has(q.id))
   }
 
+  const producerId = enquiry.buyer_partner_id
+  const staff = opts.audience === "admin"
+  const deposit = enquiry.deposits?.[0] ?? null
+  // The phone apps read `buyer_partner_id` and `buyer_partner.id` as text that
+  // is always there, and show the name: with no producer, that is the buyer.
+  const buyerRef = { id: "", name: enquiry.for_customer_name?.trim() || "A buyer on your shop", handle: null }
+
   return {
     id: enquiry.id,
-    buyer_partner_id: enquiry.buyer_partner_id,
-    buyer_partner: opts.partners.get(enquiry.buyer_partner_id) ?? null,
+    buyer_partner_id: producerId ?? (staff ? null : ""),
+    buyer_partner: producerId ? opts.partners.get(producerId) ?? null : staff ? null : buyerRef,
+    from_shop: !producerId,
+    wants_jyt_help: enquiry.wants_jyt_help === true,
+    ship_to_address_2: enquiry.ship_to_address_2 ?? null,
+    ship_to_province: enquiry.ship_to_province ?? null,
+    for_customer_company: enquiry.for_customer_company ?? null,
+    for_customer_tax_id: enquiry.for_customer_tax_id ?? null,
+    lines: [...(enquiry.lines ?? [])]
+      .sort((a, b) => a.position - b.position)
+      .map((l) => ({
+        id: l.id,
+        product_id: l.product_id ?? null,
+        variant_id: l.variant_id ?? null,
+        title: l.title,
+        variant_title: l.variant_title ?? null,
+        options: Array.isArray(l.options) ? l.options : [],
+        thumbnail: l.thumbnail ?? null,
+        quantity: Number(l.quantity),
+        note: l.note ?? null,
+      })),
+    files: Array.isArray(enquiry.files) ? enquiry.files : [],
+    deposit: deposit
+      ? {
+          status: deposit.status,
+          amount: Number(deposit.amount),
+          currency_code: deposit.currency_code,
+          paid_at: iso(deposit.paid_at),
+          refund_due_at: iso(deposit.refund_due_at),
+          refunded_at: iso(deposit.refunded_at),
+          refund_reason: deposit.refund_reason ?? null,
+          ...(staff ? { refund_error: deposit.refund_error ?? null } : {}),
+        }
+      : null,
     title: enquiry.title,
     details: enquiry.details ?? null,
     quantity: enquiry.quantity ?? null,

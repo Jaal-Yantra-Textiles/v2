@@ -54,6 +54,7 @@ export const NETWORK_PARTNER_ROUTES = [
   "album-review-links",
   "album-reviews",
   "assigned-tasks",
+  "b2b-request-settings",
   "billing",
   "capabilities",
   "credits",

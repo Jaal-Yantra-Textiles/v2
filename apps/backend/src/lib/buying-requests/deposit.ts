@@ -1,0 +1,415 @@
+import type { MedusaContainer } from "@medusajs/framework/types"
+import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/framework/utils"
+
+import { PARTNER_QUOTE_MODULE } from "../../modules/partner-quote"
+import {
+  DEPOSIT_CREDIT_REFERENCE,
+  creditProblem,
+  depositRefundDays,
+  isDepositProvider,
+  refundDecision,
+  refundDueAt,
+  type RefundReason,
+} from "../../modules/partner-quote/lib/buying-request"
+import { notifySuppliersOfEnquiry } from "../enquiry-supplier-notice"
+import { shopName, tellBuyerReceived, tellBuyerRefunded, tellRequestStaff } from "./notice"
+
+/**
+ * The money side of a buying request from a shop (#2984).
+ *
+ * 🔴 Three rules hold everywhere below:
+ *  1. "Paid" is read from our own payment rows (a captured payment by a real
+ *     provider, for the full amount), never from what a browser sent.
+ *  2. A refund always goes through the payment provider first. A status is
+ *     only written after reading the refund back.
+ *  3. One lock per deposit, so a webhook sent twice, a decline and the job can
+ *     run at the same moment without paying out or crediting twice.
+ */
+
+const quotes = (c: MedusaContainer): any => c.resolve(PARTNER_QUOTE_MODULE)
+const graph = (c: MedusaContainer): any => c.resolve(ContainerRegistrationKeys.QUERY)
+const log = (c: MedusaContainer): any => c.resolve(ContainerRegistrationKeys.LOGGER)
+
+export const withDepositLock = <T>(container: MedusaContainer, depositId: string, run: () => Promise<T>): Promise<T> =>
+  (container.resolve(Modules.LOCKING) as any).execute(`enquiry-deposit:${depositId}`, run, { timeout: 60 })
+
+async function readDeposit(container: MedusaContainer, depositId: string): Promise<{ deposit: any; enquiry: any }> {
+  const [deposit] = await quotes(container).listPartnerQuoteEnquiryDeposits({ id: depositId }, { take: 1 })
+  if (!deposit) throw new MedusaError(MedusaError.Types.NOT_FOUND, "Deposit not found")
+  const [enquiry] = await quotes(container).listPartnerQuoteEnquiries(
+    { id: deposit.enquiry_id },
+    { take: 1, relations: ["suppliers"] }
+  )
+  return { deposit, enquiry }
+}
+
+const update = (container: MedusaContainer, values: Record<string, unknown>) =>
+  quotes(container).updatePartnerQuoteEnquiryDeposits(values)
+
+/** Payments that really arrived for this deposit, oldest first. */
+async function arrivedPayments(container: MedusaContainer, deposit: any): Promise<any[]> {
+  const { data } = await graph(container).graph({
+    entity: "payment_collection",
+    fields: ["id", "payments.id", "payments.amount", "payments.provider_id", "payments.captured_at"],
+    filters: { id: deposit.payment_collection_id },
+  })
+  return ((data?.[0]?.payments ?? []) as any[])
+    .filter((p) => p?.captured_at && isDepositProvider(p.provider_id) && Number(p.amount) + 0.005 >= Number(deposit.amount))
+    .sort((a, b) => +new Date(a.captured_at) - +new Date(b.captured_at))
+}
+
+/** Send one payment back in full. True only when our refund row says it went through. */
+async function returnPayment(container: MedusaContainer, paymentId: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  const payments: any = container.resolve(Modules.PAYMENT)
+  try {
+    const payment = await payments.retrievePayment(paymentId, { relations: ["refunds"] })
+    const amount = Number(payment.amount)
+    const back = (p: any) =>
+      ((p.refunds ?? []) as any[])
+        .filter((r) => !r.status || r.status === "succeeded")
+        .reduce((sum, r) => sum + Number(r.amount), 0)
+    // Staff may have refunded it by hand already.
+    if (back(payment) + 0.005 >= amount) return { ok: true }
+    // The fixed key makes a second try the SAME refund, never another one.
+    const after = await payments.refundPayment({
+      payment_id: paymentId,
+      amount,
+      idempotency_key: `enquiry-deposit-refund:${paymentId}`,
+      note: "Buying request deposit",
+    })
+    return back(after) + 0.005 >= amount ? { ok: true } : { ok: false, error: "the provider did not confirm the refund" }
+  } catch (e: any) {
+    return { ok: false, error: String(e?.message ?? e).slice(0, 300) }
+  }
+}
+
+/** Call inside the deposit's lock, on a deposit that holds money. */
+async function refundLocked(container: MedusaContainer, deposit: any, enquiry: any, reason: RefundReason): Promise<boolean> {
+  await update(container, { id: deposit.id, status: "refunding", refund_reason: reason })
+  // Closed first: nobody should start a quote on money that is going back.
+  if (enquiry.status === "open" && reason !== "order_cancelled" && reason !== "not_creditable") {
+    await quotes(container).updatePartnerQuoteEnquiries({ id: enquiry.id, status: "closed" })
+  }
+  const out = await returnPayment(container, deposit.payment_id)
+  if (out.ok) {
+    await update(container, { id: deposit.id, status: "refunded", refunded_at: new Date(), refund_error: null })
+    await tellBuyerRefunded(container, deposit, enquiry, reason, deposit.payment_id)
+    return true
+  }
+  const attempts = Number(deposit.refund_attempts ?? 0) + 1
+  await update(container, { id: deposit.id, status: "refund_failed", refund_error: out.error, refund_attempts: attempts })
+  log(container).error(`[buying-request] deposit ${deposit.id}: refund failed (try ${attempts}): ${out.error}`)
+  if (attempts === 1 || attempts === MAX_REFUND_TRIES) {
+    await tellRequestStaff(
+      container,
+      "A buying request deposit was not refunded",
+      `${enquiry.title}: the refund to ${enquiry.for_customer_email} failed: ${out.error}. ` +
+        (attempts < MAX_REFUND_TRIES ? "It is tried again every hour." : "It is no longer tried by itself: open the request and refund it."),
+      `buying-request-refund-failed:${deposit.id}:${attempts}`
+    )
+  }
+  return false
+}
+
+export const MAX_REFUND_TRIES = 5
+
+/** Partner, buyer and staff hear about a request once it is paid. Safe to repeat. */
+async function announce(container: MedusaContainer, deposit: any, enquiry: any) {
+  await notifySuppliersOfEnquiry(container, { enquiryId: enquiry.id, supplierPartnerIds: [deposit.partner_id] })
+  await tellBuyerReceived(container, deposit, enquiry)
+  if (enquiry.wants_jyt_help) {
+    await tellRequestStaff(
+      container,
+      "A buyer asks JYT to step in",
+      `${enquiry.for_customer_name ?? "A buyer"} sent ${await shopName(container, deposit.partner_id)} a buying request and wants our help: ${enquiry.title}. Open Buying requests to see it.`,
+      `buying-request-help:${enquiry.id}`
+    )
+  }
+}
+
+/**
+ * Did the deposit arrive? If so, open the request and give it to the shop's
+ * partner. Called by the payment event, PayU's return and webhook, the buyer's
+ * status page and the hourly job, in any order and any number of times.
+ */
+export async function confirmEnquiryDeposit(container: MedusaContainer, depositId: string): Promise<{ status: string }> {
+  const done = await withDepositLock(container, depositId, async () => {
+    let { deposit, enquiry } = await readDeposit(container, depositId)
+    const paid = await arrivedPayments(container, deposit)
+    if (!paid.length) return { deposit, enquiry, fresh: false }
+
+    let fresh = false
+    if (deposit.status === "awaiting_payment") {
+      const first = paid[0]
+      const now = new Date()
+      const held = {
+        payment_id: first.id,
+        paid_at: now,
+        refund_due_at: refundDueAt(now, depositRefundDays()),
+      }
+      if (enquiry.status !== "awaiting_deposit" || deposit.refund_reason === "replaced") {
+        // Paid on a request the buyer already replaced: it goes straight back.
+        await update(container, { id: deposit.id, status: "held", ...held })
+        await quotes(container).updatePartnerQuoteEnquiries({ id: enquiry.id, status: "cancelled" })
+        await refundLocked(container, { ...deposit, ...held }, { ...enquiry, status: "cancelled" }, "replaced")
+      } else {
+        // The deposit is marked last: if this stops half way, the next call redoes it.
+        if (!(enquiry.suppliers ?? []).some((s: any) => s.supplier_partner_id === deposit.partner_id)) {
+          await quotes(container).createPartnerQuoteEnquirySuppliers({
+            enquiry_id: enquiry.id,
+            supplier_partner_id: deposit.partner_id,
+            status: "invited",
+          })
+        }
+        await quotes(container).updatePartnerQuoteEnquiries({ id: enquiry.id, status: "open" })
+        await update(container, { id: deposit.id, status: "held", ...held })
+        fresh = true
+      }
+      ;({ deposit, enquiry } = await readDeposit(container, depositId))
+    }
+
+    // Paid twice (two tabs, card and PayU): the extra payment goes back.
+    for (const extra of paid.filter((p) => p.id !== deposit.payment_id)) {
+      const out = await returnPayment(container, extra.id)
+      if (!out.ok) {
+        await tellRequestStaff(
+          container,
+          "A buying request deposit was paid twice",
+          `${enquiry.title}: the second payment ${extra.id} could not be refunded: ${out.error}`,
+          `buying-request-paid-twice:${extra.id}`
+        )
+      }
+    }
+    return { deposit, enquiry, fresh }
+  })
+  if (done.fresh) await announce(container, done.deposit, done.enquiry)
+  return { status: done.deposit.status }
+}
+
+/** Return a held deposit when the rules say so (a "no", closed by staff, out of time). */
+export async function reviewEnquiryDeposit(container: MedusaContainer, enquiryId: string, now = new Date()): Promise<RefundReason | null> {
+  if (!enquiryId) return null
+  const [found] = await quotes(container).listPartnerQuoteEnquiryDeposits({ enquiry_id: enquiryId }, { take: 1 })
+  if (!found || found.status !== "held") return null
+  return withDepositLock(container, found.id, async () => {
+    const { deposit, enquiry } = await readDeposit(container, found.id)
+    const sent = await quotes(container).listPartnerQuotes({ enquiry_id: enquiry.id }, { select: ["id", "status"] })
+    const reason = refundDecision({ deposit, enquiry, suppliers: enquiry.suppliers ?? [], quotes: sent, now })
+    if (reason) await refundLocked(container, deposit, enquiry, reason)
+    return reason
+  })
+}
+
+/** The partner said no. Never fails their answer: the hourly job tries again. */
+export async function afterEnquiryDecline(container: MedusaContainer, enquiryId: string) {
+  try {
+    const reason = await reviewEnquiryDeposit(container, enquiryId)
+    if (reason) return
+    const [enquiry] = await quotes(container).listPartnerQuoteEnquiries({ id: enquiryId }, { take: 1 })
+    if (enquiry?.wants_jyt_help && enquiry.status === "open") {
+      await tellRequestStaff(
+        container,
+        "A shop said no: the buyer wants our help",
+        `${enquiry.title}: the shop declined. Invite another maker before the deposit goes back.`,
+        `buying-request-declined-help:${enquiryId}`
+      )
+    }
+  } catch (e: any) {
+    log(container).error(`[buying-request] decline of ${enquiryId}: deposit not reviewed: ${e?.message ?? e}`)
+  }
+}
+
+/**
+ * Staff return a deposit by hand, whatever the rules say: a buyer who was
+ * quoted and did not buy, or a refund that kept failing. A deposit already
+ * taken off a PAID order stays with the order: cancel that instead.
+ */
+export async function refundDepositByStaff(container: MedusaContainer, enquiryId: string): Promise<void> {
+  const [found] = await quotes(container).listPartnerQuoteEnquiryDeposits({ enquiry_id: enquiryId }, { take: 1 })
+  if (!found) throw new MedusaError(MedusaError.Types.NOT_FOUND, "This request has no deposit")
+  await withDepositLock(container, found.id, async () => {
+    const { deposit, enquiry } = await readDeposit(container, found.id)
+    if (deposit.status === "credited") await releaseCredit(container, deposit)
+    else if (!["held", "refunding", "refund_failed"].includes(deposit.status)) {
+      throw new MedusaError(
+        MedusaError.Types.NOT_ALLOWED,
+        deposit.status === "refunded" ? "This deposit was already refunded." : "This deposit has not been paid."
+      )
+    }
+    if (!(await refundLocked(container, deposit, enquiry, "staff"))) {
+      throw new MedusaError(MedusaError.Types.UNEXPECTED_STATE, "The payment provider did not take the refund. See the request for the reason.")
+    }
+  })
+}
+
+const orderOfCart = async (container: MedusaContainer, cartId: string): Promise<string | null> => {
+  if (!cartId) return null
+  const { data } = await graph(container).graph({ entity: "order_cart", fields: ["order_id"], filters: { cart_id: cartId } })
+  return data?.[0]?.order_id ?? null
+}
+
+async function dropCreditLines(container: MedusaContainer, cartId: string, depositId: string) {
+  const carts: any = container.resolve(Modules.CART)
+  const lines: any[] = await carts.listCreditLines({ cart_id: cartId, reference: DEPOSIT_CREDIT_REFERENCE, reference_id: depositId })
+  if (lines.length) await carts.deleteCreditLines(lines.map((l) => l.id))
+}
+
+/** Take the deposit back off a cart that never became an order. */
+async function releaseCredit(container: MedusaContainer, deposit: any) {
+  const cartId = deposit.credited_cart_id
+  const refuse = () => {
+    throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "This deposit was taken off an order. Cancel that order to return it.")
+  }
+  if (!cartId) refuse()
+  // The checkout holds this same lock, so it cannot finish in between.
+  await (container.resolve(Modules.LOCKING) as any).execute(
+    cartId,
+    async () => {
+      if (await orderOfCart(container, cartId)) refuse()
+      await dropCreditLines(container, cartId, deposit.id)
+    },
+    { timeout: 30 }
+  )
+}
+
+export type CreditResult = { deposit_id: string; credited: boolean } | null
+
+/**
+ * The buyer accepted a quote for this request: take the deposit off the cart.
+ * Null when there is nothing to take off.
+ */
+export async function creditDepositToCart(
+  container: MedusaContainer,
+  input: { enquiry_id: string | null | undefined; quote_id: string; cart_id: string }
+): Promise<CreditResult> {
+  if (!input.enquiry_id) return null
+  const [found] = await quotes(container).listPartnerQuoteEnquiryDeposits({ enquiry_id: input.enquiry_id }, { take: 1 })
+  if (!found || found.status !== "held") return null
+  return withDepositLock(container, found.id, async () => {
+    const { deposit, enquiry } = await readDeposit(container, found.id)
+    if (deposit.status !== "held") return null
+    const { data } = await graph(container).graph({
+      entity: "cart",
+      fields: ["id", "total", "currency_code"],
+      filters: { id: input.cart_id },
+    })
+    const cart = data?.[0]
+    const amount = Number(deposit.amount)
+    const problem = creditProblem(
+      { amount, currency_code: deposit.currency_code },
+      { total: Number(cart?.total ?? 0), currency_code: String(cart?.currency_code ?? "") }
+    )
+    if (problem) {
+      log(container).info(`[buying-request] deposit ${deposit.id} not taken off cart ${input.cart_id}: ${problem}; refunding it`)
+      await refundLocked(container, deposit, enquiry, "not_creditable")
+      return { deposit_id: deposit.id, credited: false }
+    }
+    await (container.resolve(Modules.CART) as any).createCreditLines([
+      { cart_id: input.cart_id, amount, reference: DEPOSIT_CREDIT_REFERENCE, reference_id: deposit.id },
+    ])
+    await update(container, {
+      id: deposit.id,
+      status: "credited",
+      credited_cart_id: input.cart_id,
+      credited_quote_id: input.quote_id,
+    })
+    return { deposit_id: deposit.id, credited: true }
+  })
+}
+
+/** The acceptance failed after the credit: undo it. */
+export async function uncreditDeposit(container: MedusaContainer, depositId: string, cartId: string) {
+  await withDepositLock(container, depositId, async () => {
+    const { deposit } = await readDeposit(container, depositId)
+    if (deposit.status !== "credited" || deposit.credited_cart_id !== cartId) return
+    await dropCreditLines(container, cartId, depositId)
+    await update(container, { id: depositId, status: "held", credited_cart_id: null, credited_quote_id: null })
+  })
+}
+
+async function creditedDepositOfOrder(container: MedusaContainer, orderId: string): Promise<any | null> {
+  const service = container.resolve(PARTNER_QUOTE_MODULE, { allowUnregistered: true }) as any
+  if (!orderId || !service) return null
+  const { data } = await graph(container).graph({ entity: "order_cart", fields: ["cart_id"], filters: { order_id: orderId } })
+  const cartId = data?.[0]?.cart_id
+  if (!cartId) return null
+  const [row] = await service.listPartnerQuoteEnquiryDeposits({ credited_cart_id: cartId, status: "credited" }, { take: 1 })
+  return row ?? null
+}
+
+/**
+ * How much of this order the buyer paid as a deposit beforehand. It lowers
+ * `order.total` like a discount, but it is money, so a fee is worked out on
+ * the total with it added back.
+ */
+export async function depositPaidBeforeOrder(container: MedusaContainer, orderId: string): Promise<number> {
+  const deposit = await creditedDepositOfOrder(container, orderId)
+  return deposit ? Number(deposit.amount) : 0
+}
+
+/** The order was cancelled: core returns its payments, this returns the deposit. */
+export async function refundDepositOfCancelledOrder(container: MedusaContainer, orderId: string): Promise<boolean> {
+  const found = await creditedDepositOfOrder(container, orderId)
+  if (!found) return false
+  return withDepositLock(container, found.id, async () => {
+    const { deposit, enquiry } = await readDeposit(container, found.id)
+    if (deposit.status !== "credited") return false
+    return refundLocked(container, deposit, enquiry, "order_cancelled")
+  })
+}
+
+export type DepositSweep = { confirmed: number; refunded: number; retried: number; errors: number }
+
+/** The hourly safety net: money an event missed, requests out of time, refunds that failed. */
+export async function sweepEnquiryDeposits(container: MedusaContainer, now = new Date()): Promise<DepositSweep> {
+  const out: DepositSweep = { confirmed: 0, refunded: 0, retried: 0, errors: 0 }
+  const guard = async (id: string, run: () => Promise<void>) => {
+    try {
+      await run()
+    } catch (e: any) {
+      out.errors++
+      log(container).error(`[buying-request] deposit ${id}: ${e?.message ?? e}`)
+    }
+  }
+  const list = (filters: Record<string, unknown>) =>
+    quotes(container).listPartnerQuoteEnquiryDeposits(filters, { take: 1000, order: { updated_at: "ASC" } }) as Promise<any[]>
+  const daysAgo = (n: number) => new Date(now.getTime() - n * 24 * 60 * 60 * 1000)
+
+  for (const d of await list({ status: "awaiting_payment", created_at: { $gte: daysAgo(7) } })) {
+    await guard(d.id, async () => {
+      if ((await confirmEnquiryDeposit(container, d.id)).status !== "awaiting_payment") out.confirmed++
+    })
+  }
+  // Told again: every message has a key, so this only sends what was missed.
+  for (const d of await list({ status: "held", paid_at: { $gte: daysAgo(1) } })) {
+    await guard(d.id, async () => {
+      const { deposit, enquiry } = await readDeposit(container, d.id)
+      if (deposit.status === "held" && enquiry.status === "open") await announce(container, deposit, enquiry)
+    })
+  }
+  // Out of time first, so a full page of waiting requests cannot hide one.
+  const due = await list({ status: "held", refund_due_at: { $lte: now } })
+  const closed = await list({ status: "held", enquiry: { status: ["closed", "cancelled"] } })
+  const declined = await list({ status: "held", enquiry: { suppliers: { status: "declined" } } })
+  for (const id of new Set([...due, ...closed, ...declined].map((d) => d.enquiry_id as string))) {
+    await guard(id, async () => {
+      if (await reviewEnquiryDeposit(container, id, now)) out.refunded++
+    })
+  }
+  const stuck = [
+    // A `refunding` this old belongs to a run that died.
+    ...(await list({ status: "refunding", updated_at: { $lte: new Date(now.getTime() - 15 * 60 * 1000) } })),
+    ...(await list({ status: "refund_failed", refund_attempts: { $lt: MAX_REFUND_TRIES } })),
+  ]
+  for (const d of stuck) {
+    await guard(d.id, async () => {
+      await withDepositLock(container, d.id, async () => {
+        const { deposit, enquiry } = await readDeposit(container, d.id)
+        if (!["refunding", "refund_failed"].includes(deposit.status)) return
+        out.retried++
+        await refundLocked(container, deposit, enquiry, (deposit.refund_reason ?? "staff") as RefundReason)
+      })
+    })
+  }
+  return out
+}

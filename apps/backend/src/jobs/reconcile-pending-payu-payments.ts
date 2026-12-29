@@ -3,6 +3,7 @@ import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 
 import { completePayuCart } from "../api/store/payu/lib/complete-payu-cart"
 import { verifyPayuTransaction, type VerifyResult } from "../api/store/payu/lib/verify-payment"
+import { isStoreInstance } from "../lib/instance-profile"
 import { settleOrderSession } from "../lib/payments/order-link-refresh"
 import { payuProviderOptions } from "../lib/payu-provider-config"
 import { findPartnerPayuAccountByKey } from "../modules/payu-payment/lib/find-partner-account"
@@ -33,7 +34,7 @@ export const RECONCILE_MAX_BATCH = Number(process.env.PAYU_RECONCILE_MAX_BATCH |
 
 export type PendingPayuSession = {
   session_id: string
-  /** Null for a payment link on an existing order. */
+  /** Null for a payment link on an existing order, or a buying request deposit. */
   cart_id: string | null
   amount: string | number | null
   data: Record<string, any> | null
@@ -90,6 +91,9 @@ export async function selectPendingPayuSessions(
   limit = RECONCILE_MAX_BATCH
 ): Promise<PendingPayuSession[]> {
   const pg: any = container.resolve(ContainerRegistrationKeys.PG_CONNECTION)
+  // Buying request deposits (#2984) have neither cart nor order. A store
+  // instance has no such table.
+  const deposits = !isStoreInstance()
   const result = await pg.raw(
     `select ps.id as session_id, cpc.cart_id, ps.amount, ps.data, ps.created_at
        from payment_session ps
@@ -98,11 +102,13 @@ export async function selectPendingPayuSessions(
        left join cart c on c.id = cpc.cart_id
        left join order_payment_collection opc
          on opc.payment_collection_id = ps.payment_collection_id and opc.deleted_at is null
+       ${deposits ? `left join partner_quote_enquiry_deposit qd
+         on qd.payment_collection_id = ps.payment_collection_id and qd.deleted_at is null` : ""}
       where ps.provider_id like 'pp_payu%'
         and ps.deleted_at is null
         and ps.status = 'pending'
         and ((c.id is not null and c.deleted_at is null and c.completed_at is null)
-             or (c.id is null and opc.order_id is not null))
+             or (c.id is null and (opc.order_id is not null${deposits ? " or qd.id is not null" : ""})))
         and ps.created_at <= now() - make_interval(mins => ?)
         and ps.created_at >= now() - make_interval(hours => ?)
       order by random()

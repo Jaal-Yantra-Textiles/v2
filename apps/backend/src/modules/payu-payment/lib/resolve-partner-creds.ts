@@ -1,4 +1,5 @@
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
+import { depositForCollection } from "../../../lib/buying-requests/deposit-lookup"
 import { readPayuSalt } from "../../partner-payment-config/lib/credentials"
 
 export const PAYU_CONFIG_PROVIDER_ID = "pp_payu_payu"
@@ -44,7 +45,11 @@ export const resolveSalesChannelForCollection = async (
       .catch(() => ({ data: [] }))
     const orderId = orderLinks?.[0]?.order_id
     // An undefined filter value matches every order.
-    if (!orderId) return undefined
+    if (!orderId) {
+      // Or the deposit on a buying request, which has neither (#2984).
+      const deposit = await depositForCollection(scope, collectionId)
+      return deposit?.sales_channel_id ?? undefined
+    }
     const { data: orders } = await query
       .graph({ entity: "order", filters: { id: orderId }, fields: ["sales_channel_id"] })
       .catch(() => ({ data: [] }))

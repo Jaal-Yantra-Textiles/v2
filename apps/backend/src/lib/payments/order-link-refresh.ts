@@ -3,6 +3,8 @@ import type { MedusaContainer } from "@medusajs/framework/types"
 import { processPaymentWorkflow } from "@medusajs/medusa/core-flows"
 
 import { PAYMENT_SCHEDULE_MODULE } from "../../modules/payment_schedule"
+import { confirmEnquiryDeposit } from "../buying-requests/deposit"
+import { depositForCollection } from "../buying-requests/deposit-lookup"
 import { formatMoneyFor, readAmount } from "../../workflows/email/workflows/order-confirmation-email-lib"
 import { ORDER_PAYMENT_LINK_TEMPLATE, sendOrderPaymentLinkLocked } from "./order-payment-link"
 import {
@@ -386,13 +388,14 @@ async function tellStaff(container: MedusaContainer, description: string) {
 }
 
 export type SettleSessionResult =
-  | { kind: "settled"; order_id: string; already: boolean }
+  /** `order_id` is null for a buying request deposit (#2984). */
+  | { kind: "settled"; order_id: string | null; already: boolean }
   | { kind: "no_order" }
   | { kind: "not_authorized"; error: string }
 
 /**
  * Record a payment made on an ORDER's collection (a payment link), where there
- * is no cart to complete. Trusts nobody: authorizing re-asks the provider, so
+ * is no cart to complete. Also a buying request deposit (#2984). Trusts nobody: authorizing re-asks the provider, so
  * a forged call records nothing. Safe to run twice.
  */
 export async function settleOrderSession(container: MedusaContainer, sessionId: string): Promise<SettleSessionResult> {
@@ -409,9 +412,13 @@ export async function settleOrderSession(container: MedusaContainer, sessionId: 
     fields: ["order_id"],
     filters: { payment_collection_id: session.payment_collection_id },
   })
-  const orderId = links?.[0]?.order_id
-  if (!orderId) return { kind: "no_order" }
-  if (session.payment?.captured_at) return { kind: "settled", order_id: orderId, already: true }
+  const orderId: string | null = links?.[0]?.order_id ?? null
+  const deposit = orderId ? null : await depositForCollection(container, session.payment_collection_id)
+  if (!orderId && !deposit) return { kind: "no_order" }
+  if (session.payment?.captured_at) {
+    if (deposit) await confirmEnquiryDeposit(container, deposit.id)
+    return { kind: "settled", order_id: orderId, already: true }
+  }
 
   try {
     await processPaymentWorkflow(container).run({
@@ -419,6 +426,10 @@ export async function settleOrderSession(container: MedusaContainer, sessionId: 
     })
   } catch (e: any) {
     return { kind: "not_authorized", error: e?.message ?? String(e) }
+  }
+  // Reads our payment rows, so an authorization that was put off opens nothing.
+  if (deposit && (await confirmEnquiryDeposit(container, deposit.id)).status === "awaiting_payment") {
+    return { kind: "not_authorized", error: "not paid yet" }
   }
   return { kind: "settled", order_id: orderId, already: false }
 }
