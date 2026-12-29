@@ -9,7 +9,7 @@ import {
   foldOrderCharges,
   orderPayableCeiling,
 } from "../../../modules/inventory_orders/lib/order-charges"
-import { orderBillableLimit } from "../../../modules/inventory_orders/lib/payment-terms"
+import { orderBillableOffer } from "../../../modules/inventory_orders/lib/payment-terms"
 
 /**
  * What a partner is owed for GOODS, as opposed to for work (#1612, #1710).
@@ -52,8 +52,18 @@ export type PayableInventoryOrder = {
   lines: any[]
   /** Already billed across every live submission. */
   claimed_total: number
-  /** What may still be billed — `null` when the order has no readable price. */
+  /**
+   * What is left of the whole order's worth, arrived or not — `null` when the
+   * order has no readable price. NOT what a claim may reach today: that is
+   * `billable_now`.
+   */
   remaining: number | null
+  /**
+   * The most a claim made now may ask for (#1712): the goods that arrived plus
+   * their share of tax and shipping, or the advance, less what is already claimed. The figure
+   * the write guard enforces.
+   */
+  billable_now: number | null
   /** What this row bills if selected. */
   amount: number
   /** Whether `amount` is below `receipts_total` because the ceiling bit. */
@@ -267,45 +277,19 @@ export const listPayableInventoryOrders = async (
         Math.round(Math.max(0, uncapped - claimedTotal) * 100) / 100
 
       /**
-       * Still capped at what the ordered-total ceiling leaves, because the
-       * receipts figure can legitimately sit ABOVE the ordered total (#1617)
-       * and `assessInventoryOrderClaims` would refuse it.
+       * 🔴 The offer and the write guard share one function (#1712, #2315,
+       * #2732): receipts not yet claimed, or the advance before any receipt,
+       * never above what `assessInventoryOrderClaims` would allow.
        *
        * A silent cap is a reduction nobody decided, so `capped_by_ceiling` says
        * it happened and the raw figure stays on the row beside it.
        */
-      /**
-       * 🔴 Before any receipt, an ADVANCE order offers its advance share still
-       * unclaimed (#2315) — from the same `orderBillableLimit` the submit guard
-       * enforces. Everything else keeps the receipts-based offer, which is
-       * already 0 when nothing has been received.
-       */
-      const terms = orderBillableLimit(
+      const { amount, limit: terms, left } = orderBillableOffer(
         order,
-        ceiling ?? 0,
-        value.received_quantity
+        value,
+        claimedTotal
       )
       const isAdvance = terms.basis === "advance"
-      const advanceLeft =
-        Math.round(Math.max(0, terms.limit - claimedTotal) * 100) / 100
-
-      const offered = isAdvance
-        ? remaining == null
-          ? advanceLeft
-          : Math.round(Math.min(advanceLeft, remaining) * 100) / 100
-        : remaining == null
-          ? unclaimedReceipts
-          : Math.round(Math.min(unclaimedReceipts, remaining) * 100) / 100
-
-      /**
-       * 🔴 #2732 S1c — a producer's purchase offers no more than our quality
-       * check allows (0 until it passes; less any partial credit), from the
-       * same `orderBillableLimit` the submit guard enforces. Without this the
-       * receipts-based offer would show money the guard then refuses.
-       */
-      const amount = order.buyer_partner_id
-        ? Math.round(Math.min(offered, Math.max(0, terms.limit - claimedTotal)) * 100) / 100
-        : offered
 
       /**
        * ⚠️ Computed per order and REPORTED, never folded into `amount`. See
@@ -336,6 +320,7 @@ export const listPayableInventoryOrders = async (
         lines: value.lines,
         claimed_total: Math.round(claimedTotal * 100) / 100,
         remaining,
+        billable_now: ceiling == null ? null : left,
         amount,
         /**
          * ⚠️ Compares the UNCLAIMED receipts, not the raw receipts figure.

@@ -83,6 +83,20 @@ export type InventoryOrderValue = {
   total: number
   /** Units received across the order, for the human-readable breakdown. */
   received_quantity: number
+  /**
+   * Every line arrived in full (#1712). Judged line by line: extra units of one
+   * material never stand in for another that is still missing.
+   */
+  fully_received: boolean
+  /** A receipt was recorded, even one later corrected back to nothing. */
+  has_receipt: boolean
+  /** Every line as ordered, at its agreed unit price. */
+  ordered_value: number
+  /**
+   * How much of `ordered_value` arrived. Unlike `total`, extra units of a line
+   * do not count: they are not part of what was ordered.
+   */
+  received_of_ordered: number
 }
 
 const num = (value: unknown): number => {
@@ -102,6 +116,10 @@ export function valueInventoryOrderByReceipts(
   lines: InventoryOrderLineForValue[]
 ): InventoryOrderValue {
   const valued: ValuedLine[] = []
+  let short = false
+  let has_receipt = false
+  let ordered_value = 0
+  let received_of_ordered = 0
 
   for (const line of lines || []) {
     const received = (line.line_fulfillments || []).reduce(
@@ -109,7 +127,8 @@ export function valueInventoryOrderByReceipts(
       0
     )
 
-    if (received === 0) continue
+    // Receipts are floats (kg, metres): 10.4 + 10.6 must read as 21.
+    if (received < num(line.quantity) - 0.0005) short = true
 
     // The unit the partner is owed is the AGREED unit: goods + the per-unit
     // colour/finishing charge. `price` alone is only the goods half, and every
@@ -119,6 +138,15 @@ export function valueInventoryOrderByReceipts(
     // bill (`create-payment-submission`) read it — so they agreed with each
     // other and understated together.
     const unitPrice = num(line.price) + num(line.extra_cost)
+
+    if ((line.line_fulfillments || []).some((e) => num(e?.quantity_delta) !== 0)) {
+      has_receipt = true
+    }
+    ordered_value += num(line.quantity) * unitPrice
+    received_of_ordered +=
+      Math.min(Math.max(0, received), num(line.quantity)) * unitPrice
+
+    if (received === 0) continue
 
     valued.push({
       line_id: String(line.id),
@@ -135,12 +163,17 @@ export function valueInventoryOrderByReceipts(
   const total =
     Math.round(valued.reduce((sum, line) => sum + line.amount, 0) * 100) / 100
 
+  const received_quantity =
+    Math.round(valued.reduce((sum, line) => sum + line.received, 0) * 100) / 100
+
   return {
     lines: valued,
     total,
-    received_quantity:
-      Math.round(valued.reduce((sum, line) => sum + line.received, 0) * 100) /
-      100,
+    received_quantity,
+    fully_received: received_quantity > 0 && !short,
+    has_receipt,
+    ordered_value,
+    received_of_ordered,
   }
 }
 

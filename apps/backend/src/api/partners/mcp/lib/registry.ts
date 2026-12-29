@@ -3723,7 +3723,7 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
   {
     name: "submit_inventory_order_payment",
     description:
-      "Record a payment made to a supplier for an inventory order (Bank/Cash/Digital_Wallet), with optional receipts. Sensitive — moves/reconciles money. Supports an idempotency_key for safe retries.",
+      "Record a payment made to a supplier for an inventory order (Bank/Cash/Digital_Wallet), with optional receipts. The total asked for on an order may not exceed the value of the goods received so far (plus the same share of tax and shipping), or the agreed advance before delivery; a refusal states the allowed amount. Sensitive — moves/reconciles money. Supports an idempotency_key for safe retries.",
     method: "POST",
     path: "/partners/inventory-orders/:orderId/submit-payment",
     pathParams: ["orderId"],

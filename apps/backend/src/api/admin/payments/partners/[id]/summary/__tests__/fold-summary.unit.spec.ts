@@ -38,11 +38,11 @@ describe("foldPartnerPaymentSummary", () => {
         order("OCT", "2026-10-16", { payable_ceiling: 20000, ordered_total: 19000, receipts_total: 19000, claimed_total: 20000 }),
         order("NOV", "2026-11-07", {
           payable_ceiling: 31500, ordered_total: 30000, receipts_total: 30000,
-          remaining: 31500, amount: 30000, payable: true,
+          remaining: 31500, billable_now: 31500, amount: 30000, payable: true,
         }),
         order("NOV25", "2026-11-25", {
           payable_ceiling: 4200.25, ordered_total: 4000, receipts_total: 4000,
-          remaining: 4200.25, amount: 4000, payable: true,
+          remaining: 4200.25, billable_now: 4200.25, amount: 4000, payable: true,
         }),
       ],
       ledger_outstanding: 5000,
@@ -106,13 +106,13 @@ describe("foldPartnerPaymentSummary", () => {
         order("PENDING", "2026-12-01", { payable_ceiling: 5000, ordered_total: 5000, remaining: 5000, payable: false }),
         order("HALF", "2026-12-02", {
           payable_ceiling: 1050, ordered_total: 1000, receipts_total: 500,
-          remaining: 1050, amount: 500, payable: true,
+          remaining: 1050, billable_now: 550, amount: 500, payable: true,
         }),
       ],
     })
     const by = Object.fromEntries(s.inventory_orders.map((r) => [r.inventory_order_id, r]))
     expect(by.PENDING).toMatchObject({ owed_now: 0, awaiting_receipt: 5000, state: "awaiting_receipt" })
-    expect(by.HALF).toMatchObject({ unbilled: 500, billable_up_to: 500, awaiting_receipt: 550, owed_now: 500 })
+    expect(by.HALF).toMatchObject({ unbilled: 500, billable_up_to: 550, awaiting_receipt: 500, owed_now: 500 })
     expect(s.totals.owed_now).toBe(500)
   })
 

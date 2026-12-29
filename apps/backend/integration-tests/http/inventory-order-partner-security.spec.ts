@@ -120,6 +120,9 @@ setupSharedTestSuite(() => {
           to_stock_location_id: stockLocationId,
           from_stock_location_id: fromStockLocationId,
           is_sample: false,
+          // A payment is asked for before delivery below, which needs an agreed advance (#1712).
+          payment_terms: "advance",
+          advance_percent: 50,
         },
         adminHeaders
       )

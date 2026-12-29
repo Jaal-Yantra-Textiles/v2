@@ -1,10 +1,11 @@
 import { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework";
 import { z } from "@medusajs/framework/zod";
-import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
+import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils";
 import { getPartnerFromAuthContext, assertPartnerOwnsInventoryOrder } from "../../../helpers";
 import { createPaymentAndLinkWorkflow } from "../../../../../workflows/internal_payments/create-payment-and-link";
 import { isOwnStorageUrl } from "../../../../../lib/own-storage-url";
-import { assertProducerPurchaseBillable } from "../../../../../workflows/inventory_orders/lib/producer-purchase-billable";
+import { assertSupplierPaymentBillable } from "../../../../../workflows/inventory_orders/lib/supplier-payment-billable";
+import { INVENTORY_CLAIM_LOCK, inventoryClaimLockKey } from "../../../../../workflows/payment_submissions/lib/inventory-claim-guard";
 
 const attachmentSchema = z.object({
     file_id: z.string().min(1),
@@ -64,59 +65,64 @@ export async function POST(
 
     const { amount, payment_type, payment_date, note, paid_to_id, attachments, idempotency_key } = validation.data;
 
-    // #780 H7 — idempotency replay. If a payment was already recorded against this
-    // order with the same key, return it instead of creating a duplicate. The key
-    // lives on the (write-once) payment metadata, so re-reading is safe — no
-    // mutated-metadata hazard. Scoped to this order's linked payments only.
-    if (idempotency_key) {
-        const query = req.scope.resolve(ContainerRegistrationKeys.QUERY);
-        const { data: orders } = await query.graph({
-            entity: "inventory_orders",
-            fields: ["id", "internal_payments.id", "internal_payments.amount", "internal_payments.status", "internal_payments.payment_type", "internal_payments.payment_date", "internal_payments.metadata"],
-            filters: { id: orderId },
-        });
-        const existingPayments = ((orders?.[0] as any)?.internal_payments ?? []) as any[];
-        const arr = Array.isArray(existingPayments) ? existingPayments : [existingPayments];
-        const replay = arr.find((p: any) => p?.metadata?.idempotency_key === idempotency_key);
-        if (replay) {
-            return res.status(200).json({
-                message: "Payment already submitted (idempotent replay)",
-                payment: replay,
-                attachments: [],
-                idempotent_replay: true,
+    // One request at a time per partner, shared with payout claims, so two sent
+    // together cannot both be allowed against the same goods.
+    const locking = req.scope.resolve(Modules.LOCKING);
+    return locking.execute(inventoryClaimLockKey(partner.id), async () => {
+        // #780 H7 — idempotency replay. If a payment was already recorded against this
+        // order with the same key, return it instead of creating a duplicate. The key
+        // lives on the (write-once) payment metadata, so re-reading is safe — no
+        // mutated-metadata hazard. Scoped to this order's linked payments only.
+        if (idempotency_key) {
+            const query = req.scope.resolve(ContainerRegistrationKeys.QUERY);
+            const { data: orders } = await query.graph({
+                entity: "inventory_orders",
+                fields: ["id", "internal_payments.id", "internal_payments.amount", "internal_payments.status", "internal_payments.payment_type", "internal_payments.payment_date", "internal_payments.metadata"],
+                filters: { id: orderId },
             });
+            const existingPayments = ((orders?.[0] as any)?.internal_payments ?? []) as any[];
+            const arr = Array.isArray(existingPayments) ? existingPayments : [existingPayments];
+            const replay = arr.find((p: any) => p?.metadata?.idempotency_key === idempotency_key);
+            if (replay) {
+                return res.status(200).json({
+                    message: "Payment already submitted (idempotent replay)",
+                    payment: replay,
+                    attachments: [],
+                    idempotent_replay: true,
+                });
+            }
         }
-    }
 
-    // 🔴 #2732 S1c — a producer's purchase is billable only after our quality
-    // check (and never past what it allows). Our own orders: no change.
-    await assertProducerPurchaseBillable(req.scope, orderId, amount);
+        // #1712 — the same limit as a payout claim: the goods received, or the agreed
+        // advance. A producer's purchase also waits for our quality check (#2732).
+        await assertSupplierPaymentBillable(req.scope, { partner_id: partner.id, order_id: orderId, amount });
 
-    const { result, errors } = await createPaymentAndLinkWorkflow(req.scope).run({
-        input: {
-            payment: {
-                amount,
-                status: "Pending",
-                payment_type: payment_type || "Cash",
-                payment_date: payment_date || new Date(),
-                metadata: (note || idempotency_key)
-                    ? { ...(note ? { note } : {}), ...(idempotency_key ? { idempotency_key } : {}) }
-                    : undefined,
-                paid_to_id: paid_to_id || undefined,
-            },
-            inventoryOrderIds: [orderId],
-            attachments: attachments && attachments.length ? attachments : undefined,
+        const { result, errors } = await createPaymentAndLinkWorkflow(req.scope).run({
+            input: {
+                payment: {
+                    amount,
+                    status: "Pending",
+                    payment_type: payment_type || "Cash",
+                    payment_date: payment_date || new Date(),
+                    metadata: (note || idempotency_key)
+                        ? { ...(note ? { note } : {}), ...(idempotency_key ? { idempotency_key } : {}) }
+                        : undefined,
+                    paid_to_id: paid_to_id || undefined,
+                },
+                inventoryOrderIds: [orderId],
+                attachments: attachments && attachments.length ? attachments : undefined,
+            }
+        });
+
+        if (errors && errors.length > 0) {
+            // #778 H10 — surface the real error; MedusaError types map to 4xx.
+            throw errors[0].error
         }
-    });
 
-    if (errors && errors.length > 0) {
-        // #778 H10 — surface the real error; MedusaError types map to 4xx.
-        throw errors[0].error
-    }
-
-    return res.status(200).json({
-        message: "Payment submitted successfully",
-        payment: result?.payment,
-        attachments: result?.attachments ?? []
-    });
+        return res.status(200).json({
+            message: "Payment submitted successfully",
+            payment: result?.payment,
+            attachments: result?.attachments ?? []
+        });
+    }, { timeout: INVENTORY_CLAIM_LOCK.timeout });
 }

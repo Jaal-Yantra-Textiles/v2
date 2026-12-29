@@ -376,6 +376,8 @@ describe("assessInventoryOrderClaims", () => {
         claimed_total: 30000,
         requested: 10000,
         limit: 35000,
+        received_value: 1,
+        unpriced_lines: 0,
         basis: "received",
         advance_percent: 0,
       },
@@ -619,7 +621,68 @@ describe("assessInventoryOrderClaims — payment terms (#2315)", () => {
     })
   })
 
-  it("leaves a sample order ungated — it posts no receipts by design", () => {
+  describe("goods received (#1712)", () => {
+    // ₹88,885 ordered; 10 of 20 m at ₹400 and none of the second cloth arrived.
+    const line = (id: string, quantity: number, price: any, received: number[]) => ({
+      id, quantity, price, line_fulfillments: received.map((quantity_delta) => ({ quantity_delta })),
+    })
+    const part = { total_price: 88885, orderlines: [line("a", 20, 400, [10]), line("b", 100, 808.85, [])] }
+    const ask = (amount: number, order: any = part, extra: any = {}) =>
+      assessInventoryOrderClaims({
+        requestedByOrder: new Map([["inv_order_1", amount]]),
+        orders: new Map([["inv_order_1", order]]),
+        claims: new Map(),
+        ...extra,
+      })
+
+    it("allows what arrived and refuses a paisa more, naming the allowed amount", () => {
+      expect(ask(4000)).toEqual([])
+      const over = ask(4000.01)
+      expect(over).toEqual([expect.objectContaining({ limit: 4000, ceiling: 88885, basis: "received" })])
+      const message = inventoryOrdersAlreadyClaimedMessage(over, new Map())
+      expect(message).toContain("worth 4000 of 88885 ordered")
+      expect(message).toContain("at most 4000 can be billed now")
+    })
+
+    it("counts earlier claims against what arrived", () => {
+      expect(ask(1000, part, { claims: claimsOf(3000) })).toEqual([])
+      expect(ask(1001, part, { claims: claimsOf(3000) })).toHaveLength(1)
+    })
+
+    it("lets a correction that takes goods away lower the limit", () => {
+      expect(ask(4000, { ...part, orderlines: [line("a", 20, 400, [10, -4]), part.orderlines[1]] })).toEqual([
+        expect.objectContaining({ limit: 2400 }),
+      ])
+    })
+
+    it("extra units of one cloth do not stand in for another that never came", () => {
+      const order = { total_price: 10000, orderlines: [line("a", 10, 100, [12]), line("b", 10, 900, [])] }
+      expect(ask(1201, order)).toEqual([expect.objectContaining({ limit: 1200 })])
+    })
+
+    it("float receipts that add up to the order count as complete", () => {
+      const order = { total_price: 100, orderlines: [line("a", 0.8, 120, [0.7, 0.1])] } // sums to 0.7999…
+      expect(ask(100, order)).toEqual([])
+    })
+
+    it("says a received line has no price instead of a bare refusal", () => {
+      const order = { total_price: 5000, orderlines: [line("a", 10, null, [5])] }
+      const over = ask(100, order)
+      expect(over).toEqual([expect.objectContaining({ limit: 0, unpriced_lines: 1 })])
+      expect(inventoryOrdersAlreadyClaimedMessage(over, new Map())).toContain("set the price")
+    })
+
+    it("a stated paid-ahead note still reaches the ordered total after a part delivery", () => {
+      expect(ask(88885, part, { paidAhead: new Set(["inv_order_1"]) })).toEqual([])
+      expect(ask(88886, part, { paidAhead: new Set(["inv_order_1"]) })).toHaveLength(1)
+    })
+
+    it("a paid-ahead note does not get a producer's purchase past our quality check", () => {
+      expect(ask(1, { ...part, buyer_partner_id: "p" }, { paidAhead: new Set(["inv_order_1"]) })).toHaveLength(1)
+    })
+  })
+
+  it("leaves a sample order ungated while it has no receipt", () => {
     expect(
       assessInventoryOrderClaims({
         requestedByOrder: new Map([["inv_order_1", 1300]]),
