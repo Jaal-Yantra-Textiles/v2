@@ -36,6 +36,8 @@ export type GoodsTransfer = {
   quantity: number
   from_location_id: string
   to_location_id?: string | null
+  /** Absent on older servers. */
+  to_location_name?: string | null
   /** The customer leg: the order the goods went to (no location then). */
   to_order_id?: string | null
   reason: "finishing" | "qc" | "packaging" | "stock" | "customer" | "other"

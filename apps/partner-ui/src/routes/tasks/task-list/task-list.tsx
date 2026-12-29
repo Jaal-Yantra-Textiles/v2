@@ -9,6 +9,7 @@ import {
   PartnerAssignedTask,
   usePartnerAssignedTasks,
 } from "../../../hooks/api/partner-assigned-tasks"
+import { DateCell } from "../../../components/table/table-cells/common/date-cell"
 import { useDataTable } from "../../../hooks/use-data-table"
 import { useQueryParams } from "../../../hooks/use-query-params"
 
@@ -148,7 +149,7 @@ export const TaskList = () => {
       }),
       columnHelper.accessor("updated_at", {
         header: () => "Updated",
-        cell: ({ getValue }) => (getValue() ? String(getValue()) : "-"),
+        cell: ({ getValue }) => <DateCell date={getValue() as string | null | undefined} />,
       }),
     ],
     []

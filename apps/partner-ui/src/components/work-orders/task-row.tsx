@@ -1,4 +1,5 @@
 import { Button, Text, clx, toast } from "@medusajs/ui"
+import { useTranslation } from "react-i18next"
 import { Link } from "react-router-dom"
 
 import {
@@ -35,6 +36,7 @@ export const TaskRow = ({
    */
   linkBase?: string
 }) => {
+  const { t } = useTranslation()
   const row = deriveTaskRow(task)
   const acceptTask = useAcceptPartnerAssignedTask(row.id)
 
@@ -83,6 +85,12 @@ export const TaskRow = ({
           {row.subtasksDone}/{row.subtasksTotal}
         </Text>
       )}
+
+      {row.byJyt && !row.isCompleted ? (
+        <Text size="xsmall" className="text-ui-fg-muted shrink-0">
+          {t("partner.workOrders.tracking.byJyt")}
+        </Text>
+      ) : null}
 
       <div className="shrink-0">
         {row.action === "accept" && (

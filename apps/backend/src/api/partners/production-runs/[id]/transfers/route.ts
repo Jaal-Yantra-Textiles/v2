@@ -1,5 +1,5 @@
 import { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/http"
-import { MedusaError } from "@medusajs/framework/utils"
+import { MedusaError, Modules } from "@medusajs/framework/utils"
 import { z } from "@medusajs/framework/zod"
 
 import { retrieveRunForProducer } from "../../../../../lib/producer-run-access"
@@ -160,5 +160,17 @@ export async function GET(
   /** Same carrier hydration the admin route returns (#1553). */
   const transfers = await listRunTransfersWithCarrier(service, req.params.id)
 
-  return res.status(200).json({ goods_transfers: transfers })
+  // The place by name: the viewer's own location list does not hold a next maker's workshop.
+  const placeIds = [...new Set(transfers.map((t: any) => t.to_location_id).filter(Boolean))] as string[]
+  const places: any[] = placeIds.length
+    ? await (req.scope.resolve(Modules.STOCK_LOCATION) as any).listStockLocations(
+        { id: placeIds },
+        { select: ["id", "name"], take: placeIds.length }
+      )
+    : []
+  const names = new Map(places.map((l) => [l.id, l.name]))
+
+  return res.status(200).json({
+    goods_transfers: transfers.map((t: any) => ({ ...t, to_location_name: names.get(t.to_location_id) ?? null })),
+  })
 }

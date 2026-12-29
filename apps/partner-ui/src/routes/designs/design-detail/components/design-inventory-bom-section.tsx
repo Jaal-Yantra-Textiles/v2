@@ -56,7 +56,7 @@ export const DesignInventoryBomSection = ({ design }: Props) => {
   const { t } = useTranslation()
   const prompt = usePrompt()
   const isOwner = !!design.is_owner
-  const { inventory_items, isLoading } = usePartnerDesignInventory(design.id)
+  const { inventory_items, isLoading } = usePartnerDesignInventory(design.id, { enabled: isOwner })
   const { mutateAsync: delink } = useDelinkPartnerDesignInventory(design.id)
 
   const handleRemove = async (line: PartnerDesignInventoryItem) => {
@@ -77,6 +77,10 @@ export const DesignInventoryBomSection = ({ design }: Props) => {
       }
     )
   }
+
+  // The server shows a design's materials to its owner only; an empty list
+  // here would tell a maker there are none.
+  if (!isOwner) return null
 
   return (
     <Container className="divide-y p-0">

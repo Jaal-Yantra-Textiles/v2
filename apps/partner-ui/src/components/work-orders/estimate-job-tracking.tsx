@@ -69,6 +69,15 @@ const makerStep = (r: ProducerEstimateJob["maker_run"]) => {
   return "Sent to the maker, waiting for them to accept"
 }
 
+/** Decides the heading: a finished job must not still read "is making this". */
+export const trackingPhase = (
+  r: Pick<ProducerEstimateJob["maker_run"], "status" | "completed_at" | "finished_at" | "started_at">
+) => {
+  if (r.status === "cancelled" || r.status === "awaiting_reassignment") return "stopped" as const
+  if (r.completed_at || r.finished_at || r.status === "completed") return "made" as const
+  return r.started_at ? ("making" as const) : ("waiting" as const)
+}
+
 const Row = ({ label, value }: { label: string; value: ReactNode }) => (
   <div className="flex items-baseline justify-between gap-x-4">
     <Text size="small" className="text-ui-fg-subtle">
@@ -95,24 +104,25 @@ export const EstimateJobTracking = ({
   const cur = job.currency_code
   const bill = job.bill
   const step = makerStep(job.maker_run)
+  const phase = trackingPhase(job.maker_run)
 
   return (
     <div className="bg-ui-bg-subtle flex flex-col gap-y-4 px-6 py-4">
       <div>
         <Heading level="h3">
-          {job.maker.name ? `${job.maker.name} is making this` : "A maker is making this"}
+          {t(`partner.workOrders.tracking.heading.${phase}`, {
+            name: job.maker.name ?? t("partner.workOrders.tracking.aMaker"),
+          })}
         </Heading>
         <Text size="small" className="text-ui-fg-subtle mt-1">
-          {t("partner.workOrders.tracking.text")}
+          {t(`partner.workOrders.tracking.text.${phase}`)}
         </Text>
       </div>
 
       <div className="flex flex-col gap-y-2">
         <Row
           label="Maker's step"
-          value={
-            <StatusBadge color={runStatusColor(job.maker_run.status)}>{step}</StatusBadge>
-          }
+          value={<StatusBadge color={runStatusColor(job.maker_run.status)}>{step}</StatusBadge>}
         />
         {job.pieces ? (
           <Row
@@ -141,9 +151,7 @@ export const EstimateJobTracking = ({
                 value={money(bill.due_now.amount, cur)}
               />
             ) : null}
-            {bill.refund_due > 0 ? (
-              <Row label="Owed back to you" value={money(bill.refund_due, cur)} />
-            ) : null}
+            {bill.refund_due > 0 ? <Row label="Owed back to you" value={money(bill.refund_due, cur)} /> : null}
           </>
         ) : null}
       </div>
@@ -172,9 +180,15 @@ export const EstimateJobTracking = ({
             {job.steps.map((s) => (
               <li key={s.id} className="flex items-center gap-x-2">
                 {s.done ? (
-                  <CheckCircleSolid className="text-ui-tag-green-icon shrink-0" aria-label={t("partner.workOrders.tracking.done")} />
+                  <CheckCircleSolid
+                    className="text-ui-tag-green-icon shrink-0"
+                    aria-label={t("partner.workOrders.tracking.done")}
+                  />
                 ) : (
-                  <CircleDottedLine className="text-ui-fg-muted shrink-0" aria-label={t("partner.workOrders.tracking.notDone")} />
+                  <CircleDottedLine
+                    className="text-ui-fg-muted shrink-0"
+                    aria-label={t("partner.workOrders.tracking.notDone")}
+                  />
                 )}
                 <Text size="small" className={s.done ? "text-ui-fg-subtle" : undefined}>
                   {s.title}
@@ -191,7 +205,9 @@ export const EstimateJobTracking = ({
           <Text size="small" leading="compact" weight="plus">
             {t("partner.workOrders.tracking.photos")}
           </Text>
-          <PhotoStrip photos={job.photos.map((p) => ({ url: p.url, alt: t(`partner.workOrders.tracking.photoBy.${p.by}`) }))} />
+          <PhotoStrip
+            photos={job.photos.map((p) => ({ url: p.url, alt: t(`partner.workOrders.tracking.photoBy.${p.by}`) }))}
+          />
         </div>
       ) : null}
 

@@ -1,4 +1,4 @@
-import { Badge, Button, Checkbox, Drawer, Input, Label, Select, Text, Textarea, toast } from "@medusajs/ui"
+import { Badge, Button, Checkbox, Drawer, Input, Label, Select, Text, Textarea, clx, toast } from "@medusajs/ui"
 import { useState, type ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 
@@ -64,15 +64,7 @@ const ShortLine = ({ t: x }: { t: StageTransfer }) => {
   )
 }
 
-const TransferLine = ({
-  t,
-  label,
-  action,
-}: {
-  t: StageTransfer
-  label: string
-  action?: React.ReactNode
-}) => (
+const TransferLine = ({ t, label, action }: { t: StageTransfer; label: string; action?: React.ReactNode }) => (
   <div className="flex flex-wrap items-center justify-between gap-2 py-1">
     <div className="flex flex-col">
       <div className="flex items-center gap-x-2">
@@ -296,7 +288,14 @@ const LendMaterialDrawer = ({
         <Label size="small" weight="plus" htmlFor="lend-quantity">
           {t("partner.workOrders.stage.quantity")}
         </Label>
-        <Input id="lend-quantity" type="number" min={0} step="any" value={qty} onChange={(e) => setQty(e.target.value)} />
+        <Input
+          id="lend-quantity"
+          type="number"
+          min={0}
+          step="any"
+          value={qty}
+          onChange={(e) => setQty(e.target.value)}
+        />
       </div>
       <CarrierSelect id="lend-courier" value={carrier} onChange={setCarrier} />
       <div className="flex items-center gap-x-2">
@@ -313,11 +312,14 @@ export const RunStagePanel = ({
   runId,
   designId,
   materials,
+  className,
 }: {
   runId: string
   /** With `materials`: lets the producer lend this design's material. */
   designId?: string
   materials?: PartnerDesignInventoryItem[]
+  /** The panel draws nothing when it has nothing to say, so its padding is passed in, not wrapped around it. */
+  className?: string
 }) => {
   const { stage, isPending } = useRunStage(runId)
   const { t } = useTranslation()
@@ -327,9 +329,7 @@ export const RunStagePanel = ({
   if (isPending || !stage) return null
 
   const canSend =
-    stage.next_stages.length > 0 &&
-    ["in_progress", "completed"].includes(stage.status) &&
-    !stage.outgoing.some(isLive)
+    stage.next_stages.length > 0 && ["in_progress", "completed"].includes(stage.status) && !stage.outgoing.some(isLive)
   const canLend =
     stage.viewer_role === "producer" &&
     !!designId &&
@@ -346,7 +346,7 @@ export const RunStagePanel = ({
   if (!hasAnything) return null
 
   return (
-    <div className="flex flex-col gap-y-1">
+    <div className={clx("flex flex-col gap-y-1", className)}>
       {stage.waiting &&
         stage.waiting_on.map((w) => (
           <Text key={w.run_id} size="xsmall" className="text-ui-fg-subtle">
@@ -412,7 +412,12 @@ export const RunStagePanel = ({
         <LendMaterialDrawer designId={designId} runId={runId} materials={materials} onClose={() => setOpen(null)} />
       ) : null}
       {counting ? (
-        <CountInDrawer kind={counting.kind} runId={runId} transfer={counting.transfer} onClose={() => setCounting(null)} />
+        <CountInDrawer
+          kind={counting.kind}
+          runId={runId}
+          transfer={counting.transfer}
+          onClose={() => setCounting(null)}
+        />
       ) : null}
     </div>
   )

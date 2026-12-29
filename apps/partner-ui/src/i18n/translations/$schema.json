@@ -15673,6 +15673,9 @@
                 },
                 "setByProducer": {
                   "type": "string"
+                },
+                "unnamedPlace": {
+                  "type": "string"
                 }
               },
               "required": [
@@ -15722,7 +15725,8 @@
                 "insureLabel",
                 "insureHint",
                 "saved",
-                "setByProducer"
+                "setByProducer",
+                "unnamedPlace"
               ],
               "additionalProperties": false
             },
@@ -16305,7 +16309,23 @@
               "type": "object",
               "properties": {
                 "text": {
-                  "type": "string"
+                  "type": "object",
+                  "properties": {
+                    "waiting": {
+                      "type": "string"
+                    },
+                    "making": {
+                      "type": "string"
+                    },
+                    "made": {
+                      "type": "string"
+                    },
+                    "stopped": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["waiting", "making", "made", "stopped"],
+                  "additionalProperties": false
                 },
                 "made": {
                   "type": "string"
@@ -16346,6 +16366,28 @@
                   },
                   "required": ["maker", "producer"],
                   "additionalProperties": false
+                },
+                "heading": {
+                  "type": "object",
+                  "properties": {
+                    "waiting": {
+                      "type": "string"
+                    },
+                    "making": {
+                      "type": "string"
+                    },
+                    "made": {
+                      "type": "string"
+                    },
+                    "stopped": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["waiting", "making", "made", "stopped"],
+                  "additionalProperties": false
+                },
+                "aMaker": {
+                  "type": "string"
                 }
               },
               "required": [
@@ -16359,7 +16401,37 @@
                 "notDone",
                 "byJyt",
                 "photos",
-                "photoBy"
+                "photoBy",
+                "heading",
+                "aMaker"
+              ],
+              "additionalProperties": false
+            },
+            "waitingJob": {
+              "type": "object",
+              "properties": {
+                "heading": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string"
+                },
+                "text": {
+                  "type": "string"
+                },
+                "pieces_one": {
+                  "type": "string"
+                },
+                "pieces_other": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "heading",
+                "status",
+                "text",
+                "pieces_one",
+                "pieces_other"
               ],
               "additionalProperties": false
             }
@@ -16446,7 +16518,8 @@
             "decline",
             "countIn",
             "stage",
-            "tracking"
+            "tracking",
+            "waitingJob"
           ],
           "additionalProperties": false
         },

@@ -28,6 +28,8 @@ import { EstimateJobTracking } from "./estimate-job-tracking"
 import { RunQualitySection } from "./run-quality-section"
 import type { RunActionKey } from "../../lib/run-phase"
 import { isProducerJob } from "../../lib/run-pay"
+import { ownPendingTasks } from "../../lib/task-row"
+import { useRunStage } from "../../hooks/api/partner-run-stages"
 import { useRunQuality } from "../../hooks/api/partner-run-quality"
 import { openReworkTaskId } from "../../lib/run-quality"
 import { durationBetween, formatCost, getTargetDateStatus, runCostCurrency, runStatusColor } from "../../lib/run-formatting"
@@ -137,6 +139,8 @@ export const ProductionRunCard = ({
   const actionable = !isCancelled && !assignmentCancelled && !estimateJob
   // A maker's job from a producer's accepted estimate, seen by its maker.
   const fromProducer = isProducerJob(run) && !estimateJob
+  const { stage } = useRunStage(runId, fromProducer)
+  const goesToNextMaker = !!stage?.next_stages.length
   const canAccept = actionable && status === "sent_to_partner"
   const canStart = actionable && status === "in_progress" && !run.started_at
   const canFinish = actionable && status === "in_progress" && !!run.started_at && !run.finished_at
@@ -144,9 +148,7 @@ export const ProductionRunCard = ({
 
   const completedTasks = tasks.filter((x: any) => String(x.status) === "completed").length
   const totalTasks = tasks.length
-  const pendingTasks = tasks.filter(
-    (x: any) => x.status !== "completed" && x.status !== "cancelled"
-  )
+  const pendingTasks = ownPendingTasks(tasks as any[])
 
   const targetDateInfo = getTargetDateStatus((design as any)?.target_completion_date)
 
@@ -441,7 +443,7 @@ export const ProductionRunCard = ({
           maker, sent on to the next, and material lent by the producer. The
           maker's own run, or (on the producer's run) the maker's run it follows. */}
       {(fromProducer || estimateJob?.maker_run?.id) && (
-        <RunStagePanel runId={estimateJob?.maker_run?.id ?? runId} />
+        <RunStagePanel runId={estimateJob?.maker_run?.id ?? runId} className="px-6 py-4" />
       )}
 
       {fromProducer && run.started_at && !isCompleted && !isCancelled ? (
@@ -469,8 +471,9 @@ export const ProductionRunCard = ({
 
       {/* Where the output goes next (#891). Completed runs only — before that
           there is nothing produced to move. Not on a producer's own card: the
-          pieces are in the maker's run, shown above. */}
-      {!estimateJob && <GoodsTransferSection runId={runId} isCompleted={isCompleted} />}
+          pieces are in the maker's run, shown above. Nor when the next maker
+          takes them: they are sent from the stage panel above. */}
+      {!estimateJob && !goesToNextMaker && <GoodsTransferSection runId={runId} isCompleted={isCompleted} />}
 
       {/* Yield summary (shown after completion) */}
       {isCompleted && run.produced_quantity != null && (

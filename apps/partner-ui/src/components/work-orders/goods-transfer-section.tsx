@@ -148,8 +148,8 @@ export const GoodsTransferSection = ({ runId, isCompleted }: Props) => {
     if (ok) cancel.mutate(transfer.id)
   }
 
-  const locationName = (id?: string | null) =>
-    locations.find((l: any) => l.id === id)?.name || id || "—"
+  const locationName = (id: string) =>
+    locations.find((l: any) => l.id === id)?.name || t("partner.workOrders.pieces.unnamedPlace")
 
   const chosenCarrier = carrierValue(carrier)
   const weightRequired = runTransferNeedsWeight(chosenCarrier)
@@ -221,7 +221,7 @@ export const GoodsTransferSection = ({ runId, isCompleted }: Props) => {
                 {transfer.to_location_id
                   ? sendTo?.location_id === transfer.to_location_id
                     ? sendTo.name
-                    : locationName(transfer.to_location_id)
+                    : (transfer.to_location_name ?? locationName(transfer.to_location_id))
                   : transfer.to_order_id
                     ? "Customer"
                     : "—"}

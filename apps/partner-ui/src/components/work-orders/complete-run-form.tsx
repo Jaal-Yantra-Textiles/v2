@@ -32,6 +32,7 @@ import {
 } from "../../lib/completion-steps"
 import { money } from "../../lib/payment-submission-money"
 import { runCostCurrency } from "../../lib/run-formatting"
+import { ownPendingTasks } from "../../lib/task-row"
 import { isProducerJob, offeredPay, payForGood } from "../../lib/run-pay"
 import { resolveRunMaterialOptions } from "../../lib/run-materials"
 
@@ -86,9 +87,7 @@ export const CompleteRunForm = ({
   const { options: inventoryItems, constrained: materialsConstrained } =
     resolveRunMaterialOptions(run, design)
   const tasks = run.tasks || []
-  const pendingTasks = tasks.filter(
-    (t: any) => t.status !== "completed" && t.status !== "cancelled"
-  )
+  const pendingTasks = ownPendingTasks(tasks as any[])
   const prompt = usePrompt()
   const runQuantity = run.quantity || 1
 

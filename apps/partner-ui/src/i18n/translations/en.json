@@ -4180,7 +4180,8 @@
         "insureLabel": "Insure the pieces on the way",
         "insureHint": "Only Delhivery can insure. While this is on, the maker can't book another courier.",
         "saved": "Delivery saved",
-        "setByProducer": "Set by the producer. Ask them if this needs to change."
+        "setByProducer": "Set by the producer. Ask them if this needs to change.",
+        "unnamedPlace": "Next location"
       },
       "quality": {
         "heading": "Quality",
@@ -4327,7 +4328,12 @@
         "short": "{{missing}} of {{sent}} missing or damaged"
       },
       "tracking": {
-        "text": "This moves on its own as the maker works. You step in to check the pieces.",
+        "text": {
+          "waiting": "This moves on its own as the maker works. You step in to check the pieces.",
+          "making": "This moves on its own as the maker works. You step in to check the pieces.",
+          "made": "The maker has done their part.",
+          "stopped": "This maker is no longer on the job."
+        },
         "made": "Made",
         "good": "{{good}} good",
         "goodFailed": "{{good}} good, {{failed}} failed",
@@ -4340,7 +4346,21 @@
         "photoBy": {
           "maker": "Photo from the maker",
           "producer": "Your photo"
-        }
+        },
+        "heading": {
+          "waiting": "{{name}} has this job",
+          "making": "{{name}} is making this",
+          "made": "{{name}} made this",
+          "stopped": "{{name}} is not making this"
+        },
+        "aMaker": "A maker"
+      },
+      "waitingJob": {
+        "heading": "Your job",
+        "status": "Waiting for pieces",
+        "text": "This job opens for you once the pieces from the earlier maker have arrived. You can count them in here.",
+        "pieces_one": "{{count}} piece",
+        "pieces_other": "{{count}} pieces"
       }
     },
     "inventoryOrders": {
