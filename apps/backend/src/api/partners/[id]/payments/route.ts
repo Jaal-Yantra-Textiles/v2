@@ -73,6 +73,7 @@
 import { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework"
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils"
 import { getPartnerFromAuthContext } from "../../helpers"
+import { paymentCurrencies } from "../../../../lib/payment-currency"
 import { ListPaymentsByPartnerQuery } from "./validators"
 import partnerPaymentsLink from "../../../../links/partner-payments-link"
 
@@ -103,6 +104,8 @@ export const GET = async (
   })
 
   const all = (data || []).map((r: any) => r.internal_payments).filter(Boolean)
-  const payments = all.slice(offset, offset + limit)
+  const page = all.slice(offset, offset + limit)
+  const currencies = await paymentCurrencies(req.scope, page.map((p: any) => p.id))
+  const payments = page.map((p: any) => ({ ...p, currency_code: currencies.get(p.id) ?? null }))
   return res.status(200).json({ payments, count: all.length, offset, limit })
 }

@@ -7,6 +7,7 @@ import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 import { FULLFILLED_ORDERS_MODULE } from "../../src/modules/fullfilled_orders"
 import { ORDER_INVENTORY_MODULE } from "../../src/modules/inventory_orders"
 import { PARTNER_BILLING_MODULE } from "../../src/modules/partner_billing"
+import { createPaymentAndLinkWorkflow } from "../../src/workflows/internal_payments/create-payment-and-link"
 import { createAdminUser, getAuthHeaders } from "../helpers/create-admin-user"
 import { producerMakerWorld } from "../helpers/producer-maker-world"
 import { getSharedTestEnv, setupSharedTestSuite } from "./shared-test-setup"
@@ -107,6 +108,60 @@ setupSharedTestSuite(() => {
     })
     const res = await api.get(`/partners/inventory-orders/${o.id}`, supplier.headers)
     expect(res.data.inventoryOrder.ask_payment).toEqual({ allowed_now: 300, used: 0, reason: null })
+  })
+
+  it("every money figure names its own currency for an order, credit, fee or payment outside India", async () => {
+    await createAdminUser(getContainer())
+    const admin = await getAuthHeaders(api)
+    const me = await world.login("overseas")
+    const aud = await seedOrder(me.id, admin, { currency_code: "aud" })
+    const inr = await seedOrder(me.id, admin)
+    await receive(aud, 10)
+    const own = async (id: string) => (await api.get(`/partners/inventory-orders/${id}`, me.headers)).data.inventoryOrder
+    expect(await own(aud.id)).toMatchObject({ currency_code: "aud", ask_payment: { allowed_now: 1000 } })
+    expect((await own(inr.id)).currency_code).toBe("inr")
+
+    // A payment row has no currency: it takes its payout's, else its order's, else none.
+    const pay = async (extra: any) =>
+      (
+        await createPaymentAndLinkWorkflow(getContainer()).run({
+          input: {
+            payment: { amount: 100, status: "Completed", payment_type: "Bank", payment_date: new Date() } as any,
+            partnerIds: [me.id],
+            ...extra,
+          },
+        })
+      ).result.payment.id as string
+    const forOrder = await pay({ inventoryOrderIds: [aud.id] })
+    const forNothing = await pay({})
+    const submissions: any = getContainer().resolve("payment_submissions")
+    const claim = async (currency: string) => {
+      const res = await api.post(
+        "/partners/payment-submissions",
+        { inventory_order_lines: [{ inventory_order_id: aud.id, amount: 200 }] },
+        me.headers
+      )
+      const id = res.data.payment_submission.id as string
+      await submissions.updatePaymentSubmissions({ id, currency })
+      return id
+    }
+    const usd = await claim("usd")
+    const forPayout = await pay({ inventoryOrderIds: [aud.id], paymentSubmissionIds: [usd] })
+    const forBoth = await pay({ paymentSubmissionIds: [usd, await claim("aud")] })
+    const listed = (await api.get(`/partners/${me.id}/payments`, me.headers)).data.payments
+    expect(Object.fromEntries(listed.map((p: any) => [p.id, p.currency_code]))).toEqual({
+      [forOrder]: "aud", [forNothing]: null, [forBoth]: null, [forPayout]: "usd",
+    })
+
+    await api.post(`/admin/partners/${me.id}/credits`, { amount: 50, reason: "Paid early", currency_code: "aud" }, admin)
+    expect((await api.get("/partners/credits", me.headers)).data.credits[0].currency_code).toBe("aud")
+    await (getContainer().resolve(PARTNER_BILLING_MODULE) as any).createPartnerFees({
+      partner_id: me.id, order_id: "order_aud", order_total: 1000, currency_code: "aud", fee_basis: "percentage", fee_rate: 200,
+      fee_amount: 20, status: "accrued", accrued_at: new Date(),
+    })
+    const fees = (await api.get(`/partners/${me.id}/fees?limit=5`, me.headers)).data
+    expect(fees.fees[0].currency_code).toBe("aud")
+    expect(Object.keys(fees.summary.by_currency)).toEqual(["aud"])
   })
 
   it("credits and fees are the partner's own; fees come newest first, page by page", async () => {

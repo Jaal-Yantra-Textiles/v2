@@ -25,7 +25,7 @@ import { RunQualitySection } from "./run-quality-section"
 import type { RunActionKey } from "../../lib/run-phase"
 import { useRunQuality } from "../../hooks/api/partner-run-quality"
 import { openReworkTaskId } from "../../lib/run-quality"
-import { durationBetween, formatCost, getTargetDateStatus, runStatusColor } from "../../lib/run-formatting"
+import { durationBetween, formatCost, getTargetDateStatus, runCostCurrency, runStatusColor } from "../../lib/run-formatting"
 import { ProgressStepper } from "./run-progress-stepper"
 import { TimelineItem } from "./run-timeline-item"
 import { InfoBanner } from "./run-info-banner"
@@ -498,14 +498,14 @@ export const ProductionRunCard = ({
                   Cost ({run.cost_type === "per_unit" ? "per unit" : "total"}):
                 </Text>
                 <Text size="xsmall" weight="plus">
-                  {formatCost(run.partner_cost_estimate, (design as any)?.cost_currency)}
+                  {formatCost(run.partner_cost_estimate, runCostCurrency(run, design as any))}
                   {/* #3095 — what you are paid: the pieces made, never more
                       than were ordered (the same figure as your payout). */}
                   {run.cost_type === "per_unit" && run.produced_quantity
                     ? (() => {
                         const ordered = Number(run.quantity) || 0
                         const billed = ordered > 0 ? Math.min(run.produced_quantity, ordered) : run.produced_quantity
-                        return ` × ${billed} = ${formatCost(Math.round(run.partner_cost_estimate * billed * 100) / 100, (design as any)?.cost_currency)}`
+                        return ` × ${billed} = ${formatCost(Math.round(run.partner_cost_estimate * billed * 100) / 100, runCostCurrency(run, design as any))}`
                       })()
                     : ""
                   }

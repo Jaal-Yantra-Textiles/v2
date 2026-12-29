@@ -289,9 +289,13 @@ export const SettingsPayments = () => {
         header: () => t("partner.payments.columns.amount"),
         cell: ({ row }) => {
           const amount = row.original.amount
-          const currency = (row.original.currency_code || "INR").toUpperCase()
+          const currency = row.original.currency_code?.toUpperCase()
           if (typeof amount !== "number") {
             return "—"
+          }
+          // Not recorded: the number alone, never a guessed symbol.
+          if (!currency) {
+            return amount.toLocaleString()
           }
           try {
             return getLocaleAmount(amount, currency)

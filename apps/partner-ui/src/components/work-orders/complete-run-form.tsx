@@ -30,6 +30,7 @@ import {
   showCompletionSection,
   type CompletionStepKey,
 } from "../../lib/completion-steps"
+import { runCostCurrency } from "../../lib/run-formatting"
 import { resolveRunMaterialOptions } from "../../lib/run-materials"
 
 export const UNIT_OPTIONS = [
@@ -577,7 +578,7 @@ export const CompleteRunForm = ({
           <div className="flex items-center gap-3 mt-3 pt-3 border-t border-ui-border-base">
             <Text size="xsmall" className="text-ui-fg-muted break-words">
               {(() => {
-                const cur = ((design as any)?.cost_currency || "").toUpperCase()
+                const cur = (runCostCurrency(run, design as any) || "").toUpperCase()
                 const prefix = cur ? `${cur} ` : ""
                 return costType === "per_unit"
                   ? `${prefix}${costValue} × ${costUnits} ordered = ${prefix}${totalCost} total`
