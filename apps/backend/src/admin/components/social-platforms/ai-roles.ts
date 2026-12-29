@@ -59,7 +59,7 @@ export const KNOWN_AI_ROLES: KnownAiRole[] = [
   },
   {
     value: "ai_partner_claude",
-    label: "Partner assistant, paid by JYT (Claude)",
+    label: "Partner assistant (Claude)",
   },
   {
     value: "ai_partner_website_scan",
