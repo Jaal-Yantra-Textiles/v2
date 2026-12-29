@@ -3,6 +3,7 @@ import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 import type { Logger } from "@medusajs/types"
 
 import { networkOnly } from "../lib/instance-profile"
+import { TASKS_MODULE } from "../modules/tasks"
 import { finishRunWhenStepsDone } from "../workflows/production-runs/lib/finish-run-when-steps-done"
 
 /**
@@ -17,21 +18,12 @@ async function productionRunTaskUpdatedHandler({
   const logger = container.resolve(ContainerRegistrationKeys.LOGGER) as Logger
 
   try {
-    const query = container.resolve(ContainerRegistrationKeys.QUERY) as any
-
-    // Find the production run linked to this task via the Index Module
-    // (query.graph can't filter by linked module fields — use query.index)
-    let productionRunId: string | undefined
-    try {
-      const { data: taskData } = await query.index({
-        entity: "task",
-        fields: ["id", "metadata"],
-        filters: { id: data.id },
-      })
-      productionRunId = (taskData || [])[0]?.metadata?.production_run_id
-    } catch {
-      // Index not available — skip
-    }
+    // Read the step itself, never the search index: the index is filled a moment
+    // after the write, so a step ticked soon after it was added was not found and
+    // the run silently never finished.
+    const tasks: any = container.resolve(TASKS_MODULE)
+    const task = await tasks.retrieveTask(data.id, { select: ["id", "metadata"] })
+    const productionRunId = task?.metadata?.production_run_id
     if (!productionRunId) return
 
     const outcome = await finishRunWhenStepsDone(container, String(productionRunId))
