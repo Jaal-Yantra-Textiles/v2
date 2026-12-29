@@ -216,11 +216,17 @@ One section per partner module. Status: ✅ matches admin / ⚠️ drift identif
 - **Money:** none of these routes charges or refunds. They change what the order comes to; a refund is `POST /partners/payments/:id/refund`, and extra is asked for with a payment link.
 - **Like admin, worth knowing:** a confirmed exchange does not hold stock for the replacement; a claim does.
 
-### Payment link after an order edit
+### Payment link after the order changes
 
-No admin counterpart. When a confirmed edit (partner or admin) changes what the buyer owes and an unpaid payment link was already shared, `src/lib/payments/order-link-refresh.ts` closes that link and sends one for the new amount. The outcome is on `payment_collections[].metadata`: `payment_link` (sent, or why not), `payment_link_replaced`, and `payment_link_late` for money that still arrived on a closed link. `GET /partners/orders/:id` returns them and the portal shows them.
+No admin counterpart. When a confirmed order edit, claim, exchange or return (partner or admin), or the cancelling of one, changes what the buyer owes and an unpaid payment link was already shared, `src/lib/payments/order-link-refresh.ts` closes that link and sends one for the new amount, or none when nothing is owed. Medusa raises no event for a cancel, so `refresh-link-after-cancel.ts` hooks the cancel routes. The outcome is on `payment_collections[].metadata`: `payment_link` (sent, or why not), `payment_link_replaced`, and `payment_link_late` for money that still arrived on a closed link, or twice on the same one. `GET /partners/orders/:id` returns them and the portal shows them. Orders with a deposit and a balance are left alone.
 
-A payment link opened with PayU, Stripe or Bitcoin uses the account of the shop the order was placed in. It used to look at the cart only, which an order link does not have, so a partner's own PayU was skipped and JYT's was charged.
+A paid order that now costs more sends nothing by itself: the portal shows "₹X still to pay" with a Send button (`POST /partners/orders/:id/payment-link`, `preview` first).
+
+The link opens Stripe, PayU, or both, as the order's region allows (`src/lib/payments/order-link-payu.ts`), into the account of the shop the order was placed in: the partner's own when it has one, else JYT's. On a dedicated server the link opens that server's own page.
+
+### Who collected each payment
+
+`src/lib/payments/collected-by.ts` reads every payment on an order. PayU payments carry `data.collected_by` (`seller` or `jyt`), written by the server only. When an order is paid partly to each, the partner's part comes off what JYT pays out (`seller_has` on a store sale), and JYT pays the maker only when the part it holds covers them.
 
 ### Product / Product Variant
 

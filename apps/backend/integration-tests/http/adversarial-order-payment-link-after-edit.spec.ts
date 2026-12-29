@@ -419,7 +419,7 @@ setupSharedTestSuite(() => {
     }
     /** The buyer sent `quantity` back and it arrived. */
     const returnAndReceive = async (id: string, line: string, quantity: number) => {
-      const ret = (await ok("/returns", { order_id: id })).return.id
+      const ret = (await ok("/returns", { order_id: id, location_id: seller.locationId })).return.id
       await ok(`/returns/${ret}/items`, { items: [{ id: line, quantity }] })
       await ok(`/returns/${ret}/confirm`)
       await ok(`/returns/${ret}/receive`)
@@ -434,10 +434,14 @@ setupSharedTestSuite(() => {
       await ok(`/exchanges/${x}/outbound-items`, { items: [{ variant_id: seller.variantId, quantity: out }] })
       return x as string
     }
-    /** A replacement piece, sent for a delivery charge of 120. */
+    /**
+     * A replacement piece for one that comes back, with a delivery charge.
+     * (Medusa 2.24 cannot cancel a claim that has no return: its own route 500s.)
+     */
     const stageClaim = async (id: string, line: string) => {
       const c = (await ok("/claims", { order_id: id, type: "replace" })).claim.id
       await ok(`/claims/${c}/claim-items`, { items: [{ id: line, quantity: 1 }] })
+      await ok(`/claims/${c}/inbound-items`, { items: [{ id: line, quantity: 1 }] })
       await ok(`/claims/${c}/outbound-items`, { items: [{ variant_id: seller.variantId, quantity: 1 }] })
       await ok(`/claims/${c}/outbound-shipping`, { shipping_option_id: seller.optionId })
       return c as string
@@ -538,7 +542,7 @@ setupSharedTestSuite(() => {
       expect(await emails(id)).toEqual([])
     })
 
-    it("discarded, or changing no amount: nothing is touched", async () => {
+    it("discarded, or an even swap: the link always asks for what is owed", async () => {
       await templateOn()
       const { id, link, line } = await deliveredWithLink()
       const old = await open(link, "pp_stripe_stripe")
