@@ -150,6 +150,84 @@ One section per partner module. Status: ✅ matches admin / ⚠️ drift identif
 
 - **Status:** 🆕 audit not yet run — scheduled for PR C.
 
+### Campaign
+
+- **Status:** ✅ added 2026-12-29. Same verbs, bodies, query params and envelopes as admin; admin's own validators are used.
+- **Admin source:** `@medusajs/medusa/dist/api/admin/campaigns/`
+- **Partner source:** `apps/backend/src/api/partners/campaigns/`, shared code in `src/lib/partner-campaigns.ts`, middlewares in `src/api/partners/admin-parity-middlewares.ts`
+- **Scoping link:** `apps/backend/src/links/partner-campaign.ts` (written on create, removed on delete)
+
+| Route | Admin | Partner |
+|---|---|---|
+| List / create | `GET`, `POST /admin/campaigns` | `/partners/campaigns` |
+| Get / update / delete | `/admin/campaigns/:id` | `/partners/campaigns/:id` |
+| Add / remove promotions | `POST /admin/campaigns/:id/promotions` | `/partners/campaigns/:id/promotions` |
+
+- **Intentional divergences:**
+  - A campaign or promotion that is not the partner's reads as `404`. One foreign promotion refuses the whole request.
+  - `?fields=` is limited to `PARTNER_CAMPAIGN_FIELDS`, and a campaign's `promotions` holds the partner's own only.
+  - `/partners/promotions` accepts `campaign_id` for an own campaign (it used to be refused). A campaign JYT put the coupon in is hidden.
+- **`campaign_identifier` belongs to the partner:** it is stored with a hidden per-partner prefix (`src/lib/partner-campaign-identifier.ts`), so two partners can both use `SUMMER`. Every answer, filter and error shows the plain name.
+- **Delete detaches its coupons:** they keep working as plain coupons. When the campaign's budget or dates limited them, `DELETE` answers `400` until the caller adds `?coupons=keep` (no limit from now on) or `?coupons=stop` (switched off).
+
+### Draft order edit
+
+- **Status:** ✅ added 2026-12-29.
+- **Admin source:** `@medusajs/medusa/dist/api/admin/draft-orders/`
+- **Partner source:** `apps/backend/src/api/partners/draft-orders/[id]/edit/`, `.../convert-to-order/`, guards in `src/lib/partner-order-edits.ts`
+- **Scoping path:** the draft's sales channel is the store's own (`draft-orders/owned-draft.ts`). A converted draft reads as `404`.
+- **Routes, all under `/partners/draft-orders/:id`:** `POST`/`DELETE edit`, `POST edit/request`, `POST edit/confirm`, `POST edit/items`, `POST`/`DELETE edit/items/:action_id`, `POST edit/items/item/:item_id`, `POST`/`DELETE edit/promotions`, `POST edit/shipping-methods`, `POST`/`DELETE edit/shipping-methods/:action_id`, `POST`/`DELETE edit/shipping-methods/method/:method_id`, `POST convert-to-order`.
+- **Partner-only, kept:** `POST :id/items` and `POST :id/convert`. The phone apps call them.
+- **Intentional divergences:**
+  - Items, actions, shipping methods, variants, shipping options and promo codes must be this draft's or this store's, else `404`. Core looks each one up by id alone.
+  - Negative prices and quantities are `400`. Admin accepts them.
+  - An empty draft cannot be converted.
+- **Same as admin, worth knowing:** core writes a change to an existing shipping method at once, so cancelling the edit may not bring the old one back.
+
+### Order edit
+
+- **Status:** ✅ completed 2026-12-29 (existing items, shipping).
+- **Admin source:** `@medusajs/medusa/dist/api/admin/order-edits/`
+- **Partner source:** `apps/backend/src/api/partners/order-edits/`
+- **Added, under `/partners/order-edits/:id`:** `POST items/item/:item_id`, `POST shipping-method`, `POST`/`DELETE shipping-method/:action_id`.
+- **Fixed:** `GET /partners/orders/:id/preview` returned the stored order. It now returns the preview with the staged changes, like admin. The portal's edit page (`/orders/:id/edits`) was never registered, so "Edit order" opened a 404.
+- **Intentional divergences:**
+  - Only the store's own shipping options. Negative prices and quantities are `400`, on the older item routes too.
+  - Adding or changing items or shipping is refused (`not_allowed`) on an order with a deposit and balance: confirming an edit does not move the payment schedule, so the balance would ask for the old amount. This covers the older item routes too. Undoing a staged change is allowed.
+
+### Return, claim and exchange
+
+- **Status:** aligned, on admin's bodies, envelopes and errors
+- **Admin source:** `@medusajs/medusa/dist/api/admin/{returns,claims,exchanges}/`
+- **Partner source:** `apps/backend/src/api/partners/{returns,claims,exchanges}/`, all handled in `src/api/partners/lib/order-rma.ts`
+- **Paths that keep their partner name** (the phone apps use them):
+
+| Admin | Partner |
+|---|---|
+| `POST returns/:id/request` (confirm) | `returns/:id/confirm` (partner `/request` sets the location, like `POST returns/:id`) |
+| `returns/:id/request-items`, `shipping-method` | `returns/:id/items`, `shipping` |
+| `DELETE returns/:id/request`, `DELETE returns/:id/receive` | `POST returns/:id/request/cancel`, `POST returns/:id/receive/cancel` |
+| `claims/:id/inbound/items`, `inbound/shipping-method`, `outbound/items`, `outbound/shipping-method` | `claims/:id/inbound-items`, `inbound-shipping`, `outbound-items`, `outbound-shipping` |
+| the same four under `exchanges/:id` | the same four names under `exchanges/:id` |
+| `DELETE claims/:id/request`, `DELETE exchanges/:id/request` | `POST .../request/cancel` |
+
+- **Scoping:** the record in the path must be on the partner's own shop order (`404`). Every line, variant, location, shipping option and staged action in the body or path is checked too. The checked ids are written after the body, so an id in the body never replaces one.
+- **Refused on purpose:** negative amounts, and claims or exchanges on an order with a deposit and a balance.
+- **Money:** none of these routes charges or refunds. They change what the order comes to; a refund is `POST /partners/payments/:id/refund`, and extra is asked for with a payment link.
+- **Like admin, worth knowing:** a confirmed exchange does not hold stock for the replacement; a claim does.
+
+### Payment link after the order changes
+
+No admin counterpart. When a confirmed order edit, claim, exchange or return (partner or admin), or the cancelling of one, changes what the buyer owes and an unpaid payment link was already shared, `src/lib/payments/order-link-refresh.ts` closes that link and sends one for the new amount, or none when nothing is owed. Medusa raises no event for a cancel, so `refresh-link-after-cancel.ts` hooks the cancel routes. The outcome is on `payment_collections[].metadata`: `payment_link` (sent, or why not), `payment_link_replaced`, and `payment_link_late` for money that still arrived on a closed link, or twice on the same one. `GET /partners/orders/:id` returns them and the portal shows them. Orders with a deposit and a balance are left alone.
+
+A paid order that now costs more sends nothing by itself: the portal shows "₹X still to pay" with a Send button (`POST /partners/orders/:id/payment-link`, `preview` first).
+
+The link opens Stripe, PayU, or both, as the order's region allows (`src/lib/payments/order-link-payu.ts`), into the account of the shop the order was placed in: the partner's own when it has one, else JYT's. On a dedicated server the link opens that server's own page.
+
+### Who collected each payment
+
+`src/lib/payments/collected-by.ts` reads every payment on an order. PayU payments carry `data.collected_by` (`seller` or `jyt`), written by the server only. When an order is paid partly to each, the partner's part comes off what JYT pays out (`seller_has` on a store sale), and JYT pays the maker only when the part it holds covers them.
+
 ### Product / Product Variant
 
 - **Status:** ⚠️ partial — partner-side product routes already exist and have heavy custom logic for partner inventory. Full audit deferred; needs special-case treatment because the `inventory_items` scope is genuinely different per partner.

@@ -2,7 +2,7 @@ import {
   hasItemWithoutVariant,
   requestedVariantIds,
   unownedVariantIds,
-} from "../check-added-variants"
+} from "../partner-order-edit-variants"
 
 const inChannel = (id: string, ...channels: string[]) => ({
   id,

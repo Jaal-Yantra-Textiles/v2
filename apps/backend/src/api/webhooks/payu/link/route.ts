@@ -48,8 +48,9 @@ export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
 
   const status = String(payload.status || "").toLowerCase()
   const cartId = payload.udf1
-  if (status !== "success" || !cartId) {
-    // Not a successful link payment we own → ack, do nothing.
+  if (status !== "success") {
+    // Not a successful payment → ack, do nothing. A success that names nothing
+    // goes on: staff must hear of money PayU confirms and we cannot place.
     return res.status(200).json({ received: true })
   }
 

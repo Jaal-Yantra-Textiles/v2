@@ -11,7 +11,7 @@ import { KeyboundForm } from "../../../../../components/utilities/keybound-form"
 import { useUpdatePromotion } from "../../../../../hooks/api/promotions"
 import { CreateCampaignFormFields } from "../../../../campaigns/common/components/create-campaign-form-fields"
 import { CampaignDetails } from "./campaign-details"
-import { sdk } from "../../../../../lib/client"
+import { partnerCampaign } from "../../../../../lib/client/partner-campaign"
 import { useComboboxData } from "../../../../../hooks/use-combobox-data"
 import { Combobox } from "../../../../../components/inputs/combobox"
 import { useCampaign } from "../../../../../hooks/api/campaigns"
@@ -50,7 +50,7 @@ export const AddCampaignPromotionFields = ({
 
   const campaignsCombobox = useComboboxData({
     queryFn: (params) =>
-      sdk.admin.campaign.list({
+      partnerCampaign.list({
         ...params,
       }),
     queryKey: ["campaigns"],

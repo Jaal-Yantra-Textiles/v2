@@ -10,6 +10,7 @@ import { readShippingCharges } from "../modules/partner_billing/shipping-ledger"
 import { JYT_LINK_MODULE } from "../modules/jyt_link"
 import { linkShipmentsForBill } from "./jyt-link-bill"
 import { paymentCollectedBy } from "./dropship-supplier-pay"
+import { COLLECTED_BY_FIELDS } from "./payments/collected-by"
 import { pickupCashHolders } from "./pickup-cash"
 import { onPartnerBillPaid } from "./partner-bill-payment"
 import {
@@ -185,7 +186,7 @@ export async function runPartnerBills(
         ? (
             await query.graph({
               entity: "order",
-              fields: ["id", "display_id", "payment_collections.payments.data", "payment_collections.payments.canceled_at"],
+              fields: ["id", "display_id", ...COLLECTED_BY_FIELDS],
               filters: { id: orderIds },
             })
           ).data || []

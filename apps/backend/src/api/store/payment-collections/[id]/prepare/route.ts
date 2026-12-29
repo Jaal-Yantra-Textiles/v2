@@ -33,11 +33,8 @@
 import { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 
-import {
-  ensureStripeSessionForCollection,
-  isCollectionSettled,
-  resolveCollectionOrderRouting,
-} from "../../../../../lib/payments/ensure-stripe-session"
+import { resolveCollectionOrderRouting } from "../../../../../lib/payments/ensure-stripe-session"
+import { openPaymentLink } from "../../../../../lib/payments/order-link-payu"
 
 /** PURE: the buyer-safe shape of an order line. Exported for unit testing. */
 export function summariseOrderLine(item: any) {
@@ -88,12 +85,15 @@ export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
   const collectionId = req.params.id
   const query: any = req.scope.resolve(ContainerRegistrationKeys.QUERY)
 
-  const { collection, session } = await ensureStripeSessionForCollection(
+  const { collection, session, payu_url, settled } = await openPaymentLink(
     req.scope,
     collectionId
   )
 
-  if (!collection) {
+  // "canceled" is a link we replaced: the page then tells the buyer to use the
+  // newest one or ask for it, as for any link that is not valid.
+  // Unless it was paid all the same: then it is a paid link.
+  if (!collection || (collection.status === "canceled" && !settled)) {
     res.status(404).json({ message: "This payment link is not valid." })
     return
   }
@@ -151,7 +151,10 @@ export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
           }
         : null,
     },
-    settled: isCollectionSettled(collection),
+    // A plain form POST to this address takes the buyer to PayU. Null when the
+    // shop takes no PayU.
+    payu_url,
+    settled,
     order: summariseOrder(order),
   })
 }

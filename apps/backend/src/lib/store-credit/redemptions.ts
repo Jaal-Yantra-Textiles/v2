@@ -1,6 +1,7 @@
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 
 import { paymentCollectedBy } from "../dropship-supplier-pay"
+import { COLLECTED_BY_FIELDS } from "../payments/collected-by"
 import { pickupCashHolders } from "../pickup-cash"
 import {
   PLUGIN_STORE_CREDIT,
@@ -64,9 +65,7 @@ export const ORDER_CREDIT_FIELDS = [
   "credit_lines.amount",
   "credit_lines.reference",
   "credit_lines.reference_id",
-  "payment_collections.payments.provider_id",
-  "payment_collections.payments.data",
-  "payment_collections.payments.canceled_at",
+  ...COLLECTED_BY_FIELDS,
 ]
 
 /** A hint only: the order carries a store-credit line, so the ledger is worth asking. */

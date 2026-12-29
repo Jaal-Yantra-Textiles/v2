@@ -1,11 +1,10 @@
 import {
   AdminExchange,
-  AdminInventoryLevel,
   AdminOrder,
   AdminOrderPreview,
 } from "@medusajs/types"
 import { Alert, Button, Heading, Text, toast } from "@medusajs/ui"
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo } from "react"
 import { useFieldArray, UseFormReturn } from "react-hook-form"
 import { useTranslation } from "react-i18next"
 
@@ -23,7 +22,7 @@ import {
   useRemoveExchangeOutboundItem,
   useUpdateExchangeOutboundItems,
 } from "../../../../../hooks/api/exchanges"
-import { sdk } from "../../../../../lib/client"
+import { useVariantStockLevels } from "../../../../../hooks/api/product-variants"
 import { OutboundShippingPlaceholder } from "../../../common/placeholders"
 import { ItemPlaceholder } from "../../../order-create-claim/components/claim-create-form/item-placeholder"
 import { AddExchangeOutboundItemsTable } from "../add-exchange-outbound-items-table"
@@ -31,7 +30,6 @@ import { ExchangeOutboundItem } from "./exchange-outbound-item"
 import { useOrderShippingOptions } from "../../../../../hooks/api/orders"
 import { CreateExchangeSchemaType } from "./schema"
 import { getFormattedShippingOptionLocationName } from "../../../../../lib/shipping-options"
-import { ExtendedVariant } from "../../../../product-variants/product-variant-detail/constants"
 
 type ExchangeOutboundSectionProps = {
   order: AdminOrder
@@ -52,9 +50,6 @@ export const ExchangeOutboundSection = ({
   const { t } = useTranslation()
 
   const { setIsOpen } = useStackedModal()
-  const [inventoryMap, setInventoryMap] = useState<
-    Record<string, AdminInventoryLevel[]>
-  >({})
 
   /**
    * HOOKS
@@ -241,6 +236,10 @@ export const ExchangeOutboundSection = ({
     }
   }
 
+  const inventoryMap = useVariantStockLevels(
+    outboundItems.map((item) => item?.variant_id)
+  )
+
   const showLevelsWarning = useMemo(() => {
     if (!locationId) {
       return false
@@ -268,40 +267,6 @@ export const ExchangeOutboundSection = ({
 
     return !allItemsHaveLocation
   }, [outboundItems, inventoryMap, locationId])
-
-  useEffect(() => {
-    const getInventoryMap = async () => {
-      const ret: Record<string, AdminInventoryLevel[]> = {}
-
-      if (!outboundItems.length) {
-        return ret
-      }
-
-      const variantIds = outboundItems
-        .map((item) => item?.variant_id)
-        .filter(Boolean) as string[]
-
-      const variants = (
-        await sdk.client.fetch<any>("/partners/product-variants", {
-          method: "GET",
-          query: {
-            id: variantIds,
-            fields: "*inventory.location_levels",
-          },
-        })
-      ).variants as ExtendedVariant[]
-
-      variants.forEach((variant) => {
-        ret[variant.id] = variant.inventory?.[0]?.location_levels || []
-      })
-
-      return ret
-    }
-
-    getInventoryMap().then((map) => {
-      setInventoryMap(map)
-    })
-  }, [outboundItems])
 
   return (
     <div>

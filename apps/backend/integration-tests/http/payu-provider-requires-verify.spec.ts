@@ -28,8 +28,8 @@ import { getSharedTestEnv, setupSharedTestSuite } from "./shared-test-setup"
 
 jest.setTimeout(180000)
 
-/** txnids PayU's (fake) verify_payment reports as paid in full. */
-const PAID = new Set<string>()
+/** txnids PayU's (fake) verify_payment reports as paid in full, with the `udf1` PayU recorded. */
+const PAID = new Map<string, string | undefined>()
 
 const realFetch = global.fetch
 function installFakePayu() {
@@ -38,7 +38,7 @@ function installFakePayu() {
     if (u.includes("payu.in/merchant/postservice")) {
       const txn = new URLSearchParams(String(init?.body ?? "")).get("var1") || ""
       const body = PAID.has(txn)
-        ? { status: 1, msg: "ok", transaction_details: { [txn]: { status: "success", mihpayid: `mih_${txn}`, amt: "100000.00" } } }
+        ? { status: 1, msg: "ok", transaction_details: { [txn]: { status: "success", mihpayid: `mih_${txn}`, amt: "100000.00", udf1: PAID.get(txn) } } }
         : { status: 0, msg: "0 out of 1 Transactions Fetched Successfully", transaction_details: {} }
       return new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } })
     }
@@ -143,15 +143,24 @@ setupSharedTestSuite(() => {
       return res.data.payment_collection.payment_sessions.find((s: any) => s.provider_id === "pp_payu_payu")
     }
 
-    const verifyOk = jest.fn(async () => ({ paid: true, status: "success", amount: 100000, raw: {} }))
+    const feed = async (txnid: string) =>
+      (await (getContainer().resolve(Modules.NOTIFICATION) as any).listNotifications({ channel: "feed" }, { take: 500 })).filter(
+        (n: any) => n?.data?.title === "PayU payment not matched" && String(n.data.description).includes(txnid)
+      )
+
+    const readCart = async (id: string) =>
+      (await (getContainer().resolve("query") as any).graph({ entity: "cart", fields: ["id", "completed_at", "metadata"], filters: { id } }))
+        .data[0]
+
+    /** The public webhook, exactly as PayU (or anyone) can call it. */
+    const webhook = async (body: Record<string, unknown>) => (await api.post("/webhooks/payu/link", { status: "success", ...body })).data
 
     it("a paid link completes through pp_payu_payu when the cart has no session", async () => {
       const cartId = await buildCart()
-      PAID.add("link_918300")
+      PAID.set("link_918300", cartId)
       const r = await processPayuLinkWebhook(
         getContainer(),
-        { status: "success", udf1: cartId, txnid: "link_918300", mihpayid: "mih_link_918300" },
-        { verifyTransaction: verifyOk }
+        { status: "success", udf1: cartId, txnid: "link_918300", mihpayid: "mih_link_918300" }
       )
       expect(r.completed).toBe(true)
       expect(typeof r.order_id).toBe("string")
@@ -161,14 +170,48 @@ setupSharedTestSuite(() => {
       const cartId = await buildCart()
       const session = await startPayuCheckout(cartId)
       expect(session?.data?.txnid).toBeTruthy()
-      PAID.add("link_918301")
+      PAID.set("link_918301", cartId)
       const r = await processPayuLinkWebhook(
         getContainer(),
-        { status: "success", udf1: cartId, txnid: "link_918301", mihpayid: "mih_link_918301" },
-        { verifyTransaction: verifyOk }
+        { status: "success", udf1: cartId, txnid: "link_918301", mihpayid: "mih_link_918301" }
       )
       expect(r.completed).toBe(true)
       expect(typeof r.order_id).toBe("string")
+    })
+
+    it("🔴 a payment PayU recorded for ANOTHER cart, or for nothing, places no order and tells staff once", async () => {
+      const cartId = await buildCart()
+      const other = await buildCart()
+      for (const [txnid, udf1] of [["link_918302", other], ["link_918303", undefined]] as const) {
+        PAID.set(txnid, udf1)
+        // PayU sends its webhook twice.
+        for (let i = 0; i < 2; i++) {
+          expect(await webhook({ udf1: cartId, txnid })).toMatchObject({ completed: false, reason: "not_verified" })
+        }
+        const told = await feed(txnid)
+        expect(told).toHaveLength(1)
+        expect(told[0].data.description).toContain(udf1 ? other : "does not say what it was for")
+      }
+      for (const id of [cartId, other]) {
+        const cart = await readCart(id)
+        expect(cart.completed_at).toBeFalsy()
+        expect(cart.metadata?.payu_payment_issues).toBeUndefined()
+        expect(cart.metadata?.payu_claimed_txnids).toBeUndefined()
+      }
+    })
+
+    it("🔴 a success webhook that names nothing we have tells staff, but only when PayU confirms the money", async () => {
+      PAID.set("link_918304", undefined)
+      PAID.set("link_918305", undefined)
+      await webhook({ txnid: "link_918304" })
+      await webhook({ udf1: "balance:nope", txnid: "link_918305" })
+      expect(await feed("link_918304")).toHaveLength(1)
+      expect(await feed("link_918305")).toHaveLength(1)
+      // Anyone can post this; PayU knows no such payment.
+      const cartId = await buildCart()
+      await webhook({ udf1: cartId, txnid: "link_forged" })
+      await webhook({ txnid: "link_forged" })
+      expect(await feed("link_forged")).toHaveLength(0)
     })
 
     it("POST /store/payu/complete with a made-up mihpayid places no order", async () => {
@@ -195,7 +238,7 @@ setupSharedTestSuite(() => {
     it("POST /store/payu/complete DOES place the order once PayU verifies the session's own txnid", async () => {
       const cartId = await buildCart()
       const session = await startPayuCheckout(cartId)
-      PAID.add(session.data.txnid)
+      PAID.set(session.data.txnid, session.id)
       const res = await api.post(
         "/store/payu/complete",
         { cart_id: cartId, payu_status: "success", mihpayid: `mih_${session.data.txnid}`, txnid: session.data.txnid },

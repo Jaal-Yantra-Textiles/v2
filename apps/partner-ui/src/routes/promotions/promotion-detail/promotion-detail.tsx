@@ -4,6 +4,7 @@ import { useLoaderData, useParams } from "react-router-dom"
 import { TwoColumnPageSkeleton } from "../../../components/common/skeleton"
 import { LayoutComposer, detailPageDefaultEntries } from "../../../components/layout-composer"
 import { usePromotion, usePromotionRules } from "../../../hooks/api/promotions"
+import { CampaignSection } from "./components/campaign-section"
 import { PromotionConditionsSection } from "./components/promotion-conditions-section"
 import { PromotionGeneralSection } from "./components/promotion-general-section"
 import { promotionLoader } from "./loader"
@@ -92,7 +93,9 @@ export const PromotionDetail = () => {
         ),
         side: (
           <>
-            {/* Campaigns are not open to partners yet (server refuses them). */}
+            <LayoutComposer.Entry id="CampaignSection">
+              <CampaignSection campaign={promotion.campaign ?? null} />
+            </LayoutComposer.Entry>
           </>
         ),
       }}

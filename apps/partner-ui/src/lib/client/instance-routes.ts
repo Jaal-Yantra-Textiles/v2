@@ -14,6 +14,7 @@
 
 export const SHOP_PARTNER_ROUTES = new Set([
   "api-keys",
+  "campaigns",
   "claims",
   "coupon-settings",
   "currencies",

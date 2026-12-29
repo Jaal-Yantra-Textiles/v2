@@ -5,6 +5,7 @@ import copy from "copy-to-clipboard"
 import React, { useState } from "react"
 import { useTranslation } from "react-i18next"
 import { getStylizedAmount } from "../../../../../lib/money-amount-helpers"
+import { useInstanceState } from "../../../../../lib/client/instance"
 import { MEDUSA_STOREFRONT_URL } from "../../../../../lib/storefront"
 
 type CopyPaymentLinkProps = {
@@ -21,6 +22,8 @@ const CopyPaymentLink = React.forwardRef<any, CopyPaymentLinkProps>(
     const [open, setOpen] = useState(false)
     const [text, setText] = useState("CopyPaymentLink")
     const { t } = useTranslation()
+    // A shop on its own server has the payment page there, not on JYT's storefront.
+    const instance = useInstanceState()
 
     const copyToClipboard = async (
       e:
@@ -31,7 +34,7 @@ const CopyPaymentLink = React.forwardRef<any, CopyPaymentLinkProps>(
 
       setDone(true)
       copy(
-        `${MEDUSA_STOREFRONT_URL}/payment-collection/${paymentCollection.id}?order_id=${order.id}`
+        `${instance.status === "none" ? MEDUSA_STOREFRONT_URL : instance.api_url}/payment-collection/${paymentCollection.id}?order_id=${order.id}`
       )
 
       setTimeout(() => {

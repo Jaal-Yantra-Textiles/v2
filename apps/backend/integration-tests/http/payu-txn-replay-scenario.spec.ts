@@ -183,7 +183,7 @@ setupSharedTestSuite(() => {
       expect(balance.kind).toBe("balance")
 
       // 🔴 Replaying the deposit's txn against the balance pays nothing.
-      const alertsBefore = (await adminAlerts("PayU payment refused: paid for something else")).length
+      const alertsBefore = (await adminAlerts("PayU payment not matched")).length
       expect(await webhook(balance.id, `T1-${unique}`)).toMatchObject({ completed: false, reason: "not_verified" })
 
       // 🔴 A store order's real txn (paid for a cart, enough to cover it) pays nothing either.
@@ -195,7 +195,7 @@ setupSharedTestSuite(() => {
       const stillHalf = (await api.get(`/partners/purchase-bills/${bill.id}`, producer.headers)).data.bill
       expect(stillHalf.status).toBe("deposit_paid")
       expect(stillHalf.paid).toBe(5000)
-      expect((await adminAlerts("PayU payment refused: paid for something else")).length).toBe(alertsBefore + 2)
+      expect((await adminAlerts("PayU payment not matched")).length).toBe(alertsBefore + 2)
 
       // The balance's own txn pays it.
       payuTxns[`T2-${unique}`] = { status: "success", amount: 5000, udf1: `pbill:${balance.id}` }

@@ -1,6 +1,6 @@
 import { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
-import { validatePartnerStoreAccess } from "../../../helpers"
+import { partnerStoreLocationIds, validatePartnerStoreAccess } from "../../../helpers"
 
 export const GET = async (
   req: AuthenticatedMedusaRequest,
@@ -69,6 +69,24 @@ export const GET = async (
         v.sku?.toLowerCase().includes(lower) ||
         v.product?.title?.toLowerCase().includes(lower)
     )
+  }
+
+  // The stock pickers on claims and exchanges ask where the pieces are held.
+  if (String(req.query.fields ?? "").includes("inventory.location_levels") && filtered.length) {
+    const own = await partnerStoreLocationIds(store, req.scope)
+    const { data: stocked } = await query.graph({
+      entity: "variant",
+      fields: ["id", "inventory.id", "inventory.location_levels.*"],
+      filters: { id: filtered.map((v) => v.id) },
+    })
+    const byId = new Map((stocked as any[]).map((v) => [v.id, v.inventory ?? []]))
+    filtered = filtered.map((v) => ({
+      ...v,
+      inventory: (byId.get(v.id) ?? []).filter(Boolean).map((item: any) => ({
+        ...item,
+        location_levels: (item.location_levels ?? []).filter((l: any) => own.has(l.location_id)),
+      })),
+    }))
   }
 
   res.json({

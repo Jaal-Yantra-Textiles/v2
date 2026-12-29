@@ -365,6 +365,8 @@ describe("partner-mcp per-ask tool slicing", () => {
       "/partners/orders": "show me my open orders",
       "/partners/dropship-shipments": "which orders do I have to ship for other sellers",
       "/partners/order-edits": "request an order edit for this one",
+      "/partners/draft-orders": "add shipping to the draft I made for my buyer",
+      "/partners/campaigns": "run a coupon campaign for diwali with a budget",
       "/partners/returns": "create a return for this order",
       "/partners/claims": "is there a claim open on this order",
       "/partners/exchanges": "any exchanges open on this order",

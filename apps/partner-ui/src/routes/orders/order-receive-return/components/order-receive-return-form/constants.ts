@@ -8,5 +8,4 @@ export const ReceiveReturnSchema = z.object({
       item_id: z.string(),
     })
   ),
-  send_notification: z.boolean().optional(),
 })
