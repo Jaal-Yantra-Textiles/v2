@@ -1,4 +1,5 @@
 import { useTranslation } from "react-i18next"
+import { RequiresStore } from "../../../components/common/requires-store/requires-store"
 import { FocusModalSkeleton } from "../../../components/common/skeleton"
 import { RouteFocusModal } from "../../../components/modals"
 import { useRegions } from "../../../hooks/api"
@@ -78,18 +79,20 @@ export const ProductCreate = () => {
       <RouteFocusModal.Description asChild>
         <span className="sr-only">{t("products.create.description")}</span>
       </RouteFocusModal.Description>
-      {(isStorePending ||
-        isRegionsPending ||
-        isPricePreferencesPending ||
-        (!!store?.default_sales_channel_id && isSalesChannelPending)) && <FocusModalSkeleton />}
-      {ready && (
-        <ProductCreateForm
-          defaultChannel={sales_channel}
-          store={store}
-          pricePreferences={price_preferences}
-          regions={regions}
-        />
-      )}
+      <RequiresStore loading={<FocusModalSkeleton />}>
+        {(isStorePending ||
+          isRegionsPending ||
+          isPricePreferencesPending ||
+          (!!store?.default_sales_channel_id && isSalesChannelPending)) && <FocusModalSkeleton />}
+        {ready && (
+          <ProductCreateForm
+            defaultChannel={sales_channel}
+            store={store}
+            pricePreferences={price_preferences}
+            regions={regions}
+          />
+        )}
+      </RequiresStore>
     </RouteFocusModal>
   )
 }

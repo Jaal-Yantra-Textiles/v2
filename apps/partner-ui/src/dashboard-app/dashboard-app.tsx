@@ -552,6 +552,8 @@ export class DashboardApp {
 
     const router = sentryCreateBrowserRouter(routes, {
       basename: __BASE__ || "/",
+      // Lets a route draw its `HydrateFallback` while the first page loads.
+      future: { v7_partialHydration: true },
     })
 
     return (

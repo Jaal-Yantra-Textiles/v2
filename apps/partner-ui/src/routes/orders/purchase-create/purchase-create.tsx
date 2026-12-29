@@ -160,7 +160,7 @@ const PurchaseForm = () => {
       <RouteFocusModal.Body className="overflow-auto">
         <div className="mx-auto flex max-w-[1080px] flex-col gap-y-5 px-6 py-6">
           {eligibilityPending ? (
-            <CardGridSkeleton />
+            <CardGridSkeleton picture />
           ) : !producer ? (
             <div className="flex flex-col items-start gap-y-3">
               <Text size="small" className="text-ui-fg-subtle">
@@ -220,7 +220,7 @@ const PurchaseForm = () => {
               ) : null}
 
               {catalogPending ? (
-                <CardGridSkeleton />
+                <CardGridSkeleton picture />
               ) : !shown.length ? (
                 <Text size="small" className="text-ui-fg-subtle">
                   {materials.length ? "Nothing matches your search." : "No materials are listed yet."}

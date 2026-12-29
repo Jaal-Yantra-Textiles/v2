@@ -1,3 +1,4 @@
+import { RequiresStore } from "../../../components/common/requires-store/requires-store"
 import { FocusModalSkeleton } from "../../../components/common/skeleton"
 import { RouteFocusModal } from "../../../components/modals"
 import { useStockLocations } from "../../../hooks/api"
@@ -16,8 +17,10 @@ export function InventoryCreate() {
 
   return (
     <RouteFocusModal>
-      {isPending && <FocusModalSkeleton />}
-      {ready && <InventoryCreateForm locations={stock_locations} />}
+      <RequiresStore loading={<FocusModalSkeleton />}>
+        {isPending && <FocusModalSkeleton />}
+        {ready && <InventoryCreateForm locations={stock_locations} />}
+      </RequiresStore>
     </RouteFocusModal>
   )
 }
