@@ -586,6 +586,7 @@ import { AdminGetPaymentProvidersParams } from "@medusajs/medusa/api/admin/payme
 import { listTransformPaymentProvidersQueryConfig } from "@medusajs/medusa/api/admin/payments/query-config";
 import * as storeCollectionQueryConfig from "@medusajs/medusa/api/store/collections/query-config";
 import * as storeCategoryQueryConfig from "@medusajs/medusa/api/store/product-categories/query-config";
+import { WorkMessageReplySchema, WorkMessageSchema } from "./partners/work-messages/validators";
 import { ProductionRunRemindersSchema } from "./admin/production-runs/[id]/reminders/validators";
 import { ProductionRunNotifyCustomerSchema } from "./admin/production-runs/[id]/notify-customer/validators";
 import { ProductionRunSendToSchema } from "./admin/production-runs/[id]/send-to/validators";
@@ -5272,6 +5273,22 @@ export default defineMiddlewares({
         authenticate("partner", ["session", "bearer"]),
         validateAndTransformBody(wrapSchema(partnerJytMaterialMakerSchema)),
       ],
+    },
+    // A producer and a maker writing to each other about their shared work.
+    {
+      matcher: "/partners/work-messages",
+      method: "GET",
+      middlewares: [createCorsPartnerMiddleware(), authenticate("partner", ["session", "bearer"])],
+    },
+    {
+      matcher: "/partners/work-messages",
+      method: "POST",
+      middlewares: [createCorsPartnerMiddleware(), authenticate("partner", ["session", "bearer"]), validateAndTransformBody(wrapSchema(WorkMessageSchema))],
+    },
+    {
+      matcher: "/partners/work-messages/:id/reply",
+      method: "POST",
+      middlewares: [createCorsPartnerMiddleware(), authenticate("partner", ["session", "bearer"]), validateAndTransformBody(wrapSchema(WorkMessageReplySchema))],
     },
     {
       // #3041 slice 2 — everything waiting on this partner ("Waiting on you").

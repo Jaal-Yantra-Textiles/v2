@@ -24,6 +24,8 @@ export const PARTNER_OPEN_WORLD_TOOLS: ReadonlySet<string> = new Set([
   "book_seller_shipment_label",
   "cancel_seller_shipment_label",
   // Messages to makers, sellers and designers
+  "message_maker",
+  "reply_to_producer",
   "create_estimate_request",
   "amend_estimate_request",
   "accept_estimate",

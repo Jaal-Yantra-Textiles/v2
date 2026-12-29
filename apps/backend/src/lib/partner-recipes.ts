@@ -670,9 +670,10 @@ export const PARTNER_RECIPES: PartnerRecipe[] = [
     name: "tell_a_maker_something",
     title: "Tell a maker something about a job",
     when_to_use:
-      "The partner wants a maker to know something: a corrected detail, fabric or pieces on the way, or that a stuck job is moving to someone else.",
+      "The partner wants to write to or remind a maker, or wants them to know something: a corrected detail, fabric or pieces on the way, or that a stuck job is moving to someone else.",
     before_you_start: [
-      "JYT messages makers when something happens on the job. There is no way to send a maker a free message, a reminder or a change of date from here. If the news fits none of these steps, say so, and do not pretend it was sent.",
+      "Some news has its own step: a corrected ask, material or pieces on the way, or a job moving to someone else. That step tells the maker by itself, so do not also send a message.",
+      "Anything else is a message or a reminder in the partner's own words. A message changes nothing on the job: not the date, the price or the pieces.",
       "Do only the one step that fits the news.",
       "The words the maker reads are the ones in the step. Show them to the partner first.",
     ],
@@ -683,6 +684,27 @@ export const PARTNER_RECIPES: PartnerRecipe[] = [
         args: ["designId"],
         needs: ["The design, from list_designs."],
         use_next: "The request id and the job (run) id are used below.",
+      },
+      {
+        tool: "list_work_messages",
+        why: "Read what was already said, and whether a message or a reminder can go now.",
+        args: ["about_type", "about_id"],
+        only_if: "The partner wants to send a message or a reminder.",
+        needs: ["about_type `production_run` with the job id, `design_inquiry` with the request id, or `maker_order` with a stock order id from list_maker_stock_orders."],
+        use_next: "`can_message` and `can_remind` say if it can go, and why not.",
+      },
+      {
+        tool: "message_maker",
+        why: "Send the message or the reminder.",
+        args: ["about_type", "about_id", "kind", "text"],
+        only_if: "No other step here fits the news.",
+        needs: ["The words. Offer a short draft in the maker's language, with the design name and one clear question."],
+        writes: true,
+        confirm_with_partner:
+          "Show the maker's name, the design or order, and the exact text. Say that it goes at once and cannot be recalled. Ask again for every message.",
+        if_refused:
+          "It says why: the job has ended, today's limit is reached, JYT paused reminders, or the text has a link, a phone number or a payment id. Do not reword it to get around that.",
+        use_next: "Tell the partner `delivery.summary` as it is. Do not say it was delivered or read.",
       },
       {
         tool: "amend_estimate_request",
@@ -729,7 +751,7 @@ export const PARTNER_RECIPES: PartnerRecipe[] = [
       },
     ],
     done_when:
-      "The one step that fits was done and shows on the job, or the partner was told plainly that nothing was sent.",
+      "The one step that fits was done and shows on the job or in list_work_messages, or the partner was told plainly that nothing was sent.",
   },
   {
     name: "do_a_job_as_a_maker",

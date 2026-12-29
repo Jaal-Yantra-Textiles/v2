@@ -9,7 +9,7 @@ This skill uses the tools of the JYT Partner connector. The person must have con
 
 ## Pick the job
 
-- **Tell a maker something about a job**: read `references/tell-a-maker-something.md`. The partner wants a maker to know something: a corrected detail, fabric or pieces on the way, or that a stuck job is moving to someone else.
+- **Tell a maker something about a job**: read `references/tell-a-maker-something.md`. The partner wants to write to or remind a maker, or wants them to know something: a corrected detail, fabric or pieces on the way, or that a stuck job is moving to someone else.
 - **Buy stock from a maker**: read `references/order-stock-from-a-maker.md`. The partner has an agreement with a maker and wants more pieces sent to their own address.
 
 If none of these fits, call `list_recipes` for the full list. If the job is not there either, say so.
