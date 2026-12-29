@@ -1,7 +1,8 @@
-import { Button, DatePicker, Heading, Input, Label, Select, Text, Textarea, toast } from "@medusajs/ui"
+import { Button, DatePicker, Heading, Input, Label, Select, Textarea, toast } from "@medusajs/ui"
 import { useQueryClient } from "@tanstack/react-query"
 import { useState } from "react"
 
+import { TextSkeleton } from "../../../components/common/skeleton"
 import { RouteDrawer, useRouteModal } from "../../../components/modals"
 import { ordersQueryKeys } from "../../../hooks/api/orders"
 import { usePartnerInventoryOrder, useSubmitPartnerInventoryOrderPayment } from "../../../hooks/api/partner-inventory-orders"
@@ -111,7 +112,7 @@ const InventoryOrderSubmitPaymentContent = () => {
           <Label>Payment Method (optional)</Label>
           <Select value={paidToId} onValueChange={setPaidToId} disabled={isLoadingPaymentMethods}>
             <Select.Trigger>
-              <Select.Value placeholder={isLoadingPaymentMethods ? "Loading methods..." : "Select a method"} />
+              {isLoadingPaymentMethods ? <TextSkeleton characters={12} /> : <Select.Value placeholder="Select a method" />}
             </Select.Trigger>
             <Select.Content>
               <Select.Item value="__none__">None</Select.Item>

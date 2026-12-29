@@ -1,5 +1,6 @@
 import { useParams } from "react-router-dom"
 
+import { FocusModalSkeleton } from "../../../components/common/skeleton"
 import { useOrder } from "../../../hooks/api/orders"
 import { RouteFocusModal } from "../../../components/modals"
 import { OrderAllocateItemsForm } from "./components/order-create-fulfillment-form"
@@ -20,6 +21,7 @@ export function OrderAllocateItems() {
 
   return (
     <RouteFocusModal>
+      {isLoading && <FocusModalSkeleton />}
       {ready && <OrderAllocateItemsForm order={order} />}
     </RouteFocusModal>
   )

@@ -2,6 +2,7 @@ import { Button, DatePicker, Heading, Input, Text, toast } from "@medusajs/ui"
 import { useQueryClient } from "@tanstack/react-query"
 import { useEffect, useMemo, useState } from "react"
 
+import { CardGridSkeleton } from "../../../components/common/skeleton"
 import { RouteFocusModal, useRouteModal } from "../../../components/modals"
 import { ordersQueryKeys } from "../../../hooks/api/orders"
 import {
@@ -266,9 +267,7 @@ const InventoryOrderCompleteWithId = ({
             )}
             <div className="mt-4 flex flex-col gap-y-3">
               {isPending ? (
-                <Text size="small" className="text-ui-fg-subtle">
-                  Loading...
-                </Text>
+                <CardGridSkeleton cards={3} className="flex flex-col gap-y-3" cardClassName="h-16" />
               ) : !orderLines.length ? (
                 <Text size="small" className="text-ui-fg-subtle">
                   No lines

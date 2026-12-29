@@ -3,6 +3,7 @@ import { keepPreviousData } from "@tanstack/react-query"
 import { useTranslation } from "react-i18next"
 import { Link, useSearchParams } from "react-router-dom"
 
+import { ListSkeleton } from "../../../components/common/skeleton"
 import { SingleColumnPage } from "../../../components/layout/pages"
 import { OrdersAreaHeader } from "../../../components/orders-area/orders-area-layout"
 import { useExtension } from "../../../providers/extension-provider"
@@ -101,11 +102,7 @@ export const EnquiryList = () => {
         </div>
 
         {isPending ? (
-          <div className="px-6 py-4">
-            <Text size="small" className="text-ui-fg-subtle">
-              {t("general.loading", "Loading…")}
-            </Text>
-          </div>
+          <ListSkeleton rows={4} amount />
         ) : !enquiries.length ? (
           <div className="px-6 py-4">
             <Text size="small" className="text-ui-fg-subtle">

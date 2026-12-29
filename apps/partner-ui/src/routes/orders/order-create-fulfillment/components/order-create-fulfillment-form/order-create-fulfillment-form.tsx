@@ -8,7 +8,7 @@ import { InformationCircleSolid } from "@medusajs/icons"
 import { Alert, Button, Select, Switch, Tooltip, toast } from "@medusajs/ui"
 import { useForm, useWatch } from "react-hook-form"
 
-import { OrderLineItemDTO } from "@medusajs/types"
+import { TextSkeleton } from "../../../../../components/common/skeleton"
 import { Form } from "../../../../../components/common/form"
 import {
   RouteFocusModal,
@@ -278,7 +278,7 @@ export function OrderCreateFulfillmentForm({
 
     const quantityMap = itemsToFulfill.reduce(
       (acc, item) => {
-        acc[item.id] = getFulfillableQuantity(item as OrderLineItemDTO)
+        acc[item.id] = getFulfillableQuantity(item)
         return acc
       },
       {} as Record<string, number>
@@ -368,9 +368,7 @@ export function OrderCreateFulfillmentForm({
                                     ref={ref}
                                   >
                                     {isShippingOptionsLoading ? (
-                                      <span className="text-right">
-                                        {t("labels.loading")}...
-                                      </span>
+                                      <TextSkeleton characters={12} />
                                     ) : (
                                       <Select.Value />
                                     )}

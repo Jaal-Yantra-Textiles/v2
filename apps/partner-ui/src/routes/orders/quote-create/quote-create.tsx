@@ -1,7 +1,7 @@
 import { useSearchParams } from "react-router-dom"
 
 import { RouteFocusModal } from "../../../components/modals"
-import { Skeleton } from "../../../components/common/skeleton"
+import { FormSkeleton } from "../../../components/common/skeleton"
 import { usePartnerEnquiry } from "../../../hooks/api/partner-enquiries"
 import { usePartnerStores } from "../../../hooks/api/partner-stores"
 import { EnquiryQuoteForm } from "./components/enquiry-quote-form/enquiry-quote-form"
@@ -49,16 +49,7 @@ export const QuoteCreate = () => {
 
   return (
     <RouteFocusModal>
-      {isPending && (
-        <div className="p-6 space-y-4">
-          {Array.from({ length: 6 }).map((_, i) => (
-            <div key={i} className="space-y-1.5">
-              <Skeleton className="h-3 w-24" />
-              <Skeleton className="h-9 w-full rounded-md" />
-            </div>
-          ))}
-        </div>
-      )}
+      {isPending && <FormSkeleton fields={6} />}
       {/*
         #2856 — a buying request gets its own one-page form: the buyer,
         destination and quantity are already decided by the request. The
