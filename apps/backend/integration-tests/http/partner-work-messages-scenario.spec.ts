@@ -31,6 +31,7 @@ import { PARTNER_MODULE } from "../../src/modules/partner"
 import { PARTNER_PLAN_MODULE } from "../../src/modules/partner-plan"
 import { PRODUCTION_RUNS_MODULE } from "../../src/modules/production_runs"
 import { SOCIAL_PROVIDER_MODULE } from "../../src/modules/social-provider"
+import { withReminderPause } from "../../src/workflows/production-runs/lib/reminder-pause"
 import { createCapabilityRateWorkflow } from "../../src/workflows/partner/capability-rates"
 
 jest.setTimeout(240 * 1000)
@@ -253,7 +254,7 @@ setupSharedTestSuite(() => {
         work_message_id: messageId,
         reply_path: `${URL}/${messageId}/reply`,
       })
-      expect(JSON.stringify(rows)).not.toContain("script")
+      expect(JSON.stringify(rows)).not.toMatch(/steal|<script/)
 
       // They wrote to JYT on WhatsApp today and have a phone: both are tried.
       // The id of the producer's own run stands for the maker's.
@@ -388,7 +389,7 @@ setupSharedTestSuite(() => {
         expect(r.data.message).toContain(words)
         expect(await saved({ about_id: id })).toHaveLength(0)
       }
-      const paused = await freshJob({ metadata: { reminders_paused: { at: new Date().toISOString(), by: "staff", reason: "Family leave" } } })
+      const paused = await freshJob({ metadata: withReminderPause(null, { paused_at: new Date().toISOString(), by: "staff", reason: "Family leave" }) })
       expect((await send(producer, { ...job(paused), kind: "reminder", text: "Any news?" })).status).toBe(400)
       expect((await send(producer, { ...job(paused), text: "Get well soon" })).status).toBe(201)
 
