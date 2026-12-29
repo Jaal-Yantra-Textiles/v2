@@ -10,6 +10,7 @@
 
 import {
   formatPartnerIdentityBlock,
+  formatToday,
   resolvePartnerIdentity,
   type PartnerIdentity,
 } from "../identity-context"
@@ -167,5 +168,18 @@ describe("resolvePartnerIdentity", () => {
     expect(res!.stores).toEqual([
       expect.objectContaining({ id: "store_1", name: "Real" }),
     ])
+  })
+})
+
+describe("formatToday", () => {
+  // 20:00 UTC on Sunday is already Monday in India, and still Sunday in New York.
+  const now = new Date("2026-12-27T20:00:00Z")
+  it("gives the partner's own day", () => {
+    expect(formatToday("IN", now)).toBe("Today is Monday, 2026-12-28 (Asia/Kolkata). A week starts on Monday.")
+    expect(formatToday("us", now)).toContain("Sunday, 2026-12-27")
+    expect(formatToday(null, now)).toContain("Asia/Kolkata")
+  })
+  it("is the same text all day, so the prompt cache holds", () => {
+    expect(formatToday("in", new Date("2026-12-28T03:00:00Z"))).toBe(formatToday("in", now))
   })
 })

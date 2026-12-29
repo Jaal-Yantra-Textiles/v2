@@ -32,7 +32,18 @@ export type PartnerProviderCategory = {
   can_own: boolean
 }
 
+/** Which model answers in the assistant. `provided` is JYT's to set, read only here. */
+export type PartnerAiAssistant = {
+  model: string
+  source: "own" | "jyt" | "standard"
+  period: { start: string; end: string }
+  provided: { enabled: boolean; limit_usd: number; limit_reached: boolean; questions: number; cost_usd: number }
+  own: { provider: PartnerProvider; problem: string | null; questions: number; cost_usd: number } | null
+}
+
 export type PartnerProvidersResponse = {
+  /** Missing on a server that is not updated yet. */
+  ai_assistant?: PartnerAiAssistant
   providers: PartnerProvider[]
   categories: PartnerProviderCategory[]
 }
@@ -53,7 +64,13 @@ export type SaveShippingProviderPayload = {
   mode: "test" | "live"
 }
 
-export type SavePartnerProviderPayload = SaveEmailProviderPayload | SaveShippingProviderPayload
+/** The partner's own Claude key, for their assistant. */
+export type SaveAiProviderPayload = { category: "ai"; provider: "anthropic"; api_key: string }
+
+export type SavePartnerProviderPayload =
+  | SaveEmailProviderPayload
+  | SaveShippingProviderPayload
+  | SaveAiProviderPayload
 
 export type UpdateEmailProviderPayload = {
   api_key?: string
