@@ -1,4 +1,4 @@
-import { isClosedToPartners, partnerAdminApiProxy, toAdminPath } from "../instance-admin-pass-through"
+import { isClosedToPartners, apiKeyIdOf, partnerAdminApiProxy, toAdminPath } from "../instance-admin-pass-through"
 
 describe("partner's own admin API on a dedicated store: what stays closed", () => {
   const closed = (url: string, method = "GET", body?: unknown) => {
@@ -29,6 +29,19 @@ describe("partner's own admin API on a dedicated store: what stays closed", () =
   it("secret keys cannot be made", () => {
     expect(closed("/partners/admin-api/api-keys", "POST", { type: "secret" })).toBe(true)
     expect(closed("/partners/admin-api/api-keys", "POST", { type: "publishable" })).toBe(false)
+  })
+  it("secret keys cannot be listed or read", () => {
+    expect(toAdminPath("/partners/admin-api/api-keys")).toBe("/admin/api-keys?type=publishable")
+    for (const q of ["type=secret", "type[]=secret", "type%5B0%5D=secret&limit=5", "TYPE=secret"]) {
+      const path = decodeURIComponent(toAdminPath(`/partners/admin-api/api-keys?${q}`)!)
+      expect(path).toMatch(/type=publishable/)
+      expect(path).not.toMatch(/secret/)
+    }
+    // One key by id is looked up by the proxy, so a body can't call it publishable.
+    expect(apiKeyIdOf("/admin/api-keys/apk_1?fields=id")).toBe("apk_1")
+    expect(apiKeyIdOf("/admin/API-KEYS/apk%5F1/revoke")).toBe("apk_1")
+    expect(apiKeyIdOf("/admin/api-keys?type=publishable")).toBeNull()
+    expect(apiKeyIdOf("/admin/products/apk_1")).toBeNull()
   })
   it("does not exist on JYT", async () => {
     delete process.env.JYT_INSTANCE_PROFILE

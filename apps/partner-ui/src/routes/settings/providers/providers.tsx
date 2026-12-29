@@ -13,6 +13,7 @@ import {
   type PartnerProviderCategory,
   type PartnerProviderStatus,
 } from "../../../hooks/api/partner-providers"
+import { isServerNeedsUpdate } from "../../../lib/client/needs-update"
 import { accountLine } from "./components/account-text"
 import { useAccountActions } from "./components/use-account-actions"
 
@@ -243,7 +244,7 @@ const CategoryRow = ({ row, accounts }: { row: PartnerProviderCategory; accounts
 
 export const SettingsProviders = () => {
   const { t } = useTranslation()
-  const { data, isPending, isError } = usePartnerProviders()
+  const { data, isPending, isError, error } = usePartnerProviders()
   const providers = data?.providers ?? []
 
   return (
@@ -257,7 +258,7 @@ export const SettingsProviders = () => {
         </div>
         {isPending ? (
           <ListSkeleton rows={6} />
-        ) : isError ? (
+        ) : isServerNeedsUpdate(error) ? null : isError ? (
           <Text size="small" className="text-ui-fg-error px-6 py-4">
             {t("partner.providers.loadFailed", "Couldn't load your providers. Please try again.")}
           </Text>

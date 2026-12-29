@@ -42,7 +42,7 @@ export const ServerChecklist = ({ items }: { items: ServerCheck[] }) => {
             </Badge>
           }
           action={
-            item.action && item.state !== "ready" ? (
+            item.action ? (
               <Button size="small" variant="secondary" asChild>
                 <Link to={item.action.to}>{item.action.label}</Link>
               </Button>

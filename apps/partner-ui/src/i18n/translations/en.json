@@ -5674,6 +5674,26 @@
       "heading": "Dedicated server",
       "subHeading": "Your own server, run by JYT. You sign in through JYT, as always.",
       "notDedicated": "Your shop runs on JYT. This account has no dedicated server.",
+      "needsUpdate": "Your server needs an update for this page",
+      "deliveryAddress": {
+        "title": "Delivery address",
+        "which": "Address",
+        "pin": "PIN code",
+        "phone": "Mobile number",
+        "saved": "Delivery address saved",
+        "loadFailed": "Could not load your delivery address. Please try again.",
+        "locked": {
+          "pieces_on_the_way": "Pieces are on the way to or from this address. You can change it once they arrive.",
+          "job_with_maker": "A maker already has a job that goes to this address. You can change it once that job is done."
+        },
+        "errors": {
+          "street": "Enter the street address.",
+          "city": "Enter the city.",
+          "state": "Enter the state.",
+          "pin": "Enter a 6-digit PIN code.",
+          "phone": "Enter a 10-digit Indian mobile number."
+        }
+      },
       "server": {
         "heading": "Server",
         "plan": "Plan",

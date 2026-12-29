@@ -1508,6 +1508,12 @@ export function getPartnerRouteMap(): RouteObject[] {
                 {
                   path: "dedicated",
                   lazy: () => import("../../routes/settings/dedicated"),
+                  children: [
+                    {
+                      path: "delivery-address",
+                      lazy: () => import("../../routes/settings/dedicated/delivery-address"),
+                    },
+                  ],
                 },
                 {
                   path: "security",

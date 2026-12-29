@@ -1,6 +1,7 @@
-import { useQuery } from "@tanstack/react-query"
+import { useMutation, useQuery } from "@tanstack/react-query"
 
 import { sdk } from "../../lib/client"
+import { queryClient } from "../../lib/query-client"
 
 /**
  * #343 — GET /partners/dedicated/status, answered by the partner's own
@@ -86,4 +87,42 @@ export const useServerStatus = () =>
     queryKey: SERVER_STATUS_QUERY_KEY,
     queryFn: () => sdk.client.fetch<ServerStatus>("/partners/me/instance/status", { method: "GET" }),
     retry: false,
+  })
+
+/** Where makers send their pieces: kept on JYT, theirs to add and change. */
+export type DeliveryAddressFields = {
+  address_1: string
+  address_2?: string | null
+  city: string
+  province: string
+  postal_code: string
+  phone: string
+}
+export type DeliveryAddress = {
+  id: string
+  name: string | null
+  address: { [K in keyof DeliveryAddressFields]-?: string | null }
+  complete: boolean
+  locked: "pieces_on_the_way" | "job_with_maker" | null
+}
+type DeliveryAddresses = { delivery_addresses: DeliveryAddress[] }
+
+const DELIVERY_ADDRESS_QUERY_KEY = ["partner-delivery-address"] as const
+
+export const useDeliveryAddresses = () =>
+  useQuery({
+    queryKey: DELIVERY_ADDRESS_QUERY_KEY,
+    queryFn: () => sdk.client.fetch<DeliveryAddresses>("/partners/me/delivery-address", { method: "GET" }),
+    retry: false,
+  })
+
+/** Adds the first one without an id, else changes that one. */
+export const useSaveDeliveryAddress = (id?: string) =>
+  useMutation({
+    mutationFn: (body: DeliveryAddressFields) =>
+      sdk.client.fetch<DeliveryAddresses>(`/partners/me/delivery-address${id ? `/${id}` : ""}`, { method: "POST", body }),
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: DELIVERY_ADDRESS_QUERY_KEY })
+      queryClient.invalidateQueries({ queryKey: SERVER_STATUS_QUERY_KEY })
+    },
   })

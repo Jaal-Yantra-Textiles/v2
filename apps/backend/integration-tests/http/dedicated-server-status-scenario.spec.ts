@@ -104,12 +104,12 @@ setupSharedTestSuite(() => {
     it("plan, design and address turn Ready when they are really there", async () => {
       expect((await w.check("plan")).state).toBe("needs_you")
       expect((await w.check("designs")).state).toBe("needs_you")
-      expect((await w.check("address")).state).toBe("needs_jyt")
+      expect((await w.check("address")).state).toBe("needs_you")
 
       await w.producerPlan(w.seller.id)
       await w.warehouse(w.seller.id)
       expect((await w.check("address")).detail).toContain("missing")
-      await w.warehouse(w.seller.id, { address_1: "1 Test Lane", city: "Testpur", country_code: "in", postal_code: "560001", phone: "9000000000" })
+      await w.warehouse(w.seller.id, { address_1: "1 Test Lane", city: "Testpur", province: "Karnataka", country_code: "in", postal_code: "560001", phone: "9000000000" })
       await (getContainer().resolve(DESIGN_MODULE) as any).createDesigns({
         name: "Test scarf", description: "x", owner_partner_id: w.seller.id,
       })

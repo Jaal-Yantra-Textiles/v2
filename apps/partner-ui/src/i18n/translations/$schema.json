@@ -21639,6 +21639,78 @@
             "notDedicated": {
               "type": "string"
             },
+            "needsUpdate": {
+              "type": "string"
+            },
+            "deliveryAddress": {
+              "type": "object",
+              "properties": {
+                "title": {
+                  "type": "string"
+                },
+                "which": {
+                  "type": "string"
+                },
+                "pin": {
+                  "type": "string"
+                },
+                "phone": {
+                  "type": "string"
+                },
+                "saved": {
+                  "type": "string"
+                },
+                "loadFailed": {
+                  "type": "string"
+                },
+                "locked": {
+                  "type": "object",
+                  "properties": {
+                    "pieces_on_the_way": {
+                      "type": "string"
+                    },
+                    "job_with_maker": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["pieces_on_the_way", "job_with_maker"],
+                  "additionalProperties": false
+                },
+                "errors": {
+                  "type": "object",
+                  "properties": {
+                    "street": {
+                      "type": "string"
+                    },
+                    "city": {
+                      "type": "string"
+                    },
+                    "state": {
+                      "type": "string"
+                    },
+                    "pin": {
+                      "type": "string"
+                    },
+                    "phone": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["street", "city", "state", "pin", "phone"],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "title",
+                "which",
+                "pin",
+                "phone",
+                "saved",
+                "loadFailed",
+                "locked",
+                "errors"
+              ],
+              "additionalProperties": false
+            },
             "server": {
               "type": "object",
               "properties": {
@@ -22010,6 +22082,8 @@
             "heading",
             "subHeading",
             "notDedicated",
+            "needsUpdate",
+            "deliveryAddress",
             "server",
             "details",
             "checklist",

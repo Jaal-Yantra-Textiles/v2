@@ -233,4 +233,13 @@ describe("Settings → Dedicated server (#343)", () => {
     expect(html).toContain("Could not read your server")
     expect(html).not.toContain('data-testid="dedicated-checklist"')
   })
+
+  it("a ready address can still be changed from its row", () => {
+    __setInstanceState({ status: "connected", api_url: "https://shop-api.example" })
+    const to = "/settings/dedicated/delivery-address"
+    answers({}, [{ key: "address", state: "ready", title: "Delivery address on JYT", detail: "Ok.", at: null, action: { label: "Change address", to } }])
+    const html = render()
+    expect(html).toContain(`href="${to}"`)
+    expect(html).toContain("Change address")
+  })
 })

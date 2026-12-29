@@ -673,6 +673,7 @@ import { dropshipShippingOptionsFilter } from "../lib/dropship-checkout-options"
 import { adminFulfilCarrierGuard } from "../lib/admin-fulfil-carrier-guard";
 import { ADMIN_CORE_ORDER_WRITE_ROUTES, refuseWorkOrder } from "../lib/work-orders/admin-work-order-guard";
 import { middlewaresForThisInstance, storeInstanceRouteGuard } from "../lib/instance-profile"
+import { DeliveryAddressSchema } from "../lib/partner-delivery-address"
 import { partnerAdminApiProxy } from "../lib/instance-admin-pass-through"
 import { requireJytLink, requireSignedLinkBody } from "../lib/jyt-link"
 import { noteLinkCall } from "../lib/jyt-link-server"
@@ -1996,6 +1997,32 @@ export default defineMiddlewares({
       middlewares: [
         createCorsPartnerMiddleware(),
         authenticate("partner", ["session", "bearer"]),
+      ],
+    },
+    {
+      matcher: "/partners/me/delivery-address",
+      method: "GET",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+      ],
+    },
+    {
+      matcher: "/partners/me/delivery-address",
+      method: "POST",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+        validateAndTransformBody(wrapSchema(DeliveryAddressSchema)),
+      ],
+    },
+    {
+      matcher: "/partners/me/delivery-address/:id",
+      method: "POST",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+        validateAndTransformBody(wrapSchema(DeliveryAddressSchema)),
       ],
     },
     {

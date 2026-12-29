@@ -151,7 +151,7 @@ export const SettingsDedicated = () => {
   // JYT says this shop has no server of its own: one plain sentence, no empty panels.
   if (instance.status === "none" && (server.isError || server.data?.plan !== "dedicated")) {
     return (
-      <SingleColumnPage widgets={{ before: [], after: [] }} hasOutlet={false}>
+      <SingleColumnPage widgets={{ before: [], after: [] }} hasOutlet>
         {server.isPending ? (
           <Container className="p-0">
             <ListSkeleton rows={1} />
@@ -187,7 +187,7 @@ export const SettingsDedicated = () => {
   const status = data && data.dedicated ? (data as Status) : null
 
   return (
-    <SingleColumnPage widgets={{ before: [], after: [] }} hasOutlet={false}>
+    <SingleColumnPage widgets={{ before: [], after: [] }} hasOutlet>
       <Container className="divide-y p-0" data-testid="dedicated-server">
         <div className="px-6 py-4">
           <Heading level="h2">{t("partner.dedicated.heading")}</Heading>

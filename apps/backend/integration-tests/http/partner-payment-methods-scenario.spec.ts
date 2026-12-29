@@ -48,7 +48,7 @@ setupSharedTestSuite(() => {
     const res = await api.post("/partners/stores", {
       store: { name: `Shop ${tail}`, supported_currencies: [{ currency_code: "inr", is_default: true }] },
       sales_channel: { name: `Channel ${tail}`, description: "x" },
-      region: { name: `Region ${tail}`, currency_code: "inr", countries: [] },
+      region: { name: `Region ${tail}`, currency_code: "inr", countries: ["in"] },
       location: { name: "Workshop", address: { address_1: "1 Test Lane", city: "Testpur", postal_code: "560001", country_code: "IN" } },
     }, who.headers)
     const region_id = res.data.region.id as string

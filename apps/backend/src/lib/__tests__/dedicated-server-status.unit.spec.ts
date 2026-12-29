@@ -95,8 +95,8 @@ describe("the checklist", () => {
     ["materials", "no design names one", { designs_with_material: 0 }, "not_checked"],
     ["materials", "could not be read", { designs_with_material: null }, "not_checked"],
 
-    ["address", "none", { warehouses: { total: 0, complete: 0 } }, "needs_jyt"],
-    ["address", "one with no street", { warehouses: { total: 1, complete: 0 } }, "needs_jyt"],
+    ["address", "none", { warehouses: { total: 0, complete: 0 } }, "needs_you"],
+    ["address", "one with no street", { warehouses: { total: 1, complete: 0 } }, "needs_you"],
     ["address", "could not be read", { warehouses: null }, "not_checked"],
 
     ["payments", "JYT's own store", { payu_ready: false, balance: { house: true, waiting: 0, available: 0 } }, "ready"],

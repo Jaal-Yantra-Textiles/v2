@@ -8,6 +8,14 @@ import {
   shouldRetryUnreachable,
 } from "./instance"
 import { mergeOrderLists, routeFor } from "./instance-routes"
+import {
+  currentPage,
+  isMissingRoute,
+  isServerNeedsUpdate,
+  noteMissingRoute,
+  noteRouteAnswered,
+  ServerNeedsUpdateError,
+} from "./needs-update"
 
 export const backendUrl = __BACKEND_URL__ ?? "/"
 const authType = __AUTH_TYPE__ ?? "jwt"
@@ -59,11 +67,20 @@ const shopUnavailable = () =>
     503
   )
 
+/** Call the instance; a route it is too old to have is said as that, not as a missing record. */
+const onInstance = async <T>(input: FetchInput, init?: FetchArgs): Promise<T> => {
+  try {
+    return await callInstance<T>(input, init)
+  } catch (e) {
+    throw isMissingRoute(input as string | URL, e) ? new ServerNeedsUpdateError() : e
+  }
+}
+
 /**
  * Call the instance. A refused token (401) gets a fresh pass from JYT once and
  * one retry; a network failure marks the instance unreachable.
  */
-const onInstance = async <T>(input: FetchInput, init?: FetchArgs): Promise<T> => {
+const callInstance = async <T>(input: FetchInput, init?: FetchArgs): Promise<T> => {
   let current = getInstanceState()
   if (shouldRetryUnreachable()) current = await connectInstance(jytFetch as any)
   if (current.status !== "connected") throw shopUnavailable()
@@ -93,8 +110,17 @@ sdk.client.fetch = (async <T>(input: FetchInput, init?: FetchArgs): Promise<T> =
   switch (route) {
     case "jyt":
       return jytFetch<T>(input, init)
-    case "instance":
-      return onInstance<T>(input, init)
+    case "instance": {
+      const page = currentPage()
+      try {
+        const answer = await onInstance<T>(input, init)
+        noteRouteAnswered(input)
+        return answer
+      } catch (e) {
+        if (isServerNeedsUpdate(e)) noteMissingRoute(input, page)
+        throw e
+      }
+    }
     case "instance-then-jyt":
       try {
         return await onInstance<T>(input, init)

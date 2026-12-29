@@ -156,7 +156,7 @@ export async function ensureOwnAccountPickup(
 ): Promise<string> {
   const { data } = await query.graph({
     entity: "stock_location",
-    fields: ["id", "name", "address.*"],
+    fields: ["id", "name", "metadata", "address.*"],
     filters: { id: locationId },
   })
   const location = data?.[0]
@@ -173,7 +173,7 @@ export async function ensureOwnAccountPickup(
       `Add the ${missing.join(", ")} of "${location?.name ?? "your location"}" under Settings → Locations first: Delhivery collects the parcel there.`
     )
   }
-  const name = delhiveryWarehouseNameForLocation(locationId)!
+  const name = delhiveryWarehouseNameForLocation(locationId, location?.metadata)!
   try {
     await provider.registerPickupLocation?.({
       name,

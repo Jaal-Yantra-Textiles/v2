@@ -463,7 +463,7 @@ class DelhiveryFulfillmentService extends AbstractFulfillmentProviderService {
       const pickupLocationName =
         ownPickup ||
         fromLocation.metadata?.delhivery_warehouse_name ||
-        delhiveryWarehouseNameForLocation((fulfillment as any)?.location_id) ||
+        delhiveryWarehouseNameForLocation((fulfillment as any)?.location_id, fromLocation.metadata) ||
         fromLocation.name ||
         "Default"
 

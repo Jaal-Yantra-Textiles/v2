@@ -21,6 +21,7 @@ import {
   LayoutCustomizerHostProvider,
   LayoutCustomizerSlot,
 } from "../../../providers/customizer-host-provider/customizer-host-provider"
+import { NeedsUpdateNotice } from "../needs-update"
 import { Notifications } from "../notifications"
 import { LayoutComposer } from "../../layout-composer"
 import {
@@ -56,6 +57,7 @@ export const Shell = ({ children }: PropsWithChildren) => {
               )}
             >
               <Gutter>
+                <NeedsUpdateNotice />
                 <Outlet />
               </Gutter>
             </main>

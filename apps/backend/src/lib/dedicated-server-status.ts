@@ -20,6 +20,7 @@ import type { LinkArea, SyncPart, SyncResult } from "./jyt-link-server"
 import { resolveLinkShipFrom } from "./jyt-link-shipping"
 import { openMakers } from "./maker-search"
 import { PLAN_FEATURE_PRODUCER, partnerHasPlanFeature } from "./partner-plan-features"
+import { isDeliverable } from "./partner-delivery-address"
 import { partnerOwnLocationIds } from "./producer-run-access"
 import { latestStoreImage } from "./store-image"
 import { JYT_LINK_MODULE } from "../modules/jyt_link"
@@ -175,14 +176,14 @@ export function makeChecklist(f: Facts): CheckItem[] {
       action: f.designs ? openDesigns : null,
     })
 
-  // 8. Where finished pieces go. The portal keeps a dedicated shop's own
-  //    places on its server, so JYT's copy is JYT's to add.
+  // 8. Where finished pieces go. Kept on JYT, and theirs to add and change.
   const address = "Delivery address on JYT"
+  const addressAction = (label: string) => ({ label, to: "/settings/dedicated/delivery-address" })
   if (!f.warehouses) add("address", address, "not_checked", "Could not read your addresses just now.")
-  else if (f.warehouses.complete > 0) add("address", address, "ready", "Finished pieces can be sent to you.")
+  else if (f.warehouses.complete > 0) add("address", address, "ready", "Finished pieces can be sent to you.", { action: addressAction("Change") })
   else if (f.warehouses.total > 0)
-    add("address", address, "needs_jyt", `Your address on JYT is missing its street, city, pincode or phone. ${askJyt}`)
-  else add("address", address, "needs_jyt", `JYT has no address to send finished pieces to. ${askJyt}`)
+    add("address", address, "needs_you", "Your address on JYT is missing its street, city, state, PIN code or phone.", { action: addressAction("Complete") })
+  else add("address", address, "needs_you", "Add the address makers send your finished pieces to.", { action: addressAction("Add") })
 
   // 9. Paying for the job.
   const pay = "Payments"
@@ -328,13 +329,8 @@ async function readFacts(
       attempt(container, "the warehouses", async () => {
         const ids = await partnerOwnLocationIds(container, partnerId)
         if (!ids.length) return { total: 0, complete: 0 }
-        const rows = await graph(
-          "stock_location",
-          ["id", "address.address_1", "address.city", "address.postal_code", "address.phone"],
-          { id: ids }
-        )
-        const full = (a: any) => [a?.address_1, a?.city, a?.postal_code, a?.phone].every((v) => String(v ?? "").trim())
-        return { total: ids.length, complete: rows.filter((l) => full(l.address)).length }
+        const rows = await graph("stock_location", ["id", "address.*"], { id: ids })
+        return { total: ids.length, complete: rows.filter((l) => isDeliverable(l.address)).length }
       }),
       attempt(container, "the pickup address", async () => !!(await resolveLinkShipFrom(container, partnerId))),
       attempt(container, "the JYT balance", async () => {

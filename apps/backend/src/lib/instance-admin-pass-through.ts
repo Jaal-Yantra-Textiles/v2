@@ -17,8 +17,8 @@
  *     there the same pass-through would hand one partner every other
  *     partner's data.
  *   - `JYT_STORE_PARTNER_ADMIN_API=true`.
- *   - `JYT_LINK_PARTNER_ID` names the partner this instance belongs to, and
- *     the token's partner admin belongs to that partner.
+ *   - `JYT_LINK_PARTNER_ID` names the partner this instance belongs to, the
+ *     token is that partner's, and the login is one of its active admins.
  *
  * A short list stays closed even then (`CLOSED_TO_PARTNERS`).
  */
@@ -26,13 +26,14 @@ import type { MedusaNextFunction, MedusaRequest, MedusaResponse } from "@medusaj
 import { ContainerRegistrationKeys, Modules, generateJwtToken } from "@medusajs/framework/utils"
 import { verify } from "jsonwebtoken"
 
+import { activeAdminForLogin } from "./partner-admin-match"
 import { isNetworkRoute, isStoreInstance, NOT_ON_THIS_STORE } from "./instance-profile"
 
 /** Admin API folders a partner never reaches through the pass-through. */
 export const CLOSED_TO_PARTNERS: readonly string[] = [
   "users", // who can sign in to this instance
   "invites",
-  "api-keys/secret", // see `isClosedToPartners`: secret keys only
+  "api-keys/secret", // secret keys only: `isClosedToPartners`, `toAdminPath`, and the proxy's look-up by id
   "workflows-executions",
   "jyt-link",
 ]
@@ -50,44 +51,58 @@ export function partnerAdminApiOn(): boolean {
 /** Pure: is this admin path closed to a partner? */
 export function isClosedToPartners(path: string, method: string, body?: unknown): boolean {
   // Express matches routes whatever the letter case, so compare lower-case.
-  const [root, folder] = path.toLowerCase().split("?")[0].split("/").filter(Boolean)
+  const [root, folder, id] = path.toLowerCase().split("?")[0].split("/").filter(Boolean)
   if (root !== "admin" || !folder) return false
   if (folder === "api-keys") {
     // Publishable keys are the point. Secret keys are a second way in.
+    if (id) return false // the proxy looks this key up and refuses a secret one
     const type = (body as { type?: unknown } | undefined)?.type
     return method.toUpperCase() !== "GET" && type !== "publishable"
   }
   return CLOSED_TO_PARTNERS.includes(folder)
 }
 
-const userIdByAdminId = new Map<string, string>()
+/** Only so that a page's first calls, sent together, make one user and not one each. */
+const makingUser = new Map<string, Promise<string>>()
 
-async function userFor(req: MedusaRequest, partnerAdminId: string): Promise<string | null> {
-  const cached = userIdByAdminId.get(partnerAdminId)
-  if (cached) return cached
-
+/**
+ * The signed-in admin and their user on this instance. Read on every call and
+ * never remembered, so a switched-off admin is out at once.
+ */
+async function signedInAdmin(
+  req: MedusaRequest,
+  claims: { actor_id: string; auth_identity_id?: string }
+): Promise<{ adminId: string; userId: string } | null> {
+  if (claims.actor_id !== process.env.JYT_LINK_PARTNER_ID) return null
   const query: any = req.scope.resolve(ContainerRegistrationKeys.QUERY)
   const { data } = await query.graph({
-    entity: "partner_admin",
-    fields: ["id", "email", "first_name", "last_name", "partner_id"],
-    filters: { id: partnerAdminId },
+    entity: "partners",
+    fields: ["id", "status", "admins.id", "admins.email", "admins.phone", "admins.first_name", "admins.last_name", "admins.is_active"],
+    filters: { id: claims.actor_id },
   })
-  const admin = data?.[0]
-  if (!admin?.email || admin.partner_id !== process.env.JYT_LINK_PARTNER_ID) return null
+  const partner = data?.[0]
+  if (!partner || partner.status === "inactive") return null
+  const admin: any = await activeAdminForLogin(req.scope, claims.auth_identity_id, partner.admins)
+  if (!admin?.email) return null
 
   const users: any = req.scope.resolve(Modules.USER)
   const email = String(admin.email).toLowerCase()
   const [existing] = await users.listUsers({ email })
-  const user =
-    existing ??
-    (await users.createUsers({
-      email,
-      first_name: admin.first_name ?? null,
-      last_name: admin.last_name ?? null,
-      metadata: { partner_admin_id: partnerAdminId },
-    }))
-  userIdByAdminId.set(partnerAdminId, user.id)
-  return user.id
+  if (existing) return { adminId: admin.id, userId: existing.id }
+  let making = makingUser.get(admin.id)
+  if (!making) {
+    making = users
+      .createUsers({
+        email,
+        first_name: admin.first_name ?? null,
+        last_name: admin.last_name ?? null,
+        metadata: { partner_admin_id: admin.id },
+      })
+      .then((u: any) => u.id as string)
+      .finally(() => makingUser.delete(admin.id)) as Promise<string>
+    makingUser.set(admin.id, making)
+  }
+  return { adminId: admin.id, userId: await making }
 }
 
 /** `/partners/admin-api/products?x=1` -> `/admin/products?x=1`. */
@@ -103,7 +118,23 @@ export function toAdminPath(url: string): string | null {
   const resolved = new URL("http://local/admin" + rest)
   const path = resolved.pathname.replace(/\/{2,}/g, "/")
   if (path !== "/admin" && !path.startsWith("/admin/")) return null
+  // Secret keys stay out of the list too, whatever type was asked for.
+  if (/^\/admin\/api-keys\/?$/i.test(path)) {
+    for (const k of [...resolved.searchParams.keys()]) if (/^type\b/i.test(k)) resolved.searchParams.delete(k)
+    resolved.searchParams.set("type", "publishable")
+  }
   return path + resolved.search
+}
+
+/** PURE: the key a path is about (`/admin/api-keys/<id>/…`), or null. */
+export function apiKeyIdOf(adminPath: string): string | null {
+  const id = /^\/admin\/api-keys\/([^/?]+)/i.exec(adminPath)?.[1]
+  if (!id) return null
+  try {
+    return decodeURIComponent(id)
+  } catch {
+    return id
+  }
 }
 
 function loopbackBase(): string {
@@ -170,15 +201,26 @@ export async function partnerAdminApiProxy(
   }
 
   try {
-    const userId = await userFor(req, claims.actor_id)
-    if (!userId) return unauthorized()
+    const signedIn = await signedInAdmin(req, claims)
+    if (!signedIn) return unauthorized()
+    const { adminId, userId } = signedIn
+
+    // One key by id: what it IS decides, never what the request says it is.
+    const keyId = apiKeyIdOf(adminPath)
+    if (keyId) {
+      const [key] = await (req.scope.resolve(Modules.API_KEY) as any).listApiKeys({ id: [keyId] })
+      if (key?.type !== "publishable") {
+        res.status(404).json({ type: "not_found", message: "Not found" })
+        return
+      }
+    }
 
     const token = generateJwtToken(
       {
         actor_id: userId,
         actor_type: "user",
         auth_identity_id: claims.auth_identity_id ?? "",
-        app_metadata: { user_id: userId, via_partner_admin_id: claims.actor_id },
+        app_metadata: { user_id: userId, via_partner_admin_id: adminId },
         user_metadata: {},
       },
       { secret: http.jwtSecret, expiresIn: ADMIN_TOKEN_SECONDS, jwtOptions: http.jwtOptions }
@@ -204,8 +246,4 @@ export async function partnerAdminApiProxy(
   } catch (e) {
     next(e)
   }
-}
-
-export function __resetPartnerAdminUsers() {
-  userIdByAdminId.clear()
 }
