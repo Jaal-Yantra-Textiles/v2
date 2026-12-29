@@ -3,7 +3,7 @@ import { type Control, type UseFormWatch } from "react-hook-form"
 import { Form } from "../common/form"
 
 export type AuthenticationProviderFieldValues = {
-  provider_type: "auth0" | "clerk" | "firebase"
+  provider_type: "google" | "facebook" | "auth0" | "clerk" | "firebase"
   domain?: string
   client_id?: string
   client_secret?: string
@@ -44,6 +44,8 @@ export const AuthenticationProviderFields = ({
                   <Select.Value placeholder="Select provider" />
                 </Select.Trigger>
                 <Select.Content>
+                  <Select.Item value="google">Google sign-in for stores</Select.Item>
+                  <Select.Item value="facebook">Facebook sign-in for stores</Select.Item>
                   <Select.Item value="auth0">Auth0</Select.Item>
                   <Select.Item value="clerk">Clerk</Select.Item>
                   <Select.Item value="firebase">Firebase Auth</Select.Item>
@@ -54,6 +56,45 @@ export const AuthenticationProviderFields = ({
           </Form.Item>
         )}
       />
+
+      {(providerType === "google" || providerType === "facebook") && (
+        <>
+          <Form.Field
+            control={control}
+            name="client_id"
+            render={({ field }) => (
+              <Form.Item>
+                <Form.Label>{providerType === "google" ? "Client ID" : "App ID"}</Form.Label>
+                <Form.Control>
+                  <Input {...field} />
+                </Form.Control>
+                <Form.Hint>
+                  Every store without its own app shows this button, once the keys work.
+                </Form.Hint>
+                <Form.ErrorMessage />
+              </Form.Item>
+            )}
+          />
+          <Form.Field
+            control={control}
+            name="client_secret"
+            render={({ field }) => (
+              <Form.Item>
+                <Form.Label>
+                  {providerType === "google" ? "Client secret" : "App secret"}
+                  {isEditing && (
+                    <span className="text-ui-fg-subtle ml-1">(leave blank to keep existing)</span>
+                  )}
+                </Form.Label>
+                <Form.Control>
+                  <Input {...field} type="password" autoComplete="off" />
+                </Form.Control>
+                <Form.ErrorMessage />
+              </Form.Item>
+            )}
+          />
+        </>
+      )}
 
       {providerType === "auth0" && (
         <>

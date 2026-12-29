@@ -172,7 +172,7 @@ setupSharedTestSuite(() => {
     })
 
     it("never takes a key nothing uses, nor an owner from the body", async () => {
-      for (const category of ["storage", "social_login", "payment"]) {
+      for (const category of ["storage", "payment"]) {
         const r = await api.post("/partners/providers", { category, provider: "s3", api_key: "invented_key_123" }, a.h).catch(status)
         expect(r.status).toBe(400)
       }
@@ -180,7 +180,7 @@ setupSharedTestSuite(() => {
       expect((await list(b)).providers).toEqual([])
       if (r.status === 201) expect((await list(a)).providers).toHaveLength(1)
       const data = await list(a)
-      expect(data.categories.find((c: any) => c.category === "social_login").status).toBe("not_available")
+      expect(data.categories.find((c: any) => c.category === "social_login").status).toBe("not_set_up")
       expect(data.categories.find((c: any) => c.category === "payment")).toMatchObject({ status: "default", accounts: [] })
     })
 

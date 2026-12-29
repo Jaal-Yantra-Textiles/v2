@@ -45,6 +45,8 @@ import {
   PartnerProviderActionSchema,
   UpdatePartnerProviderSchema,
 } from "./partners/providers/validators";
+import { SocialSignInCodeSchema, StartSocialSignInSchema } from "./store/custom/auth/social/validators";
+import { keepSocialSessionInItsStore } from "../lib/social-sign-in/session-scope";
 import {
   PreviewPartnerEmailTemplateSchema,
   ResetPartnerEmailTemplateSchema,
@@ -330,6 +332,7 @@ import {
   analyzeRateLimitMiddleware,
   chatRateLimitMiddleware,
   emailOtpSendRateLimitMiddleware,
+  socialStartRateLimitMiddleware,
   referencesRateLimitMiddleware,
 } from "../lib/design-access/rate-limits";
 import { BulkHsCodesSchema } from "./admin/customs/hs-codes/validators";
@@ -4191,6 +4194,41 @@ export default defineMiddlewares({
       matcher: "/store/carts/:id/credits",
       method: "DELETE",
       middlewares: [authenticate("customer", ["session", "bearer"])],
+    },
+    // Google and Facebook sign-in in stores (lib/social-sign-in). The first
+    // entry has no method on purpose: it then runs ahead of every /store
+    // route, and keeps such a session in the store it was opened in.
+    {
+      matcher: "/store/*",
+      middlewares: [keepSocialSessionInItsStore],
+    },
+    {
+      matcher: "/store/custom/auth/social/start",
+      method: "POST",
+      middlewares: [
+        socialStartRateLimitMiddleware,
+        validateAndTransformBody(wrapSchema(StartSocialSignInSchema)),
+      ],
+    },
+    {
+      matcher: "/store/custom/auth/social/exchange",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(SocialSignInCodeSchema))],
+    },
+    {
+      matcher: "/store/custom/auth/social/confirm",
+      method: "POST",
+      middlewares: [
+        authenticate("customer", ["session", "bearer"], { allowUnregistered: true }),
+        validateAndTransformBody(wrapSchema(SocialSignInCodeSchema)),
+      ],
+    },
+    {
+      // Meta posts a form; keep the raw body in case it is not parsed.
+      matcher: "/social-sign-in/facebook/data-deletion",
+      method: "POST",
+      middlewares: [],
+      bodyParser: { preserveRawBody: true, sizeLimit: "32kb" },
     },
     {
       // Attach/create the customer for the verified email + adopt guest

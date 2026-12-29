@@ -300,6 +300,9 @@ module.exports = defineConfig({
       resolve: "./src/modules/ai_usage",
     },
     {
+      resolve: "./src/modules/social_sign_in",
+    },
+    {
       resolve: "./src/modules/mcp_access",
     },
     {

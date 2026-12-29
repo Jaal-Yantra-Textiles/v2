@@ -5,6 +5,9 @@
  * booked, no question is asked, nothing is charged. The provider's own error
  * text is not passed on (it can echo the request), only our plain sentence.
  */
+import { socialCallbackUrl } from "./social-sign-in/apps"
+import { checkSocialApp, isSocialProvider } from "./social-sign-in/protocol"
+
 export type CheckResult = {
   ok: boolean
   message: string
@@ -108,6 +111,9 @@ export async function checkProviderAccount(
   try {
     if (cfg.provider === "resend") return await checkResend(key, cfg.from_email, call)
     if (cfg.provider === "anthropic") return await checkClaude(key, call)
+    if (row.category === "social_login" && isSocialProvider(cfg.provider)) {
+      return await checkSocialApp(cfg.provider, { client_id: String(cfg.client_id ?? ""), secret: key }, socialCallbackUrl())
+    }
     if (cfg.provider === "delhivery") {
       return await checkDelhivery(key, cfg.mode, fetchImpl ?? delhiveryTransport() ?? call)
     }

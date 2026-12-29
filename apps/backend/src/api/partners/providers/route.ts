@@ -1,13 +1,14 @@
 import { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import { MedusaError } from "@medusajs/framework/utils"
 
+import { jytSocialProviders, socialCallbackUrl } from "../../../lib/social-sign-in/apps"
 import { partnerClaudeStatus } from "../../../lib/partner-claude/status"
 import { paymentAccountSummary } from "../../../lib/partner-payment-summary"
 import { ENCRYPTION_MODULE } from "../../../modules/encryption"
 import { PARTNER_PAYMENT_CONFIG_MODULE } from "../../../modules/partner-payment-config"
 import { SOCIALS_MODULE } from "../../../modules/socials"
 import { getPartnerFromAuthContext } from "../helpers"
-import { listPartnerProviders, savePartnerProvider } from "./lib"
+import { jytDefaults, listPartnerProviders, savePartnerProvider } from "./lib"
 import type { CreatePartnerProvider } from "./validators"
 
 /**
@@ -25,8 +26,9 @@ async function partnerId(req: AuthenticatedMedusaRequest): Promise<string> {
 
 export const GET = async (req: AuthenticatedMedusaRequest, res: MedusaResponse) => {
   const id = await partnerId(req)
+  const social = await jytSocialProviders(req.scope)
   const [providers, ai_assistant, payment] = await Promise.all([
-    listPartnerProviders(req.scope.resolve(SOCIALS_MODULE) as any, id),
+    listPartnerProviders(req.scope.resolve(SOCIALS_MODULE) as any, id, { ...jytDefaults(), social }),
     // Read only: whether JYT provides Claude, and its limit, are staff's to set.
     partnerClaudeStatus(req.scope, id),
     paymentAccountSummary(req.scope.resolve(PARTNER_PAYMENT_CONFIG_MODULE) as any, id),
@@ -42,6 +44,8 @@ export const GET = async (req: AuthenticatedMedusaRequest, res: MedusaResponse) 
       c.category === "ai" ? { ...c, jyt_provided } : c.category === "payment" ? { ...c, ...payment } : c
     ),
     ai_assistant,
+    /** To paste into the partner's own Google or Facebook app. */
+    social_callback_url: socialCallbackUrl(),
   })
 }
 
