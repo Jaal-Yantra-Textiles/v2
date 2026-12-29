@@ -204,6 +204,7 @@ One section per partner module. Status: ✅ matches admin / ⚠️ drift identif
 
 | Admin | Partner |
 |---|---|
+| `POST returns/:id/request` (confirm) | `returns/:id/confirm` (partner `/request` sets the location, like `POST returns/:id`) |
 | `returns/:id/request-items`, `shipping-method` | `returns/:id/items`, `shipping` |
 | `DELETE returns/:id/request`, `DELETE returns/:id/receive` | `POST returns/:id/request/cancel`, `POST returns/:id/receive/cancel` |
 | `claims/:id/inbound/items`, `inbound/shipping-method`, `outbound/items`, `outbound/shipping-method` | `claims/:id/inbound-items`, `inbound-shipping`, `outbound-items`, `outbound-shipping` |

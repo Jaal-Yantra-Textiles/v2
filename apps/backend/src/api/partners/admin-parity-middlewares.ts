@@ -159,6 +159,7 @@ export const partnerAdminParityRoutes = (cors: () => any): any[] => {
       route("POST", `/${kind}s/:id/${part}/:actionId`, body(changed), oneRma(kind)),
       route("DELETE", `/${kind}s/:id/${part}/:actionId`, oneRma(kind)),
     ]),
+    route("POST", "/returns/:id", ...optionalBody(ReturnBodies.AdminPostReturnsReturnReqSchema), oneRma("return")),
     route("POST", "/returns/:id/request", ...optionalBody(ReturnBodies.AdminPostReturnsReturnReqSchema), oneRma("return")),
     route("POST", "/returns/:id/receive", ...optionalBody(ReturnBodies.AdminPostReceiveReturnsReqSchema), oneRma("return")),
     route("POST", "/returns/:id/receive/confirm", ...optionalBody(noNotification), oneRma("return")),

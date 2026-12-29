@@ -361,9 +361,17 @@ export const beginReceive: Handler = async (req, res) => {
 /** Finish the count: what can be sold goes back in stock and the order's total drops. No money moves. */
 export const confirmReceive: Handler = async (req, res) => {
   const o = await own(req, "return")
-  const { result } = await flows.confirmReturnReceiveWorkflow(req.scope).run({
-    input: { return_id: o.id, confirmed_by: req.auth_context.actor_id },
-  })
+  const { result } = await flows
+    .confirmReturnReceiveWorkflow(req.scope)
+    .run({ input: { return_id: o.id, confirmed_by: req.auth_context.actor_id } })
+    .catch((e: any) => {
+      // Core throws a bare Error here, which a caller sees as a 500.
+      if (!String(e?.message).startsWith("Cannot receive the Return at location")) throw e
+      throw new MedusaError(
+        MedusaError.Types.INVALID_DATA,
+        "Choose which location the goods came back to. It must be one that stocks these products."
+      )
+    })
   res.json({ order_preview: result, return: await readOne(req, "return", o.id, req.queryConfig.fields) })
 }
 

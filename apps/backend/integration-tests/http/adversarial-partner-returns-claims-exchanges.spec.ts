@@ -229,7 +229,6 @@ setupSharedTestSuite(() => {
 
     it("counting in more than is coming back is refused, and counting twice stocks once", async () => {
       const r = await open("returns", me)
-      await post(`/returns/${r.rma}`, { location_id: me.locationId })
       await post(`/returns/${r.rma}/items`, { items: [{ id: r.line, quantity: 1 }] })
       expect((await post(`/returns/${r.rma}/confirm`)).status).toBe(200)
       const stock = async () => {
@@ -242,6 +241,12 @@ setupSharedTestSuite(() => {
       expect((await post(`/returns/${r.rma}/receive-items`, { items: [{ id: r.line, quantity: 1 }] })).status).toBe(200)
       // Not confirmed yet: nothing is in stock and the order is worth the same.
       expect([await stock(), (await snapshot(r.id)).total]).toEqual([start, 2000])
+
+      // Nobody said where it came back to: a reason, not a crash, and nothing counted.
+      const nowhere = await post(`/returns/${r.rma}/receive/confirm`)
+      expect([nowhere.status, nowhere.data.message]).toEqual([400, expect.stringContaining("Choose which location")])
+      expect((await post(`/returns/${r.rma}`, { location_id: other.locationId })).status).toBe(404)
+      expect((await post(`/returns/${r.rma}`, { location_id: me.locationId })).status).toBe(200)
 
       const answers = [await post(`/returns/${r.rma}/receive/confirm`), await post(`/returns/${r.rma}/receive/confirm`)]
       expect(answers[0].status).toBe(200)
