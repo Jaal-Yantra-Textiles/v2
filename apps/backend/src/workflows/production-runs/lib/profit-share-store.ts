@@ -1,6 +1,7 @@
 import { MedusaError } from "@medusajs/framework/utils"
 import { z } from "@medusajs/framework/zod"
 
+import { currencyOfRun } from "../../../lib/work-orders/own-currency"
 import { PRODUCTION_RUNS_MODULE } from "../../../modules/production_runs"
 import type ProductionRunService from "../../../modules/production_runs/service"
 import { computeProfitShare } from "./profit-share"
@@ -75,9 +76,6 @@ export async function retrieveRunOrThrow(
   return run as any
 }
 
-const RUN_CURRENCY = (run: any) =>
-  String(run?.cost_currency || "inr").toLowerCase()
-
 export async function loadProfitShare(scope: any, run: any) {
   const service = serviceOf(scope)
   const [sales, settlements] = await Promise.all([
@@ -108,7 +106,7 @@ export async function loadProfitShare(scope: any, run: any) {
       amount: Number(s.amount),
       currency_code: s.currency_code,
     })),
-    default_currency: RUN_CURRENCY(run),
+    default_currency: await currencyOfRun(scope, run),
   })
 
   return {
@@ -158,7 +156,7 @@ export async function recordSale(
     partner_id: run.partner_id ?? null,
     quantity: body.quantity,
     unit_price: body.unit_price,
-    currency_code: (body.currency_code ?? RUN_CURRENCY(run)).toLowerCase(),
+    currency_code: (body.currency_code ?? (await currencyOfRun(scope, run))).toLowerCase(),
     sold_at: body.sold_at ? new Date(body.sold_at) : new Date(),
     note: body.note ?? null,
     reported_by: actor.type,
@@ -194,7 +192,7 @@ export async function recordSettlement(
     production_run_id: run.id,
     partner_id: run.partner_id ?? null,
     amount: body.amount,
-    currency_code: (body.currency_code ?? RUN_CURRENCY(run)).toLowerCase(),
+    currency_code: (body.currency_code ?? (await currencyOfRun(scope, run))).toLowerCase(),
     method: body.method,
     paid_at: body.paid_at ? new Date(body.paid_at) : new Date(),
     reference: body.reference ?? null,

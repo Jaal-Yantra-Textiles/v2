@@ -41,6 +41,54 @@ export function runsCurrency(
 }
 
 /**
+ * The currency each run's money is in (run, then its design, then INR), by run
+ * id. For anything that PAYS: a run that cannot be read throws, it is never
+ * guessed. Ids that name no run are absent from the map.
+ */
+export async function currencyByRun(
+  container: any,
+  runs: Array<string | { id: string; cost_currency?: string | null; design_id?: string | null }>
+): Promise<Map<string, string>> {
+  const out = new Map<string, string>()
+  if (!runs.length) return out
+  const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
+  const read = async (entity: string, fields: string[], ids: string[]): Promise<Row[]> => {
+    if (!ids.length) return []
+    const { data } = await query.graph({ entity, fields, filters: { id: [...new Set(ids)] } })
+    return data ?? []
+  }
+  const loaded = runs.filter((r): r is Exclude<typeof r, string> => typeof r !== "string") as Row[]
+  const rows = [
+    ...loaded,
+    ...(await read("production_runs", ["id", "cost_currency", "design_id"], runs.filter((r): r is string => typeof r === "string"))),
+  ]
+  const designs = await read(
+    "design",
+    ["id", "cost_currency"],
+    rows.filter((r) => !r.cost_currency && r.design_id).map((r) => String(r.design_id))
+  )
+  const designCurrency = new Map(designs.map((d) => [d.id, d.cost_currency]))
+  for (const r of rows) {
+    out.set(
+      String(r.id),
+      resolveApprovalCurrency({
+        runCurrency: r.cost_currency,
+        designCurrency: r.design_id ? designCurrency.get(r.design_id) : null,
+      })
+    )
+  }
+  return out
+}
+
+/** One run already in hand. */
+export async function currencyOfRun(
+  container: any,
+  run: { id: string; cost_currency?: string | null; design_id?: string | null }
+): Promise<string> {
+  return (await currencyByRun(container, [run])).get(String(run.id)) as string
+}
+
+/**
  * Rows need `order_kind` and `metadata`. Retail rows, and any row whose source
  * cannot be read, come back as they were.
  */

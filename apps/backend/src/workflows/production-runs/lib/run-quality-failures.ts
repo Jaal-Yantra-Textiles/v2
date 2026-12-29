@@ -1,6 +1,7 @@
 import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/framework/utils"
 
 import { createPartnerNotification } from "../../../lib/notifications/create-partner-notification"
+import { currencyOfRun } from "../../../lib/work-orders/own-currency"
 import { PRODUCTION_RUNS_MODULE } from "../../../modules/production_runs"
 import { TASKS_MODULE } from "../../../modules/tasks"
 import { failurePieceRate } from "../../payment_submissions/lib/run-retention"
@@ -186,6 +187,7 @@ export async function recordRunQualityFailure(container: any, input: RecordFailu
   const made = madeQuantity(run)
   const rate = failurePieceRate(run) ?? 0
   const amount = Math.round(rate * quantity * 100) / 100
+  const currency = await currencyOfRun(container, run)
 
   const created = await withRunFailureLock(container, run.id, async () => {
     const already = failedPiecesOutstanding(await listRunQualityFailures(container, run.id), {
@@ -212,7 +214,7 @@ export async function recordRunQualityFailure(container: any, input: RecordFailu
     rework_tries: 0,
     rate,
     amount,
-    currency_code: String(run.currency_code || run.cost_currency || "inr").toLowerCase(),
+    currency_code: currency,
     })
   })
   const failure = Array.isArray(created) ? created[0] : created

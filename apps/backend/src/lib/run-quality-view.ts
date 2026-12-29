@@ -1,3 +1,4 @@
+import { currencyOfRun } from "./work-orders/own-currency"
 import { readEstimateJob } from "../api/admin/estimate-jobs/lib/read-estimate-jobs"
 import { PAYMENT_SUBMISSIONS_MODULE } from "../modules/payment_submissions"
 import { heldPayoutBlock } from "../workflows/payment_submissions/lib/run-retention"
@@ -82,7 +83,7 @@ export async function readRunQuality(container: any, runId: string, partnerId: s
     payHold = {
       reason: job.payout_hold.reason,
       amount: job.maker_owed,
-      currency_code: String(run.cost_currency || run.currency_code || "inr").toLowerCase(),
+      currency_code: await currencyOfRun(container, run),
       held_until: null,
     }
   } else if (viewer === "maker" && !jobId) {

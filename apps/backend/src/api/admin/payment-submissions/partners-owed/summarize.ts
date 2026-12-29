@@ -143,6 +143,7 @@ export const summarizePartnerOwed = (input: PartnerOwedInput): PartnerOwedRow =>
   let checkFirstAmount = 0
   let checkFirstCount = 0
   let needsPrice = 0
+  let mixedCurrency = false
 
   for (const run of runs.payable_runs || []) {
     const status = String(run?.billing_status || "")
@@ -160,6 +161,7 @@ export const summarizePartnerOwed = (input: PartnerOwedInput): PartnerOwedRow =>
     if (amount >= OWED_DUST) {
       unbilledWork += amount
       unbilledWorkCount += 1
+      if (String(run.currency_code || "inr").toLowerCase() !== "inr") mixedCurrency = true
       dates.push(iso(run.completed_at))
     } else if (defaultRunQuantity(run) > 0) {
       // Units to bill, no figure for them.
@@ -184,7 +186,6 @@ export const summarizePartnerOwed = (input: PartnerOwedInput): PartnerOwedRow =>
   let unbilledGoodsCount = 0
   let prepaidCount = 0
   let prepaidAmount = 0
-  let mixedCurrency = false
 
   for (const order of inventoryOrders || []) {
     if (!order?.payable) continue

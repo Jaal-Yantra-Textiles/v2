@@ -40,6 +40,7 @@ import { rejectHeldTwinsStep } from "./lib/reject-held-twins-step"
 import { readApprovalCheck, type ApprovalCheck } from "./lib/approval-check"
 import { appliedCreditTotal, netPayoutAmount } from "./lib/applied-credits"
 import { runJobShare } from "../../lib/estimate-job-share"
+import { currencyByRun } from "../../lib/work-orders/own-currency"
 
 export type ReviewPaymentSubmissionInput = {
   submission_id: string
@@ -184,6 +185,38 @@ const assertEstimateJobPayoutReleasedStep = createStep(
       )
     }
     return new StepResponse({ checked: estimateRuns.length })
+  }
+)
+
+/**
+ * A payout still says the currency its work is in when it is approved: the
+ * job's or its design's currency may have been corrected after it was raised.
+ * Rejecting is never held, and nothing already approved comes through here.
+ */
+const assertPayoutCurrencyStep = createStep(
+  "assert-payout-currency",
+  async (input: { action: string; submission: any }, { container }) => {
+    if (input.action !== "approve") return new StepResponse({ checked: 0 })
+    const runIds = new Set<string>()
+    for (const item of input.submission?.items ?? []) {
+      // Converted at a recorded rate before 2026-12-29: the line says so itself.
+      if (item?.cost_breakdown?.fx) continue
+      const held = item?.source_type === "retention" ? [item?.cost_breakdown?.production_run_id] : []
+      for (const id of [...(Array.isArray(item?.production_run_ids) ? item.production_run_ids : []), ...held]) {
+        if (id) runIds.add(String(id))
+      }
+    }
+    const currency = String(input.submission?.currency || "inr").toLowerCase()
+    for (const [id, own] of await currencyByRun(container, [...runIds])) {
+      if (own !== currency) {
+        throw new MedusaError(
+          MedusaError.Types.NOT_ALLOWED,
+          `This payout is in ${currency.toUpperCase()} but job ${id} is in ${own.toUpperCase()}. Amounts are never converted: ` +
+            `reject it and raise it again in ${own.toUpperCase()}, or correct the currency on the job or its design.`
+        )
+      }
+    }
+    return new StepResponse({ checked: runIds.size })
   }
 )
 
@@ -601,6 +634,13 @@ export const reviewPaymentSubmissionWorkflow = createWorkflow(
     )
 
     assertHeldPayoutReleasedStep(
+      transform({ submission, input }, ({ submission, input }) => ({
+        action: input.action,
+        submission,
+      }))
+    )
+
+    assertPayoutCurrencyStep(
       transform({ submission, input }, ({ submission, input }) => ({
         action: input.action,
         submission,
