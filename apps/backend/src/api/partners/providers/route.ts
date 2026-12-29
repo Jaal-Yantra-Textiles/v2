@@ -2,7 +2,9 @@ import { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/
 import { MedusaError } from "@medusajs/framework/utils"
 
 import { partnerClaudeStatus } from "../../../lib/partner-claude/status"
+import { paymentAccountSummary } from "../../../lib/partner-payment-summary"
 import { ENCRYPTION_MODULE } from "../../../modules/encryption"
+import { PARTNER_PAYMENT_CONFIG_MODULE } from "../../../modules/partner-payment-config"
 import { SOCIALS_MODULE } from "../../../modules/socials"
 import { getPartnerFromAuthContext } from "../helpers"
 import { listPartnerProviders, savePartnerProvider } from "./lib"
@@ -11,7 +13,7 @@ import type { CreatePartnerProvider } from "./validators"
 /**
  * #343 — Settings → Providers. GET: each category with "JYT default" or the
  * partner's own account (secrets never returned, only a masked hint).
- * POST: add or replace the partner's own account for a category.
+ * POST: add an account; the others stay.
  */
 async function partnerId(req: AuthenticatedMedusaRequest): Promise<string> {
   const partner = await getPartnerFromAuthContext(req.auth_context, req.scope)
@@ -23,10 +25,11 @@ async function partnerId(req: AuthenticatedMedusaRequest): Promise<string> {
 
 export const GET = async (req: AuthenticatedMedusaRequest, res: MedusaResponse) => {
   const id = await partnerId(req)
-  const [providers, ai_assistant] = await Promise.all([
+  const [providers, ai_assistant, payment] = await Promise.all([
     listPartnerProviders(req.scope.resolve(SOCIALS_MODULE) as any, id),
     // Read only: whether JYT provides Claude, and its limit, are staff's to set.
     partnerClaudeStatus(req.scope, id),
+    paymentAccountSummary(req.scope.resolve(PARTNER_PAYMENT_CONFIG_MODULE) as any, id),
   ])
   const jyt_provided = {
     on: ai_assistant.provided.enabled,
@@ -35,7 +38,9 @@ export const GET = async (req: AuthenticatedMedusaRequest, res: MedusaResponse) 
   }
   res.json({
     ...providers,
-    categories: providers.categories.map((c) => (c.category === "ai" ? { ...c, jyt_provided } : c)),
+    categories: providers.categories.map((c) =>
+      c.category === "ai" ? { ...c, jyt_provided } : c.category === "payment" ? { ...c, ...payment } : c
+    ),
     ai_assistant,
   })
 }
@@ -45,11 +50,11 @@ export const POST = async (
   res: MedusaResponse
 ) => {
   const id = await partnerId(req)
-  const { provider, created } = await savePartnerProvider(
+  const { provider } = await savePartnerProvider(
     req.scope.resolve(SOCIALS_MODULE) as any,
     req.scope.resolve(ENCRYPTION_MODULE) as any,
     id,
     req.validatedBody
   )
-  res.status(created ? 201 : 200).json({ provider })
+  res.status(201).json({ provider })
 }

@@ -5,6 +5,9 @@
  * Scoping: a row is the partner's only when `metadata.partner_id` is their id
  * AND its category is one a partner may own. Anything else (JYT's own rows,
  * another partner's) answers NOT_FOUND, never FORBIDDEN, so ids don't leak.
+ *
+ * A partner may keep several accounts of one kind; one is in use
+ * (`pickDefaultAccount`).
  */
 import { MedusaError } from "@medusajs/framework/utils"
 
@@ -14,13 +17,20 @@ import {
   buildShippingApiConfig,
   canOwnCategory,
   isOwnedBy,
+  isRetiredAccount,
+  MAX_ACCOUNTS_PER_CATEGORY,
   PARTNER_PROVIDER_CATEGORIES,
+  pickDefaultAccount,
   presentPartnerProvider,
+  presentPartnerProviders,
   providerCategorySummary,
+  type ProviderDefaults,
 } from "../../../modules/socials/lib/partner-providers"
+import { partnerAccountIdOf } from "../../../modules/shipping-providers/partner-shipping-account"
 import { invalidatePartnerEmailSenderCache } from "../../../lib/partner-email-sender"
+import { checkProviderAccount, type CheckResult } from "../../../lib/partner-provider-check"
 import { isStoreInstance } from "../../../lib/instance-profile"
-import type { CreatePartnerProvider, UpdatePartnerProvider } from "./validators"
+import { claudeApiKey, type CreatePartnerProvider, type UpdatePartnerProvider } from "./validators"
 
 type Socials = {
   listSocialPlatforms: (filters: any, config?: any) => Promise<any[]>
@@ -28,15 +38,16 @@ type Socials = {
   updateSocialPlatforms: (data: any) => Promise<any>
   deleteSocialPlatforms: (ids: string | string[]) => Promise<void>
 }
-type Encryption = { encrypt: (plaintext: string) => any }
+type Encryption = { encrypt: (plaintext: string) => any; decrypt: (data: any) => string }
 
 const PROVIDER_NAMES: Record<string, string> = { resend: "Resend", delhivery: "Delhivery", anthropic: "Claude" }
 
-type Where = { storeInstance: boolean }
-const here = (): Where => ({ storeInstance: isStoreInstance() })
-
-const SHIPPING_ON_INSTANCE_ONLY =
-  "Your own courier account works on your dedicated server only. Sign in to it, then add Delhivery there."
+/** What JYT gives here when the partner has no account of their own. */
+export function jytDefaults(env: Record<string, string | undefined> = process.env): ProviderDefaults {
+  if (!isStoreInstance()) return {}
+  // On a dedicated server couriers come through the JYT link, when it is set.
+  return { shipping: env.JYT_LINK_PRIVATE_KEY && env.JYT_LINK_URL ? "default" : "not_set_up" }
+}
 
 function apiConfigFor(
   category: string,
@@ -68,73 +79,88 @@ function apiConfigFor(
 }
 
 export async function listOwnRows(socials: Socials, partnerId: string): Promise<any[]> {
-  const rows = await socials.listSocialPlatforms({
-    category: [...PARTNER_PROVIDER_CATEGORIES],
-  })
-  return (rows || []).filter((r: any) => isOwnedBy(r, partnerId))
+  const rows = await socials.listSocialPlatforms({ category: [...PARTNER_PROVIDER_CATEGORIES] }, { take: null })
+  return (rows || []).filter((r: any) => isOwnedBy(r, partnerId) && !isRetiredAccount(r))
 }
 
 export async function listPartnerProviders(
   socials: Socials,
   partnerId: string,
-  where: Where = here()
+  defaults: ProviderDefaults = jytDefaults()
 ) {
   const own = await listOwnRows(socials, partnerId)
   return {
-    providers: own.map(presentPartnerProvider),
-    categories: providerCategorySummary(own, where),
+    providers: presentPartnerProviders(own),
+    categories: providerCategorySummary(own, defaults),
   }
 }
 
 export async function getOwnRow(socials: Socials, partnerId: string, id: string): Promise<any> {
   const [row] = await socials.listSocialPlatforms({ id })
-  if (!row || !isOwnedBy(row, partnerId)) {
+  if (!row || row.id !== id || !isOwnedBy(row, partnerId) || isRetiredAccount(row)) {
     throw new MedusaError(MedusaError.Types.NOT_FOUND, "Provider not found")
   }
   return row
 }
 
-/** Add the partner's own account for a category, or replace the one they have. */
+/** One account as the partner sees it, with whether it is the one in use. */
+async function present(socials: Socials, partnerId: string, id: string) {
+  const row = await getOwnRow(socials, partnerId, id)
+  const inUse = pickDefaultAccount(await listOwnRows(socials, partnerId), row.category)
+  return presentPartnerProvider(row, inUse?.id === row.id)
+}
+
+const sameAccount = (row: any, body: CreatePartnerProvider, encryption: Encryption): boolean => {
+  const cfg = row.api_config ?? {}
+  if (row.category !== body.category || cfg.provider !== body.provider || !cfg.api_key_encrypted) return false
+  if (body.category === "email" && String(cfg.from_email ?? "").toLowerCase() !== body.from_email.toLowerCase()) {
+    return false
+  }
+  try {
+    return encryption.decrypt(cfg.api_key_encrypted) === body.api_key
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Add an account. The first one of a kind is used at once; a further one is
+ * used only when asked (`make_default`). Existing accounts are never touched.
+ */
 export async function savePartnerProvider(
   socials: Socials,
   encryption: Encryption,
   partnerId: string,
-  body: CreatePartnerProvider,
-  where: Where = here()
+  body: CreatePartnerProvider
 ) {
-  if (!canOwnCategory(body.category, where)) {
+  if (!canOwnCategory(body.category)) {
+    throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "This provider can't be your own yet.")
+  }
+  const own = (await listOwnRows(socials, partnerId)).filter((r) => r.category === body.category)
+  if (own.some((r) => sameAccount(r, body, encryption))) {
+    throw new MedusaError(MedusaError.Types.DUPLICATE_ERROR, "This account is already added.")
+  }
+  if (own.length >= MAX_ACCOUNTS_PER_CATEGORY) {
     throw new MedusaError(
       MedusaError.Types.NOT_ALLOWED,
-      body.category === "shipping" ? SHIPPING_ON_INSTANCE_ONLY : "This provider can't be your own yet."
+      `You can keep up to ${MAX_ACCOUNTS_PER_CATEGORY} accounts here. Remove one first.`
     )
   }
-  const own = await listOwnRows(socials, partnerId)
-  const existing = own.find((r) => r.category === body.category)
-  const api_config = apiConfigFor(body.category, body.provider, body, encryption, existing?.api_config)
-  let id: string
-  if (existing) {
-    await socials.updateSocialPlatforms({
-      id: existing.id,
-      name: PROVIDER_NAMES[body.provider] ?? body.provider,
-      auth_type: "api_key",
-      status: "active",
-      api_config,
-    })
-    id = existing.id
-  } else {
-    const created = await socials.createSocialPlatforms({
-      name: PROVIDER_NAMES[body.provider] ?? body.provider,
-      category: body.category,
-      auth_type: "api_key",
-      status: "active",
-      description: "Partner's own account (#343)",
-      api_config,
-      metadata: { partner_id: partnerId, owner: "partner" },
-    })
-    id = (Array.isArray(created) ? created[0] : created).id
-  }
+  const created = await socials.createSocialPlatforms({
+    name: PROVIDER_NAMES[body.provider] ?? body.provider,
+    category: body.category,
+    auth_type: "api_key",
+    status: "active",
+    description: "Partner's own account (#343)",
+    api_config: apiConfigFor(body.category, body.provider, body, encryption),
+    metadata: {
+      partner_id: partnerId,
+      owner: "partner",
+      ...(body.make_default ? { default_at: new Date().toISOString() } : {}),
+    },
+  })
   invalidatePartnerEmailSenderCache()
-  return { provider: presentPartnerProvider(await getOwnRow(socials, partnerId, id)), created: !existing }
+  return { provider: await present(socials, partnerId, (Array.isArray(created) ? created[0] : created).id) }
 }
 
 export async function updatePartnerProvider(
@@ -142,28 +168,98 @@ export async function updatePartnerProvider(
   encryption: Encryption,
   partnerId: string,
   id: string,
-  body: UpdatePartnerProvider,
-  where: Where = here()
+  body: UpdatePartnerProvider
 ) {
   const row = await getOwnRow(socials, partnerId, id)
-  if (!canOwnCategory(row.category, where)) {
-    throw new MedusaError(MedusaError.Types.NOT_ALLOWED, SHIPPING_ON_INSTANCE_ONLY)
-  }
   const prev = (row.api_config || {}) as Record<string, any>
-  const api_config = apiConfigFor(row.category, prev.provider, body, encryption, prev)
+  // The same key rules as when it was added (a Claude key starts with sk-ant-).
+  if (body.api_key && row.category === "ai") {
+    const key = claudeApiKey.safeParse(body.api_key)
+    if (!key.success) throw new MedusaError(MedusaError.Types.INVALID_DATA, key.error.issues[0].message)
+  }
   await socials.updateSocialPlatforms({
     id,
-    api_config,
+    api_config: apiConfigFor(row.category, prev.provider, body, encryption, prev),
     ...(body.status ? { status: body.status } : {}),
+    // Changed details have not been checked yet.
+    ...(body.api_key || body.from_email || body.mode ? { metadata: { last_check: null } } : {}),
   })
   invalidatePartnerEmailSenderCache()
-  return presentPartnerProvider(await getOwnRow(socials, partnerId, id))
+  return present(socials, partnerId, id)
 }
 
-/** Remove the partner's own account: that category goes back to JYT's default. */
-export async function deletePartnerProvider(socials: Socials, partnerId: string, id: string) {
-  await getOwnRow(socials, partnerId, id)
-  await socials.deleteSocialPlatforms([id])
+/**
+ * Use this account from now on. Only this row is written, and only this one
+ * key of its metadata (the store merges JSON): see `orderAccounts`. The time
+ * is always later than any other account's, whatever the servers' clocks say.
+ */
+export async function makeDefaultPartnerProvider(socials: Socials, partnerId: string, id: string) {
+  const row = await getOwnRow(socials, partnerId, id)
+  const latest = (await listOwnRows(socials, partnerId))
+    .filter((r) => r.category === row.category)
+    .map((r) => Date.parse(r.metadata?.default_at ?? "") || 0)
+  const at = new Date(Math.max(Date.now(), ...latest.map((t) => t + 1))).toISOString()
+  await socials.updateSocialPlatforms({ id, status: "active", metadata: { default_at: at } })
   invalidatePartnerEmailSenderCache()
-  return { id, object: "provider", deleted: true }
+  return present(socials, partnerId, id)
+}
+
+/**
+ * Ask the provider whether the saved key works. A read only: no email is sent,
+ * nothing is booked. The answer is kept so the list can say "needs attention".
+ */
+export async function checkPartnerProvider(
+  socials: Socials,
+  encryption: Encryption,
+  partnerId: string,
+  id: string,
+  check: (row: any, encryption: Encryption) => Promise<CheckResult> = checkProviderAccount
+) {
+  const row = await getOwnRow(socials, partnerId, id)
+  const result = await check(row, encryption)
+  const last_check = { ok: result.ok, message: result.message, at: new Date().toISOString() }
+  // A provider that is down says nothing about the key: keep what we knew. A
+  // key replaced while we asked is not the key this answer is about.
+  const now = await getOwnRow(socials, partnerId, id)
+  const sameKey =
+    JSON.stringify(now.api_config?.api_key_encrypted) === JSON.stringify(row.api_config?.api_key_encrypted)
+  if (!result.unreachable && sameKey) {
+    await socials.updateSocialPlatforms({ id, metadata: { last_check } })
+  }
+  return {
+    check: { ...last_check, unreachable: result.unreachable === true },
+    provider: await present(socials, partnerId, id),
+  }
+}
+
+/** Account ids that parcels still on the road were booked on. */
+export async function accountsWithOpenParcels(query: any): Promise<Set<string>> {
+  const { data } = await query.graph({
+    entity: "fulfillment",
+    fields: ["id", "data"],
+    filters: { delivered_at: null, canceled_at: null },
+  })
+  return new Set((data || []).map((f: any) => partnerAccountIdOf(f?.data)).filter(Boolean) as string[])
+}
+
+/**
+ * Remove an account. The next one takes over, else JYT's. A courier account
+ * with parcels still on the road is put aside instead: it leaves the list and
+ * books nothing more, and its key is deleted once those parcels are delivered
+ * (jobs/poll-delhivery-tracking.ts).
+ */
+export async function deletePartnerProvider(socials: Socials, partnerId: string, id: string, query?: any) {
+  const row = await getOwnRow(socials, partnerId, id)
+  const open = row.category === "shipping" && query ? (await accountsWithOpenParcels(query)).has(id) : false
+  if (open) {
+    await socials.updateSocialPlatforms({
+      id,
+      status: "inactive",
+      metadata: { default_at: null, retired_at: new Date().toISOString() },
+    })
+  } else {
+    await socials.deleteSocialPlatforms([id])
+  }
+  invalidatePartnerEmailSenderCache()
+  return { id, object: "provider", deleted: true, kept_for_open_parcels: open }
 }

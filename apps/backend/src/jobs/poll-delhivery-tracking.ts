@@ -6,6 +6,10 @@ import { resolveShippingProvider } from "../modules/shipping-providers/resolver"
 import type { ShippingProviderClient } from "../modules/shipping-providers/provider-interface"
 import { syncOrderShipmentTrackingWorkflow } from "../workflows/orders/sync-order-shipment-tracking"
 import { syncInventoryShipmentTrackingWorkflow } from "../workflows/inventory_orders/sync-inventory-shipment-tracking"
+import { resolveShippingProviderForShipment } from "../lib/partner-courier-account"
+import { partnerAccountIdOf } from "../modules/shipping-providers/partner-shipping-account"
+import { SOCIALS_MODULE } from "../modules/socials"
+import { isPartnerOwnedPlatform, isRetiredAccount } from "../modules/socials/lib/partner-providers"
 import { networkOnly } from "../lib/instance-profile"
 
 /**
@@ -49,16 +53,16 @@ async function pollDelhiveryTracking(container: MedusaContainer) {
   const logger: any = container.resolve(ContainerRegistrationKeys.LOGGER)
   const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
 
-  let provider: ShippingProviderClient
+  let provider: ShippingProviderClient | null = null
   try {
     provider = await resolveShippingProvider(container, "delhivery")
   } catch (e: any) {
-    // Delhivery not configured on this deployment — not an error, just nothing
-    // to do. Debug, not warn, or every install without it logs noise hourly.
+    // Delhivery not configured on this deployment — not an error. Debug, not
+    // warn, or every install without it logs noise hourly. Parcels booked on a
+    // partner's own account are still followed below.
     logger.debug?.(`[delhivery-poll] provider unavailable: ${e?.message}`)
-    return
   }
-  if (typeof provider?.track !== "function") {
+  if (provider && typeof provider.track !== "function") {
     // Every ShippingProviderClient implements `track`, so a resolved provider
     // without it is a misconfiguration, not a no-op — warn rather than debug, or
     // the poll goes silently dead while looking like there was nothing to do.
@@ -88,6 +92,8 @@ async function pollDelhiveryTracking(container: MedusaContainer) {
     if (f.data.provider_refs) refs.set(String(f.data.waybill), f.data.provider_refs)
   }
 
+  await deleteFinishedRetiredAccounts(container, logger, fulfillments || [])
+
   const inventoryAwbs = await openInventoryShipmentAwbs(container, logger, refs)
 
   // One AWB is one carrier call, however many rows point at it.
@@ -108,7 +114,13 @@ async function pollDelhiveryTracking(container: MedusaContainer) {
       // The adapter takes a ShipmentRef and returns the normalized
       // TrackingResult directly — the exact shape the webhook normalizers
       // emit — so no client-envelope unpacking happens here.
-      const tracking = await provider.track({ awb, provider_refs: refs.get(awb) })
+      // A parcel on a partner's own account is asked about there.
+      const ref = refs.get(awb)
+      const client = partnerAccountIdOf(ref)
+        ? await resolveShippingProviderForShipment(container, "delhivery", ref)
+        : provider
+      if (!client) continue
+      const tracking = await client.track({ awb, provider_refs: ref })
       checked++
 
       // Try inventory shipments first, then core orders — same order as the
@@ -136,6 +148,22 @@ async function pollDelhiveryTracking(container: MedusaContainer) {
   logger.info(
     `[delhivery-poll] checked=${checked}/${open.length} advanced=${advanced}`
   )
+}
+
+/**
+ * A partner removed a courier account while its parcels were on the road: its
+ * key was kept only to follow them. None left: the key goes.
+ */
+async function deleteFinishedRetiredAccounts(container: MedusaContainer, logger: any, open: any[]) {
+  try {
+    const socials: any = container.resolve(SOCIALS_MODULE)
+    const rows = await socials.listSocialPlatforms({ category: "shipping", status: "inactive" }, { take: null })
+    const inUse = new Set(open.map((f: any) => partnerAccountIdOf(f?.data)).filter(Boolean))
+    const done = (rows || []).filter((r: any) => isPartnerOwnedPlatform(r) && isRetiredAccount(r) && !inUse.has(r.id))
+    if (done.length) await socials.deleteSocialPlatforms(done.map((r: any) => r.id))
+  } catch (e: any) {
+    logger.warn(`[delhivery-poll] could not clear removed courier accounts: ${e?.message}`)
+  }
 }
 
 async function openInventoryShipmentAwbs(

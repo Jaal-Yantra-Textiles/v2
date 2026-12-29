@@ -4,7 +4,7 @@ import {
   Modules,
 } from "@medusajs/framework/utils"
 import type { MedusaContainer } from "@medusajs/framework/types"
-import { resolveShippingProvider } from "../../modules/shipping-providers/resolver"
+import { ensureOwnAccountPickup, resolveShippingProviderForOrder } from "../../lib/partner-courier-account"
 import type {
   CreateShipmentInput,
   CustomsDeclaration,
@@ -360,6 +360,8 @@ export type CreateShiprocketShipmentInput = {
  */
 export const ORDER_SHIPMENT_FIELDS = [
   "id",
+  // Whose shop sold it: decides whose courier account it goes on.
+  "sales_channel_id",
   "display_id",
   "email",
   "total",
@@ -426,10 +428,29 @@ export async function createShiprocketShipmentForFulfillment(
     )
   }
 
+  const carrier = input.carrier || "shiprocket"
+  // The partner's own courier account for their own shop's order, else JYT's.
+  const { provider, account: ownAccount } = await resolveShippingProviderForOrder(container, {
+    carrier,
+    order,
+    locationId: input.pickupStockLocationId || fulfillment.location_id,
+  })
+
   // Pickup nickname: explicit name → explicit ship-from stock location
   // (registered on the fly, no fallback past it) → the fulfillment's
   // stock-location Shiprocket nickname → (registered-pickup fallback, #638).
   let pickupLocationName = input.pickupLocationName
+  if (ownAccount) {
+    // Their account has its own pickup list; JYT's registered names mean nothing there.
+    const shipFrom =
+      input.pickupStockLocationId ||
+      fulfillment.location_id ||
+      (await resolveOrderShipFromLocation(container, input.orderId)).locationId
+    if (!shipFrom) {
+      throw new MedusaError(MedusaError.Types.INVALID_DATA, "This order has no location to send from.")
+    }
+    pickupLocationName = await ensureOwnAccountPickup(provider, query, shipFrom, input.actingEmail)
+  }
   // DTDC / Blue Dart read the ship-from ADDRESS inline (originAddress below,
   // from the fulfillment's own location). There is no carrier pickup to
   // register, and every branch below registers a SHIPROCKET pickup — a needless
@@ -512,8 +533,6 @@ export async function createShiprocketShipmentForFulfillment(
     }
   }
 
-  const carrier = input.carrier || "shiprocket"
-  const provider = await resolveShippingProvider(container, carrier)
   if (!provider.createShipment) {
     throw new MedusaError(
       MedusaError.Types.NOT_ALLOWED,
@@ -785,6 +804,8 @@ export async function createShiprocketShipmentForFulfillment(
       shipment_id: result.provider_refs?.shipment_id,
       sr_order_id: result.provider_refs?.sr_order_id,
       provider_refs: result.provider_refs,
+      // The pickup is booked by this name later, in the same account.
+      ...(ownAccount ? { pickup_location_name: pickupLocationName } : {}),
     },
     ...(result.awb
       ? {
@@ -799,14 +820,17 @@ export async function createShiprocketShipmentForFulfillment(
       : {}),
   })
 
-  await recordPlatformShippingCost(
-    container,
-    input.orderId,
-    input.fulfillmentId,
-    carrier,
-    result,
-    shipmentInput.weight_grams
-  )
+  // On their own account the courier bills the partner: nothing to charge here.
+  if (!ownAccount) {
+    await recordPlatformShippingCost(
+      container,
+      input.orderId,
+      input.fulfillmentId,
+      carrier,
+      result,
+      shipmentInput.weight_grams
+    )
+  }
 
   return { ...result, fulfillment_id: input.fulfillmentId, branded_label_url: brandedLabelUrl }
 }

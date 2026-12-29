@@ -11,7 +11,7 @@ import { createAnthropic } from "@ai-sdk/anthropic"
 import { isStoreInstance } from "../instance-profile"
 import { getAiPlatformForRole } from "../../mastra/services/ai-platforms"
 import { SOCIALS_MODULE } from "../../modules/socials"
-import { isOwnedBy } from "../../modules/socials/lib/partner-providers"
+import { isOwnedBy, pickDefaultAccount } from "../../modules/socials/lib/partner-providers"
 import { decryptApiKey } from "../../modules/socials/utils/token-helpers"
 import { CLAUDE_MODEL } from "./cost"
 import type { PaidBy } from "./ledger"
@@ -22,17 +22,13 @@ export const JYT_CLAUDE_ROLE = "ai_partner_claude"
 
 export type ClaudeKey = { paidBy: PaidBy; platformId: string; apiKey: string }
 
-/**
- * The partner's own Claude account: the one marked default, else a working one.
- * A lone account needs no mark.
- */
+/** The partner's own Claude account in use: their default one. */
 export async function findOwnClaudeRow(container: any, partnerId: string): Promise<any | null> {
   const rows = await container
     .resolve(SOCIALS_MODULE)
     .listSocialPlatforms({ category: "ai", metadata: { partner_id: partnerId } }, { take: 50 })
-  const own = (rows ?? []).filter((r: any) => isOwnedBy(r, partnerId) && r.api_config?.provider === "anthropic")
-  const active = own.filter((r: any) => r.status === "active")
-  return active.find((r: any) => r.metadata?.is_default_account === true) ?? active[0] ?? own[0] ?? null
+  const own: any[] = (rows ?? []).filter((r: any) => isOwnedBy(r, partnerId) && r.api_config?.provider === "anthropic")
+  return pickDefaultAccount(own, "ai") ?? own[0] ?? null
 }
 
 /** JYT's shared key, or null when staff have not saved one. */

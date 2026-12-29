@@ -23,9 +23,13 @@
 import type EncryptionService from "../../encryption/service"
 
 /**
- * Categories a partner may own a row for. Grows slice by slice.
- * `shipping` (their own Delhivery account) is used on a dedicated instance
- * only; on JYT it cannot be saved (see `canOwnCategory`).
+ * Categories a partner may own accounts for. A category is added here only
+ * once the server really uses the account: a key nothing reads is never taken.
+ *  - email: every email the shop sends (lib/partner-email-sender.ts).
+ *  - shipping: their shop's own Delhivery parcels: price, booking, label,
+ *    pickup, tracking and cancelling (lib/partner-courier-account.ts on shared
+ *    JYT, partner-shipping-account.ts on a dedicated server).
+ *  - ai: the partner's assistant (lib/partner-claude).
  */
 export const PARTNER_PROVIDER_CATEGORIES = ["email", "shipping", "ai"] as const
 export type PartnerProviderCategory = (typeof PARTNER_PROVIDER_CATEGORIES)[number]
@@ -44,25 +48,19 @@ export const PROVIDER_SCREEN_CATEGORIES = [
 export const PARTNER_EMAIL_PROVIDERS = ["resend"] as const
 export type PartnerEmailProvider = (typeof PARTNER_EMAIL_PROVIDERS)[number]
 
-/** Courier accounts a partner can bring (on their dedicated instance). */
+/** Courier accounts a partner can bring. */
 export const PARTNER_SHIPPING_PROVIDERS = ["delhivery"] as const
 export type PartnerShippingProvider = (typeof PARTNER_SHIPPING_PROVIDERS)[number]
 
-/** The partner's own key for their assistant (lib/partner-claude). */
+/** The partner\'s own key for their assistant (lib/partner-claude). */
 export const PARTNER_AI_PROVIDERS = ["anthropic"] as const
 
-/** Categories that only work on a partner's dedicated instance. */
-export const INSTANCE_ONLY_CATEGORIES = ["shipping"] as const
+/** How many accounts of one kind a partner may keep. */
+export const MAX_ACCOUNTS_PER_CATEGORY = 5
 
-/**
- * Can a partner own a row for `category` here? Shipping only on a dedicated
- * instance: on JYT a partner's courier token would never be used (JYT books
- * on its own accounts), so it is not taken at all.
- */
-export function canOwnCategory(category: string, opts: { storeInstance: boolean }): boolean {
-  if (!(PARTNER_PROVIDER_CATEGORIES as readonly string[]).includes(category)) return false
-  if ((INSTANCE_ONLY_CATEGORIES as readonly string[]).includes(category)) return opts.storeInstance
-  return true
+/** Can a partner bring their own account for `category`? */
+export function canOwnCategory(category: string): boolean {
+  return (PARTNER_PROVIDER_CATEGORIES as readonly string[]).includes(category)
 }
 
 export function platformOwnerPartnerId(platform: any): string | null {
@@ -84,24 +82,78 @@ export function isOwnedBy(platform: any, partnerId: string): boolean {
   )
 }
 
+/**
+ * Which of a partner's accounts is in use.
+ *
+ * "Default" is not a flag on every row but a time on one: making an account
+ * the default writes `metadata.default_at = now` on that row alone, and the
+ * latest time wins. So there is always exactly one default, two switches at
+ * the same moment cannot leave two (or none), and removing the default simply
+ * uncovers the one before it. Rows saved before this have no time and come
+ * after any that has one, oldest first.
+ */
+export function orderAccounts<T extends Record<string, any>>(rows: T[] | null | undefined): T[] {
+  const at = (r: any) => String(r?.metadata?.default_at ?? "")
+  const made = (r: any) => (r?.created_at ? new Date(r.created_at).getTime() || 0 : 0)
+  return [...(rows || [])].sort(
+    (a, b) => at(b).localeCompare(at(a)) || made(a) - made(b) || String(a?.id).localeCompare(String(b?.id))
+  )
+}
+
+/**
+ * A courier account the partner removed while parcels booked on it may still
+ * be on the road. Its key is used only to track or cancel those parcels.
+ */
+export function isRetiredAccount(row: any): boolean {
+  return !!row?.metadata?.retired_at
+}
+
+/** The one account of a category in use, or null (JYT's is used). */
+export function pickDefaultAccount<T extends Record<string, any>>(
+  rows: T[] | null | undefined,
+  category: string
+): T | null {
+  return (
+    orderAccounts(
+      (rows || []).filter(
+        (r) => r?.category === category && (r?.status ?? "active") === "active" && !isRetiredAccount(r)
+      )
+    )[0] ?? null
+  )
+}
+
 export function maskSecret(value: string): string {
   const v = String(value || "")
   return v.length <= 4 ? "…" : `…${v.slice(-4)}`
 }
 
+const hasKey = (row: any) => Boolean(row?.api_config?.api_key_encrypted || row?.api_config?.api_key)
+
+/** The account cannot be relied on: no key, or its last check failed. */
+export function accountNeedsAttention(row: any): boolean {
+  return !hasKey(row) || row?.metadata?.last_check?.ok === false
+}
+
 /** What a partner sees of their row. No secret, plaintext or encrypted. */
-export function presentPartnerProvider(platform: any) {
+export function presentPartnerProvider(platform: any, isDefault = false) {
   const cfg = (platform?.api_config || {}) as Record<string, any>
+  const check = platform?.metadata?.last_check
   return {
     id: platform.id,
     category: platform.category,
     provider: cfg.provider ?? null,
     name: platform.name,
     status: platform.status,
+    is_default: isDefault,
+    needs_attention: accountNeedsAttention(platform),
+    last_check:
+      check && typeof check.ok === "boolean"
+        ? { ok: check.ok, message: String(check.message ?? ""), at: check.at ?? null }
+        : null,
     from_email: cfg.from_email ?? null,
     from_name: cfg.from_name ?? null,
     api_key_hint: cfg.api_key_hint ?? null,
-    api_key_present: Boolean(cfg.api_key_encrypted || cfg.api_key),
+    api_key_present: hasKey(platform),
     // Shipping rows: Delhivery's test (staging) or live host.
     mode: cfg.mode === "test" || cfg.mode === "live" ? cfg.mode : null,
     created_at: platform.created_at ?? null,
@@ -109,22 +161,52 @@ export function presentPartnerProvider(platform: any) {
   }
 }
 
-/** One line per screen category: JYT's default, or the partner's own row. */
-export function providerCategorySummary(
-  ownRows: any[],
-  opts: { storeInstance: boolean } = { storeInstance: false }
-) {
+/** Every account the partner has, the ones in use first. */
+export function presentPartnerProviders(ownRows: any[]) {
+  const live = (ownRows || []).filter((r) => !isRetiredAccount(r))
+  return PARTNER_PROVIDER_CATEGORIES.flatMap((category) => {
+    const inUse = pickDefaultAccount(live, category)
+    return orderAccounts(live.filter((r) => r.category === category)).map((r) =>
+      presentPartnerProvider(r, r.id === inUse?.id)
+    )
+  })
+}
+
+/**
+ * - own: the partner's account is in use.
+ * - default: JYT's account is in use.
+ * - needs_attention: their account is in use and something is wrong with it.
+ * - not_set_up: nothing is in use (couriers or payments on a dedicated server).
+ * - not_available: a partner cannot bring an account for this yet.
+ */
+export type ProviderStatus = "own" | "default" | "needs_attention" | "not_set_up" | "not_available"
+
+/** What JYT gives where the partner brought nothing. */
+export type ProviderDefaults = { shipping?: "default" | "not_set_up" }
+
+/** One line per screen category: what is really in use. */
+export function providerCategorySummary(ownRows: any[], defaults: ProviderDefaults = {}) {
   return PROVIDER_SCREEN_CATEGORIES.map((category) => {
-    // On JYT a shipping row would never be used, so it never reads "own".
-    const own = canOwnCategory(category, opts)
-      ? ownRows.find((r) => r.category === category && r.status === "active")
-      : undefined
+    const canOwn = canOwnCategory(category)
+    const own = canOwn ? pickDefaultAccount(ownRows, category) : null
+    const status: ProviderStatus = own
+      ? accountNeedsAttention(own)
+        ? "needs_attention"
+        : "own"
+      : category === "shipping"
+        ? (defaults.shipping ?? "default")
+        : category === "social_login"
+          ? "not_available"
+          : "default"
     return {
       category,
       mode: own ? ("own" as const) : ("default" as const),
+      status,
       provider: own ? (own.api_config?.provider ?? null) : null,
       provider_id: own ? own.id : null,
-      can_own: canOwnCategory(category, opts),
+      can_own: canOwn,
+      /** Without an account of their own, does JYT's answer here? */
+      jyt_default: category === "social_login" ? false : category !== "shipping" || (defaults.shipping ?? "default") === "default",
     }
   })
 }

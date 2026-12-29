@@ -36,7 +36,9 @@ export const delhiveryStubState: {
   lastManifestBody?: any
   /** Override the waybill the stub assigns (default STUBWBN123). */
   waybillOverride?: string
-} = { registeredWarehouses: new Set<string>() }
+  /** The Authorization of every call: whose account it was made on. */
+  tokens: string[]
+} = { registeredWarehouses: new Set<string>(), tokens: [] }
 
 /** Reset between specs so one test's registrations can't satisfy another's. */
 export const resetDelhiveryStub = () => {
@@ -44,6 +46,7 @@ export const resetDelhiveryStub = () => {
   delhiveryStubState.lastWarehouseBody = undefined
   delhiveryStubState.lastManifestBody = undefined
   delhiveryStubState.waybillOverride = undefined
+  delhiveryStubState.tokens = []
 }
 
 const parseJsonBody = (init: any): any => {
@@ -71,6 +74,7 @@ const parseManifestBody = (init: any): any => {
 export function createDelhiveryStubFetch() {
   return async (input: string, init?: Record<string, any>): Promise<any> => {
     const url = String(input)
+    delhiveryStubState.tokens.push(String(init?.headers?.Authorization ?? "").replace(/^Token /, ""))
 
     // Register a warehouse. Delhivery requires names to be unique per account.
     if (url.includes("/api/backend/clientwarehouse/create/")) {

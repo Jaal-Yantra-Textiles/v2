@@ -10,9 +10,9 @@ import {
   makerOrderLabelFile,
   parseMakerLabelRequest,
 } from "../../../../../lib/jyt-link-maker-shipments"
+import { resolveShippingProviderForShipment } from "../../../../../lib/partner-courier-account"
 import {
   isSupportedCarrier,
-  resolveShippingProvider,
   shipmentRefFromFulfillment,
 } from "../../../../../modules/shipping-providers/resolver"
 import { bookMakerOrderLabelWorkflow, cancelMakerOrderLabelWorkflow } from "../../../../../workflows/jyt-link/maker-label"
@@ -90,7 +90,7 @@ export const GET = async (req: AuthenticatedMedusaRequest, res: MedusaResponse) 
     res.json({ label_url: stored?.label_url || "", tracking_number: shipment.shipment.awb, packing_slip: null })
     return
   }
-  const provider = await resolveShippingProvider(req.scope, carrier)
+  const provider = await resolveShippingProviderForShipment(req.scope, carrier, f.data)
   const label = await provider.getLabel(shipmentRefFromFulfillment(f.data))
   res.json({
     label_url: label.label_url || stored?.label_url || "",
