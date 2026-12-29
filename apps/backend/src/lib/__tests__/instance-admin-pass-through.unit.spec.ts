@@ -1,0 +1,41 @@
+import { isClosedToPartners, partnerAdminApiProxy, toAdminPath } from "../instance-admin-pass-through"
+
+describe("partner's own admin API on a dedicated store: what stays closed", () => {
+  const closed = (url: string, method = "GET", body?: unknown) => {
+    const path = toAdminPath(url)
+    return path === null || isClosedToPartners(path, method, body)
+  }
+  it("the closed folders, however the path is written", () => {
+    for (const url of [
+      "/partners/admin-api/users",
+      "/partners/admin-api//users",
+      "/partners/admin-api/./users",
+      "/partners/admin-api/%2e/users",
+      "/partners/admin-api/products/../users",
+      "/partners/admin-api/products/%2E%2e/users/u_1",
+      "/partners/admin-api/Users",
+      "/partners/admin-api/invites?x=1",
+    ]) expect({ url, closed: closed(url) }).toEqual({ url, closed: true })
+  })
+  it("cannot leave /admin", () => {
+    expect(toAdminPath("/partners/admin-api/../link/server")).toBeNull()
+    expect(toAdminPath("/partners/admin-api-x")).toBeNull()
+    expect(toAdminPath("/partners/admin-api@evil.example/")).toBeNull()
+  })
+  it("ordinary paths keep their query", () => {
+    expect(toAdminPath("/partners/admin-api/products?limit=5&q=a%20b")).toBe("/admin/products?limit=5&q=a%20b")
+    expect(closed("/partners/admin-api/products")).toBe(false)
+  })
+  it("secret keys cannot be made", () => {
+    expect(closed("/partners/admin-api/api-keys", "POST", { type: "secret" })).toBe(true)
+    expect(closed("/partners/admin-api/api-keys", "POST", { type: "publishable" })).toBe(false)
+  })
+  it("does not exist on JYT", async () => {
+    delete process.env.JYT_INSTANCE_PROFILE
+    const res: any = { status: jest.fn(() => res), json: jest.fn() }
+    const next = jest.fn()
+    await partnerAdminApiProxy({ originalUrl: "/partners/admin-api/products", headers: {} } as any, res, next)
+    expect(res.status).toHaveBeenCalledWith(404)
+    expect(next).not.toHaveBeenCalled()
+  })
+})

@@ -1,6 +1,7 @@
 import { defineLink } from "@medusajs/framework/utils"
 import PaymentSubmissionsModule from "../modules/payment_submissions"
 import InternalPaymentModule from "../modules/internal_payments"
+import { linkOff, OFF_LINK } from "../lib/instance-modules"
 
 /**
  * PaymentSubmission <-> InternalPayments — which payouts a payment pays.
@@ -17,7 +18,8 @@ import InternalPaymentModule from "../modules/internal_payments"
  * How much of the payment each payout takes is `payment_allocation` (#2523);
  * without a row there, the fold splits oldest-payout-first.
  */
-export default defineLink(
+// Skips itself on a store instance that leaves this module out (#3063).
+export default linkOff("internal_payments", "payment_submissions") ? OFF_LINK : defineLink(
   {
     linkable: PaymentSubmissionsModule.linkable.paymentSubmission,
     isList: true,

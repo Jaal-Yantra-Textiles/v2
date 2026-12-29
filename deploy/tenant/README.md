@@ -33,6 +33,28 @@ mirror already uses it.)
   (pgvector, as prod) and Valkey. Memory caps: 2 GB + 768 MB + 192 MB.
   Measured idle: ~850 MB in total.
 - `tenant.sh`: everything else, run from a laptop over SSH.
+- `new-secrets.sh`: writes a new store's `secrets.env` (run on the box by `create`).
+- `smoke-store.sh <image> [commit]`: does this image work as a store? Starts it
+  twice with an empty Postgres and Valkey, checks products, cart, customer
+  sign-in, and that the second start deletes nothing. Needs only docker.
+- `promote-store-image.sh <image@digest> <tag>`: puts a tag on that exact digest.
+
+## Which image a store runs
+There is one image for JYT and for every store. `JYT_INSTANCE_PROFILE=store`
+makes it start as a store (`apps/backend/src/lib/instance-modules.ts` lists what
+is then left out). On each push to main, `build-arm64.yml`:
+1. builds, pushes and signs the image: `latest-arm64`, JYT's own server uses it;
+2. in a separate job, runs `smoke-store.sh` on that digest. Only if it passes is
+   the digest also tagged **`store-stable-arm64`**, which `create` and `update`
+   use. If it fails, stores stay on the last good one and JYT is not affected.
+
+A newer push cancels a check that is still running; that commit is then never
+tagged and the next one is tried.
+
+The build commit and time are in the image (`JYT_BUILD_COMMIT`,
+`JYT_BUILD_TIME`). The server reports them to JYT over the link, and the
+partner reads them in Settings → Dedicated server. Stores do not update
+themselves: somebody runs `update`.
 
 ## Commands
 ```bash
@@ -41,11 +63,23 @@ export TENANT_BOX=ubuntu@<public ip>   # required: no default
 ./tenant.sh create <slug> <public-host>               # files, secrets, start, wait healthy
 ./tenant.sh seed   <slug> <admin-email>               # admin login + publishable key
 ./tenant.sh status [slug]
-./tenant.sh update <slug> [image]                     # pull + recreate (short downtime)
+./tenant.sh update <slug> [image]                     # backup, new image, back to the old one if it is not healthy
 ./tenant.sh pause  <slug>   /  resume <slug>
 ./tenant.sh backup <slug>                             # pg_dump into the tenant's backups/
 ./tenant.sh destroy <slug> --yes                      # backup, remove containers + volumes, archive dir
 ```
+`update`, step by step: pull, dump the database into `backups/` (and check the
+dump is complete), write the running digest to `previous-image`, start the new
+digest, wait until healthy. Not healthy: it starts the previous digest again and
+exits non-zero. The database is not rolled back by itself: the older image
+runs on the newer tables; the dump is there if that is not enough. It refuses
+when the image is pinned in a `compose.override.yml`: remove the pin first.
+
+Links: a store always starts with the SAFE link command (`pnpm predeploy`).
+Never run `--execute-all-links` / `predeploy:force` on a store: it deletes the
+link tables of every module the store leaves out. Images built before this
+change still did that on boot, so keep `RUN_MIGRATIONS_ON_BOOT=0` for those.
+
 Each tenant is compose project `jyt-t-<slug>` in `/opt/tenants/<slug>`:
 - `.env` (port, Postgres password, image)
 - `secrets.env` (raw)
@@ -55,7 +89,7 @@ Each tenant is compose project `jyt-t-<slug>` in `/opt/tenants/<slug>`:
 All are mode 600 / dir 700.
 
 ## What a new tenant has, and what it does not
-- **Store profile** (`JYT_INSTANCE_PROFILE=store`, PR #3044): the JYT network's jobs, event handlers and routes are switched off. Every module stays registered (a missing module crashes boot through its links), so those tables just stay empty.
+- **Store profile** (`JYT_INSTANCE_PROFILE=store`): the JYT network's jobs, event handlers, routes, modules and links are left out. A brand-new store has no maker tables at all; one made earlier keeps the ones it has, empty.
 - **Secrets generated on the box:** JWT, cookie, encryption key, Postgres password.
 - **Placeholders, so the prod config boots:** Stripe, S3 (until the tenant's storage key is added: see File storage), and the three email providers (Resend, Mailjet, Maileroo refuse to boot without a key). With these:
   - uploads do not work

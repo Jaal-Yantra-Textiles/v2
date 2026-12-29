@@ -8,12 +8,10 @@
  *   makers, estimates, inventory orders, purchases, payouts, JYT billing, CRM,
  *   ads, visual flows…) stays on shared JYT and is switched OFF here.
  *
- * "Off" means the work does not run, not that the module is missing. Every
- * module stays registered on purpose: Medusa's `defineLink` throws
- * "Service X was not found" at boot when either side of a link is not
- * loaded, and 107 links tie the two halves together. A switched-off feature's
- * tables simply stay empty, and a kept screen that also reads one (an order
- * listing its production runs) gets an empty list rather than a crash.
+ * Two steps make a store. This file switches the WORK off (jobs, subscribers,
+ * routes). `instance-modules.ts` then leaves the maker-side MODULES out of the
+ * process altogether; every link file that touches one of them skips itself
+ * there, because `defineLink` throws at boot when either side is not loaded.
  *
  * The profile is read on every call (not at import), so a test can flip it.
  */
@@ -169,4 +167,20 @@ export function storeInstanceRouteGuard(
     return
   }
   next()
+}
+
+/**
+ * #3063: the middleware list a store instance registers. Entries
+ * for the JYT network's routes are dropped (their routes answer 404 here
+ * anyway), except the guard itself. JYT gets the list unchanged.
+ */
+export function middlewaresForThisInstance<T extends { matcher?: unknown; middlewares?: unknown }>(
+  routes: T[]
+): T[] {
+  if (!isStoreInstance()) return routes
+  return routes.filter((route) => {
+    if (typeof route.matcher !== "string") return true
+    if (!isNetworkRoute(route.matcher)) return true
+    return false
+  })
 }

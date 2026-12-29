@@ -22,7 +22,7 @@ x-logging: &logging
 
 services:
   app:
-    image: ${JYT_IMAGE:-ghcr.io/jaal-yantra-textiles/v2:latest-arm64}
+    image: ${JYT_IMAGE:-ghcr.io/jaal-yantra-textiles/v2:store-stable-arm64}
     restart: unless-stopped
     env_file:
       - path: ./secrets.env
