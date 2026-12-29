@@ -1,6 +1,6 @@
 {
   "name": "jyt-commerce-api",
-  "version": "13.203.2",
+  "version": "13.204.0",
   "private": true,
   "workspaces": [
     "apps/analytics",

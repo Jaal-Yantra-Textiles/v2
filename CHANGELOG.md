@@ -1,3 +1,16 @@
+# [13.204.0](https://github.com/Jaal-Yantra-Textiles/v2/compare/v13.203.2...v13.204.0) (2026-12-29)
+
+
+### Bug Fixes
+
+* **payments:** a claim on an inventory order is at most what was received ([#1712](https://github.com/Jaal-Yantra-Textiles/v2/issues/1712)) ([#3176](https://github.com/Jaal-Yantra-Textiles/v2/issues/3176)) ([02045c6](https://github.com/Jaal-Yantra-Textiles/v2/commit/02045c6dc002f8980eab1d0889d6204d555ffa2b))
+* **test:** backend build is red on main since [#3176](https://github.com/Jaal-Yantra-Textiles/v2/issues/3176) ([#3180](https://github.com/Jaal-Yantra-Textiles/v2/issues/3180)) ([8593037](https://github.com/Jaal-Yantra-Textiles/v2/commit/859303769d7edae479528352ebec1ef7b3e80596)), closes [#1712](https://github.com/Jaal-Yantra-Textiles/v2/issues/1712) [#2274](https://github.com/Jaal-Yantra-Textiles/v2/issues/2274)
+
+
+### Features
+
+* **runs:** last step finishes a run, a count completes it; idle runs reminded every 3 days ([#2274](https://github.com/Jaal-Yantra-Textiles/v2/issues/2274), [#1232](https://github.com/Jaal-Yantra-Textiles/v2/issues/1232)) ([#3177](https://github.com/Jaal-Yantra-Textiles/v2/issues/3177)) ([a010d47](https://github.com/Jaal-Yantra-Textiles/v2/commit/a010d47d74d14e966abb9e771839ad2ae650b02c))
+
 ## [13.203.2](https://github.com/Jaal-Yantra-Textiles/v2/compare/v13.203.1...v13.203.2) (2026-12-28)
 
 
