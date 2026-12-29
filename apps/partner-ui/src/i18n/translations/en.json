@@ -5890,7 +5890,10 @@
       "agreed": "Agreed pay",
       "estimate": "Estimated pay",
       "unset": "Price not set yet",
-      "range": "{{low}} to {{high}}"
+      "range": "{{low}} – {{high}}",
+      "from": "From {{amount}}",
+      "upTo": "Up to {{amount}}",
+      "basis": "{{basis}}. The final price is not agreed yet."
     },
     "orderPayout": {
       "total": "You receive",

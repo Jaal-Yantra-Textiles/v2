@@ -13,6 +13,8 @@ export type ExpectedPay = {
   amount: number
   /** Set when the evidence is a range; `amount` is then its low end. */
   amount_max?: number | null
+  /** `amount` is the most it can come to (the top of the maker's own rate). */
+  amount_is_max?: boolean | null
   currency_code: string
   basis_text?: string | null
 }
@@ -25,8 +27,10 @@ type PayRow = {
 
 export type PayView = {
   kind: "agreed" | "estimate" | "unset"
-  low: string | null
+  amount: string | null
+  /** The other end of a range. */
   high: string | null
+  upTo: boolean
   basis: string | null
 }
 
@@ -34,12 +38,14 @@ export const payView = (row: PayRow | null | undefined): PayView | null => {
   const pay = row?.expected_pay
   if (pay && Number(pay.amount) > 0) {
     const max = Number(pay.amount_max)
+    const upTo = !!pay.amount_is_max
     return {
       kind: pay.kind === "agreed" ? "agreed" : "estimate",
-      low: money(pay.amount, pay.currency_code),
-      high: max > Number(pay.amount) ? money(max, pay.currency_code) : null,
+      amount: money(pay.amount, pay.currency_code),
+      upTo,
+      high: !upTo && max > Number(pay.amount) ? money(max, pay.currency_code) : null,
       basis: pay.basis_text?.trim() || null,
     }
   }
-  return row?.price_unset ? { kind: "unset", low: null, high: null, basis: null } : null
+  return row?.price_unset ? { kind: "unset", amount: null, high: null, upTo: false, basis: null } : null
 }

@@ -10,8 +10,14 @@ const LABEL = {
   unset: "partner.expectedPay.unset",
 } as const
 
-const amountOf = (t: TFunction, pay: PayView) =>
-  pay.high ? t("partner.expectedPay.range", { low: pay.low, high: pay.high }) : pay.low
+/** `narrow`: one figure, for a table cell. */
+const amountOf = (t: TFunction, pay: PayView, narrow = false) => {
+  if (pay.upTo) return t("partner.expectedPay.upTo", { amount: pay.amount })
+  if (!pay.high) return pay.amount
+  return narrow
+    ? t("partner.expectedPay.from", { amount: pay.amount })
+    : t("partner.expectedPay.range", { low: pay.amount, high: pay.high })
+}
 
 /** On the job: the figure, and one small line on where it comes from. */
 export const ExpectedPayLine = ({ row }: { row: Parameters<typeof payView>[0] }) => {
@@ -25,7 +31,7 @@ export const ExpectedPayLine = ({ row }: { row: Parameters<typeof payView>[0] })
       </Text>
       {pay.basis ? (
         <Text size="xsmall" className="text-ui-fg-subtle">
-          {pay.basis}
+          {pay.kind === "estimate" ? t("partner.expectedPay.basis", { basis: pay.basis }) : pay.basis}
         </Text>
       ) : null}
     </div>
@@ -41,7 +47,7 @@ export const ExpectedPayCell = ({ pay }: { pay: PayView }) => {
         <span className="text-ui-fg-muted truncate">{t(LABEL.unset)}</span>
       ) : (
         <>
-          <span className="truncate">{amountOf(t, pay)}</span>
+          <span className="truncate">{amountOf(t, pay, true)}</span>
           <span className="txt-compact-xsmall text-ui-fg-subtle truncate">{t(LABEL[pay.kind])}</span>
         </>
       )}

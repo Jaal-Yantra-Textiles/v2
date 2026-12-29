@@ -22491,9 +22491,26 @@
             },
             "range": {
               "type": "string"
+            },
+            "from": {
+              "type": "string"
+            },
+            "upTo": {
+              "type": "string"
+            },
+            "basis": {
+              "type": "string"
             }
           },
-          "required": ["agreed", "estimate", "unset", "range"],
+          "required": [
+            "agreed",
+            "estimate",
+            "unset",
+            "range",
+            "from",
+            "upTo",
+            "basis"
+          ],
           "additionalProperties": false
         },
         "orderPayout": {
