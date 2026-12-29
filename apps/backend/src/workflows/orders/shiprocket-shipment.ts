@@ -52,6 +52,7 @@ import {
   nonEmptyCode,
   resolveVariantHsCode,
 } from "../../modules/shipping-providers/hs-code-resolution"
+import { isBeingBooked } from "../../lib/india-post/store-parcel"
 
 /**
  * #404 (#31) PR-B — generate a Shiprocket shipment (forward order → AWB → label)
@@ -394,6 +395,7 @@ export const ORDER_SHIPMENT_FIELDS = [
   "fulfillments.id",
   "fulfillments.location_id",
   "fulfillments.data",
+  "fulfillments.canceled_at",
   // What is actually in the box. Must be named explicitly — the default order
   // payload returns `fulfillments.items` EMPTY, so the shipment silently
   // declared every line of the order instead.
@@ -425,6 +427,13 @@ export async function createShiprocketShipmentForFulfillment(
     throw new MedusaError(
       MedusaError.Types.NOT_FOUND,
       `Fulfillment ${input.fulfillmentId} not found on order ${input.orderId}`
+    )
+  }
+
+  if (isBeingBooked(fulfillment)) {
+    throw new MedusaError(
+      MedusaError.Types.NOT_ALLOWED,
+      "JYT's team is booking this parcel with India Post. Cancel this fulfilment first to send it another way."
     )
   }
 

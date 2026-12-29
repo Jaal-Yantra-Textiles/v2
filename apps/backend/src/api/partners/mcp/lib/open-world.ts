@@ -11,6 +11,7 @@ export const PARTNER_OPEN_WORLD_TOOLS: ReadonlySet<string> = new Set([
   // Couriers
   "list_order_courier_rates",
   "get_inventory_order_shiprocket_rates",
+  "get_inventory_order_india_post_price",
   "get_inventory_order_fulfillment_rates",
   "check_quote_readiness",
   "book_order_label",

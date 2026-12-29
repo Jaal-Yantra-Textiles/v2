@@ -2232,7 +2232,7 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
   {
     name: "create_order_fulfillment",
     description:
-      "Create a fulfillment for an order (pick items to fulfill from a location). Body follows the fulfillment route (items, location_id, …). Sensitive.",
+      "Create a fulfillment for an order (pick items to fulfill from a location). Body follows the fulfillment route (items, location_id, …). An order that goes by India Post is not booked by this: JYT books it by hand and adds the tracking number, so tell the partner to wait. Sensitive.",
     method: "POST",
     path: "/partners/orders/:id/fulfillments",
     pathParams: ["id"],
@@ -4252,6 +4252,28 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
       },
       ["orderId"]
     ),
+  },
+  {
+    name: "get_inventory_order_india_post_price",
+    description:
+      "What India Post charges to collect this inventory order's parcel at the door and take it to the delivery place. " +
+      "state 'priced' has the price in rupees; 'not_offered' has the reason; 'unknown' means it could not be asked, so never guess a price. Read.",
+    method: "GET",
+    path: "/partners/inventory-orders/:orderId/india-post-price",
+    pathParams: ["orderId"],
+    queryParams: ["weight_grams", "length", "breadth", "height", "from_location_id"],
+    inputSchema: obj(
+      {
+        orderId: STR("Inventory order id."),
+        weight_grams: NUM("Packed weight in grams."),
+        length: NUM("Box length in cm."),
+        breadth: NUM("Box width in cm."),
+        height: NUM("Box height in cm."),
+        from_location_id: STR("Which of the partner's places it leaves from, when not the usual one."),
+      },
+      ["orderId", "weight_grams", "length", "breadth", "height"]
+    ),
+    nextSteps: ["create_inventory_order_shipment"],
   },
   {
     name: "get_inventory_order_fulfillment_rates",

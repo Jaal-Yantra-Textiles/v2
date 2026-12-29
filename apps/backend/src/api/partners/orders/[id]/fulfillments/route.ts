@@ -1,5 +1,5 @@
 import { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/http"
-import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
+import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
 import { createOrderFulfillmentWorkflow } from "@medusajs/medusa/core-flows"
 import {
   assertNotWorkOrder,
@@ -41,17 +41,24 @@ export const POST = async (
     }
   }
 
-  const { result } = await createOrderFulfillmentWorkflow(req.scope).run({
-    input: {
-      order_id: req.params.id,
-      items: body.items,
-      no_notification: body.no_notification,
-      location_id: body.location_id,
-      ...(shippingOptionId ? { shipping_option_id: shippingOptionId } : {}),
-      metadata: body.metadata,
-      additional_data: body.additional_data,
-    },
-  })
+  // One at a time: core checks what is left to send before it writes, so two
+  // taps at once made two parcels, each with its own courier booking.
+  const { result } = await req.scope.resolve(Modules.LOCKING).execute(
+    `order-fulfillment:${req.params.id}`,
+    () =>
+      createOrderFulfillmentWorkflow(req.scope).run({
+        input: {
+          order_id: req.params.id,
+          items: body.items,
+          no_notification: body.no_notification,
+          location_id: body.location_id,
+          ...(shippingOptionId ? { shipping_option_id: shippingOptionId } : {}),
+          metadata: body.metadata,
+          additional_data: body.additional_data,
+        },
+      }),
+    { timeout: 30 }
+  )
 
   res.json({ order: result })
 }

@@ -1010,6 +1010,7 @@
   "CourierBooking (modules/fullfilled_orders/models/courier_booking.ts)": {
     "file": "modules/fullfilled_orders/models/courier_booking.ts",
     "fields": [
+      "approved_by",
       "article_number",
       "booker",
       "booking_day",
@@ -1036,6 +1037,7 @@
       "pickup_date",
       "price_paise",
       "production_run_id",
+      "quoted_paise",
       "requested_by",
       "started_at",
       "status",
@@ -2135,6 +2137,19 @@
       "subject",
       "text_body",
       "to_addresses",
+      "updated_at"
+    ]
+  },
+  "IndiaPostNumber (modules/fullfilled_orders/models/india_post_number.ts)": {
+    "file": "modules/fullfilled_orders/models/india_post_number.ts",
+    "fields": [
+      "courier_booking_id",
+      "created_at",
+      "deleted_at",
+      "id",
+      "number",
+      "prefix",
+      "serial",
       "updated_at"
     ]
   },

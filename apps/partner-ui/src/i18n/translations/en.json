@@ -3992,6 +3992,8 @@
       "bookingPendingNote": "We're booking this with {{carrier}}. The AWB and label will appear here.",
       "indiaPost": {
         "waiting": "Waiting for JYT to confirm",
+        "beingBooked": "Being booked",
+        "beingBookedNote": "JYT books this parcel with India Post. The tracking number shows here once it is booked. Keep the parcel packed.",
         "waitingNote": "It isn't booked yet, so please wait. We'll message you when it's time to print and pack.",
         "pickupDate": "Pickup date",
         "pickupHint": "The postman collects it from you between {{window}}.",

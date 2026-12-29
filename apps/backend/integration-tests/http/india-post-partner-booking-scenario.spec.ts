@@ -337,7 +337,7 @@ setupSharedTestSuite(() => {
 
   /* ------------------------------------------------------- finished pieces */
 
-  const run = async (who: Partner) => {
+  const run = async (who: Awaited<ReturnType<typeof partner>>) => {
     const home = await location("Maker home", who.id)
     const design = await api.post(
       "/admin/designs",
@@ -354,7 +354,7 @@ setupSharedTestSuite(() => {
     await api.post(`/admin/production-runs/${id}/send-to`, { kind: "location", location_id: to }, admin)
     return { id, home }
   }
-  const move = (who: Partner, r: { id: string; home: string }, body: any = {}) =>
+  const move = (who: Awaited<ReturnType<typeof partner>>, r: { id: string; home: string }, body: any = {}) =>
     fail(
       api.post(
         `/partners/production-runs/${r.id}/transfers`,

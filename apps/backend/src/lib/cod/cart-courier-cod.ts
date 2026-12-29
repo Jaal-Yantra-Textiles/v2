@@ -1,5 +1,6 @@
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 
+import { INDIA_POST_STORE_PROVIDER } from "../india-post/store-parcel"
 import { PAYMENT_SCHEDULE_MODULE } from "../../modules/payment_schedule"
 import {
   type CourierCodDecision,
@@ -81,13 +82,15 @@ export async function evaluateCartCourierCod(
     ...new Set<string>(methods.map((m: any) => m?.shipping_option_id).filter(Boolean)),
   ]
   const typeByOption = new Map<string, string>()
+  let prepaid_only = false
   if (optionIds.length) {
     const { data: options } = await query.graph({
       entity: "shipping_option",
-      fields: ["id", "service_zone.fulfillment_set.type"],
+      fields: ["id", "provider_id", "service_zone.fulfillment_set.type"],
       filters: { id: optionIds },
     })
     for (const o of options ?? []) {
+      if (o?.provider_id === INDIA_POST_STORE_PROVIDER) prepaid_only = true
       typeByOption.set(o.id, String(o?.service_zone?.fulfillment_set?.type ?? ""))
     }
   }
@@ -142,6 +145,7 @@ export async function evaluateCartCourierCod(
     has_payment_schedule,
     delhivery_cod: true,
     max_total,
+    prepaid_only,
   })
   if (!pre.allowed) return { ...base, decision: pre }
 

@@ -6622,7 +6622,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
   {
     name: "create_order_fulfillment",
     description:
-      "Fulfil items on an order — creates a fulfillment for the given line items at a stock location. Sensitive: requires confirm:true. Call get_order first to read the line item ids and quantities.",
+      "Fulfil items on an order — creates a fulfillment for the given line items at a stock location. A shopper's order on an India Post option is NOT booked by this: the team is emailed to book it by hand, not on the contract account. Sensitive: requires confirm:true. Call get_order first to read the line item ids and quantities.",
     method: "POST",
     path: "/admin/orders/:id/fulfillments",
     pathParams: ["id"],

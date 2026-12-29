@@ -11,6 +11,7 @@ import {
 import { DelhiveryClient, DelhiveryOptions } from "./client"
 import { delhiveryWarehouseNameForLocation } from "./warehouse-name"
 import { declaredValueForShipment } from "./declared-value"
+import { bracketGrams } from "../../../lib/parcel-estimate"
 import { assertShipmentBookable, indianMobile, parcelFromMetadata } from "../../../lib/shipment-preflight"
 import {
   codCollectable,
@@ -281,14 +282,7 @@ class DelhiveryFulfillmentService extends AbstractFulfillmentProviderService {
       }
 
       // Fallback: quantity-based bracket estimation (same logic as createFulfillment)
-      if (!hasActualWeight) {
-        if (totalQuantity <= 1) totalWeight = 400
-        else if (totalQuantity <= 2) totalWeight = 800
-        else if (totalQuantity <= 3) totalWeight = 1200
-        else if (totalQuantity <= 5) totalWeight = 2000
-        else if (totalQuantity <= 10) totalWeight = 3500
-        else totalWeight = totalQuantity * 500
-      }
+      if (!hasActualWeight) totalWeight = bracketGrams(totalQuantity)
 
       const lane = { origin_pin: originPin, destination_pin: destPin, weight: totalWeight || 400 }
       const jytClient = this.client
@@ -405,19 +399,7 @@ class DelhiveryFulfillmentService extends AbstractFulfillmentProviderService {
       // For textiles, a typical single garment is ~400g. We use bracket-based
       // estimation so we don't overpay (e.g. 1 light item shouldn't be 500g).
       if (!hasActualWeight) {
-        // Quantity-based weight brackets (grams)
-        //   1 item  → 400g  (light garment / dupatta)
-        //   2 items → 800g  (two garments fit in 0.5-1kg slab)
-        //   3 items → 1200g (1-2kg slab)
-        //   4-5     → 2000g (2kg slab)
-        //   6-10    → 3500g (2-5kg slab)
-        //   11+     → 500g per item (bulk)
-        if (totalQuantity <= 1) totalWeight = 400
-        else if (totalQuantity <= 2) totalWeight = 800
-        else if (totalQuantity <= 3) totalWeight = 1200
-        else if (totalQuantity <= 5) totalWeight = 2000
-        else if (totalQuantity <= 10) totalWeight = 3500
-        else totalWeight = totalQuantity * 500
+        totalWeight = bracketGrams(totalQuantity)
 
         // Default dimensions for textile packaging when not set on variant
         if (!maxLength) maxLength = 30

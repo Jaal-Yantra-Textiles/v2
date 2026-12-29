@@ -4,6 +4,7 @@ import { parseFlatFallbackAmounts } from "./src/modules/shipping-providers/shipr
 import { SOCIALS_MODULE } from "./src/modules/socials"
 import { ENCRYPTION_MODULE } from "./src/modules/encryption"
 import { authModuleConfig } from "./src/lib/auth/auth-module-config"
+import { indiaPostStoreProviderOptions } from "./src/lib/india-post/store-parcel"
 
 loadEnv(process.env.NODE_ENV || 'development', process.cwd())
 
@@ -713,6 +714,15 @@ module.exports = defineConfig({
                           api_token: process.env.DELHIVERY_API_TOKEN,
                           sandbox: process.env.DELHIVERY_SANDBOX === "true",
                         },
+                      },
+                    ]
+                  : []),
+                ...(indiaPostStoreProviderOptions()
+                  ? [
+                      {
+                        resolve: "./src/modules/shipping-providers/india-post",
+                        id: "india-post",
+                        options: {},
                       },
                     ]
                   : []),

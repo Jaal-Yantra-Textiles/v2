@@ -15011,6 +15011,12 @@
                 "waiting": {
                   "type": "string"
                 },
+                "beingBooked": {
+                  "type": "string"
+                },
+                "beingBookedNote": {
+                  "type": "string"
+                },
                 "waitingNote": {
                   "type": "string"
                 },
@@ -15086,6 +15092,8 @@
               },
               "required": [
                 "waiting",
+                "beingBooked",
+                "beingBookedNote",
                 "waitingNote",
                 "pickupDate",
                 "pickupHint",

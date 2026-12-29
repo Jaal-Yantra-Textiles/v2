@@ -39,6 +39,7 @@ export type CourierCodReason =
   | "design_order"
   | "payment_schedule"
   | "over_cap"
+  | "prepaid_only"
   | "pin_no_cod"
   | "pin_unknown"
 
@@ -94,6 +95,8 @@ export function decideCourierCod(input: {
   /** Delhivery's COD flag for the PIN. null = could not ask / no answer. */
   delhivery_cod: boolean | null
   max_total: number | null
+  /** The chosen courier can't collect cash (India Post). */
+  prepaid_only?: boolean
 }): CourierCodDecision {
   const max_total = input.max_total
   const no = (reason: CourierCodReason): CourierCodDecision => ({
@@ -103,6 +106,7 @@ export function decideCourierCod(input: {
   })
 
   if (max_total == null) return no("disabled")
+  if (input.prepaid_only) return no("prepaid_only")
   if (String(input.country_code ?? "").trim().toLowerCase() !== "in") return no("not_india")
   if (String(input.currency_code ?? "").trim().toLowerCase() !== "inr") return no("not_inr")
   if (input.is_design_order) return no("design_order")
@@ -127,6 +131,8 @@ export function courierCodRefusalMessage(d: CourierCodDecision): string {
       return d.max_total != null
         ? `Cash on delivery is available on orders up to ₹${d.max_total.toLocaleString("en-IN")}. Please pay online.`
         : "Cash on delivery isn't available for this order. Please pay online."
+    case "prepaid_only":
+      return "India Post can't collect cash. Please pay online, or choose another delivery option."
     case "pin_no_cod":
       return "Cash on delivery isn't available for this PIN code. Please pay online."
     case "pin_unknown":

@@ -7,6 +7,7 @@ import { authModuleConfig } from "./src/lib/auth/auth-module-config"
 import { s3FileProviderOptions } from "./src/lib/file-storage-config"
 import { payuProviderOptions } from "./src/lib/payu-provider-config"
 import { delhiveryProviderOptions } from "./src/lib/delhivery-provider-config"
+import { indiaPostStoreProviderOptions } from "./src/lib/india-post/store-parcel"
 
 loadEnv(process.env.NODE_ENV || 'development', process.cwd())
 
@@ -517,6 +518,17 @@ module.exports = defineConfig({
                   resolve: "./src/modules/shipping-providers/delhivery",
                   id: "delhivery",
                   options: delhiveryProviderOptions(),
+                },
+              ]
+            : []),
+          // Prices only, through our relay, and never on a dedicated instance:
+          // see src/lib/india-post/store-parcel.ts.
+          ...(indiaPostStoreProviderOptions()
+            ? [
+                {
+                  resolve: "./src/modules/shipping-providers/india-post",
+                  id: "india-post",
+                  options: {},
                 },
               ]
             : []),
