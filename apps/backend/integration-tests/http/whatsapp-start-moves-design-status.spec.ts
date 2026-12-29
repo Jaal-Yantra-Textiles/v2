@@ -151,8 +151,8 @@ setupSharedTestSuite(() => {
 
       const second = await tapStart(run.id)
       const after = await readBack(run.id, design.id)
-      // The policy refuses a second start; the handler reports it as `error`.
-      expect((second as any).error).toMatch(/already been started/i)
+      // The old button is answered with where the job stands, and starts nothing (#1232).
+      expect(second).toMatchObject({ handled: true, action: "stale_button", runId: run.id })
       expect(new Date(after.started_at).getTime()).toBe(new Date(first.started_at).getTime())
     })
   })

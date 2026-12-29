@@ -18,6 +18,7 @@ import { acceptProductionRunWorkflow } from "./accept-production-run"
 import { loadReminderState, persistReminderState } from "./reminder-state"
 import { reminderPauseOf } from "./lib/reminder-pause"
 import { findRunBundle } from "./lib/run-bundle"
+import { isWaitingToStart } from "./lib/final-start-reminder"
 import {
   bundleRemindedRecently,
   decideIdleReminder,
@@ -443,6 +444,15 @@ const processReminderStep = createStep(
       nextStatus = decision.nextStatus
       tellStaff = decision.tellStaff
     } else {
+      // As above: started, cancelled or moved since the flow listed it.
+      if (input.reminder_kind === "not_started" && !isWaitingToStart(run, partnerId)) {
+        return new StepResponse<EmitStepResult>({
+          action: "skipped",
+          event: eventName,
+          reminder_count: state.reminder_count,
+          reason: "not_waiting_to_start",
+        })
+      }
       const decision = decideReminderAction(state, input.reminder_kind as "assignment_pending" | "not_started")
       action = decision.action
       nextCount = decision.nextCount
@@ -634,6 +644,22 @@ const processReminderStep = createStep(
           reminder_count: nextCount,
         },
       },
+      // #1232 — accepted, reminded twice, never started: one final reminder,
+      // then nothing more (`escalated` is terminal for this rule). Runs that
+      // were escalated before this shipped never come through here.
+      ...(input.reminder_kind === "not_started"
+        ? [
+            {
+              name: "production_run.reminder_final",
+              data: {
+                production_run_id: input.production_run_id,
+                partner_id: partnerId,
+                design_id: input.design_id ?? null,
+                reminder_kind: input.reminder_kind,
+              },
+            },
+          ]
+        : []),
     ])
     await persistReminderState(
       service,

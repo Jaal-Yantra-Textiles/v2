@@ -10,6 +10,7 @@ import { evenSplit, formatSizeSplit, type SizeSplitLine } from "./bundle-size-sp
 import {
   classifyPartnerReminderKind,
   findRunBundle,
+  orderNumber,
   type PartnerReminderKind,
 } from "../../production-runs/lib/run-bundle"
 import {
@@ -61,7 +62,7 @@ export async function notifyPartnerOfWorkOrder(
       sizes: runSizeSplitText(r),
     }))
 
-  const orderRef = await orderRefOf(query, input.work_order_id)
+  const orderRef = await orderNumber(container, input.work_order_id)
 
   return sendPartnerText(container, {
     partner_id: input.partner_id,
@@ -110,23 +111,6 @@ const designNames = async (query: any, runs: any[]): Promise<Map<string, string>
   return new Map<string, string>(
     (designs ?? []).map((d: any) => [String(d.id), String(d.name || "").trim()])
   )
-}
-
-/** The number the partner sees on the order in the app. */
-const orderRefOf = async (query: any, workOrderId: string): Promise<string> => {
-  try {
-    const { data: orders } = await query.graph({
-      entity: "order",
-      fields: ["id", "display_id"],
-      filters: { id: workOrderId },
-    })
-    if (orders?.[0]?.display_id) {
-      return String(orders[0].display_id)
-    }
-  } catch {
-    // The short id is a fine reference; the number is a nicety.
-  }
-  return String(workOrderId).slice(-6).toUpperCase()
 }
 
 /** One bundle reminder per (work order, kind, day). */
@@ -189,7 +173,7 @@ export async function remindPartnerOfWorkOrder(
       days: Math.max(1, Math.floor((now.getTime() - at) / 86_400_000)),
     }
   })
-  const orderRef = await orderRefOf(query, bundle.work_order_id)
+  const orderRef = await orderNumber(container, bundle.work_order_id)
 
   const outcome = await sendPartnerText(container, {
     partner_id: input.partner_id,
