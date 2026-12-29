@@ -392,7 +392,8 @@ export async function uncreditDeposit(container: MedusaContainer, depositId: str
   })
 }
 
-async function creditedDepositOfOrder(container: MedusaContainer, orderId: string): Promise<any | null> {
+/** The deposit that was taken off this order, or null. */
+export async function creditedDepositOfOrder(container: MedusaContainer, orderId: string): Promise<any | null> {
   const service = container.resolve(PARTNER_QUOTE_MODULE, { allowUnregistered: true }) as any
   if (!orderId || !service) return null
   const { data } = await graph(container).graph({ entity: "order_cart", fields: ["cart_id"], filters: { order_id: orderId } })

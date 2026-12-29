@@ -6,6 +6,8 @@ import {
 } from "@medusajs/framework/workflows-sdk"
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
 
+import { confirmedHandmadeShawls } from "../../modules/in-gst-tax/lib/handmade"
+
 /**
  * Roadmap item 5 follow-up — classify a product into the JYT-managed
  * "textile_over_2500" product_type based on its maximum INR variant
@@ -62,12 +64,14 @@ export const isFabricHsCode = (hsCode: string | null | undefined): boolean => {
 /**
  * The 18% class applies ABOVE ₹2,500 — "5% ≤ ₹2,500/piece, 18% above"
  * (seed-in-textile-tax-class.ts). It used to fire at exactly ₹2,500.
+ * A shawl staff marked as handmade is 5% at any price, like fabric.
  */
 export const shouldAssignOver2500 = (
   maxInr: number | null,
-  hsCode: string | null | undefined
+  hsCode: string | null | undefined,
+  handmadeShawl = false
 ): boolean => {
-  if (isFabricHsCode(hsCode)) return false
+  if (isFabricHsCode(hsCode) || handmadeShawl) return false
   return maxInr !== null && maxInr > IN_TEXTILE_THRESHOLD_INR
 }
 
@@ -198,7 +202,11 @@ const classifyProductStep = createStep(
     }
 
     const maxInr = await getMaxInrPrice(container, input.product_id)
-    const shouldAssign = shouldAssignOver2500(maxInr, product.hs_code)
+    const handmade = await confirmedHandmadeShawls(
+      container.resolve(ContainerRegistrationKeys.PG_CONNECTION),
+      [input.product_id]
+    )
+    const shouldAssign = shouldAssignOver2500(maxInr, product.hs_code, handmade.has(input.product_id))
     const desiredTypeId = shouldAssign ? overId : null
 
     if (desiredTypeId === prevTypeId) {
@@ -222,7 +230,7 @@ const classifyProductStep = createStep(
         reason:
           (desiredTypeId
             ? `WOULD assign — max INR price ${maxInr} > ${IN_TEXTILE_THRESHOLD_INR}`
-            : `WOULD clear — max INR price ${maxInr ?? "none"} ≤ ${IN_TEXTILE_THRESHOLD_INR} or fabric HS ${product.hs_code ?? "none"}`),
+            : `WOULD clear — max INR price ${maxInr ?? "none"} ≤ ${IN_TEXTILE_THRESHOLD_INR} or fabric HS ${product.hs_code ?? "none"}, or a handmade shawl`),
         max_inr_price: maxInr,
         new_type_id: desiredTypeId,
         prev_type_id: prevTypeId,
@@ -238,7 +246,7 @@ const classifyProductStep = createStep(
       decision: desiredTypeId ? "assigned" : "cleared",
       reason: desiredTypeId
         ? `Max INR price ${maxInr} > ${IN_TEXTILE_THRESHOLD_INR} threshold`
-        : `Max INR price ${maxInr ?? "none"} ≤ ${IN_TEXTILE_THRESHOLD_INR} threshold, or fabric HS code ${product.hs_code ?? "none"}`,
+        : `Max INR price ${maxInr ?? "none"} ≤ ${IN_TEXTILE_THRESHOLD_INR} threshold, or fabric HS code ${product.hs_code ?? "none"}, or a handmade shawl`,
       max_inr_price: maxInr,
       new_type_id: desiredTypeId,
       prev_type_id: prevTypeId,

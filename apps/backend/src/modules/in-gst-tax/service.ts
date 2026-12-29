@@ -1,6 +1,7 @@
 import type { ITaxProvider, Logger, TaxTypes } from "@medusajs/framework/types"
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 
+import { confirmedHandmadeShawls } from "./lib/handmade"
 import {
   decideInGstSlab,
   IN_GST_HIGH_RATE,
@@ -35,6 +36,8 @@ import {
  * adjustment / product rows by id (cart lines `cali_…`, order lines
  * `ordli_…`). A line with no row (a quote's synthesized line) falls back to:
  * no discount, inclusive when the currency is INR, no HS code.
+ *
+ * The handmade-shawl mark is read by product id, so a quote gets it too.
  */
 
 /** The 18% rate the old classifier tag pointed at — superseded by this rule. */
@@ -76,6 +79,7 @@ export default class InGstTaxProvider implements ITaxProvider {
     _context: TaxTypes.TaxCalculationContext
   ): Promise<(TaxTypes.ItemTaxLineDTO | TaxTypes.ShippingTaxLineDTO)[]> {
     const facts = await this.loadFacts(itemLines)
+    const handmade = await this.handmadeAmong(itemLines.map((l) => l.line_item.product_id))
     const out: (TaxTypes.ItemTaxLineDTO | TaxTypes.ShippingTaxLineDTO)[] = []
     const goodsRates: number[] = []
 
@@ -105,6 +109,7 @@ export default class InGstTaxProvider implements ITaxProvider {
         line_discount: f?.discount ?? 0,
         is_tax_inclusive: f?.is_tax_inclusive ?? true,
         hs_code: f?.hs_code ?? null,
+        handmade_shawl: handmade.has(item.product_id),
       })
       goodsRates.push(decision.rate)
       out.push(this.itemLine(l, decision.rate, pickRate(l.rates, decision.rate)))
@@ -161,7 +166,7 @@ export default class InGstTaxProvider implements ITaxProvider {
     const pg = this.pg()
     if (!pg || !shippingIds.length) return out
 
-    const lineCols = `li.id, li.unit_price, li.is_tax_inclusive, p.hs_code`
+    const lineCols = `li.id, li.unit_price, li.is_tax_inclusive, li.product_id, p.hs_code`
     try {
       const cartRows = await pg.raw(
         `select sm.id as shipping_id, ${lineCols}, li.quantity, c.currency_code,
@@ -191,7 +196,9 @@ export default class InGstTaxProvider implements ITaxProvider {
           where os.shipping_method_id = any(?) and os.deleted_at is null and oi.quantity > 0`,
         [shippingIds.filter((id) => !id.startsWith("casm_"))]
       )
-      for (const r of [...(cartRows.rows ?? []), ...(orderRows.rows ?? [])]) {
+      const goods = [...(cartRows.rows ?? []), ...(orderRows.rows ?? [])]
+      const handmade = await this.handmadeAmong(goods.map((r) => r.product_id))
+      for (const r of goods) {
         if (String(r.currency_code ?? "").toLowerCase() !== "inr") continue
         const d = decideInGstSlab({
           unit_price: Number(r.unit_price ?? 0),
@@ -199,6 +206,7 @@ export default class InGstTaxProvider implements ITaxProvider {
           line_discount: Number(r.discount ?? 0),
           is_tax_inclusive: r.is_tax_inclusive ?? true,
           hs_code: r.hs_code ?? null,
+          handmade_shawl: handmade.has(r.product_id),
         })
         const list = out.get(r.shipping_id) ?? []
         list.push(d.rate)
@@ -210,6 +218,10 @@ export default class InGstTaxProvider implements ITaxProvider {
       )
     }
     return out
+  }
+
+  private handmadeAmong(productIds: Array<string | null | undefined>): Promise<Set<string>> {
+    return confirmedHandmadeShawls(this.pg(), productIds, (m) => this.logger_?.warn?.(m))
   }
 
   private pg(): any {

@@ -5216,6 +5216,51 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     nextSteps: ["bulk_set_hs_codes"],
   },
   {
+    name: "list_shawls_to_review",
+    description:
+      "Shawl-like products (by title or HSN 6117/6214) that are charged 18% GST because their price is over 2,500 rupees a piece and nobody at JYT has marked them handmade. Dearest first, with what the partner says (`partner_says`). Read only. A machine-made shawl belongs at 18%: being on this list does not mean a product is handmade.",
+    method: "GET",
+    path: "/admin/handmade-shawls",
+    queryParams: ["limit", "offset"],
+    inputSchema: obj({
+      limit: INT("Max products (default 20, max 200)."),
+      offset: INT("Pagination offset."),
+    }),
+    nextSteps: ["get_product_handmade_shawl", "set_product_handmade_shawl"],
+  },
+  {
+    name: "get_product_handmade_shawl",
+    description:
+      "Whether JYT marked this product as a handmade shawl (GST 5% at any price), who did and why, and what the partner says. Read.",
+    method: "GET",
+    path: "/admin/products/:id/handmade-shawl",
+    pathParams: ["id"],
+    inputSchema: obj({ id: STR("Product id, e.g. 'prod_...'.") }, ["id"]),
+    nextSteps: ["set_product_handmade_shawl"],
+  },
+  {
+    name: "set_product_handmade_shawl",
+    description:
+      "Set or remove JYT's 'handmade shawl' mark on one product. SET = 5% GST at any price instead of 18% over 2,500 rupees. NEVER set it from the title, the HSN or the partner's word alone: a person at JYT must have said this product is made by hand. Refused unless the product's HSN is 6117 or 6214. Sensitive: requires confirm:true.",
+    method: "POST",
+    path: "/admin/products/:id/handmade-shawl",
+    pathParams: ["id"],
+    write: true,
+    sensitive: true,
+    bodyParams: ["handmade", "note"],
+    inputSchema: obj(
+      {
+        id: STR("Product id, e.g. 'prod_...'."),
+        handmade: { type: "boolean", description: "true = handmade shawl, 5% GST. false = remove the mark." },
+        note: STR("How JYT knows, in the person's own words."),
+      },
+      ["id", "handmade"]
+    ),
+    sideEffects:
+      "New quotes, carts and order edits use the new rate. Orders already placed keep the GST they were charged, and issued invoices do not change.",
+    nextSteps: ["list_shawls_to_review"],
+  },
+  {
     name: "bulk_set_hs_codes",
     description: [
       "Assign HS/HSN customs codes to many catalogue items in one call. Sensitive: requires confirm:true. Use dry_run first to review the batch. Returns a PER-ROW outcome — a bad id never discards the rest of the batch, so read `results`, not just the status.",
@@ -11534,9 +11579,19 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     nextSteps: ["list_store_credits"],
   },
   {
+    name: "get_order_jyt_seller",
+    description:
+      "For an order placed on a PARTNER's store: did staff mark JYT as its seller, and what still stops a JYT tax invoice (`blockers`: the partner has a GST number, JYT did not collect all the money, not fully paid). The partner is the seller unless staff said otherwise. There is no tool to set the mark: a person does it on the order page in the admin. Read.",
+    method: "GET",
+    path: "/admin/orders/:id/jyt-seller",
+    pathParams: ["id"],
+    inputSchema: obj({ id: STR("Order id, e.g. 'order_...'.") }, ["id"]),
+    nextSteps: ["issue_order_tax_invoice"],
+  },
+  {
     name: "issue_order_tax_invoice",
     description:
-      "Issue the GST tax invoice for an order: a numbered (JYT/2026-27/0001), frozen PDF bill with HSN, CGST+SGST or IGST and paid/balance. Only orders on our own store. Asking again for an unchanged order returns the SAME invoice; a changed order needs reissue:true, which cancels the old one. Sends nothing to the customer. Sensitive: requires confirm:true. " +
+      "Issue the GST tax invoice for an order: a numbered (JYT/2026-27/0001), frozen PDF bill with HSN, CGST+SGST or IGST and paid/balance. Orders on our own store; an order on a partner's store only when staff marked JYT as its seller (get_order_jyt_seller). Asking again for an unchanged order returns the SAME invoice; a changed order needs reissue:true, which cancels the old one. Sends nothing to the customer. Sensitive: requires confirm:true. " +
       "🔑 Run with preview:true FIRST: it returns the invoice as it would print and spends no number.",
     method: "POST",
     path: "/admin/orders/:id/tax-invoices",

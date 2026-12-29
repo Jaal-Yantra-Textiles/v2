@@ -2052,6 +2052,23 @@
       "updated_at"
     ]
   },
+  "HandmadeShawlMark (modules/tax_invoice/models/handmade-shawl-mark.ts)": {
+    "file": "modules/tax_invoice/models/handmade-shawl-mark.ts",
+    "fields": [
+      "confirmed_at",
+      "confirmed_by",
+      "created_at",
+      "deleted_at",
+      "id",
+      "is_confirmed",
+      "note",
+      "partner_id",
+      "partner_said_at",
+      "partner_says",
+      "product_id",
+      "updated_at"
+    ]
+  },
   "HangTagSettings (modules/hang_tag_settings/models/hang-tag-settings.ts)": {
     "file": "modules/hang_tag_settings/models/hang-tag-settings.ts",
     "fields": [
@@ -3574,6 +3591,19 @@
       "sent_to",
       "status",
       "token_hash",
+      "updated_at"
+    ]
+  },
+  "OrderSellerMark (modules/tax_invoice/models/order-seller-mark.ts)": {
+    "file": "modules/tax_invoice/models/order-seller-mark.ts",
+    "fields": [
+      "created_at",
+      "deleted_at",
+      "id",
+      "marked_by",
+      "order_id",
+      "reason",
+      "seller",
       "updated_at"
     ]
   },

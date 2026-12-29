@@ -19,6 +19,7 @@ import { productLoader } from "./loader"
 
 import { useExtension } from "../../../providers/extension-provider"
 import { ProductShippingProfileSection } from "./components/product-shipping-profile-section"
+import { ProductHandmadeShawlSection } from "./components/product-handmade-shawl-section"
 import { ProductOpenToPartnersSection } from "./components/product-open-to-partners-section"
 
 export const ProductDetail = () => {
@@ -83,6 +84,7 @@ export const ProductDetail = () => {
       <TwoColumnPage.Sidebar>
         <ProductSalesChannelSection product={product} />
         <ProductShippingProfileSection product={product} />
+        <ProductHandmadeShawlSection product={product} />
         <ProductOpenToPartnersSection product={product} />
         <ProductOrganizationSection product={product} />
         <ProductAttributeSection product={product} />

@@ -54,6 +54,9 @@ import {
 } from "./partners/email-templates/validators";
 import { personSchema, listPersonsQuerySchema, UpdatePersonSchema, ReadPersonQuerySchema } from "./admin/persons/validators";
 import { listEmailEditorProductsQuerySchema } from "./admin/email-editor/products/validators";
+import { AdminConfirmHandmadeShawlReq } from "./admin/products/[id]/handmade-shawl/validators";
+import { AdminMarkJytSellerReq } from "./admin/orders/[id]/jyt-seller/validators";
+import { PartnerSaysHandmadeReq } from "./partners/products/[id]/handmade-shawl/validators";
 import { issueOrderTaxInvoiceSchema } from "./admin/orders/[id]/tax-invoices/validators";
 import { sendOrderRefundEmailSchema } from "./admin/orders/[id]/refund-email/validators";
 import {
@@ -2796,6 +2799,23 @@ export default defineMiddlewares({
       middlewares: [
         createCorsPartnerMiddleware(),
         authenticate("partner", ["session", "bearer"]),
+      ],
+    },
+    {
+      matcher: "/partners/products/:id/handmade-shawl",
+      method: "GET",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+      ],
+    },
+    {
+      matcher: "/partners/products/:id/handmade-shawl",
+      method: "POST",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+        validateAndTransformBody(wrapSchema(PartnerSaysHandmadeReq)),
       ],
     },
     {
@@ -6628,6 +6648,18 @@ export default defineMiddlewares({
       matcher: "/admin/orders/:id/tax-invoices",
       method: "POST",
       middlewares: [validateAndTransformBody(wrapSchema(issueOrderTaxInvoiceSchema))],
+    },
+    // Staff say JYT is the seller of a partner store's order.
+    {
+      matcher: "/admin/orders/:id/jyt-seller",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(AdminMarkJytSellerReq))],
+    },
+    // Handmade shawl = GST 5% at any price. Staff set it; a partner only tells us.
+    {
+      matcher: "/admin/products/:id/handmade-shawl",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(AdminConfirmHandmadeShawlReq))],
     },
     // Our own shipping label (courier's AWB barcode): POST stores it, takes no body.
     {

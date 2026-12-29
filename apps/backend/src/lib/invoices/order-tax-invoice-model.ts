@@ -73,6 +73,12 @@ export type OrderTaxInvoiceInput = {
      * so it is added back to the invoice value. Never part of `credit_total`.
      */
     store_credit_paid?: number
+    /**
+     * A deposit the buyer paid before the order existed (a buying request).
+     * Money, not a discount: handled like `store_credit_paid`, but it prints as
+     * money received. Never part of `credit_total`.
+     */
+    deposit_paid?: number
   }
   seller: { legal_name: string; gstin: string | null; address: TaxInvoiceParty }
   bill_to: TaxInvoiceParty | null
@@ -316,7 +322,8 @@ export function buildOrderTaxInvoiceModel(
   // Medusa's `total` is net of every credit line. Store credit the buyer PAID
   // with goes back in: the invoice is for the full value of the supply.
   const paid_by_store_credit = round2(Math.max(0, num(input.order.store_credit_paid)))
-  const grand_total = round2(num(input.order.total) + paid_by_store_credit)
+  const deposit_paid = round2(Math.max(0, num(input.order.deposit_paid)))
+  const grand_total = round2(num(input.order.total) + paid_by_store_credit + deposit_paid)
   const round_off = round2(grand_total - (taxable + tax))
   if (Math.abs(round_off) > MAX_ROUND_OFF) {
     throw new MedusaError(
@@ -325,7 +332,7 @@ export function buildOrderTaxInvoiceModel(
     )
   }
 
-  const paid = round2(num(input.order.paid_total))
+  const paid = round2(num(input.order.paid_total) + deposit_paid)
   const balance_due = round2(Math.max(0, grand_total - paid - paid_by_store_credit))
 
   const notes: string[] = []
@@ -337,6 +344,11 @@ export function buildOrderTaxInvoiceModel(
   if (paid_by_store_credit > 0) {
     notes.push(
       `${paid_by_store_credit.toFixed(2)} ${String(input.order.currency_code).toUpperCase()} of this invoice was paid with JYT store credit. Tax is charged on the full value.`
+    )
+  }
+  if (deposit_paid > 0) {
+    notes.push(
+      `${deposit_paid.toFixed(2)} ${String(input.order.currency_code).toUpperCase()} of this invoice was paid earlier as a deposit. Tax is charged on the full value.`
     )
   }
   if (supply_type === "export") {
