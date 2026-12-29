@@ -9,6 +9,7 @@ import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 
 import { partnerRunStatusFilter } from "../../lib/partner-cancelled-visibility"
 import { partnerVisibleRunTasks } from "../../lib/partner-visible-run-tasks"
+import { withRunMoney } from "../../lib/work-orders/expected-pay"
 import { inRunStepOrder } from "../../lib/run-step-order"
 import { resolveRunsSendTo } from "./lib/run-send-to"
 
@@ -61,6 +62,7 @@ export const PARTNER_PRODUCTION_RUN_LIST_FIELDS = [
   "completion_notes",
   "partner_cost_estimate",
   "cost_type",
+  "cost_currency",
   "produced_quantity",
   "rejected_quantity",
   "rejection_reason",
@@ -129,8 +131,10 @@ export const listPartnerProductionRunsStep = createStep(
       ;(run as any).send_to = sendTo.get(run.id) ?? null
     }
 
+    const priced = await withRunMoney(container, input.partnerId, (runs || []) as any[])
+
     return new StepResponse({
-      runs: runs || [],
+      runs: priced,
       count: (metadata as any)?.count ?? (runs || []).length,
     })
   }
