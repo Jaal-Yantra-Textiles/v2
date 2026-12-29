@@ -7,17 +7,15 @@ const clean = (code: unknown): string | null => {
   return /^[a-z]{3}$/.test(value) ? value : null
 }
 
-type StoreLike = {
-  supported_currencies?: Array<{ currency_code?: string | null; is_default?: boolean | null } | null> | null
-}
+type StoreCurrency = { currency_code?: string | null; is_default?: boolean | null } | null
 
 export const taskCurrency = (
   task: { cost_currency?: string | null } | null | undefined,
-  stores: StoreLike[] | null | undefined
+  stores: Array<Record<string, any>> | null | undefined
 ): string | null => {
   const own = clean(task?.cost_currency)
   if (own) return own
-  const listed = (stores?.[0]?.supported_currencies ?? []).filter(Boolean)
+  const listed = ((stores?.[0]?.supported_currencies ?? []) as StoreCurrency[]).filter(Boolean)
   return clean((listed.find((c) => c?.is_default) ?? listed[0])?.currency_code)
 }
 
