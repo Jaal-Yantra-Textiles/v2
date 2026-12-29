@@ -10,6 +10,7 @@ import {
 import { sdk } from "../../lib/client"
 import { queryClient } from "../../lib/query-client"
 import { queryKeysFactory } from "../../lib/query-key-factory"
+import { CUSTOMERS_GROUP_ID, STOCK_GROUP_ID } from "../../lib/sidebar-menu"
 
 /**
  * Partner LayoutComposer persistence (#338).
@@ -51,7 +52,7 @@ export type LayoutConfigurationResponse = {
 const LAYOUTS_QUERY_KEY = "partner-layouts" as const
 export const layoutsQueryKeys = queryKeysFactory(LAYOUTS_QUERY_KEY)
 
-/** The main sidebar's layout zone. Widget ids in this zone are nav `to` paths. */
+/** The main sidebar's layout zone. Widget ids are nav `to` paths or `group:…` ids. */
 export const SIDEBAR_ZONE = "sidebar.main"
 
 /** The home dashboard's layout zone. Widget ids are stable section keys. */
@@ -62,10 +63,13 @@ export const HOME_ZONE = "home"
  * designer persona so their workspace opens on design/production, not the full
  * store surface. Revealed on demand via the sidebar "Show commerce tools"
  * toggle (which writes an explicit `hidden:false` override that wins over this
- * persona default). Widget ids are the routes' `to` paths.
+ * persona default). Widget ids are the routes' `to` paths, or the id of a
+ * grouping row (lib/sidebar-menu).
  */
 export const DESIGNER_COMMERCE_ROUTE_IDS = [
   "/products",
+  STOCK_GROUP_ID,
+  CUSTOMERS_GROUP_ID,
   "/customers",
   "/promotions",
   "/store-credits",
@@ -80,7 +84,8 @@ export const DESIGNER_COMMERCE_ROUTE_IDS = [
  *
  * These are the client-side seed today; because they share the composer's data
  * contract they can be promoted to server `is_default` rows per persona later
- * (bootstrapping without a code change). Keep ids as nav `to` paths.
+ * (bootstrapping without a code change). Ids are nav `to` paths or
+ * grouping-row ids.
  */
 export type SidebarPreset = LayoutPreference["widgets"]
 
@@ -92,7 +97,12 @@ export const SIDEBAR_PERSONA_PRESETS: Record<string, SidebarPreset> = {
     // #2944 — Tasks took this slot when Payment submissions moved to Settings.
     "/tasks": { order: 2 },
     "/products": { hidden: true },
+    [STOCK_GROUP_ID]: { hidden: true },
     "/customers": { hidden: true },
+    // Coupons and Store credit sit under Customers now; without these two the
+    // group would show with nothing but them.
+    "/promotions": { hidden: true },
+    "/store-credits": { hidden: true },
     "/content": { hidden: true },
   },
   // Seller / manufacturer / individual already get a curated route SET from

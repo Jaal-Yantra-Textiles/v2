@@ -29,6 +29,8 @@ describe("contextual sidebar preset (#2808)", () => {
         "/customers",
         "/orders/purchases",
         "/product-types",
+        "/promotions",
+        "/store-credits",
         "/products/dropship-makers",
       ].sort()
     )

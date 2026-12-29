@@ -109,10 +109,16 @@ const Breadcrumbs = () => {
     unknown,
     {
       breadcrumb?: (match?: UIMatch) => string | ReactNode
+      breadcrumbRoot?: boolean
     }
   >[]
 
+  // A page that has moved in the menu but kept its address (Stock is at
+  // /products/inventory) starts its own trail: "Stock", not "Products › Stock".
+  const root = matches.map((m) => !!m.handle?.breadcrumbRoot).lastIndexOf(true)
+
   const crumbs = matches
+    .slice(Math.max(root, 0))
     .filter((match) => match.handle?.breadcrumb)
     .map((match) => {
       const handle = match.handle
