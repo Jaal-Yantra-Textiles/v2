@@ -126,12 +126,12 @@ jobs:
       - name: Config dev/prod parity
         run: pnpm --filter @jyt/backend check:prod-config
       # The heavy build runs on every main push, nightly and manual run. On a
-      # PR it runs only when the PR touches what the build is sensitive to:
-      # dependencies, config, the image, module/link registration. The job
-      # itself ALWAYS runs and reports (the two cheap checks above), so the
-      # check is never missing from a PR: an absent check reads as a pass
-      # (#2095/#2097). A source-only PR that breaks the build is caught by the
-      # main push that follows the merge.
+      # PR it runs when the PR touches backend source (specs included: medusa
+      # build type-checks them), dependencies, config or the image. Source used
+      # to be left to the main push after the merge; #3176 broke the build that
+      # way and no backend deploy could go out until #3180. The job itself
+      # ALWAYS runs and reports (the two cheap checks above), so the check is
+      # never missing from a PR: an absent check reads as a pass (#2095/#2097).
       - name: Does this PR touch what the build depends on?
         if: github.event_name == 'pull_request'
         id: build-inputs
@@ -150,13 +150,11 @@ jobs:
             .dockerignore
             apps/backend/scripts/**
             apps/backend/instrumentation.ts
-            apps/backend/src/modules/*/index.ts
-            apps/backend/src/links/**
-            apps/backend/src/admin/**
+            apps/backend/src/**
             .github/workflows/test-and-release.yml
       - name: Prod-config build skipped on this PR
         if: github.event_name == 'pull_request' && steps.build-inputs.outputs.any_changed != 'true'
-        run: echo "::notice::No dependency, config, image, module or admin change in this PR — the heavy prod build runs on the main push after merge."
+        run: echo "::notice::No backend source, dependency, config or image change in this PR — the heavy prod build runs on the main push after merge."
       - name: Prod-config build (mirror ECS Dockerfile)
         if: github.event_name != 'pull_request' || steps.build-inputs.outputs.any_changed == 'true'
         run: pnpm --filter @jyt/backend check:prod-build
