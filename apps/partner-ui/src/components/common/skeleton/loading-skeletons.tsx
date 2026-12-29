@@ -3,7 +3,7 @@ import { ComponentProps } from "react"
 
 import { LoadingRegion } from "./loading-region"
 import { RowsSkeleton } from "./rows-skeleton"
-import { HeadingSkeleton, Skeleton, TextSkeleton } from "./skeleton"
+import { GeneralSectionSkeleton, HeadingSkeleton, Skeleton, TextSkeleton } from "./skeleton"
 
 /**
  * The shapes for a first load. Pick the one closest to what will be drawn, so
@@ -61,15 +61,30 @@ export const CardGridSkeleton = ({
   cards = 6,
   className = "grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3",
   cardClassName = "h-40",
+  picture,
 }: {
   cards?: number
   className?: string
   cardClassName?: string
+  /** A photo on top, then a few lines and a button, like a product card. */
+  picture?: boolean
 }) => (
   <LoadingRegion className={className}>
-    {range(cards).map((i) => (
-      <Skeleton key={i} className={clx("w-full rounded-lg", cardClassName)} />
-    ))}
+    {range(cards).map((i) =>
+      picture ? (
+        <div key={i} className="overflow-hidden rounded-lg border" aria-hidden>
+          <Skeleton className="aspect-[4/3] h-auto w-full rounded-none" />
+          <div className="flex flex-col gap-y-2 p-4">
+            <TextSkeleton characters={16} />
+            <TextSkeleton characters={10} />
+            <TextSkeleton characters={20} />
+            <Skeleton className="mt-2 h-7 w-full rounded-md" />
+          </div>
+        </div>
+      ) : (
+        <Skeleton key={i} className={clx("w-full rounded-lg", cardClassName)} />
+      )
+    )}
   </LoadingRegion>
 )
 
@@ -117,8 +132,8 @@ export const AppShellSkeleton = () => (
         <Skeleton className="h-5 w-32" />
       </div>
       <div className="flex flex-col gap-y-3 p-3">
-        <Skeleton className="h-[140px] w-full rounded-lg" />
-        <Skeleton className="h-[320px] w-full rounded-lg" />
+        <GeneralSectionSkeleton rowCount={2} />
+        <GeneralSectionSkeleton rowCount={5} />
       </div>
     </div>
   </LoadingRegion>

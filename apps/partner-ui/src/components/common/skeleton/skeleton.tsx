@@ -13,7 +13,8 @@ export const Skeleton = ({ className, style }: SkeletonProps) => {
     <div
       aria-hidden
       className={clx(
-        "bg-ui-bg-component h-3 w-3 animate-pulse rounded-[4px]",
+        // Not `bg-component`: that is the page's own colour, so nothing would show.
+        "bg-ui-bg-component-pressed h-3 w-3 max-w-full animate-pulse rounded-[4px]",
         className
       )}
       style={style}
@@ -120,14 +121,14 @@ export const GeneralSectionSkeleton = ({
 
   return (
     <Container className="divide-y p-0" aria-hidden>
-      <div className="flex flex-col gap-y-3 px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex items-center justify-between px-6 py-4">
         <HeadingSkeleton characters={16} />
         <IconButtonSkeleton />
       </div>
       {rows.map((row) => (
         <div
           key={row}
-          className="grid grid-cols-2 items-center px-6 py-4"
+          className="grid grid-cols-2 items-center gap-x-4 px-6 py-4"
           aria-hidden
         >
           <TextSkeleton size="small" leading="compact" characters={12} />
@@ -245,20 +246,11 @@ export const SingleColumnPageSkeleton = ({
 }: SingleColumnPageSkeletonProps) => {
   return (
     <LoadingRegion className="flex flex-col gap-y-3">
-      {Array.from({ length: sections }, (_, i) => i).map((section) => {
-        return (
-          <Skeleton
-            key={section}
-            className={clx("h-full max-h-[460px] w-full rounded-lg", {
-              // First section is smaller on most pages, this gives us less
-              // layout shifting in general,
-              "max-h-[219px]": section === 0,
-            })}
-          />
-        )
-      })}
-      {showMetadata && <Skeleton className="h-[60px] w-full rounded-lg" />}
-      {showJSON && <Skeleton className="h-[60px] w-full rounded-lg" />}
+      {Array.from({ length: sections }, (_, i) => (
+        <GeneralSectionSkeleton key={i} rowCount={i === 0 ? 3 : 5} />
+      ))}
+      {showMetadata && <JsonViewSectionSkeleton />}
+      {showJSON && <JsonViewSectionSkeleton />}
     </LoadingRegion>
   )
 }
@@ -282,44 +274,24 @@ export const TwoColumnPageSkeleton = ({
     <LoadingRegion className="flex flex-col gap-y-3">
       <div className="flex flex-col gap-x-4 gap-y-3 xl:flex-row xl:items-start">
         <div className="flex w-full flex-col gap-y-3">
-          {Array.from({ length: mainSections }, (_, i) => i).map((section) => {
-            return (
-              <Skeleton
-                key={section}
-                className={clx("h-full max-h-[460px] w-full rounded-lg", {
-                  "max-h-[219px]": section === 0,
-                })}
-              />
-            )
-          })}
+          {Array.from({ length: mainSections }, (_, i) => (
+            <GeneralSectionSkeleton key={i} rowCount={i === 0 ? 3 : 5} />
+          ))}
           {showExtraData && (
             <div className="hidden flex-col gap-y-3 xl:flex">
-              {showMetadata && (
-                <Skeleton className="h-[60px] w-full rounded-lg" />
-              )}
-              {showJSON && <Skeleton className="h-[60px] w-full rounded-lg" />}
+              {showMetadata && <JsonViewSectionSkeleton />}
+              {showJSON && <JsonViewSectionSkeleton />}
             </div>
           )}
         </div>
         <div className="flex w-full max-w-[100%] flex-col gap-y-3 xl:mt-0 xl:max-w-[440px]">
-          {Array.from({ length: sidebarSections }, (_, i) => i).map(
-            (section) => {
-              return (
-                <Skeleton
-                  key={section}
-                  className={clx("h-full max-h-[320px] w-full rounded-lg", {
-                    "max-h-[140px]": section === 0,
-                  })}
-                />
-              )
-            }
-          )}
+          {Array.from({ length: sidebarSections }, (_, i) => (
+            <GeneralSectionSkeleton key={i} rowCount={i === 0 ? 1 : 3} />
+          ))}
           {showExtraData && (
             <div className="flex flex-col gap-y-3 xl:hidden">
-              {showMetadata && (
-                <Skeleton className="h-[60px] w-full rounded-lg" />
-              )}
-              {showJSON && <Skeleton className="h-[60px] w-full rounded-lg" />}
+              {showMetadata && <JsonViewSectionSkeleton />}
+              {showJSON && <JsonViewSectionSkeleton />}
             </div>
           )}
         </div>

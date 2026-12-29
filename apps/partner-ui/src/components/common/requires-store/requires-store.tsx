@@ -2,7 +2,7 @@ import { BuildingStorefront } from "@medusajs/icons"
 import { Button, Container, Heading, Text } from "@medusajs/ui"
 import { Link } from "react-router-dom"
 import { usePartnerStores } from "../../../hooks/api/partner-stores"
-import { Skeleton } from "../skeleton"
+import { ListSkeleton } from "../skeleton"
 
 /**
  * Wraps children that require a partner store to exist.
@@ -12,22 +12,23 @@ import { Skeleton } from "../skeleton"
 export const RequiresStore = ({
   children,
   header,
+  loading,
 }: {
   children: React.ReactNode
   /** Drawn at the top of the "No store created" card, e.g. a page header. */
   header?: React.ReactNode
+  /** The skeleton to show while we look, when the content is not a page section. */
+  loading?: React.ReactNode
 }) => {
   const { stores, isPending } = usePartnerStores()
 
   if (isPending) {
     return (
-      <Container className="p-6">
-        <div className="flex flex-col gap-y-2">
-          <Skeleton className="h-5 w-48" />
-          <Skeleton className="h-4 w-72" />
-          <Skeleton className="mt-4 h-32 w-full" />
-        </div>
-      </Container>
+      loading ?? (
+        <Container className="p-0">
+          <ListSkeleton rows={5} />
+        </Container>
+      )
     )
   }
 

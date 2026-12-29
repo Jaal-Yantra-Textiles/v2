@@ -30,5 +30,7 @@ describe("loading skeletons", () => {
     expect(html.match(/class="sr-only"/g)?.length).toBe(1)
     expect(html).toContain('role="status"')
     expect(html).toContain("animate-pulse")
+    // The page's own colour: a shape painted in it cannot be seen.
+    expect(html).not.toMatch(/bg-ui-bg-component(?!-)/)
   })
 })
