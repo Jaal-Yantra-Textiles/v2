@@ -108,7 +108,7 @@ async function signedInAdmin(
 /** `/partners/admin-api/products?x=1` -> `/admin/products?x=1`. */
 export const PARTNER_ADMIN_API_PREFIX = "/partners/admin-api"
 
-export function toAdminPath(url: string): string | null {
+export function toAdminPath(url: string, method = "GET"): string | null {
   if (!url.startsWith(PARTNER_ADMIN_API_PREFIX)) return null
   const rest = url.slice(PARTNER_ADMIN_API_PREFIX.length)
   if (rest !== "" && !rest.startsWith("/") && !rest.startsWith("?")) return null
@@ -119,7 +119,7 @@ export function toAdminPath(url: string): string | null {
   const path = resolved.pathname.replace(/\/{2,}/g, "/")
   if (path !== "/admin" && !path.startsWith("/admin/")) return null
   // Secret keys stay out of the list too, whatever type was asked for.
-  if (/^\/admin\/api-keys\/?$/i.test(path)) {
+  if (method.toUpperCase() === "GET" && /^\/admin\/api-keys\/?$/i.test(path)) {
     for (const k of [...resolved.searchParams.keys()]) if (/^type\b/i.test(k)) resolved.searchParams.delete(k)
     resolved.searchParams.set("type", "publishable")
   }
@@ -161,7 +161,7 @@ export async function partnerAdminApiProxy(
     res.status(404).json({ type: "not_found", message: "Not found" })
     return
   }
-  const adminPath = toAdminPath(req.originalUrl || req.url)
+  const adminPath = toAdminPath(req.originalUrl || req.url, req.method)
   if (!adminPath) {
     res.status(404).json({ type: "not_found", message: "Not found" })
     return

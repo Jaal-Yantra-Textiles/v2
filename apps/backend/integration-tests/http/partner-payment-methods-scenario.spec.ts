@@ -9,6 +9,7 @@ import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
 import { getSharedTestEnv, setupSharedTestSuite } from "./shared-test-setup"
 import { dedicatedWorld, resetDedicatedEnv, startNet, type Net } from "../helpers/dedicated-server-world"
 import { __resetLinkJtis, linkRequest } from "../../src/lib/jyt-link"
+import { PARTNER_MODULE } from "../../src/modules/partner"
 import { resolvePartnerPayuCredentials } from "../../src/modules/payu-payment/lib/resolve-partner-creds"
 
 jest.setTimeout(240 * 1000)
@@ -106,6 +107,14 @@ setupSharedTestSuite(() => {
       expect(await offered()).toEqual(["pp_stripe_stripe"])
 
       await configs.updatePartnerPaymentConfigs({ id: row.id, connect_charges_enabled: true })
+      // Checkout finds the shop's Connect account through the region's partner.
+      // Without that link buyers still pay JYT's Stripe, and the row says so.
+      expect(await lines(w.shared)).toEqual(["Stripe/own/live/not_at_checkout", "Stripe/jyt/live/"])
+      expect(await offered()).toEqual(["pp_stripe_stripe"])
+
+      await getContainer().resolve(ContainerRegistrationKeys.LINK).create({
+        [PARTNER_MODULE]: { partner_id: w.shared.id }, [Modules.REGION]: { region_id: s.region_id },
+      })
       expect(await lines(w.shared)).toEqual(["Stripe/own/live/"])
       expect(await offered()).toEqual(["pp_stripe-connect_stripe-connect"])
     })

@@ -37,6 +37,8 @@ describe("partner's own admin API on a dedicated store: what stays closed", () =
       expect(path).toMatch(/type=publishable/)
       expect(path).not.toMatch(/secret/)
     }
+    // Making one takes no query: Medusa refuses a create with `type` in the address.
+    expect(toAdminPath("/partners/admin-api/api-keys", "POST")).toBe("/admin/api-keys")
     // One key by id is looked up by the proxy, so a body can't call it publishable.
     expect(apiKeyIdOf("/admin/api-keys/apk_1?fields=id")).toBe("apk_1")
     expect(apiKeyIdOf("/admin/API-KEYS/apk%5F1/revoke")).toBe("apk_1")

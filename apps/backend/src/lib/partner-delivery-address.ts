@@ -19,7 +19,6 @@ import { dedicatedInstanceFor } from "./instance-pass"
 import { isStoreInstance } from "./instance-profile"
 import { partnerOwnLocationIds } from "./producer-run-access"
 import { indianMobile } from "./shipment-preflight"
-import partnerStockLocationLink from "../links/partner-stock-location"
 import { FULLFILLED_ORDERS_MODULE } from "../modules/fullfilled_orders"
 import { PRODUCTION_RUNS_MODULE } from "../modules/production_runs"
 import { SHIPROCKET_PICKUP_METADATA_KEY } from "../modules/shipping-providers/pickup-locations"
@@ -82,20 +81,6 @@ export const isDeliverable = (a: any): boolean =>
     phone: a?.phone ?? "",
   }).success && ["", "in"].includes(String(a?.country_code ?? "").toLowerCase())
 
-/** Their own places on JYT, minus any another partner is linked to as well. */
-async function ownIds(container: MedusaContainer, partnerId: string): Promise<string[]> {
-  const ids = await partnerOwnLocationIds(container, partnerId)
-  if (!ids.length) return []
-  const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
-  const { data } = await query.graph({
-    entity: partnerStockLocationLink.entryPoint,
-    fields: ["partner_id", "stock_location_id"],
-    filters: { stock_location_id: ids },
-  })
-  const shared = new Set((data ?? []).filter((l: any) => l.partner_id !== partnerId).map((l: any) => l.stock_location_id))
-  return ids.filter((id) => !shared.has(id))
-}
-
 /** A job not sent yet does not hold it: it goes out with the address as it is then. */
 async function lockOf(container: MedusaContainer, id: string): Promise<DeliveryLock | null> {
   const transfers: any = container.resolve(FULLFILLED_ORDERS_MODULE)
@@ -114,7 +99,7 @@ async function lockOf(container: MedusaContainer, id: string): Promise<DeliveryL
 
 export async function listDeliveryAddresses(container: MedusaContainer, partnerId: string): Promise<DeliveryAddress[]> {
   assertDedicated(partnerId)
-  const ids = await ownIds(container, partnerId)
+  const ids = await partnerOwnLocationIds(container, partnerId)
   if (!ids.length) return []
   const rows: any[] = await (container.resolve(Modules.STOCK_LOCATION) as any).listStockLocations(
     { id: ids },
@@ -170,7 +155,7 @@ export async function changeDeliveryAddress(
 ) {
   assertDedicated(partnerId)
   return oneAtATime(container, partnerId, async () => {
-    if (!(await ownIds(container, partnerId)).includes(id)) throw notFound()
+    if (!(await partnerOwnLocationIds(container, partnerId)).includes(id)) throw notFound()
     const locked = await lockOf(container, id)
     if (locked) throw new MedusaError(MedusaError.Types.NOT_ALLOWED, LOCK_MESSAGE[locked])
     const location = await (container.resolve(Modules.STOCK_LOCATION) as any).retrieveStockLocation(id, { relations: ["address"] })

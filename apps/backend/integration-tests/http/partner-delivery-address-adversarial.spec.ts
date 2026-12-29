@@ -1,11 +1,10 @@
 /** The delivery address, tried from every side it must not open. */
-import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
+import { Modules } from "@medusajs/framework/utils"
 
 import { getSharedTestEnv, setupSharedTestSuite } from "./shared-test-setup"
 import { dedicatedWorld, resetDedicatedEnv, startNet, type Net } from "../helpers/dedicated-server-world"
 import { partnerOwnLocationIds } from "../../src/lib/producer-run-access"
 import { FULLFILLED_ORDERS_MODULE } from "../../src/modules/fullfilled_orders"
-import { PARTNER_MODULE } from "../../src/modules/partner"
 import { PRODUCTION_RUNS_MODULE } from "../../src/modules/production_runs"
 
 jest.setTimeout(240 * 1000)
@@ -50,22 +49,16 @@ setupSharedTestSuite(() => {
       await refused(id, 404, w.shared)
     })
 
-    it("another partner's place, JYT's own, a made-up id, and one two partners share", async () => {
+    it("another partner's place, JYT's own, and a made-up id", async () => {
       await home(w.seller.id)
       const theirs = await home(w.other.id)
       await refused(theirs, 404)
       const jyt = await (getContainer().resolve(Modules.STOCK_LOCATION) as any).createStockLocations({ name: "JYT store", address: { address_1: "JYT Road", country_code: "in" } })
       await refused(jyt.id, 404)
       expect((await post(`${URL}/sloc_nope`, NEXT, w.seller)).status).toBe(404)
-
-      const both = await home(w.other.id)
-      await getContainer().resolve(ContainerRegistrationKeys.LINK).create([
-        { [PARTNER_MODULE]: { partner_id: w.seller.id }, [Modules.STOCK_LOCATION]: { stock_location_id: both } },
-      ])
-      await refused(both, 404)
       const seen = (await api.get(URL, w.seller.headers)).data.delivery_addresses.map((a: any) => a.id)
       expect(seen).toHaveLength(1)
-      expect(seen).not.toContain(both)
+      expect(seen).not.toContain(theirs)
     })
 
     it("a partner id, location id or anything else slipped into the body", async () => {

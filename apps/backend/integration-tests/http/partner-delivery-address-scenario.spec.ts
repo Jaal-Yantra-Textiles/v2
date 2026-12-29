@@ -35,7 +35,7 @@ setupSharedTestSuite(() => {
     it("adds the first, and it is the place finished pieces go", async () => {
       expect((await api.get(URL, w.seller.headers)).data).toEqual({ delivery_addresses: [] })
       expect(await w.check("address")).toMatchObject({
-        state: "needs_you", action: { label: "Add address", to: "/settings/dedicated/delivery-address" },
+        state: "needs_you", action: { label: "Add", to: "/settings/dedicated/delivery-address" },
       })
 
       const res = await api.post(URL, GOOD, w.seller.headers)
@@ -47,14 +47,14 @@ setupSharedTestSuite(() => {
       })
       expect(await partnerOwnLocationIds(getContainer(), w.seller.id)).toEqual([saved.id])
       expect((await location(saved.id)).address).toMatchObject({ country_code: "in", postal_code: "560001" })
-      expect(await w.check("address")).toMatchObject({ state: "ready", action: { label: "Change address" } })
+      expect(await w.check("address")).toMatchObject({ state: "ready", action: { label: "Change" } })
       // The other dedicated partner sees none of it.
       expect((await api.get(URL, w.other.headers)).data.delivery_addresses).toEqual([])
     })
 
     it("completes one JYT left half filled", async () => {
       const id = await w.warehouse(w.seller.id, { address_1: "Old Road", city: "Testpur", country_code: "in" })
-      expect(await w.check("address")).toMatchObject({ state: "needs_you", action: { label: "Complete address" } })
+      expect(await w.check("address")).toMatchObject({ state: "needs_you", action: { label: "Complete" } })
       await api.post(`${URL}/${id}`, GOOD, w.seller.headers)
       expect((await w.check("address")).state).toBe("ready")
     })
