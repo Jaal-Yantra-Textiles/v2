@@ -31,6 +31,7 @@ import {
   stepCountIs,
   tool,
   jsonSchema,
+  pipeUIMessageStreamToResponse,
 } from "ai"
 import { resolveRoleTextModel, logAiUsage } from "../../../../mastra/services/ai-platforms"
 import { dynamicFreeToolTextModel } from "../../../../mastra/providers/dynamic-text-model"
@@ -62,6 +63,9 @@ import {
   resolveContextCache,
   buildRunPlanTool,
 } from "../../../../lib/assistant-context"
+import { buildClaudeLoadTool } from "../../../../lib/partner-claude/load-tool"
+import { buildClaudeMessages, historyTurns } from "../../../../lib/partner-claude/prompt"
+import { startClaudeTurn } from "../../../../lib/partner-claude/turn"
 import { getPartnerFromAuthContext } from "../../helpers"
 import {
   loadConversationAttachments,
@@ -88,14 +92,6 @@ export const POST = async (
   const body = (req as any).validatedBody as PartnerAssistantChatReq
 
   const resolved = await resolveRoleTextModel(req.scope as any, ROLE)
-  if (resolved.source === "free" && !process.env.OPENROUTER_API_KEY) {
-    res.status(503).json({
-      error:
-        "The partner assistant is not configured. Add a platform with role ai_partner_assistant in Settings → External Platforms, or set OPENROUTER_API_KEY.",
-    })
-    return
-  }
-
   // Loopback context — forward the partner's auth so wrapped routes scope to
   // this partner. Sensitive writes still require confirmation via the MCP route.
   const ctx: PartnerMcpContext = {
@@ -127,6 +123,26 @@ export const POST = async (
       }),
     ])
   )
+
+  // Memory for the next conversation: what this turn found. Never fails a turn.
+  const rememberFindings = async (toolResults: any) => {
+    if (!cacheService || !partnerId) return
+    try {
+      for (const entry of extractContextFromTurn(toolResults, "partner")) {
+        await cacheService.upsertContextEntry({
+          principalId: partnerId,
+          surface: "partner",
+          domain: entry.domain,
+          entityIds: entry.entityIds,
+          summary: entry.summary,
+          conversationId: body.id ?? null,
+          resolutions: entry.resolutions,
+        })
+      }
+    } catch (e: any) {
+      logger.debug?.(`[${FEATURE}] context cache write failed: ${e?.message}`)
+    }
+  }
 
   // Normalise inbound UI messages — strip tool parts from history, then bound
   // what we keep. The route accepts a 5 MB body deliberately (it must be able
@@ -297,6 +313,42 @@ export const POST = async (
   })
   activated.add("run_plan")
 
+  // ---- Claude, for the partners who have it (lib/partner-claude) -----------
+  // Their own key, or JYT's when staff switched it on. `null` means it did not
+  // start (not theirs, limit reached, any failure): today's model answers below
+  // with everything as prepared above.
+  if (partner) {
+    const stream = await startClaudeTurn({
+      container: req.scope,
+      logger,
+      partnerId: partner.id,
+      partnerName: (partner as any).name,
+      feature: FEATURE,
+      enabled,
+      tools: { ...tools, load_partner_tools: buildClaudeLoadTool(enabled) },
+      messages: buildClaudeMessages({
+        turns: historyTurns(body.messages),
+        enabled,
+        identity: identityBlock,
+        extras: [priorContext ?? "", attachments.length ? renderAttachments(attachments) : ""],
+      }),
+      onToolResults: rememberFindings,
+    })
+    if (stream) {
+      pipeUIMessageStreamToResponse({ response: res as any, stream })
+      keepStreamAlive(res as any)
+      return
+    }
+  }
+
+  if (resolved.source === "free" && !process.env.OPENROUTER_API_KEY) {
+    res.status(503).json({
+      error:
+        "The partner assistant is not configured. Add a platform with role ai_partner_assistant in Settings → External Platforms, or set OPENROUTER_API_KEY.",
+    })
+    return
+  }
+
   // This assistant REQUIRES tool calling. The free rotator ranks by context
   // length and can land on a text-only model ("No endpoints found that support
   // tool use"), so on the free path use the tool-capable variant (openrouter/
@@ -353,30 +405,8 @@ export const POST = async (
             tokens: u?.totalTokens,
           })
 
-          // Fire-and-forget: cache what was found so the next conversation can
-          // skip the same fetch. A failure here is logged and swallowed — the
-          // conversation already completed, and a missing cache entry is
-          // harmless.
-          if (cacheService && partnerId) {
-            try {
-              const entries = extractContextFromTurn(toolResults, "partner")
-              for (const entry of entries) {
-                await cacheService.upsertContextEntry({
-                  principalId: partnerId,
-                  surface: "partner",
-                  domain: entry.domain,
-                  entityIds: entry.entityIds,
-                  summary: entry.summary,
-                  conversationId: body.id ?? null,
-                  resolutions: entry.resolutions,
-                })
-              }
-            } catch (e: any) {
-              logger.debug?.(
-                `[${FEATURE}] context cache write failed: ${e?.message}`
-              )
-            }
-          }
+          // What was found, so the next conversation can skip the fetch.
+          await rememberFindings(toolResults)
         },
         onError: (err: any) => {
           logAiUsage(logger, {

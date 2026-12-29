@@ -1,6 +1,7 @@
 import { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import { MedusaError } from "@medusajs/framework/utils"
 
+import { partnerClaudeStatus } from "../../../lib/partner-claude/status"
 import { ENCRYPTION_MODULE } from "../../../modules/encryption"
 import { SOCIALS_MODULE } from "../../../modules/socials"
 import { getPartnerFromAuthContext } from "../helpers"
@@ -22,7 +23,12 @@ async function partnerId(req: AuthenticatedMedusaRequest): Promise<string> {
 
 export const GET = async (req: AuthenticatedMedusaRequest, res: MedusaResponse) => {
   const id = await partnerId(req)
-  res.json(await listPartnerProviders(req.scope.resolve(SOCIALS_MODULE) as any, id))
+  const [providers, ai_assistant] = await Promise.all([
+    listPartnerProviders(req.scope.resolve(SOCIALS_MODULE) as any, id),
+    // Read only: whether JYT provides Claude, and its limit, are staff's to set.
+    partnerClaudeStatus(req.scope, id),
+  ])
+  res.json({ ...providers, ai_assistant })
 }
 
 export const POST = async (

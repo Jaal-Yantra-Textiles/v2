@@ -1,6 +1,7 @@
 import { z } from "@medusajs/framework/zod"
 
 import {
+  PARTNER_AI_PROVIDERS,
   PARTNER_EMAIL_PROVIDERS,
   PARTNER_SHIPPING_PROVIDERS,
 } from "../../../modules/socials/lib/partner-providers"
@@ -11,8 +12,13 @@ import {
  *    the partner's mail goes the same way.
  *  - shipping: their own Delhivery (B2C) API token, test or live. Used on
  *    their dedicated instance only.
+ *  - ai: their own Claude key, for their assistant.
  */
 const apiKey = z.string().trim().min(8).max(512)
+/** An Anthropic API key. The prefix check catches a pasted wrong key early. */
+export const claudeApiKey = apiKey.refine((v) => /^sk-ant-\S+$/.test(v), {
+  message: "This does not look like a Claude API key. It starts with sk-ant-",
+})
 const fromEmail = z.string().trim().email().max(254)
 const fromName = z.string().trim().max(100).nullable()
 const shippingMode = z.enum(["test", "live"])
@@ -32,9 +38,16 @@ const ShippingProviderSchema = z.object({
   mode: shippingMode.optional(),
 })
 
+const AiProviderSchema = z.object({
+  category: z.literal("ai"),
+  provider: z.enum(PARTNER_AI_PROVIDERS),
+  api_key: claudeApiKey,
+})
+
 export const CreatePartnerProviderSchema = z.discriminatedUnion("category", [
   EmailProviderSchema,
   ShippingProviderSchema,
+  AiProviderSchema,
 ])
 export type CreatePartnerProvider = z.infer<typeof CreatePartnerProviderSchema>
 export type CreateEmailProvider = z.infer<typeof EmailProviderSchema>

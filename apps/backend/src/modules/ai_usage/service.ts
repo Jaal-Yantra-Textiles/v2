@@ -1,4 +1,7 @@
 import { MedusaService } from "@medusajs/framework/utils"
+import AiBudget from "./models/ai-budget"
+import AiModelCall from "./models/ai-model-call"
+import AiPartnerAccess from "./models/ai-partner-access"
 import AiUsageEvent from "./models/ai-usage-event"
 import { createdWindowFilter } from "./lib/mcp-window"
 import type { McpToolEvent } from "../../lib/mcp-core"
@@ -17,7 +20,12 @@ export const MONTHLY_QUOTA = {
 
 export type AiOperation = keyof typeof MONTHLY_QUOTA
 
-class AiUsageService extends MedusaService({ AiUsageEvent }) {
+class AiUsageService extends MedusaService({
+  AiUsageEvent,
+  AiModelCall,
+  AiPartnerAccess,
+  AiBudget,
+}) {
   constructor() {
     super(...arguments as any)
   }
