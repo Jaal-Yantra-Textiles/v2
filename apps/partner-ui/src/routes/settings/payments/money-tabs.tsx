@@ -144,7 +144,7 @@ const FEE_COLOR = { accrued: "blue", invoiced: "green", waived: "grey", reversed
 export const FeesTab = ({ partnerId }: { partnerId?: string | null }) => {
   const { t } = useTranslation()
   const [page, setPage] = useState(0)
-  const { data, isPending, isError, refetch } = usePartnerFees(partnerId, { limit: PAGE, offset: page * PAGE })
+  const { data, isPending, isError, isPlaceholderData, refetch } = usePartnerFees(partnerId, { limit: PAGE, offset: page * PAGE })
   const fees = data?.fees ?? []
   // The server's own totals: waived and reversed fees are already left out.
   const totals = Object.entries(data?.summary.by_currency ?? {}).filter(([, x]) => x.net_amount > 0)
@@ -197,19 +197,19 @@ export const FeesTab = ({ partnerId }: { partnerId?: string | null }) => {
         <div className="flex items-center justify-between px-6 py-4">
           <Text size="small" className="text-ui-fg-subtle">
             {t("partner.payments.ledger.range", {
-              from: page * PAGE + 1,
-              to: Math.min((page + 1) * PAGE, data.count),
+              from: data.offset + 1,
+              to: data.offset + fees.length,
               count: data.count,
             })}
           </Text>
           <div className="flex gap-x-2">
-            <Button size="small" variant="secondary" disabled={page === 0} onClick={() => setPage(page - 1)}>
+            <Button size="small" variant="secondary" disabled={page === 0 || isPlaceholderData} onClick={() => setPage(page - 1)}>
               {t("partner.payments.ledger.prev")}
             </Button>
             <Button
               size="small"
               variant="secondary"
-              disabled={(page + 1) * PAGE >= data.count}
+              disabled={isPlaceholderData || (page + 1) * PAGE >= data.count}
               onClick={() => setPage(page + 1)}
             >
               {t("partner.payments.ledger.next")}

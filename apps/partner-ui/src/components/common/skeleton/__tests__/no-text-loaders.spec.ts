@@ -22,6 +22,7 @@ const SPINNERS: Record<string, string> = {
 
 /** Sections most partners never see: a skeleton that then vanishes would make the page jump. */
 const BLANK_UNTIL_KNOWN: Record<string, string> = {
+  "components/work-orders/run-quality-section.tsx": "only finished jobs with something to check or redo",
   "components/work-orders/run-stage-panel.tsx": "only runs that are one stage of several",
   "routes/settings/plan/components/monthly-bills.tsx": "only partners with a bill or an offer",
   "routes/settings/stores/stores.tsx": "only a live storefront has a domain section",
