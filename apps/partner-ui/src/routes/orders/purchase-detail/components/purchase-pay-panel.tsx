@@ -94,6 +94,7 @@ const BillPanel = ({ billId, sent }: { billId: string; sent: boolean }) => {
   if (isPending) return <FormSkeleton fields={1} className="px-6 py-4" />
   if (!bill) return null
 
+  const live = bill.orders.filter((o) => o.status !== "Cancelled").length
   const pay = async () => {
     // An open link for the right amount is reused; otherwise /pay mints one.
     if (bill.pay_link && bill.due_now) {
@@ -131,7 +132,7 @@ const BillPanel = ({ billId, sent }: { billId: string; sent: boolean }) => {
       ) : (
       <Text size="small" className="text-ui-fg-subtle">
         Paid {formatMoney(bill.paid, bill.currency_code)} of {formatMoney(bill.total, bill.currency_code)}
-        {bill.orders.length > 1 ? ` · this bill covers ${bill.orders.length} purchases` : ""}.
+        {live > 1 ? ` · this bill covers ${live} purchases` : ""}.
         {bill.status === "awaiting_payment"
           ? " The order goes to the supplier once your payment is confirmed."
           : sent

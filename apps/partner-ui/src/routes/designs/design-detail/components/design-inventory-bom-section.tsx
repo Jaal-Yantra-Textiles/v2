@@ -152,8 +152,8 @@ export const DesignInventoryBomSection = ({ design }: Props) => {
 
               {/* Details — title, SKU, raw material, qty */}
               <div className="flex min-w-0 flex-1 flex-col gap-y-1">
-                <div className="flex items-center gap-x-2">
-                  <Text size="small" weight="plus" className="truncate">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <Text size="small" weight="plus" className="max-w-full truncate">
                     {item?.title ?? line.inventory_item_id}
                   </Text>
                   {item?.sku && (

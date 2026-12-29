@@ -270,7 +270,7 @@ const FabricLine = ({
     <div className="flex items-start gap-x-3 px-4 py-3">
       <Checkbox id={id} checked={checked} disabled={!row.can_add} onCheckedChange={(v) => onChange(v === true)} />
       <div className="min-w-0 flex-1">
-        <Label htmlFor={id} size="small" weight="plus" className="break-words">
+        <Label htmlFor={id} size="small" weight="plus" className="block break-words leading-5">
           {row.title}
         </Label>
         {about ? (

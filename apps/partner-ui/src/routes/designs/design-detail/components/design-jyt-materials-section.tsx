@@ -97,7 +97,10 @@ export const DesignJytMaterialsSection = ({ design }: Props) => {
               ) : line.status === "awaiting_payment" && line.bill_id && !line.paid_with_making ? (
                 <PayLineButton billId={line.bill_id} amount={money(line.amount)} />
               ) : null}
-              {(line.status === "active" || line.status === "awaiting_payment") && !line.maker && line.where === "at_jyt" ? (
+              {/* On the design's bill it goes to the maker who was accepted. */}
+              {(line.status === "active" || (line.status === "awaiting_payment" && !line.paid_with_making)) &&
+              !line.maker &&
+              line.where === "at_jyt" ? (
                 <Button size="small" variant="secondary" onClick={() => setChoosing(line)}>
                   {t("partner.designs.fabricMaker.button")}
                 </Button>

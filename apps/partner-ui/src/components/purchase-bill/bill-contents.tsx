@@ -28,7 +28,10 @@ export const BillContents = ({ billId }: { billId: string }) => {
     ...(bill.materials ?? []).map((m) => ({
       key: m.id,
       title: m.title ?? t("partner.purchaseBill.fabric"),
-      about: [from(t("partner.purchaseBill.jyt")), to(m.maker?.name)].filter(Boolean).join(", "),
+      about: ["cancelled", "lapsed"].includes(m.status)
+        ? t("partner.purchaseBill.cancelled")
+        : // Its maker is written on it when the job goes; until then it is this bill's maker.
+          [from(t("partner.purchaseBill.jyt")), to(m.maker?.name ?? bill.jobs?.[0]?.maker.name)].filter(Boolean).join(", "),
       amount: m.amount + Math.floor(Number(m.freight_amount ?? 0)),
     })),
     ...bill.orders.map((o) => ({

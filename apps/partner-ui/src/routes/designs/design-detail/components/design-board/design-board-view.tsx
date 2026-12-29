@@ -627,14 +627,14 @@ const StageCard = ({
               <div
                 role="img"
                 className={look.bar}
-                aria-label={t("partner.designs.board.work.paidAria", { percent: paidPercent(bill.paid, bill.total) })}
+                aria-label={t("partner.designs.board.work.paidAria", { percent: paidPercent(bill.paid, bill.owed_total ?? bill.total) })}
               >
-                <div style={{ width: `${paidPercent(bill.paid, bill.total)}%` }} />
+                <div style={{ width: `${paidPercent(bill.paid, bill.owed_total ?? bill.total)}%` }} />
               </div>
               <div className={look.small}>
                 {t("partner.designs.board.work.paid", {
                   paid: boardMoney(bill.paid, accepted.currency_code),
-                  total: boardMoney(bill.total, accepted.currency_code),
+                  total: boardMoney(bill.owed_total ?? bill.total, accepted.currency_code),
                 })}
                 {(bill.waived ?? 0) > 0
                   ? ` ${t("partner.designs.board.work.waived", { amount: boardMoney(bill.waived, accepted.currency_code) })}`

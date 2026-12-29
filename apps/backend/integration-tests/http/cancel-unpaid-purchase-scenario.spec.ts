@@ -94,6 +94,9 @@ setupSharedTestSuite(() => {
     expect(due(bill)).toEqual({ kind: "deposit", amount: 9775 })
     expect(pending(bill)).toHaveLength(0)
     expect(bill.jobs[0].status).toBe("awaiting_payment")
+    // What the design page shows against "paid".
+    const { data } = await api.get(`/partners/designs/${c.designId}/estimate-requests`, w.rina.headers)
+    expect(data.estimate_requests[0].estimates[0].bill).toMatchObject({ owed_total: 13775, due_now: { amount: 9775 } })
     await api.post(`/partners/purchase-bills/${c.billId}/pay`, {}, w.rina.headers)
     expect(await w.payBill(c.billId)).toBe(9775)
     bill = await w.bill(c.billId)

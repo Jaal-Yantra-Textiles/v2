@@ -51,6 +51,8 @@ export type EstimateBill = {
   job_status: "awaiting_payment" | "sent" | "cancelled"
   job_state: "awaiting_payment" | "with_maker" | "awaiting_check" | "rework" | "checked" | "cancelled"
   total: number
+  /** The total less what came off the bill: owed in all now. */
+  owed_total?: number
   paid: number
   /** Steps JYT waived: on the bill, no money asked. */
   waived?: number
