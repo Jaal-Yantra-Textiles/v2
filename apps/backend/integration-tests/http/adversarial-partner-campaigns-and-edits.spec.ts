@@ -5,6 +5,15 @@ import { actionId, makeSeller, Seller, settle } from "./partner-api-parity/_sell
 
 jest.setTimeout(240 * 1000)
 
+type Attempt = [name: string, call: () => Promise<any>]
+
+/** Make every attempt, one after another, then name each one that was not refused. */
+const refusedAll = async (attempts: Attempt[], status: number) => {
+  const got: Array<[string, number]> = []
+  for (const [name, call] of attempts) got.push([name, (await call()).status])
+  expect(got).toEqual(attempts.map(([name]) => [name, status]))
+}
+
 /**
  * Tries to break campaigns, draft order edits and order edit shipping: someone
  * else's id at every position, money that goes below zero, and steps out of
@@ -48,16 +57,17 @@ setupSharedTestSuite(() => {
         const jyt = (await api.post("/admin/campaigns", { name: "JYT", campaign_identifier: `jyt-${Date.now()}` }, admin)).data.campaign
         const mine = await me.makeCoupon()
         for (const id of [theirs.id, jyt.id]) {
-          expect((await get(`/partners/campaigns/${id}`)).status).toBe(404)
-          expect((await post(`/partners/campaigns/${id}`, { name: "Hijack" })).status).toBe(404)
-          expect((await del(`/partners/campaigns/${id}`)).status).toBe(404)
-          expect((await post(`/partners/campaigns/${id}/promotions`, { add: [mine.id] })).status).toBe(404)
-          expect((await post(`/partners/promotions/${mine.id}`, { campaign_id: id })).status).toBe(404)
-          const made = await post("/partners/promotions", {
-            code: `X${Date.now()}`, type: "standard", campaign_id: id,
-            application_method: { type: "percentage", target_type: "order", value: 10 },
-          })
-          expect(made.status).toBe(404)
+          await refusedAll([
+            ["read", () => get(`/partners/campaigns/${id}`)],
+            ["update", () => post(`/partners/campaigns/${id}`, { name: "Hijack" })],
+            ["put a coupon in", () => post(`/partners/campaigns/${id}/promotions`, { add: [mine.id] })],
+            ["join from the coupon", () => post(`/partners/promotions/${mine.id}`, { campaign_id: id })],
+            ["join while creating", () => post("/partners/promotions", {
+              code: `X${Date.now()}`, type: "standard", campaign_id: id,
+              application_method: { type: "percentage", target_type: "order", value: 10 },
+            })],
+            ["delete", () => del(`/partners/campaigns/${id}`)],
+          ], 404)
           const row = (await api.get(`/admin/campaigns/${id}?fields=%2Bpromotions.id`, admin)).data.campaign
           expect(row.name).toMatch(/^(Theirs|JYT)$/)
           expect(row.promotions).toEqual([])
@@ -136,22 +146,22 @@ setupSharedTestSuite(() => {
         const added = await api.post(`${E}/items`, { items: [{ title: "Wrap", quantity: 1, unit_price: 10 }] }, other.auth)
         const act = action(added, "ITEM_ADD")
         const opt = { shipping_option_id: me.optionId }
-        const tries: Array<[string, Promise<any>]> = [
-          ["begin", post(E)], ["cancel", del(E)], ["request", post(`${E}/request`)], ["confirm", post(`${E}/confirm`)],
-          ["add item", post(`${E}/items`, { items: [{ title: "x", quantity: 1, unit_price: 1 }] })],
-          ["update item", post(`${E}/items/item/${draft.items[0].id}`, { quantity: 1 })],
-          ["update action", post(`${E}/items/${act}`, { quantity: 5 })],
-          ["remove action", del(`${E}/items/${act}`)],
-          ["coupon", post(`${E}/promotions`, { promo_codes: [] })],
-          ["coupon off", del(`${E}/promotions`, { promo_codes: [] })],
-          ["ship", post(`${E}/shipping-methods`, opt)],
-          ["ship action", post(`${E}/shipping-methods/${act}`, opt)],
-          ["ship action off", del(`${E}/shipping-methods/${act}`)],
-          ["ship method", post(`${E}/shipping-methods/method/${method.id}`, { custom_amount: 0 })],
-          ["ship method off", del(`${E}/shipping-methods/method/${method.id}`)],
-          ["convert", post(`/partners/draft-orders/${draft.id}/convert-to-order`)],
+        const tries: Attempt[] = [
+          ["begin", () => post(E)], ["cancel", () => del(E)], ["request", () => post(`${E}/request`)], ["confirm", () => post(`${E}/confirm`)],
+          ["add item", () => post(`${E}/items`, { items: [{ title: "x", quantity: 1, unit_price: 1 }] })],
+          ["update item", () => post(`${E}/items/item/${draft.items[0].id}`, { quantity: 1 })],
+          ["update action", () => post(`${E}/items/${act}`, { quantity: 5 })],
+          ["remove action", () => del(`${E}/items/${act}`)],
+          ["coupon", () => post(`${E}/promotions`, { promo_codes: [] })],
+          ["coupon off", () => del(`${E}/promotions`, { promo_codes: [] })],
+          ["ship", () => post(`${E}/shipping-methods`, opt)],
+          ["ship action", () => post(`${E}/shipping-methods/${act}`, opt)],
+          ["ship action off", () => del(`${E}/shipping-methods/${act}`)],
+          ["ship method", () => post(`${E}/shipping-methods/method/${method.id}`, { custom_amount: 0 })],
+          ["ship method off", () => del(`${E}/shipping-methods/method/${method.id}`)],
+          ["convert", () => post(`/partners/draft-orders/${draft.id}/convert-to-order`)],
         ]
-        for (const [name, t] of tries) expect([name, (await t).status]).toEqual([name, 404])
+        await refusedAll(tries, 404)
         const still = (await api.post(`${E}/confirm`, {}, other.auth)).data.draft_order_preview
         expect(still.items.map((i: any) => i.title)).toContain("Wrap")
         expect((await methodsOf(draft.id)).map((m: any) => Number(m.amount))).toEqual([120])
@@ -168,21 +178,21 @@ setupSharedTestSuite(() => {
         const theirAct = action(theirAdd, "SHIPPING_ADD")
         const myAct = action(await post(`${E}/shipping-methods`, { shipping_option_id: me.optionId }), "SHIPPING_ADD")
 
-        const tries: Array<[string, Promise<any>]> = [
-          ["variant", post(`${E}/items`, { items: [{ variant_id: other.variantId, quantity: 1 }] })],
-          ["variant with a title", post(`${E}/items`, { items: [{ variant_id: other.variantId, title: "mine", quantity: 1 }] })],
-          ["item", post(`${E}/items/item/${theirDraft.items[0].id}`, { quantity: 1, unit_price: 1 })],
-          ["action", post(`${E}/items/${theirAct}`, { quantity: 1 })],
-          ["action off", del(`${E}/items/${theirAct}`)],
-          ["coupon", post(`${E}/promotions`, { promo_codes: [theirCoupon.code] })],
-          ["option", post(`${E}/shipping-methods`, { shipping_option_id: other.optionId })],
-          ["option on own action", post(`${E}/shipping-methods/${myAct}`, { shipping_option_id: other.optionId })],
-          ["ship action", post(`${E}/shipping-methods/${theirAct}`, { shipping_option_id: me.optionId, custom_amount: 1 })],
-          ["ship action off", del(`${E}/shipping-methods/${theirAct}`)],
-          ["method", post(`${E}/shipping-methods/method/${theirMethod.id}`, { custom_amount: 1 })],
-          ["method off", del(`${E}/shipping-methods/method/${theirMethod.id}`)],
+        const tries: Attempt[] = [
+          ["variant", () => post(`${E}/items`, { items: [{ variant_id: other.variantId, quantity: 1 }] })],
+          ["variant with a title", () => post(`${E}/items`, { items: [{ variant_id: other.variantId, title: "mine", quantity: 1 }] })],
+          ["item", () => post(`${E}/items/item/${theirDraft.items[0].id}`, { quantity: 1, unit_price: 1 })],
+          ["action", () => post(`${E}/items/${theirAct}`, { quantity: 1 })],
+          ["action off", () => del(`${E}/items/${theirAct}`)],
+          ["coupon", () => post(`${E}/promotions`, { promo_codes: [theirCoupon.code] })],
+          ["option", () => post(`${E}/shipping-methods`, { shipping_option_id: other.optionId })],
+          ["option on own action", () => post(`${E}/shipping-methods/${myAct}`, { shipping_option_id: other.optionId })],
+          ["ship action", () => post(`${E}/shipping-methods/${theirAct}`, { shipping_option_id: me.optionId, custom_amount: 1 })],
+          ["ship action off", () => del(`${E}/shipping-methods/${theirAct}`)],
+          ["method", () => post(`${E}/shipping-methods/method/${theirMethod.id}`, { custom_amount: 1 })],
+          ["method off", () => del(`${E}/shipping-methods/method/${theirMethod.id}`)],
         ]
-        for (const [name, t] of tries) expect([name, (await t).status]).toEqual([name, 404])
+        await refusedAll(tries, 404)
         const row = (await methodsOf(theirDraft.id)).find((m: any) => m.id === theirMethod.id)
         expect(Number(row.amount)).toBe(120)
       })
@@ -193,6 +203,7 @@ setupSharedTestSuite(() => {
         await post(E)
         const item = action(await post(`${E}/items`, { items: [{ title: "Wrap", quantity: 1, unit_price: 10 }] }), "ITEM_ADD")
         const before = await totalOf(draft.id)
+        const negatives: Attempt[] = []
         for (const [path, body] of [
           ["/items", { items: [{ title: "Refund", quantity: 1, unit_price: -900 }] }],
           ["/items", { items: [{ variant_id: me.variantId, quantity: -1 }] }],
@@ -203,8 +214,9 @@ setupSharedTestSuite(() => {
           ["/shipping-methods", { shipping_option_id: me.optionId, custom_amount: -120 }],
           [`/shipping-methods/method/${method.id}`, { custom_amount: -120 }],
         ] as const) {
-          expect([path, (await post(`${E}${path}`, body)).status]).toEqual([path, 400])
+          negatives.push([`${path} ${JSON.stringify(body)}`, () => post(`${E}${path}`, body)])
         }
+        await refusedAll(negatives, 400)
         await del(E)
         expect(await totalOf(draft.id)).toBeCloseTo(before, 2)
         expect((await methodsOf(draft.id)).map((m: any) => Number(m.amount))).toEqual([120])
@@ -249,18 +261,18 @@ setupSharedTestSuite(() => {
         const theirAct = action(await post(`${theirs.E}/shipping-method`, { shipping_option_id: other.optionId }, other), "SHIPPING_ADD")
         const theirLine = (await api.get(`/admin/orders/${theirs.orderId}`, admin)).data.order.items[0].id
         const mine = await begin()
-        const tries: Array<[string, Promise<any>]> = [
-          ["their order, my option", post(`${theirs.E}/shipping-method`, { shipping_option_id: me.optionId })],
-          ["their order, line", post(`${theirs.E}/items/item/${theirLine}`, { quantity: 1 })],
-          ["their order, action", post(`${theirs.E}/shipping-method/${theirAct}`, { custom_amount: 1 })],
-          ["their order, undo", del(`${theirs.E}/shipping-method/${theirAct}`)],
-          ["their preview", get(`/partners/orders/${theirs.orderId}/preview`)],
-          ["my order, their option", post(`${mine.E}/shipping-method`, { shipping_option_id: other.optionId })],
-          ["my order, their line", post(`${mine.E}/items/item/${theirLine}`, { quantity: 1 })],
-          ["my order, their action", post(`${mine.E}/shipping-method/${theirAct}`, { custom_amount: 1 })],
-          ["my order, their undo", del(`${mine.E}/shipping-method/${theirAct}`)],
+        const tries: Attempt[] = [
+          ["their order, my option", () => post(`${theirs.E}/shipping-method`, { shipping_option_id: me.optionId })],
+          ["their order, line", () => post(`${theirs.E}/items/item/${theirLine}`, { quantity: 1 })],
+          ["their order, action", () => post(`${theirs.E}/shipping-method/${theirAct}`, { custom_amount: 1 })],
+          ["their order, undo", () => del(`${theirs.E}/shipping-method/${theirAct}`)],
+          ["their preview", () => get(`/partners/orders/${theirs.orderId}/preview`)],
+          ["my order, their option", () => post(`${mine.E}/shipping-method`, { shipping_option_id: other.optionId })],
+          ["my order, their line", () => post(`${mine.E}/items/item/${theirLine}`, { quantity: 1 })],
+          ["my order, their action", () => post(`${mine.E}/shipping-method/${theirAct}`, { custom_amount: 1 })],
+          ["my order, their undo", () => del(`${mine.E}/shipping-method/${theirAct}`)],
         ]
-        for (const [name, t] of tries) expect([name, (await t).status]).toEqual([name, 404])
+        await refusedAll(tries, 404)
         const seen = (await get(`/partners/orders/${theirs.orderId}/preview`, other)).data.order
         expect(seen.shipping_methods.map((m: any) => Number(m.amount))).toEqual([120])
       })
@@ -269,6 +281,7 @@ setupSharedTestSuite(() => {
         const { orderId, E } = await begin()
         const line = (await api.get(`/admin/orders/${orderId}`, admin)).data.order.items[0].id
         const act = action(await post(`${E}/shipping-method`, { shipping_option_id: me.optionId }), "SHIPPING_ADD")
+        const negatives: Attempt[] = []
         for (const [path, body] of [
           ["/shipping-method", { shipping_option_id: me.optionId, custom_amount: -1 }],
           [`/shipping-method/${act}`, { custom_amount: -1 }],
@@ -277,8 +290,9 @@ setupSharedTestSuite(() => {
           [`/items/${line}`, { quantity: 1, unit_price: -1 }],
           ["/items", { items: [{ variant_id: me.variantId, quantity: 1, unit_price: -1 }] }],
         ] as const) {
-          expect([path, (await post(`${E}${path}`, body)).status]).toEqual([path, 400])
+          negatives.push([`${path} ${JSON.stringify(body)}`, () => post(`${E}${path}`, body)])
         }
+        await refusedAll(negatives, 400)
       })
 
       it("a cancelled order cannot be edited", async () => {

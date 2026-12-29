@@ -150,6 +150,50 @@ One section per partner module. Status: ✅ matches admin / ⚠️ drift identif
 
 - **Status:** 🆕 audit not yet run — scheduled for PR C.
 
+### Campaign
+
+- **Status:** ✅ added 2026-12-29. Same verbs, bodies, query params and envelopes as admin; admin's own validators are used.
+- **Admin source:** `@medusajs/medusa/dist/api/admin/campaigns/`
+- **Partner source:** `apps/backend/src/api/partners/campaigns/`, shared code in `src/lib/partner-campaigns.ts`, middlewares in `src/api/partners/admin-parity-middlewares.ts`
+- **Scoping link:** `apps/backend/src/links/partner-campaign.ts` (written on create, removed on delete)
+
+| Route | Admin | Partner |
+|---|---|---|
+| List / create | `GET`, `POST /admin/campaigns` | `/partners/campaigns` |
+| Get / update / delete | `/admin/campaigns/:id` | `/partners/campaigns/:id` |
+| Add / remove promotions | `POST /admin/campaigns/:id/promotions` | `/partners/campaigns/:id/promotions` |
+
+- **Intentional divergences:**
+  - A campaign or promotion that is not the partner's reads as `404`. One foreign promotion refuses the whole request.
+  - `?fields=` is limited to `PARTNER_CAMPAIGN_FIELDS`, and a campaign's `promotions` holds the partner's own only.
+  - `/partners/promotions` accepts `campaign_id` for an own campaign (it used to be refused). A campaign JYT put the coupon in is hidden.
+- **Same as admin, worth knowing:** `campaign_identifier` is unique across the whole server, so two partners cannot both use `SUMMER`. Deleting a campaign leaves its promotions in place.
+
+### Draft order edit
+
+- **Status:** ✅ added 2026-12-29.
+- **Admin source:** `@medusajs/medusa/dist/api/admin/draft-orders/`
+- **Partner source:** `apps/backend/src/api/partners/draft-orders/[id]/edit/`, `.../convert-to-order/`, guards in `src/lib/partner-order-edits.ts`
+- **Scoping path:** the draft's sales channel is the store's own (`draft-orders/owned-draft.ts`). A converted draft reads as `404`.
+- **Routes, all under `/partners/draft-orders/:id`:** `POST`/`DELETE edit`, `POST edit/request`, `POST edit/confirm`, `POST edit/items`, `POST`/`DELETE edit/items/:action_id`, `POST edit/items/item/:item_id`, `POST`/`DELETE edit/promotions`, `POST edit/shipping-methods`, `POST`/`DELETE edit/shipping-methods/:action_id`, `POST`/`DELETE edit/shipping-methods/method/:method_id`, `POST convert-to-order`.
+- **Partner-only, kept:** `POST :id/items` and `POST :id/convert`. The phone apps call them.
+- **Intentional divergences:**
+  - Items, actions, shipping methods, variants, shipping options and promo codes must be this draft's or this store's, else `404`. Core looks each one up by id alone.
+  - Negative prices and quantities are `400`. Admin accepts them.
+  - An empty draft cannot be converted.
+- **Same as admin, worth knowing:** core writes a change to an existing shipping method at once, so cancelling the edit may not bring the old one back.
+
+### Order edit
+
+- **Status:** ✅ completed 2026-12-29 (existing items, shipping).
+- **Admin source:** `@medusajs/medusa/dist/api/admin/order-edits/`
+- **Partner source:** `apps/backend/src/api/partners/order-edits/`
+- **Added, under `/partners/order-edits/:id`:** `POST items/item/:item_id`, `POST shipping-method`, `POST`/`DELETE shipping-method/:action_id`.
+- **Fixed:** `GET /partners/orders/:id/preview` returned the stored order. It now returns the preview with the staged changes, like admin.
+- **Intentional divergences:**
+  - Only the store's own shipping options. Negative prices and quantities are `400`, on the older item routes too.
+  - Adding or re-pricing shipping is refused (`not_allowed`) on an order with a deposit and balance: confirming an edit does not move the payment schedule, so the balance would ask for the old amount. Item edits on such orders are **not** refused and have the same gap; open question.
+
 ### Product / Product Variant
 
 - **Status:** ⚠️ partial — partner-side product routes already exist and have heavy custom logic for partner inventory. Full audit deferred; needs special-case treatment because the `inventory_items` scope is genuinely different per partner.
