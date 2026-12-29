@@ -321,6 +321,23 @@ export const useMarkOrderFulfillmentAsDelivered = (
   })
 }
 
+/** Can this order be sent a payment link, and for how much? Changes nothing. */
+export const useOrderPaymentLinkPreview = (
+  orderId: string,
+  options?: { enabled?: boolean }
+) => {
+  return useQuery({
+    queryKey: [...ordersQueryKeys.detail(orderId), "payment-link-preview"],
+    queryFn: () =>
+      sdk.client.fetch<{ to: string; amount_due: string }>(
+        `/partners/orders/${orderId}/payment-link`,
+        { method: "POST", body: { preview: true } }
+      ),
+    retry: false,
+    ...options,
+  })
+}
+
 /** Email the buyer a link for what the order still owes (made if there is none). */
 export const useSendOrderPaymentLink = (
   orderId: string,

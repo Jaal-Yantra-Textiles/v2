@@ -17,11 +17,12 @@ import {
 } from "./order-link-record"
 
 /**
- * An order edit changed what the buyer owes after they were sent a payment
- * link (founder decision, 2026-12-29): the old link stops, and a new one for
- * the new amount goes out through `sendOrderPaymentLink`.
+ * An order edit, claim, exchange or return changed what the buyer owes after
+ * they were sent a payment link (founder decision, 2026-12-29): the old link
+ * stops, and a new one for the new amount goes out through
+ * `sendOrderPaymentLink`.
  *
- * Core moves the open collection's amount when the edit is confirmed but
+ * Core moves the open collection's amount when the change is confirmed but
  * leaves its payment sessions alone, so a page already open (or a PayU
  * session) still charges the OLD amount. So the old collection is closed and
  * its Stripe intent cancelled; the new link is a new collection.
@@ -41,6 +42,8 @@ type Collection = {
   payment_sessions: Session[]
   payments: Array<{ id: string; captured_at: unknown }>
 }
+
+export type RefreshReason = "order_edit" | "claim" | "exchange" | "return" | "canceled_change" | "late_payment"
 
 export type RefreshResult = {
   /** none: no shared link, or the amount did not change. */
@@ -84,7 +87,7 @@ async function readOrder(container: MedusaContainer, orderId: string) {
 }
 
 /** Deposit orders have their own balance link and are never touched here. */
-async function hasSchedule(container: MedusaContainer, orderId: string): Promise<boolean> {
+export async function hasSchedule(container: MedusaContainer, orderId: string): Promise<boolean> {
   try {
     const schedules: any = container.resolve(PAYMENT_SCHEDULE_MODULE)
     return Boolean(await schedules.findByOrderId(orderId))
@@ -167,15 +170,20 @@ async function stamp(container: MedusaContainer, collectionId: string, patch: Re
  * An open collection nobody was sent that asks for more than is owed. Core
  * makes one when a payment lands in the middle of an edit: the paid link is
  * already closed, the order has not heard of the money yet, so the edit opens
- * a collection for the whole new total.
+ * a collection for the whole new total. A cancelled claim or return leaves one
+ * behind too.
  */
-async function trimUnsharedCollections(
+async function fitUnsharedCollections(
   container: MedusaContainer,
-  order: NonNullable<Awaited<ReturnType<typeof readOrder>>>
+  order: NonNullable<Awaited<ReturnType<typeof readOrder>>>,
+  { grow = false } = {}
 ) {
   const payments: any = container.resolve(Modules.PAYMENT)
-  for (const c of order.collections.filter(isOpen)) {
-    if (Number(readAmount(c.amount)) <= Math.max(order.owed, 0) + 0.005) continue
+  const open = order.collections.filter(isOpen)
+  for (const c of open) {
+    const [amount, owed] = [Number(readAmount(c.amount)), Math.max(order.owed, 0)]
+    // `grow`: cancelling a return makes more owed again. Only the one open collection can carry it.
+    if (sameMoney(amount, owed) || (amount < owed && !(grow && open.length === 1))) continue
     if (await sharedLink(container, c, order.owed, order.currency_code)) continue
     await payments.updatePaymentCollections(c.id, order.owed > 0.005 ? { amount: order.owed } : { status: "canceled" })
   }
@@ -184,7 +192,7 @@ async function trimUnsharedCollections(
 async function replaceLinks(
   container: MedusaContainer,
   orderId: string,
-  opts: { reason: string; resend: boolean }
+  opts: { reason: RefreshReason; resend: boolean }
 ): Promise<RefreshResult> {
   const none: RefreshResult = { outcome: "none", replaced: [] }
   let order = await readOrder(container, orderId)
@@ -252,9 +260,40 @@ async function replaceLinks(
   return result
 }
 
-/** After an order edit is confirmed. Safe to run twice: the second run finds nothing to do. */
-export const refreshPaymentLinkAfterEdit = (container: MedusaContainer, orderId: string): Promise<RefreshResult> =>
-  withOrderLinkLock(container, orderId, () => replaceLinks(container, orderId, { reason: "order_edit", resend: false }))
+/** After a confirmed change to the order. Safe to run twice: the second run finds nothing to do. */
+export const refreshPaymentLink = (
+  container: MedusaContainer,
+  orderId: string,
+  reason: RefreshReason
+): Promise<RefreshResult> =>
+  withOrderLinkLock(container, orderId, () => replaceLinks(container, orderId, { reason, resend: false }))
+
+/**
+ * After a claim, exchange or return is cancelled. Core moves the open
+ * collection's amount when one is confirmed, but not when it is cancelled.
+ */
+export async function refreshPaymentLinkAfterCancel(container: MedusaContainer, orderId: string): Promise<RefreshResult> {
+  return withOrderLinkLock(container, orderId, async () => {
+    const order = await readOrder(container, orderId)
+    if (!order || order.status === "canceled" || (await hasSchedule(container, orderId))) {
+      return { outcome: "none", replaced: [] }
+    }
+    await fitUnsharedCollections(container, order, { grow: true })
+    return replaceLinks(container, orderId, { reason: "canceled_change", resend: false })
+  })
+}
+
+/**
+ * The link is paid: a Stripe page still open on it must not take the money a
+ * second time. PayU cannot be stopped; a second payment there is reported.
+ */
+async function stopOtherSessions(container: MedusaContainer, c: Collection, paidSessionId?: string) {
+  if (c.status !== "completed") return
+  for (const s of c.payment_sessions ?? []) {
+    if (s.id === paidSessionId || s.status === "authorized" || s.status === "captured") continue
+    if ((await stopSession(container, s)) === "paid") await settleOrderSession(container, s.id).catch(() => null)
+  }
+}
 
 /**
  * Money arrived on an order's link. If that link had been replaced, or asked
@@ -265,7 +304,7 @@ export async function reviewLatePayment(container: MedusaContainer, paymentId: s
   const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
   const { data } = await query.graph({
     entity: "payment",
-    fields: ["id", "amount", "captured_at", "payment_collection_id"],
+    fields: ["id", "amount", "captured_at", "payment_collection_id", "payment_session.id"],
     filters: { id: paymentId },
   })
   const payment = data?.[0]
@@ -291,8 +330,11 @@ export async function reviewLatePayment(container: MedusaContainer, paymentId: s
       (c.payment_sessions ?? []).some((s) => sameMoney(Number(readAmount(s.amount)), paid)) &&
       paid + 0.005 < Number(readAmount(c.amount))
     if (await hasSchedule(container, orderId)) return null
-    if (!replaced && !short) {
-      await trimUnsharedCollections(container, order)
+    await stopOtherSessions(container, c, payment.payment_session?.id)
+    // The link was open twice, once per payment method, and both were paid.
+    const twice = c.payments.filter((p) => p?.captured_at).length > 1 && order.owed < -0.005
+    if (!replaced && !short && !twice) {
+      await fitUnsharedCollections(container, order)
       return null
     }
 
@@ -311,7 +353,12 @@ export async function reviewLatePayment(container: MedusaContainer, paymentId: s
         : order.owed < -0.005
           ? `That is ${money(-order.owed)} more than the order comes to: it needs a refund.`
           : "Nothing more is owed."
-    await tellStaff(container, `Order ${name}: ${money(paid)} was paid on an old payment link, after the order was edited. ${left}`)
+    await tellStaff(
+      container,
+      twice && !replaced
+        ? `Order ${name}: its payment link was paid twice. ${left}`
+        : `Order ${name}: ${money(paid)} was paid on an old payment link, after the order changed. ${left}`
+    )
 
     return replaceLinks(container, orderId, { reason: "late_payment", resend: order.owed > 0.005 })
   })

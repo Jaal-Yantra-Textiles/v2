@@ -25,7 +25,9 @@
  *
  * A sale paid into the seller's OWN payment account, or in cash at their own
  * pickup point (`lib/pickup-cash.ts`), is theirs already:
- * `collected_by: "seller"`, nothing payable. Cash there that nobody can place is
+ * `collected_by: "seller"`, nothing payable. When the buyer paid part to each
+ * (a payment link after an edit), the seller's part comes off their share
+ * (`seller_has`, `lib/payments/collected-by.ts`). Cash there that nobody can place is
  * `check_payment`: listed, not payable, until staff say who holds it.
  *
  * Store credit (founder 2026-12-23, `lib/store-credit`):
@@ -54,7 +56,6 @@ import { readDropshipState } from "./dropship"
 import {
   DROPSHIP_PAY_KEY,
   lineGoodsValue,
-  paymentCollectedBy,
   supplierPayForLine,
   supplierPayRuleOf,
   readPaidOutside,
@@ -63,6 +64,7 @@ import {
 } from "./dropship-supplier-pay"
 import { applyRate, fetchExchangeRate } from "./fx/exchange-rate"
 import { SHIPPING_BILLED_FROM } from "./partner-bill"
+import { COLLECTED_BY_FIELDS, collectedSplit, jytPaysMaker, type CollectedSplit } from "./payments/collected-by"
 import { pickupCashHolders } from "./pickup-cash"
 import { ORDER_CREDIT_FIELDS, creditUseByOrder } from "./store-credit/redemptions"
 import type { OrderCreditUse } from "./store-credit/rules"
@@ -125,6 +127,8 @@ export type StoreSaleSettlement = {
   network_credit: number
   /** Network credit on a sale the seller collected: JYT owes the seller this, INR. */
   credit_owed: number
+  /** The buyer paid JYT and the seller a part each: the seller's part, INR. Comes off the share. */
+  seller_has: number
   /** What the seller is owed for the order in total. */
   amount: number
   /** Already on live (not rejected) payouts. */
@@ -176,6 +180,8 @@ export function settleStoreSale(
     now?: Date
     holdDays?: number
     collectedBy?: "jyt" | "seller" | "unsure"
+    /** Who holds the money, payment by payment (`collectedSplit`). Read off the order when left out. */
+    split?: CollectedSplit
     /** The store fee on the order, INR. */
     fee?: number
     /** The shipping shortfall on the order, INR (`shippingShortfall`). */
@@ -186,11 +192,21 @@ export function settleStoreSale(
 ): Omit<StoreSaleSettlement, "claimed" | "payable" | "store_name"> {
   const now = ctx.now ?? new Date()
   const hold = ctx.holdDays ?? SELLER_SETTLEMENT_HOLD_DAYS
-  const collectedBy = ctx.collectedBy ?? paymentCollectedBy(order)
+  const split: CollectedSplit = ctx.collectedBy
+    ? { by: ctx.collectedBy === "seller" ? "seller" : "jyt", jyt: 0, seller: 0 }
+    : ctx.split ?? collectedSplit(order)
+  const collectedBy = ctx.collectedBy ?? (split.by === "seller" ? "seller" : "jyt")
+  const both = split.by === "both"
+  const jytHolds = applyRate(split.jyt, ctx.fxRate)
+  const sellerHas = both ? applyRate(split.seller, ctx.fxRate) : 0
+  // Part of the money each, and JYT's part is too small for the maker's pay:
+  // the seller pays the maker, so nothing comes off their share for it.
+  const fullMakerPay = [...ctx.makerPay.values()].reduce((t, v) => t + num(v), 0)
+  const jytPays = !both || jytPaysMaker(split, jytHolds, fullMakerPay)
 
   const lines: StoreSaleLine[] = (order?.items || []).map((i: any) => {
     const goods = applyRate(lineGoodsValue(i), ctx.fxRate)
-    const maker = round2(ctx.makerPay.get(String(i?.id)) ?? 0)
+    const maker = jytPays ? round2(ctx.makerPay.get(String(i?.id)) ?? 0) : 0
     return {
       line_id: String(i?.id),
       title: [i?.product_title || i?.title || "Item", i?.variant_title].filter(Boolean).join(" · "),
@@ -211,10 +227,10 @@ export function settleStoreSale(
   // store, on a payment the seller collected.
   const creditOwed =
     collectedBy === "seller" ? applyRate(Math.max(0, num(ctx.credit?.jyt_owes_partner)), ctx.fxRate) : 0
-  const amount =
-    creditOwed > 0
-      ? creditOwed
-      : round2(Math.max(0, goods - makerPay - refunded - fee - shipping - partnerCredit))
+  const share = goods - makerPay - refunded - fee - shipping - partnerCredit
+  // What the seller already has is not paid again, and JYT never pays out more than it holds.
+  const owed = both ? Math.min(share - sellerHas, jytHolds - makerPay + networkCredit) : share
+  const amount = creditOwed > 0 ? creditOwed : round2(Math.max(0, owed))
 
   const deliveredAt = fullyDeliveredAt(order)
   const releasableAt = deliveredAt
@@ -246,6 +262,7 @@ export function settleStoreSale(
     partner_credit: partnerCredit,
     network_credit: networkCredit,
     credit_owed: creditOwed,
+    seller_has: sellerHas,
     amount,
     lines,
   }
@@ -327,10 +344,7 @@ const ORDER_FIELDS = [
   "fulfillments.id",
   "fulfillments.delivered_at",
   "fulfillments.canceled_at",
-  "payment_collections.payments.provider_id",
-  "payment_collections.payments.data",
-  "payment_collections.payments.canceled_at",
-  "payment_collections.payments.refunds.amount",
+  ...COLLECTED_BY_FIELDS,
   // Store credit spent on the order (`creditUseByOrder`).
   ...ORDER_CREDIT_FIELDS.filter((f) => f.startsWith("credit_lines.") || f === "customer_id"),
 ]
@@ -622,10 +636,9 @@ export async function listStoreSaleSettlements(
       shipping,
       now: opts.now,
       credit: credit.get(order.id),
-      collectedBy:
-        pickupCash.get(order.id) === "unsure"
-          ? "unsure"
-          : paymentCollectedBy(order, undefined, pickupCash.get(order.id) === "seller"),
+      ...(pickupCash.get(order.id) === "unsure"
+        ? { collectedBy: "unsure" as const }
+        : { split: collectedSplit(order, { cashAtSellerPickup: pickupCash.get(order.id) === "seller" }) }),
     })
     const claimed = claims.get(order.id) ?? 0
     // #2815 — settled by an older payout of another kind: nothing more is owed.

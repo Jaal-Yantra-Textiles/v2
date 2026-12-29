@@ -176,7 +176,15 @@ class JytLinkPayuProviderService extends AbstractPaymentProvider<Options> {
     const v = await this.verify(txnid)
     if (verifiedPaidFor(v, sessionId)) {
       return {
-        data: { ...data, mihpayid: v!.mihpayid, verified: true, verified_amount: v!.amount, status: "captured" },
+        data: {
+          ...data,
+          mihpayid: v!.mihpayid,
+          verified: true,
+          verified_amount: v!.amount,
+          status: "captured",
+          // JYT's answer, never the session's: whose account the buyer paid into.
+          collected_by: v!.merchant === "partner" ? "seller" : "jyt",
+        },
         status: "captured",
       }
     }

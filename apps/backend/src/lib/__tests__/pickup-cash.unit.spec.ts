@@ -44,8 +44,11 @@ describe("cash taken at the seller's own pickup point", () => {
     expect(isHandCash(order({}, { ...CASH, captures: [{ created_by: "payu_link" }] }))).toBe(false)
   })
 
-  it("part paid online: not all of it is the seller's cash", () => {
-    expect(seller(order({}, CASH, { provider_id: "pp_payu_payu", data: { txnid: "t" } }))).toBe(false)
+  it("part paid online: the cash part is still the seller's; the rest is judged on its own", () => {
+    const online = { provider_id: "pp_payu_payu", data: { txnid: "t" }, amount: 1000, captured_at: "2026-12-02" }
+    expect(seller(order({}, { ...CASH, amount: 2000 }, online))).toBe(true)
+    // Cash that was never taken, because the buyer paid online instead.
+    expect(seller(order({}, { ...CASH, amount: 1000 }, online))).toBe(false)
     expect(seller(order({}, CASH, { provider_id: "pp_payu_payu", canceled_at: "2026-12-01" }))).toBe(true)
   })
 

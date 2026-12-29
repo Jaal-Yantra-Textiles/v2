@@ -1,4 +1,4 @@
-import { Heading, Text } from "@medusajs/ui"
+import { Button, Heading, Text } from "@medusajs/ui"
 import type { Metadata } from "next"
 
 import { preparePaymentCollection } from "@lib/data/payment-collections"
@@ -154,6 +154,7 @@ export default async function PaymentCollectionPage(props: {
   // Only the secret is decidable on the server; whether Stripe.js loads is a
   // client fact, so PayCollectionWrapper owns that half.
   const canPay = Boolean(clientSecret)
+  const payuUrl = result.prepared.payu_url ?? null
 
   return (
     <Shell>
@@ -242,7 +243,7 @@ export default async function PaymentCollectionPage(props: {
         </div>
       </div>
 
-      {canPay ? (
+      {canPay && (
         /* Everything Stripe is client-side — see pay-collection-wrapper.tsx.
            A `loadStripe()` Promise cannot cross the RSC boundary, and when it
            silently fails to, the page renders a dead Pay button with no error. */
@@ -252,7 +253,28 @@ export default async function PaymentCollectionPage(props: {
           providerId={pc.payment_session?.provider_id}
           connectAccountId={pc.payment_session?.connect_account_id}
         />
-      ) : (
+      )}
+      {/* A plain form post: the backend starts the payment and sends the buyer
+          on to PayU (the shop's own account when it has one). */}
+      {payuUrl && (
+        <form
+          method="post"
+          action={payuUrl}
+          className="flex flex-col gap-y-2"
+          data-testid="payu-form"
+        >
+          {canPay && (
+            <Text className="txt-small text-ui-fg-subtle text-center">or</Text>
+          )}
+          <Button type="submit" size="large" variant="secondary">
+            Pay {amountLabel} with PayU
+          </Button>
+          <Text className="txt-small text-ui-fg-subtle">
+            UPI, cards and net banking
+          </Text>
+        </form>
+      )}
+      {!canPay && !payuUrl && (
         <Text className="text-ui-fg-subtle">
           This payment link cannot be opened just now. Please reply to your order
           email and we will send a new one.

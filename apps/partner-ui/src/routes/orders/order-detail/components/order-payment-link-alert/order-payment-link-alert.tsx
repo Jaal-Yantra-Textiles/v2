@@ -1,16 +1,25 @@
 import { AdminOrder } from "@medusajs/types"
 import { Alert, Button, toast } from "@medusajs/ui"
 
-import { useSendOrderPaymentLink } from "../../../../../hooks/api/orders"
+import {
+  useOrderPaymentLinkPreview,
+  useSendOrderPaymentLink,
+} from "../../../../../hooks/api/orders"
 import { getStylizedAmount } from "../../../../../lib/money-amount-helpers"
 import { paymentLinkNotice } from "./payment-link-notice"
 
-/** Shown only when an order edit left the buyer's payment link needing the partner. */
+/** Shown only when what the buyer still owes needs the partner to act. */
 export const OrderPaymentLinkAlert = ({ order }: { order: AdminOrder }) => {
   const { mutateAsync, isPending } = useSendOrderPaymentLink(order.id)
   const notice = paymentLinkNotice(order)
+  const toPay = notice?.kind === "to_pay"
+  // Some orders cannot be sent a link (a deposit order has its own balance
+  // link): the server says so, and then nothing is offered.
+  const { isSuccess: canSend } = useOrderPaymentLinkPreview(order.id, {
+    enabled: toPay,
+  })
 
-  if (!notice) {
+  if (!notice || (toPay && !canSend)) {
     return null
   }
 
@@ -40,11 +49,12 @@ export const OrderPaymentLinkAlert = ({ order }: { order: AdminOrder }) => {
   }
 
   return (
-    <Alert variant="error">
+    <Alert variant={toPay ? "warning" : "error"}>
       <div className="flex flex-col items-start gap-y-2">
         <span>
-          The order changed and the old payment link was stopped, but the new
-          one was not sent. The buyer owes {money(notice.owed)}.
+          {notice.kind === "to_pay"
+            ? `${money(notice.owed)} still to pay. The buyer has paid ${money(notice.paid)}.`
+            : `The order changed and the old payment link was stopped, but the new one was not sent. The buyer owes ${money(notice.owed)}.`}
         </span>
         <Button
           size="small"

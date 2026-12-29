@@ -6,6 +6,7 @@ import { sendNotificationEmailWorkflow } from "../../workflows/email/workflows/s
 import { formatMoneyFor, readAmount } from "../../workflows/email/workflows/order-confirmation-email-lib"
 import { resolvePickupPoint, type PickupPoint } from "../../workflows/email/lib/pickup-point"
 import { PAYMENT_SCHEDULE_MODULE } from "../../modules/payment_schedule"
+import { paymentLinkOrigin } from "./payment-link-origin"
 import { OPEN_COLLECTION, PAYMENT_LINK_KEY, withOrderLinkLock, type SentLink } from "./order-link-record"
 
 /**
@@ -155,8 +156,8 @@ export async function sendOrderPaymentLinkLocked(
     container,
     (order.shipping_methods || []).map((m: any) => m?.shipping_option_id)
   )
-  const storefront = process.env.MEDUSA_STOREFRONT_URL || "https://cicilabel.com"
-  const country = order.shipping_address?.country_code
+  const { origin, hosted } = paymentLinkOrigin()
+  const country = hosted ? null : order.shipping_address?.country_code
 
   let collectionId = pickReusableCollection(order.payment_collections, outstanding)?.id ?? null
   let created = false
@@ -170,7 +171,7 @@ export async function sendOrderPaymentLinkLocked(
       throw new MedusaError(MedusaError.Types.UNEXPECTED_STATE, "The payment collection was not created.")
     }
   }
-  const payUrl = collectionId ? orderPaymentLinkUrl(storefront, country, collectionId) : null
+  const payUrl = collectionId ? orderPaymentLinkUrl(origin, country, collectionId) : null
 
   const base = {
     to: order.email,

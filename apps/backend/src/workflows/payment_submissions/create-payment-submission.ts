@@ -1857,6 +1857,7 @@ const validateStoreSaleLinesStep = createStep(
           goods: row.goods,
           maker_pay: row.maker_pay,
           refunded: row.refunded,
+          seller_has: row.seller_has,
           order_currency: row.order_currency,
           fx_rate: row.fx_rate,
           delivered_at: row.delivered_at,

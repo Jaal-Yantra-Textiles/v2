@@ -504,6 +504,7 @@ import { AdminDecidePartnerPriceReq } from "./admin/inventory-items/[id]/rawmate
 import { ListInventoryCatalogQuerySchema } from "./admin/inventory-items/catalog/validators";
 import { BulkImportSchema } from "./admin/inventory-items/bulk-import/validators";
 import { partnerAdminParityRoutes } from "./partners/admin-parity-middlewares";
+import { refreshLinkAfterCancelRoutes } from "../lib/payments/refresh-link-after-cancel";
 import { PartnerCreateStoreReq } from "./partners/stores/validators";
 import { CreatePartnerWarehouseReq } from "./partners/warehouses/validators";
 import { PartnerCreateProductReq, PartnerArtisanProductDetailReq, PartnerProductSpecReq, PartnerStoreCreateProductReq, PartnerQuickCreateProductReq } from "./partners/products/validators";
@@ -10198,6 +10199,8 @@ export default defineMiddlewares({
     // Returns, claims and exchanges: partnerAdminParityRoutes, with admin's validators.
     // Campaigns, draft order edits, order edit shipping: admin's routes, scoped.
     ...partnerAdminParityRoutes(createCorsPartnerMiddleware),
+    // Cancelling one of them puts the buyer's payment link right (admin's too).
+    ...refreshLinkAfterCancelRoutes,
     // Partner Order Edit endpoints
     {
       matcher: "/partners/order-edits",

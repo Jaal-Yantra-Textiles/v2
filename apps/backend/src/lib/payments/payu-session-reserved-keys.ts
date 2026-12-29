@@ -21,6 +21,8 @@ export const RESERVED_PAYU_SESSION_KEYS = [
   "partner_merchant_salt",
   "partner_merchant_salt_sealed",
   "partner_mode",
+  // Whose account the money went into: payouts are decided on it.
+  "collected_by",
   // "Already paid out-of-band" — set only by a paid link's server completion.
   // Courier cash on delivery trusts it to NOT collect at the door (2026-11-27).
   "external_payment",
