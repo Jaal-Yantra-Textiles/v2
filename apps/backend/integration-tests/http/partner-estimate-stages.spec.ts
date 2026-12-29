@@ -241,8 +241,8 @@ setupSharedTestSuite(() => {
     expect(hops).toHaveLength(1)
     expect(hops[0]).toMatchObject({ to_location_id: bHome, to_location_name: place.name })
     // A waiting maker can read their run before its order is theirs to open.
-    const early = (await api.get(`/partners/production-runs/${runB.id}`, makerB.headers)).data.production_run
-    expect(early).toMatchObject({ id: runB.id, status: "approved" })
+    const waitingRun = (await api.get(`/partners/production-runs/${runB.id}`, makerB.headers)).data.production_run
+    expect(waitingRun).toMatchObject({ id: runB.id, status: "approved" })
     // A second live handover would ship the same pieces twice.
     const twice = await handover(makerA)
     expect(twice.status).toBe(400)

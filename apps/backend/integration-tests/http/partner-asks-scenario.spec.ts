@@ -177,7 +177,7 @@ setupSharedTestSuite(() => {
       const taskSvc: any = getContainer().resolve("tasks")
       await taskSvc.updateTasks({ id: taskId, done_by: "jyt" })
       expect((await asksOf(maker)).asks.find((a) => a.resource_id === taskId)).toBeUndefined()
-      await taskSvc.updateTasks({ id: taskId, done_by: null })
+      await taskSvc.updateTasks({ id: taskId, done_by: "partner" })
       expect((await asksOf(maker)).asks.find((a) => a.resource_id === taskId)).toBeDefined()
 
       // Acting removes the row: accept the run, finish the task.
