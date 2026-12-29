@@ -45,6 +45,14 @@ describe("attachCarrierToTransfers", () => {
     expect(row.shipment).toBeNull()
   })
 
+  it("says a parcel JYT must still confirm is waiting, not booked", () => {
+    const [row] = attachCarrierToTransfers(
+      [transfer({ shipment_id: "ship_1" })],
+      [shipment({ carrier: "india_post", awb: null, status: "booking_pending" })]
+    )
+    expect(row.carrier_state).toBe("waiting_confirm")
+  })
+
   it("🔴 does NOT report an unreadable shipment as an un-booked hop", () => {
     // A waybill exists. We just cannot see it. Saying "no carrier" here is how
     // someone re-books goods the carrier already collected.

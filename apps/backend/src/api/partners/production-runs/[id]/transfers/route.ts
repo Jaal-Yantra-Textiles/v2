@@ -2,6 +2,9 @@ import { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/
 import { MedusaError, Modules } from "@medusajs/framework/utils"
 import { z } from "@medusajs/framework/zod"
 
+import { indiaPostBooker } from "../../../../../lib/courier-booking/booker"
+import { partnerCourierBooking, pickupOffer } from "../../../../../lib/courier-booking/rules"
+import { courierBookingsOf } from "../../../../../lib/courier-booking/store"
 import { retrieveRunForProducer } from "../../../../../lib/producer-run-access"
 import { assertMakerSendAllowed } from "../../../../../lib/producer-run-sends"
 import { PRODUCTION_RUNS_MODULE } from "../../../../../modules/production_runs"
@@ -60,6 +63,8 @@ const CreateTransferSchema = z.object({
    */
   ...transferFreightFields,
   notes: z.string().optional(),
+  /** India Post only: the day the postman comes. Omitted: the first possible. */
+  pickup_date: z.string().optional(),
 })
 
 /** 404 (never 403) for a run that isn't this partner's — don't confirm it exists. */
@@ -132,6 +137,8 @@ export async function POST(
     freightMode: body.freight_mode,
     billingAddress: body.billing_address as any,
     notes: body.notes,
+    pickupDate: body.pickup_date,
+    partnerId,
     // Carrier-account failures must read as something a partner can act on.
     audience: "partner",
   })
@@ -160,6 +167,9 @@ export async function GET(
   /** Same carrier hydration the admin route returns (#1553). */
   const transfers = await listRunTransfersWithCarrier(service, req.params.id)
 
+  const booker = indiaPostBooker()
+  const bookings = await courierBookingsOf(req.scope, transfers.map((t: any) => t.shipment_id))
+
   // The place by name: the viewer's own location list does not hold a next maker's workshop.
   const placeIds = [...new Set(transfers.map((t: any) => t.to_location_id).filter(Boolean))] as string[]
   const places: any[] = placeIds.length
@@ -171,6 +181,12 @@ export async function GET(
   const names = new Map(places.map((l) => [l.id, l.name]))
 
   return res.status(200).json({
-    goods_transfers: transfers.map((t: any) => ({ ...t, to_location_name: names.get(t.to_location_id) ?? null })),
+    goods_transfers: transfers.map((t: any) => ({
+      ...t,
+      to_location_name: names.get(t.to_location_id) ?? null,
+      courier_booking: partnerCourierBooking(bookings.get(t.shipment_id)),
+    })),
+    // How a parcel can go by India Post through JYT, or null when it cannot.
+    india_post: booker ? pickupOffer(booker.pickup, new Date()) : null,
   })
 }

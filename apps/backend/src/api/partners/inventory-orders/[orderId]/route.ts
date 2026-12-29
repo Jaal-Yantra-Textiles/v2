@@ -137,6 +137,8 @@
  *   }
  * }
  */
+import { partnerCourierBooking } from "../../../../lib/courier-booking/rules"
+import { courierBookingsOf } from "../../../../lib/courier-booking/store"
 import { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework";
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils";
 import { getPartnerFromAuthContext } from "../../helpers";
@@ -255,6 +257,12 @@ export async function GET(
         }
     }
     
+    // What this partner may know of a parcel JYT still has to confirm.
+    const courierBookings = await courierBookingsOf(
+        req.scope,
+        [(order as any).inventory_shipments].flat().map((s: any) => s?.id)
+    )
+
     // The unified order id (#342). Single object on a 1:1 link; tolerate array.
     const mirrorOrderId = Array.isArray((order as any).order)
         ? (order as any).order[0]?.id
@@ -340,7 +348,8 @@ export async function GET(
                         ? { ...s.metadata, last_webhook: undefined, auto_booking: undefined }
                         : s?.metadata,
                     // Partner-safe progress of a waiting India Post request.
-                    booking_stage: partnerBookingStage(s),
+                    booking_stage: partnerBookingStage(s, courierBookings.has(s.id)),
+                    courier_booking: partnerCourierBooking(courierBookings.get(s.id)),
                     // Whether "Book pickup" can work for this carrier (DTDC / India Post: no).
                     pickup_supported: carrierSupportsPickup(s?.carrier),
                 }))

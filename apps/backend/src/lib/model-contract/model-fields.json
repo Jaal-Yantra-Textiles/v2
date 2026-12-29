@@ -1007,6 +1007,41 @@
       "valuation_cap"
     ]
   },
+  "CourierBooking (modules/fullfilled_orders/models/courier_booking.ts)": {
+    "file": "modules/fullfilled_orders/models/courier_booking.ts",
+    "fields": [
+      "article_number",
+      "booker",
+      "booking_day",
+      "booking_ref",
+      "cancelled_at",
+      "cancelled_by",
+      "carrier",
+      "charged_weight",
+      "confirmed_at",
+      "confirmed_by",
+      "cost_bearer",
+      "cost_reason",
+      "created_at",
+      "deleted_at",
+      "error",
+      "finished_at",
+      "goods_transfer_id",
+      "id",
+      "inventory_order_id",
+      "inventory_shipment_id",
+      "job_id",
+      "max_total_paise",
+      "partner_id",
+      "pickup_date",
+      "price_paise",
+      "production_run_id",
+      "requested_by",
+      "started_at",
+      "status",
+      "updated_at"
+    ]
+  },
   "CustomerJourney (modules/ad-planning/models/customer-journey.ts)": {
     "file": "modules/ad-planning/models/customer-journey.ts",
     "fields": [

@@ -4295,7 +4295,7 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
   {
     name: "create_inventory_order_shipment",
     description:
-      "Create a shipment for an inventory order (book the carrier, optionally set pickup location/weight/dimensions/delivered quantities). Body follows the shipment route. Sensitive — books shipping and changes fulfillment state.",
+      "Create a shipment for an inventory order (book the carrier, optionally set pickup location/weight/dimensions/delivered quantities). Body follows the shipment route. India Post (carrier 'india_post') collects from the door and needs the weight and all three box sizes; it is NOT booked until JYT confirms it, so tell the partner to wait. Sensitive — books shipping and changes fulfillment state.",
     method: "POST",
     path: "/partners/inventory-orders/:orderId/shipment",
     pathParams: ["orderId"],

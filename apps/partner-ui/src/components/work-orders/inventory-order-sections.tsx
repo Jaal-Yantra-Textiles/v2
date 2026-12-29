@@ -8,13 +8,14 @@ import {
   useInventoryShipmentLabel,
 } from "../../hooks/api/partner-inventory-orders"
 import {
-  bookingPendingNoteKey,
   carrierLabel,
   isBookedIndiaPost,
   isBookingPending,
+  isWaitingForJyt,
 } from "../../lib/carrier-label"
 import { getStatusBadgeColor } from "../../lib/status-badge"
 import { getStylizedAmount } from "../../lib/money-amount-helpers"
+import { CourierBookingNote } from "./courier-booking-note"
 
 const fmtQty = (n: number) => {
   if (!Number.isFinite(n)) return "0"
@@ -384,13 +385,16 @@ export const InventoryShipmentsSection = ({
                     </Text>
                   )}
                   <Text size="xsmall" className="text-ui-fg-subtle mt-1">
-                    {/* booking_stage is the only bot detail partners see: never payment or errors. */}
-                    {t(bookingPendingNoteKey(s.booking_stage), { carrier: carrierName })}
+                    {isWaitingForJyt(s)
+                      ? t("partner.workOrders.indiaPost.waitingNote")
+                      : t("partner.workOrders.bookingPendingNote", { carrier: carrierName })}
                   </Text>
                 </div>
                 <div className="flex items-center gap-x-3">
                   <StatusBadge color="orange" className="text-nowrap">
-                    {t("partner.workOrders.bookingRequested")}
+                    {isWaitingForJyt(s)
+                      ? t("partner.workOrders.indiaPost.waiting")
+                      : t("partner.workOrders.bookingRequested")}
                   </StatusBadge>
                 </div>
               </div>
@@ -425,11 +429,14 @@ export const InventoryShipmentsSection = ({
                     ? ` · ${getFullDate({ date: s.created_at, includeTime: true })}`
                     : ""}
                 </Text>
-                {isBookedIndiaPost(s) && (
-                  <Text size="xsmall" className="text-ui-fg-subtle mt-1">
-                    {t("partner.workOrders.indiaPostDropOffHint")}
-                  </Text>
-                )}
+                {isBookedIndiaPost(s) &&
+                  (s.courier_booking ? (
+                    <CourierBookingNote booking={s.courier_booking} />
+                  ) : (
+                    <Text size="xsmall" className="text-ui-fg-subtle mt-1">
+                      {t("partner.workOrders.indiaPost.readyByHand")}
+                    </Text>
+                  ))}
                 <ShipmentTrackingHistory shipment={s} />
                 {orderId && (
                   <div className="mt-2">

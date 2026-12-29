@@ -15005,14 +15005,101 @@
             "bookingPendingNote": {
               "type": "string"
             },
-            "bookingStageBookingNote": {
-              "type": "string"
-            },
-            "bookingStageAwaitingLabelNote": {
-              "type": "string"
-            },
-            "indiaPostDropOffHint": {
-              "type": "string"
+            "indiaPost": {
+              "type": "object",
+              "properties": {
+                "waiting": {
+                  "type": "string"
+                },
+                "waitingNote": {
+                  "type": "string"
+                },
+                "pickupDate": {
+                  "type": "string"
+                },
+                "pickupHint": {
+                  "type": "string"
+                },
+                "pickupPlain": {
+                  "type": "string"
+                },
+                "cost": {
+                  "type": "string"
+                },
+                "weight": {
+                  "type": "string"
+                },
+                "length": {
+                  "type": "string"
+                },
+                "breadth": {
+                  "type": "string"
+                },
+                "height": {
+                  "type": "string"
+                },
+                "measure": {
+                  "type": "string"
+                },
+                "whatNext": {
+                  "type": "string"
+                },
+                "step1": {
+                  "type": "string"
+                },
+                "step2": {
+                  "type": "string"
+                },
+                "step3": {
+                  "type": "string"
+                },
+                "step4": {
+                  "type": "string"
+                },
+                "limits": {
+                  "type": "string"
+                },
+                "send": {
+                  "type": "string"
+                },
+                "sent": {
+                  "type": "string"
+                },
+                "ready": {
+                  "type": "string"
+                },
+                "readyByHand": {
+                  "type": "string"
+                },
+                "charged": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "waiting",
+                "waitingNote",
+                "pickupDate",
+                "pickupHint",
+                "pickupPlain",
+                "cost",
+                "weight",
+                "length",
+                "breadth",
+                "height",
+                "measure",
+                "whatNext",
+                "step1",
+                "step2",
+                "step3",
+                "step4",
+                "limits",
+                "send",
+                "sent",
+                "ready",
+                "readyByHand",
+                "charged"
+              ],
+              "additionalProperties": false
             },
             "payments": {
               "type": "string"
@@ -16474,9 +16561,7 @@
             "bookingRequested",
             "bookingRequestedOn",
             "bookingPendingNote",
-            "bookingStageBookingNote",
-            "bookingStageAwaitingLabelNote",
-            "indiaPostDropOffHint",
+            "indiaPost",
             "payments",
             "noPayments",
             "delivered",

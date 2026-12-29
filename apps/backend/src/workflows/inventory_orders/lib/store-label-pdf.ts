@@ -1,5 +1,6 @@
 import { uploadFilesWorkflow } from "@medusajs/medusa/core-flows"
 import type { MedusaContainer } from "@medusajs/framework/types"
+import { MedusaError } from "@medusajs/framework/utils"
 
 /**
  * Store a shipping label PDF in the file module (S3 in prod) and return its
@@ -39,4 +40,18 @@ export function labelBase64(label: any): string | null {
   if (typeof data !== "string" || data.length < 100) return null
   const fmt = String(label?.format || "pdf").toLowerCase()
   return fmt.includes("pdf") || fmt === "base64" ? data : null
+}
+
+/** The label PDF a staff form carried, stored; undefined when it carried none. */
+export async function uploadedLabelUrl(
+  container: MedusaContainer,
+  awb: string,
+  files: Array<{ buffer?: Buffer; mimetype?: string; originalname?: string }> | undefined
+): Promise<string | undefined> {
+  const file = files?.[0]
+  if (!file?.buffer) return undefined
+  if (!/pdf/i.test(file.mimetype || "") && !/\.pdf$/i.test(file.originalname || "")) {
+    throw new MedusaError(MedusaError.Types.INVALID_DATA, "The label must be a PDF.")
+  }
+  return storeLabelPdf(container, { awb, base64: file.buffer.toString("base64") })
 }

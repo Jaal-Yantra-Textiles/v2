@@ -1,52 +1,45 @@
-import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
-
+import { indiaPostBot, indiaPostBooker } from "../../../lib/courier-booking/booker"
 import {
   buildIndiaPostBookingRequest,
   getIndiaPostJob,
-  startIndiaPostBooking,
   indiaPostAddressProblem,
-  IndiaPostProxyError,
   parseIndiaPostJob,
   readIndiaPostProxyConfig,
   splitName,
+  startIndiaPostBooking,
 } from "../lib/india-post-proxy"
-import { autoBookIndiaPostShipment, checkIndiaPostAutoBooking, INDIA_POST_JOB_GIVE_UP_MS } from "../india-post-auto-booking"
-import { FULLFILLED_ORDERS_MODULE } from "../../../modules/fullfilled_orders"
-
-jest.mock("../lib/record-inventory-order-activity", () => ({
-  recordInventoryOrderActivity: jest.fn().mockResolvedValue(undefined),
-}))
-jest.mock("../lib/manual-booking-alert", () => ({
-  sendManualBookingAlert: jest.fn().mockResolvedValue(undefined),
-}))
-import { recordInventoryOrderActivity } from "../lib/record-inventory-order-activity"
-import { sendManualBookingAlert } from "../lib/manual-booking-alert"
+import { partnerBookingStage } from "../lib/manual-carriers"
 
 const FROM = {
-  name: "Kala Weavers Bhuj",
-  phone: "+91 95867 57384",
-  address_1: "Vankar society",
+  name: "Neel Looms Unit",
+  phone: "+91 90000 00001",
+  address_1: "1 Loom Lane",
   city: "Bhuj",
   state: "Gujarat",
   pincode: "370020",
 }
-const TO = { ...FROM, name: "Dharamshala", phone: "7580067026", address_1: "Ram Nagar Road", pincode: "176215" }
+const TO = { ...FROM, name: "Warehouse", phone: "9000000002", address_1: "2 Hill Road", pincode: "176215" }
+const box = { length: 40, breadth: 30, height: 10.2 }
+const config = { url: "https://bot.test", apiKey: "k" }
+const answer = (status: number, body: any) =>
+  jest.fn().mockResolvedValue({ status, ok: status < 400, json: async () => body }) as any
 
 describe("India Post bot client", () => {
-  it("is off unless both env vars are set", () => {
+  it("is off unless both settings are set", () => {
     expect(readIndiaPostProxyConfig({})).toBeNull()
-    expect(readIndiaPostProxyConfig({ INDIA_POST_PROXY_URL: "https://ip.x" })).toBeNull()
-    expect(
-      readIndiaPostProxyConfig({ INDIA_POST_PROXY_URL: "https://ip.x/", INDIA_POST_PROXY_API_KEY: "k" })
-    ).toEqual({ url: "https://ip.x", apiKey: "k" })
+    expect(indiaPostBooker({ INDIA_POST_PROXY_URL: "https://bot.test" })).toBeNull()
+    expect(indiaPostBooker({ INDIA_POST_PROXY_API_KEY: "k" })).toBeNull()
+    expect(readIndiaPostProxyConfig({ INDIA_POST_PROXY_URL: "https://bot.test/", INDIA_POST_PROXY_API_KEY: "k" })).toEqual(config)
   })
 
-  it("builds a Speed Post, PO drop-off request with 10-digit mobiles and numeric pincodes", () => {
-    const body = buildIndiaPostBookingRequest({ from: FROM, to: TO, weightGrams: 1200, dimensionsCm: { length: 40, width: 30, height: 10 } })
-    expect(body.sender).toMatchObject({ firstName: "Kala", lastName: "Weavers Bhuj", mobile: "9586757384", pincode: 370020 })
-    expect(body.recipient).toMatchObject({ firstName: "Dharamshala", lastName: "Dharamshala", pincode: 176215 })
-    expect(body.articles[0]).toEqual({ weightGrams: 1200, length: 40, breadth: 30, height: 10, shape: "Box Type", service: "Speed Post Parcel" })
-    expect(body.handover).toEqual({ mode: "PO Drop off", pincode: 370020 })
+  it("asks for the contract parcel, always to be collected, and never more than allowed", () => {
+    const asked = buildIndiaPostBookingRequest({ from: FROM, to: TO, weightGrams: 1200.4, box, pickupDate: "2027-03-05", maxTotal: 640 })
+    expect(asked.sender).toMatchObject({ firstName: "Neel", lastName: "Looms Unit", mobile: "9000000001", pincode: 370020 })
+    expect(asked.recipient).toMatchObject({ firstName: "Warehouse", lastName: "Warehouse", pincode: 176215 })
+    // Rounded up: a lighter or smaller parcel than the real one is charged as a wrong one.
+    expect(asked.articles).toEqual([{ weightGrams: 1201, length: 40, breadth: 30, height: 11, shape: "Box Type" }])
+    expect(asked.handover).toEqual({ mode: "Doorstep Pickup", pincode: 370020, pickupDate: "2027-03-05" })
+    expect(asked.maxTotal).toBe(640)
   })
 
   it("names what an address is missing", () => {
@@ -57,184 +50,64 @@ describe("India Post bot client", () => {
     expect(splitName("")).toEqual({ firstName: "Warehouse", lastName: "Warehouse" })
   })
 
-  it("reads a finished job into the article number and booking reference", () => {
+  it("reads a finished job, and never its screenshot", () => {
     const b = parseIndiaPostJob({
-      id: "job_1", runId: "run_1", status: "done",
-      result: { refs: [{ articleNumber: "EY751774445IN", bookingRef: "1584002829112643997", service: "SP_INLAND_PARCEL", chargedWeight: "1200" }] },
-    })
-    expect(b).toMatchObject({ articleNumber: "EY751774445IN", bookingRef: "1584002829112643997", jobId: "job_1" })
-  })
-
-  it("a failure before add-to-cart is 'failed'; after it, 'unknown'", () => {
-    const early = () => parseIndiaPostJob({ id: "j", status: "failed", error: "pincode lookup did not resolve", activities: [{ activity: "login", status: "ok" }] })
-    expect(early).toThrow(IndiaPostProxyError)
-    try { early() } catch (e: any) { expect(e.outcome).toBe("failed") }
-    try {
-      parseIndiaPostJob({ id: "j", status: "failed", error: "spinner", activities: [{ activity: "addToCart", status: "ok" }] })
-    } catch (e: any) { expect(e.outcome).toBe("unknown") }
-  })
-
-  it("queues with POST /bookings (no wait) and the API key; 202 gives the job id", async () => {
-    const f = jest.fn().mockResolvedValue({ status: 202, json: async () => ({ jobId: "job_1", runId: "run_1" }) })
-    const t = await startIndiaPostBooking({ url: "https://ip.x", apiKey: "secret" }, { a: 1 } as any, { fetchImpl: f as any })
-    expect(t).toEqual({ jobId: "job_1", runId: "run_1" })
-    expect(f.mock.calls[0][0]).toBe("https://ip.x/bookings")
-    expect(f.mock.calls[0][1].headers["x-api-key"]).toBe("secret")
-  })
-
-  it("a network error while queuing is 'unknown'; a 401 is 'failed'", async () => {
-    const down = jest.fn().mockRejectedValue(Object.assign(new Error("t"), { name: "TimeoutError" }))
-    await expect(startIndiaPostBooking({ url: "u", apiKey: "k" }, {} as any, { fetchImpl: down as any })).rejects.toMatchObject({ outcome: "unknown" })
-    const denied = jest.fn().mockResolvedValue({ status: 401, json: async () => ({ error: "unauthorized" }) })
-    await expect(startIndiaPostBooking({ url: "u", apiKey: "k" }, {} as any, { fetchImpl: denied as any })).rejects.toMatchObject({ outcome: "failed" })
-  })
-
-  it("a job the bot no longer knows reads as null", async () => {
-    const gone = jest.fn().mockResolvedValue({ status: 404, ok: false, json: async () => ({}) })
-    expect(await getIndiaPostJob({ url: "u", apiKey: "k" }, "job_x", { fetchImpl: gone as any })).toBeNull()
-  })
-})
-
-describe("autoBookIndiaPostShipment", () => {
-  const config = { url: "https://ip.x", apiKey: "k" }
-  let shipment: any
-  let updates: any[]
-
-  const container = () => {
-    const graph = jest.fn(async ({ entity }: any) => {
-      if (entity === "inventory_orders") {
-        return { data: [{ id: "inv_1", shipping_address: null, inventory_shipments: [shipment] }] }
-      }
-      if (entity === "inventory_shipment") return { data: [{ id: shipment.id, metadata: shipment.metadata }] }
-      // stock-location links
-      return {
-        data: [
-          { from_location: true, stock_location: { id: "sloc_from", name: FROM.name, address: { address_1: FROM.address_1, postal_code: FROM.pincode, phone: FROM.phone, city: "Bhuj", province: "GJ", country_code: "in" } } },
-          { to_location: true, stock_location: { id: "sloc_to", name: "Dharamshala", address: { address_1: TO.address_1, postal_code: TO.pincode, phone: TO.phone, city: "Dharamshala", province: "HP", country_code: "in" } } },
-        ],
-      }
-    })
-    const services: Record<string, any> = {
-      [ContainerRegistrationKeys.QUERY]: { graph },
-      [FULLFILLED_ORDERS_MODULE]: {
-        updateInventoryShipments: jest.fn(async (u: any) => {
-          updates.push(u)
-          shipment = { ...shipment, ...u }
-        }),
+      id: "job_1",
+      status: "done",
+      result: {
+        article: { total: 312.5, barcode: "XX000000001IN", chargedWeight: 1200 },
+        total: 322.5,
+        refs: [{ bookingRef: "900000000001", articleNumber: "XX000000001IN" }],
+        paid: null,
+        after: "data:image/png;base64,SCREENSHOT",
       },
-      [Modules.EVENT_BUS]: { emit: jest.fn() },
+    })
+    expect(b).toEqual({ articleNumber: "XX000000001IN", bookingRef: "900000000001", total: 322.5, chargedWeight: "1200" })
+  })
+
+  it.each([
+    ["stopped before the cart", { status: "failed", error: "costs 1,400", activities: [{ activity: "login", status: "ok" }] }, "not_booked"],
+    ["failed after the cart", { status: "failed", activities: [{ activity: "addToCart", status: "ok" }] }, "unclear"],
+    ["only saw the cart button pressed", { status: "failed", activities: [{ activity: "addToCart", status: "running" }] }, "unclear"],
+    ["finished without a number", { status: "done", result: { refs: [] } }, "unclear"],
+  ])("a job that %s reads as %s", async (_, job, state) => {
+    expect((await indiaPostBot(config, { fetchImpl: answer(200, { id: "j", ...job }) }).check("j")).state).toBe(state)
+  })
+
+  it("a lost job is unclear; one still running is not an answer", async () => {
+    expect((await indiaPostBot(config, { fetchImpl: answer(404, {}) }).check("j")).state).toBe("unclear")
+    expect(await getIndiaPostJob(config, "j", { fetchImpl: answer(404, {}) })).toBeNull()
+    for (const status of ["queued", "running"]) {
+      expect(await indiaPostBot(config, { fetchImpl: answer(200, { status }) }).check("j")).toEqual({ state: "working" })
     }
-    return { resolve: (k: string) => services[k] } as any
-  }
-
-  beforeEach(() => {
-    updates = []
-    shipment = {
-      id: "ishp_1", carrier: "india_post", status: "booking_pending", pickup_stock_location_id: null,
-      weight_grams: 800, dimensions_cm: null, metadata: { manual_booking: { requested_by: "p@x.in" } },
-    }
-    ;(sendManualBookingAlert as jest.Mock).mockClear()
-    ;(recordInventoryOrderActivity as jest.Mock).mockClear()
+    await expect(indiaPostBot(config, { fetchImpl: answer(502, {}) }).check("j")).rejects.toThrow(/502/)
   })
 
-  it("does nothing when the bot is not configured", async () => {
-    const start = jest.fn()
-    const out = await autoBookIndiaPostShipment(container(), { orderId: "inv_1", shipmentId: "ishp_1" }, { config: null, start })
-    expect(out.status).toBe("skipped")
-    expect(start).not.toHaveBeenCalled()
+  it("queues with the key and reads the job id", async () => {
+    const f = answer(202, { jobId: "job_1", runId: "run_1" })
+    expect(await startIndiaPostBooking(config, {} as any, { fetchImpl: f })).toEqual({ jobId: "job_1", runId: "run_1" })
+    expect(f.mock.calls[0][0]).toBe("https://bot.test/bookings")
+    expect(f.mock.calls[0][1].headers["x-api-key"]).toBe("k")
   })
 
-  it("queues the booking and marks the attempt running with the job id", async () => {
-    const start = jest.fn().mockResolvedValue({ jobId: "job_1", runId: "run_1" })
-    const out = await autoBookIndiaPostShipment(container(), { orderId: "inv_1", shipmentId: "ishp_1" }, { config, start })
-    expect(out).toEqual({ status: "queued", jobId: "job_1" })
-    expect(start.mock.calls[0][1].sender.pincode).toBe(370020)
-    expect(start.mock.calls[0][1].recipient.pincode).toBe(176215)
-    expect(shipment.metadata.auto_booking).toMatchObject({ status: "running", job_id: "job_1", order_id: "inv_1" })
-    expect(sendManualBookingAlert).not.toHaveBeenCalled()
-  })
-
-  it("a finished job saves the AWB + reference but KEEPS the request waiting for payment and the label", async () => {
-    shipment.metadata.auto_booking = { status: "running", job_id: "job_1", started_at: new Date().toISOString(), attempts: 1 }
-    const getJob = jest.fn().mockResolvedValue({ id: "job_1", status: "done", result: { refs: [{ articleNumber: "EY751774445IN", bookingRef: "1584", service: "SP", chargedWeight: "1200" }] } })
-    const out = await checkIndiaPostAutoBooking(container(), { orderId: "inv_1", shipmentId: "ishp_1" }, { config, getJob })
-    expect(out).toEqual({ status: "booked", awb: "EY751774445IN", bookingRef: "1584" })
-    expect(shipment.status).toBe("booking_pending")
-    expect(updates.some((u) => "awb" in u || "status" in u)).toBe(false)
-    expect(shipment.metadata.auto_booking).toMatchObject({ status: "booked", article_number: "EY751774445IN", booking_ref: "1584" })
-    expect(shipment.metadata.manual_booking).toEqual({ requested_by: "p@x.in" })
-    const alert = (sendManualBookingAlert as jest.Mock).mock.calls[0]
-    expect(alert[1]).toBe("requested")
-    expect(alert[2].notes).toMatch(/pay booking reference 1584.*upload/)
-  })
-
-  it("never books twice: an earlier booking blocks even a retry", async () => {
-    shipment.metadata.auto_booking = { status: "booked", article_number: "EY1IN" }
-    const start = jest.fn()
-    const out = await autoBookIndiaPostShipment(container(), { orderId: "inv_1", shipmentId: "ishp_1", retry: true }, { config, start })
-    expect(out.status).toBe("skipped")
-    expect(start).not.toHaveBeenCalled()
-  })
-
-  it("a job still running is checked again later; past 15 minutes it is 'unknown'", async () => {
-    const t0 = Date.parse("2026-11-29T06:00:00Z")
-    shipment.metadata.auto_booking = { status: "running", job_id: "job_1", started_at: new Date(t0).toISOString() }
-    const getJob = jest.fn().mockResolvedValue({ id: "job_1", status: "running", activities: [] })
-    expect((await checkIndiaPostAutoBooking(container(), { orderId: "inv_1", shipmentId: "ishp_1" }, { config, getJob, now: () => t0 + 60_000 })).status).toBe("running")
-    expect(sendManualBookingAlert).not.toHaveBeenCalled()
-    const late = await checkIndiaPostAutoBooking(container(), { orderId: "inv_1", shipmentId: "ishp_1" }, { config, getJob, now: () => t0 + INDIA_POST_JOB_GIVE_UP_MS + 1 })
-    expect(late.status).toBe("unknown")
-    expect(shipment.metadata.auto_booking.status).toBe("unknown")
-  })
-
-  it("a job the bot lost (restart) is 'unknown'", async () => {
-    shipment.metadata.auto_booking = { status: "running", job_id: "job_1", started_at: new Date().toISOString() }
-    const out = await checkIndiaPostAutoBooking(container(), { orderId: "inv_1", shipmentId: "ishp_1" }, { config, getJob: jest.fn().mockResolvedValue(null) })
-    expect(out.status).toBe("unknown")
-  })
-
-  it("an earlier failed attempt is only retried when an admin asks", async () => {
-    shipment.metadata.auto_booking = { status: "failed", attempts: 1 }
-    const start = jest.fn().mockResolvedValue({ jobId: "job_2", runId: null })
-    expect((await autoBookIndiaPostShipment(container(), { orderId: "inv_1", shipmentId: "ishp_1" }, { config, start })).status).toBe("skipped")
-    expect((await autoBookIndiaPostShipment(container(), { orderId: "inv_1", shipmentId: "ishp_1", retry: true }, { config, start })).status).toBe("queued")
-    expect(shipment.metadata.auto_booking.attempts).toBe(2)
-  })
-
-  it("an unknown outcome tells the team to check the portal before booking by hand", async () => {
-    const start = jest.fn().mockRejectedValue(new IndiaPostProxyError("No answer from the India Post bot when queuing (timed out)", "unknown"))
-    const out = await autoBookIndiaPostShipment(container(), { orderId: "inv_1", shipmentId: "ishp_1" }, { config, start })
-    expect(out.status).toBe("unknown")
-    expect(shipment.status).toBe("booking_pending")
-    expect(shipment.metadata.auto_booking.status).toBe("unknown")
-    expect((sendManualBookingAlert as jest.Mock).mock.calls[0][2].notes).toMatch(/check Pending booking references/)
-  })
-
-  it("an address the portal would refuse fails before calling the bot", async () => {
-    const c = container()
-    const graph = c.resolve(ContainerRegistrationKeys.QUERY).graph
-    graph.mockImplementation(async ({ entity }: any) =>
-      entity === "inventory_orders"
-        ? { data: [{ id: "inv_1", shipping_address: null, inventory_shipments: [shipment] }] }
-        : entity === "inventory_shipment"
-          ? { data: [{ id: shipment.id, metadata: shipment.metadata }] }
-          : { data: [] }
-    )
-    const start = jest.fn()
-    const out = await autoBookIndiaPostShipment(c, { orderId: "inv_1", shipmentId: "ishp_1" }, { config, start })
-    expect(out.status).toBe("failed")
-    expect(start).not.toHaveBeenCalled()
+  it("asking ends as not booked only when that is certain", async () => {
+    const request = { from: FROM, to: TO, weightGrams: 1, box, pickupDate: "2027-03-05", maxTotalPaise: 1000 }
+    const start = async (fetchImpl: any) => (await indiaPostBot(config, { fetchImpl }).start(request)).state
+    expect(await start(answer(401, {}))).toBe("not_booked")
+    expect(await start(answer(422, { error: "maxTotal is required" }))).toBe("not_booked")
+    expect(await start(answer(500, {}))).toBe("unclear")
+    expect(await start(answer(202, {}))).toBe("unclear")
+    expect(await start(jest.fn().mockRejectedValue(Object.assign(new Error("t"), { name: "TimeoutError" })))).toBe("unclear")
   })
 })
 
-import { partnerBookingStage } from "../lib/manual-carriers"
-
-describe("partnerBookingStage (what a partner may see)", () => {
-  it("maps the bot's record to partner words, and a failed bot reads as the team booking", () => {
-    expect(partnerBookingStage({ status: "booking_pending", metadata: { auto_booking: { status: "running" } } })).toBe("booking")
-    expect(partnerBookingStage({ status: "booking_pending", metadata: { auto_booking: { status: "booked" } } })).toBe("awaiting_label")
-    expect(partnerBookingStage({ status: "booking_pending", metadata: { auto_booking: { status: "unknown" } } })).toBe("requested")
-    expect(partnerBookingStage({ status: "booking_pending", metadata: {} })).toBe("requested")
-    expect(partnerBookingStage({ status: "created", metadata: { auto_booking: { status: "booked" } } })).toBeNull()
+describe("partnerBookingStage", () => {
+  const pending = (auto?: string) => ({ status: "booking_pending", metadata: auto ? { auto_booking: { status: auto } } : {} })
+  it("a parcel in JYT's hands is waiting, whatever the bot did; otherwise the team books it", () => {
+    expect(partnerBookingStage(pending() as any, true)).toBe("waiting_confirm")
+    expect(partnerBookingStage(pending("booked") as any, false)).toBe("waiting_confirm")
+    expect(partnerBookingStage(pending("running") as any, false)).toBe("waiting_confirm")
+    expect(partnerBookingStage(pending() as any, false)).toBe("requested")
+    expect(partnerBookingStage({ status: "created" } as any, true)).toBeNull()
   })
 })

@@ -98,6 +98,7 @@ export const NETWORK_ADMIN_ROUTES = [
   "companies",
   "company-expenses",
   "convertibles",
+  "courier-bookings",
   "crm",
   "deployment-accounts",
   "design-preview-links",

@@ -40,17 +40,22 @@ export function adminInventoryOrderUrl(
   orderId: string,
   env: Record<string, string | undefined> = process.env
 ): string {
-  const base = (
-    env.ADMIN_BASE_URL ||
-    env.MEDUSA_ADMIN_BACKEND_URL ||
-    env.BACKEND_URL ||
-    DEFAULT_ADMIN_BASE_URL
-  ).replace(/\/+$/, "")
-  return `${base}/app/orders/inventory/${orderId}`
+  return `${adminBaseUrl(env)}/app/orders/inventory/${orderId}`
 }
+
+/** Deep link to the admin production-run page. */
+export const adminProductionRunUrl = (
+  runId: string,
+  env: Record<string, string | undefined> = process.env
+): string => `${adminBaseUrl(env)}/app/production-runs/${runId}`
+
+const adminBaseUrl = (env: Record<string, string | undefined>): string =>
+  (env.ADMIN_BASE_URL || env.MEDUSA_ADMIN_BACKEND_URL || env.BACKEND_URL || DEFAULT_ADMIN_BASE_URL).replace(/\/+$/, "")
 
 export type ManualBookingAlertInput = {
   orderId: string
+  /** Where staff open it; the inventory order's page unless given. */
+  adminUrl?: string
   shipmentId: string
   carrier: string
   partnerId?: string | null
@@ -119,7 +124,7 @@ export function buildManualBookingAlertData(
     partner_name: partner,
     partner_id: text(input.partnerId),
     order_id: input.orderId,
-    admin_url: adminInventoryOrderUrl(input.orderId, env),
+    admin_url: input.adminUrl ?? adminInventoryOrderUrl(input.orderId, env),
     shipment_id: input.shipmentId,
     carrier,
     carrier_code: String(input.carrier || "").toLowerCase(),

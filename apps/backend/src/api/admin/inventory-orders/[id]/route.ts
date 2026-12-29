@@ -77,6 +77,8 @@
  *  - All endpoints require admin authentication (Bearer token).
  *  - Errors returned from workflows are forwarded as 400 with an `errors` array.
  */
+import { staffCourierBooking } from "../../../../lib/courier-booking/rules"
+import { courierBookingsOf } from "../../../../lib/courier-booking/store"
 import { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils";
 import { UpdateInventoryOrder } from "../validators";
@@ -161,6 +163,13 @@ export const GET = async(
       }
     } catch {
       // leave as-is; the UI falls back to plain rendering
+    }
+
+    // India Post parcels booked through JYT: what staff must do with each.
+    const parcels: any[] = (inventoryOrder as any)?.shipments ?? []
+    const courierBookings = await courierBookingsOf(req.scope, parcels.map((s) => s.id))
+    for (const parcel of parcels) {
+      parcel.courier_booking = staffCourierBooking(courierBookings.get(parcel.id))
     }
 
     // #2289 — per line: ordered / dispatched by the supplier / received

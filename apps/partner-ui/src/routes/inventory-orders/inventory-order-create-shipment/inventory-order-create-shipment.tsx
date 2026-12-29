@@ -1,4 +1,5 @@
 import { useState } from "react"
+import { useTranslation } from "react-i18next"
 import { Alert, Button, DatePicker, Heading, Input, Label, Select, Text, Textarea, toast } from "@medusajs/ui"
 
 import { useQueryClient } from "@tanstack/react-query"
@@ -13,7 +14,8 @@ import {
   type PartnerShiprocketRateOption,
 } from "../../../hooks/api/partner-inventory-orders"
 import { useInventoryActionTarget } from "../../../hooks/use-inventory-action-target"
-import { normalizeBookingStage } from "../../../lib/carrier-label"
+import { IndiaPostFields } from "../../../components/work-orders/india-post-fields"
+import { EMPTY_PARCEL, isParcelReady, parcelBody } from "../../../lib/india-post-parcel"
 
 /** DatePicker works in Date objects; the API wants "YYYY-MM-DD" (local). */
 const toYMD = (d: Date) =>
@@ -49,6 +51,7 @@ export const InventoryOrderCreateShipment = () => {
 }
 
 const InventoryOrderCreateShipmentContent = () => {
+  const { t } = useTranslation()
   const { inventoryOrderId: id, unifiedOrderId } = useInventoryActionTarget()
   const { handleSuccess } = useRouteModal()
   const queryClient = useQueryClient()
@@ -64,6 +67,7 @@ const InventoryOrderCreateShipmentContent = () => {
   const [notes, setNotes] = useState("")
   const [declaredValue, setDeclaredValue] = useState("")
   const [ewayBill, setEwayBill] = useState("")
+  const [parcel, setParcel] = useState(EMPTY_PARCEL)
 
   const {
     carriers: serverCarriers,
@@ -83,6 +87,8 @@ const InventoryOrderCreateShipmentContent = () => {
       pickup: false,
     }
   const isManual = selected.booking === "manual"
+  // India Post through JYT's account; without it the team books by hand.
+  const indiaPost = selected.id === "india_post" ? selected.pickup_offer : undefined
 
   const { mutateAsync, isPending } =
     useCreatePartnerInventoryOrderShipment(id || "")
@@ -136,15 +142,15 @@ const InventoryOrderCreateShipmentContent = () => {
         carrier,
         ...(weight ? { weight_grams: Number(weight) } : {}),
         ...(dims() ? { dimensions_cm: dims() } : {}),
+        ...(indiaPost ? parcelBody(parcel, indiaPost) : {}),
         ...(trimmed ? { notes: trimmed.slice(0, NOTES_MAX) } : {}),
       },
       {
-        onSuccess: (res) => {
-          // Nothing is booked yet, so there is no label to open. When our
-          // India Post bot has picked it up, say so; otherwise the team books it.
+        onSuccess: () => {
+          // Nothing is booked yet, so there is no label to open.
           toast.success(
-            normalizeBookingStage(res?.shipment?.booking_stage) === "booking"
-              ? "Booking with India Post — the AWB and label will appear here"
+            indiaPost
+              ? t("partner.workOrders.indiaPost.sent")
               : "Booking requested — we'll add the AWB here"
           )
           invalidateOrder()
@@ -227,11 +233,13 @@ const InventoryOrderCreateShipmentContent = () => {
   return (
     <>
       <RouteDrawer.Body className="flex flex-col gap-y-4">
-        <Text size="small" className="text-ui-fg-subtle">
-          Generate a carrier shipment (AWB + label) for this order using the
-          registered pickup. Weight and dimensions are optional — leave them
-          blank to use the order's defaults.
-        </Text>
+        {!indiaPost && (
+          <Text size="small" className="text-ui-fg-subtle">
+            Generate a carrier shipment (AWB + label) for this order using the
+            registered pickup. Weight and dimensions are optional — leave them
+            blank to use the order's defaults.
+          </Text>
+        )}
         <div className="flex flex-col gap-y-1">
           <Label size="small" htmlFor="carrier">
             Carrier
@@ -257,7 +265,8 @@ const InventoryOrderCreateShipmentContent = () => {
             </Select.Content>
           </Select>
         </div>
-        {isManual && (
+        {indiaPost && <IndiaPostFields offer={indiaPost} value={parcel} onChange={setParcel} />}
+        {isManual && !indiaPost && (
           <div className="rounded-md border border-ui-border-base bg-ui-bg-subtle px-3 py-2">
             <Text size="small" className="text-ui-fg-subtle">
               {selected.label} is booked by our team. Send the details and
@@ -266,6 +275,8 @@ const InventoryOrderCreateShipmentContent = () => {
             </Text>
           </div>
         )}
+        {!indiaPost && (
+        <>
         <div className="flex flex-col gap-y-1">
           <Label size="small" htmlFor="weight">
             Weight (grams)
@@ -313,6 +324,8 @@ const InventoryOrderCreateShipmentContent = () => {
             />
           </div>
         </div>
+        </>
+        )}
         {selected.rates && (
           <div className="flex flex-col gap-y-1">
             <div className="flex items-center justify-between">
@@ -387,7 +400,7 @@ const InventoryOrderCreateShipmentContent = () => {
             </Text>
           </div>
         )}
-        {carrier === "india_post" && (
+        {carrier === "india_post" && !indiaPost && (
           <Text size="small" className="text-ui-fg-subtle">
             {"We book India Post for you (Speed Post). You'll drop the parcel at your post office once the label is ready."}
           </Text>
@@ -459,9 +472,13 @@ const InventoryOrderCreateShipmentContent = () => {
             size="small"
             isLoading={isPending}
             onClick={handleConfirm}
-            disabled={!id || carriersLoading}
+            disabled={!id || carriersLoading || (!!indiaPost && !isParcelReady(parcel, indiaPost))}
           >
-            {isManual ? "Request booking" : "Create shipment"}
+            {indiaPost
+              ? t("partner.workOrders.indiaPost.send")
+              : isManual
+                ? "Request booking"
+                : "Create shipment"}
           </Button>
         </div>
       </RouteDrawer.Footer>

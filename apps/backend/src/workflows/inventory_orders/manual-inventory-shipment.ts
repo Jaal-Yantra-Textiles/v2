@@ -1,6 +1,10 @@
 import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/framework/utils"
 import type { MedusaContainer } from "@medusajs/framework/types"
 
+import { assertPartnerMaySendFrom, openCourierBooking, orderCost } from "../../lib/courier-booking/book"
+import { indiaPostBooker } from "../../lib/courier-booking/booker"
+import { readParcel, readPickupDate, WAITING_FOR_JYT } from "../../lib/courier-booking/rules"
+import { courierBookingsOf } from "../../lib/courier-booking/store"
 import { ORDER_INVENTORY_MODULE } from "../../modules/inventory_orders"
 import { FULLFILLED_ORDERS_MODULE } from "../../modules/fullfilled_orders"
 import InventoryOrdersStockLocationsLink from "../../links/inventory-orders-stock-locations"
@@ -9,11 +13,14 @@ import { isManualBookingCarrier } from "./lib/manual-carriers"
 import { INVENTORY_SHIPMENT_STATUS_CHANGED_EVENT } from "./sync-inventory-shipment-tracking"
 import { recordInventoryOrderActivity } from "./lib/record-inventory-order-activity"
 import { sendManualBookingAlert } from "./lib/manual-booking-alert"
-import { INDIA_POST_AUTO_BOOK_EVENT, readIndiaPostProxyConfig } from "./lib/india-post-proxy"
 
 /**
  * Manual-carrier shipments for inventory orders (India Post, until its API is
  * whitelisted).
+ *
+ * With our India Post booker configured, the request also gets a
+ * `courier_booking` (see `lib/courier-booking`): the booker puts it in JYT's
+ * cart, and staff confirm it instead of booking by hand.
  *
  * 1. The partner REQUESTS: `requestManualInventoryShipment` stores what they
  *    submitted as a `booking_pending` shipment with no AWB. No carrier API is
@@ -45,11 +52,22 @@ export type PendingInventoryShipment = {
   status: "booking_pending"
   awb: null
   pending: true
-  /** "booking" when the India Post bot took it, else "requested" (the team books). */
-  booking_stage: "booking" | "requested"
+  /** "waiting_confirm" when it is a booking JYT must confirm, else "requested" (the team books). */
+  booking_stage: "waiting_confirm" | "requested"
 }
 
-export async function requestManualInventoryShipment(
+/** One request at a time per order: two taps must not become two parcels. */
+export const requestManualInventoryShipment = (
+  container: MedusaContainer,
+  input: RequestManualInventoryShipmentInput
+): Promise<PendingInventoryShipment> =>
+  (container.resolve(Modules.LOCKING) as any).execute(
+    `manual-shipment-request:${input.orderId}`,
+    () => requestInTurn(container, input),
+    { timeout: 30 }
+  )
+
+async function requestInTurn(
   container: MedusaContainer,
   input: RequestManualInventoryShipmentInput
 ): Promise<PendingInventoryShipment> {
@@ -64,7 +82,7 @@ export async function requestManualInventoryShipment(
   const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
   const { data } = await query.graph({
     entity: "inventory_orders",
-    fields: ["id", "inventory_shipments.id", "inventory_shipments.status", "inventory_shipments.carrier"],
+    fields: ["id", "buyer_partner_id", "inventory_shipments.id", "inventory_shipments.status", "inventory_shipments.carrier"],
     filters: { id: input.orderId },
   })
   const order = data?.[0]
@@ -83,28 +101,40 @@ export async function requestManualInventoryShipment(
     )
   }
 
+  // Everything that can refuse a booking on JYT's wallet, before anything is saved.
+  const booker = carrier === "india_post" ? indiaPostBooker() : null
+  const parcel = booker ? readParcel(input) : null
+  const pickupDate = booker ? readPickupDate(input.pickupDate, booker.pickup, new Date()) : input.pickupDate ?? null
+
   // Pickup = what the partner chose, else the order's own source location.
-  let pickupStockLocationId = input.pickupStockLocationId
-  if (!pickupStockLocationId) {
-    try {
-      const { data: links } = await query.graph({
-        entity: (InventoryOrdersStockLocationsLink as any).entryPoint,
-        fields: ["from_location", "stock_location.id"],
-        filters: { inventory_orders_id: order.id },
-      })
-      pickupStockLocationId =
-        (links || []).find((l: any) => l?.from_location)?.stock_location?.id || undefined
-    } catch {
-      // best-effort: staff see the order's locations anyway
-    }
+  let usual: string | undefined
+  let toLocationId: string | null = null
+  try {
+    const { data: links } = await query.graph({
+      entity: (InventoryOrdersStockLocationsLink as any).entryPoint,
+      fields: ["from_location", "to_location", "stock_location.id"],
+      filters: { inventory_orders_id: order.id },
+    })
+    usual = (links || []).find((l: any) => l?.from_location)?.stock_location?.id || undefined
+    toLocationId = (links || []).find((l: any) => l?.to_location)?.stock_location?.id ?? null
+  } catch {
+    // best-effort: staff see the order's locations anyway
   }
+  if (booker) {
+    await assertPartnerMaySendFrom(container, {
+      partnerId: input.partnerId ?? null,
+      locationId: input.pickupStockLocationId,
+      usual,
+    })
+  }
+  const pickupStockLocationId = input.pickupStockLocationId || usual
 
   const requestedAt = new Date().toISOString()
   const manualBooking = {
     requested_by: input.actingEmail ?? null,
     requested_by_partner_id: input.partnerId ?? null,
     requested_at: requestedAt,
-    pickup_date: input.pickupDate ?? null,
+    pickup_date: pickupDate,
     notes: input.notes ?? null,
   }
 
@@ -117,8 +147,8 @@ export async function requestManualInventoryShipment(
     label_url: null,
     pickup_stock_location_id: pickupStockLocationId ?? null,
     status: "booking_pending",
-    weight_grams: input.weightGrams ?? null,
-    dimensions_cm: input.dimensionsCm ?? null,
+    weight_grams: parcel?.weightGrams ?? input.weightGrams ?? null,
+    dimensions_cm: parcel?.box ?? input.dimensionsCm ?? null,
     metadata: { manual_booking: manualBooking },
   })
   const remoteLink: any = container.resolve(ContainerRegistrationKeys.LINK)
@@ -139,25 +169,27 @@ export async function requestManualInventoryShipment(
     actor_id: input.actingEmail ?? input.partnerId ?? null,
     partner_id: input.partnerId ?? null,
     summary:
-      `${carrierLabel(carrier)} booking requested: waiting for the team to book it` +
+      `${carrierLabel(carrier)} booking requested: ${booker ? WAITING_FOR_JYT.toLowerCase() : "waiting for the team to book it"}` +
       (input.notes ? ` (${input.notes})` : ""),
     payload: { shipment_id: record.id, carrier, ...manualBooking },
   })
 
-  // India Post with the bot configured: the bot books it in the background
-  // (~75 s, too long for this request). The team is emailed only if the bot
-  // fails, or when it has booked (with the reference to pay).
-  if (carrier === "india_post" && readIndiaPostProxyConfig()) {
-    try {
-      const eventBus: any = container.resolve(Modules.EVENT_BUS)
-      await eventBus.emit({
-        name: INDIA_POST_AUTO_BOOK_EVENT,
-        data: { order_id: order.id, shipment_id: record.id },
-      })
-      return { id: record.id, carrier, status: "booking_pending", awb: null, pending: true, booking_stage: "booking" }
-    } catch {
-      // No event bus: fall through and ask the team to book it by hand.
-    }
+  // On our booker it goes into JYT's cart in the background, and the team is
+  // told when it is there (or when they must book it themselves).
+  if (booker) {
+    await openCourierBooking(
+      container,
+      {
+        shipmentId: record.id,
+        orderId: order.id,
+        partnerId: input.partnerId ?? null,
+        requestedBy: input.actingEmail ?? null,
+        pickupDate: pickupDate!,
+        cost: await orderCost(container, order, toLocationId, input.partnerId ?? null),
+      },
+      { booker }
+    )
+    return { id: record.id, carrier, status: "booking_pending", awb: null, pending: true, booking_stage: "waiting_confirm" }
   }
 
   // Tell the team someone has to book it by hand. Best-effort.
@@ -186,6 +218,8 @@ export type CompleteManualInventoryShipmentInput = {
   notes?: string
   /** Admin email recorded on the booking. */
   actingEmail?: string
+  /** Set by `confirmCourierBooking`, the only way to complete a parcel that has a booking. */
+  confirmedBookingId?: string
 }
 
 export async function completeManualInventoryShipment(
@@ -220,6 +254,10 @@ export async function completeManualInventoryShipment(
       MedusaError.Types.NOT_ALLOWED,
       `Shipment ${shipment.id} is '${shipment.status}', not waiting for a booking.`
     )
+  }
+  const booking = (await courierBookingsOf(container, [shipment.id])).get(shipment.id)
+  if (booking && booking.id !== input.confirmedBookingId) {
+    throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "Confirm this parcel's India Post booking instead.")
   }
   const clash = shipments.find((s) => s?.id !== shipment.id && s?.awb === awb && s?.status !== "cancelled")
   if (clash) {

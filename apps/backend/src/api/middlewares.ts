@@ -5907,6 +5907,11 @@ export default defineMiddlewares({
 
     // ── Manual-carrier booking (India Post): admin uploads the label PDF ────
     {
+      matcher: "/admin/courier-bookings/:id/confirm",
+      method: "POST",
+      middlewares: [maybeMulterArray("files")],
+    },
+    {
       matcher: "/admin/inventory-orders/:id/shipments/:shipmentId/manual-booking",
       method: "POST",
       middlewares: [maybeMulterArray("files")],

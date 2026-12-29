@@ -2828,6 +2828,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     name: "create_inventory_order_shipment",
     description:
       "Book a real carrier shipment for an inventory order: creates the forward shipment, gets the AWB and buys the label. Sensitive: requires confirm:true. " +
+      "India Post (carrier 'india_post') only goes into JYT's cart: it is not booked or paid until a person finishes it on India Post's site and confirms it. It needs the weight and all three box sizes, and the postman always collects. " +
       "🔑 Allowed ONLY from Processing, Ready for Delivery, Partial or Shipped. A Pending order is refused, and admin has no Start: the partner must start the order first. " +
       "Call list_inventory_order_shipping_rates first with the same weight and box, and pass its courier id. " +
       "🔴 The carrier's `pickup_scheduled_date` in the response can differ from the pickup_date asked for. Read it, and tell the person to check the pickup in Shiprocket when it does. " +
