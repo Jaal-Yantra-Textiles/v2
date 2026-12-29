@@ -47,6 +47,17 @@ import { BUTTON_TITLE_ACTIONS } from "../../scripts/whatsapp-templates/partner-r
 import { buildPartnerProductUrl } from "./partner-product-url"
 import { handleFreeFormPartnerReply, isFreeformChatEnabled } from "./whatsapp-freeform-chat"
 import { extractPartnerIntent } from "./whatsapp-intent"
+import { proseLanguageFor } from "./whatsapp-reminder-prose"
+import {
+  asksWhichJob,
+  jobsAskedAbout,
+  runOfPartner,
+  sendJobCard,
+  sendJobGone,
+  sendJobPicker,
+  tapIsStale,
+  type ChatPort,
+} from "./which-run"
 import { phoneMatches } from "./whatsapp-phone"
 import { partnersHoldingNumber } from "../partner/whatsapp-number-owner"
 import {
@@ -299,6 +310,25 @@ export async function handleIncomingMessage(
     trigger_type: "whatsapp_message_handler",
     data: { conversation_id: conversationId },
   }
+  // "Which job?" answers are recorded WITH the job they are about, so quoting
+  // one later resolves; hence the bare sender and their own record.
+  const jobChat = (): ChatPort => ({
+    scope,
+    whatsapp: whatsappRaw,
+    audit: defaultAudit,
+    phone: message.from,
+    language: proseLanguageFor(String(conversationMeta.language || "en")),
+    record: async (content, waMessageId, aboutRunId) => {
+      if (!conversationId) return
+      await persistOutboundMessage(
+        scope,
+        conversationId,
+        content,
+        waMessageId,
+        aboutRunId ? { context_type: "production_run", context_id: `${aboutRunId}:which` } : undefined
+      ).catch((e: any) => console.warn("[whatsapp-handler] Failed to persist outbound message:", e.message))
+    },
+  })
   const whatsapp = Object.create(whatsappRaw) as typeof whatsappRaw
   whatsapp.sendTextMessage = async (
     to: string,
@@ -698,6 +728,30 @@ export async function handleIncomingMessage(
       message.text
     )
     if (dsAction) return { handled: true, action: dsAction }
+  }
+  // "Kaunsa?" / "which one?" (#1232). Before the planner, so it needs no model.
+  // An open weight or Yes/No ask owns a loose "kya?", unless they quoted a job.
+  if (
+    !action &&
+    message.type === "text" &&
+    asksWhichJob(message.text) &&
+    (message.replyToWaMessageId || !(pendingLabelAsk(conversationMeta) || pendingConfirm(conversationMeta)))
+  ) {
+    try {
+      const jobs = await jobsAskedAbout(scope, {
+        partner_id: partner.partnerId,
+        conversation_id: conversationId,
+        quoted_wa_message_id: message.replyToWaMessageId,
+      })
+      if (jobs) {
+        if (!jobs.length) await sendJobGone(jobChat())
+        else if (jobs.length === 1) await sendJobCard(jobChat(), jobs[0])
+        else await sendJobPicker(jobChat(), jobs)
+        return { handled: true, action: "which_job", ...(jobs.length === 1 ? { runId: jobs[0].id } : {}) }
+      }
+    } catch (e: any) {
+      console.warn("[whatsapp-handler] could not answer which job:", e.message)
+    }
   }
   // (A separate `if`: a text that is not a weight carries on to the planner.)
   if (!action && message.type === "text" && message.text) {
@@ -1187,6 +1241,19 @@ export async function handleIncomingMessage(
 
   // Execute action
   try {
+    // A button outlives the job it was sent for. Say where the job stands now
+    // instead of trying, failing and apologising.
+    if (message.type === "interactive" && ["which", "accept", "start", "finish", "complete", "decline"].includes(action)) {
+      const run = await runOfPartner(scope, runId, partner.partnerId)
+      if (!run) {
+        await sendJobGone(jobChat())
+        return { handled: true, action: "job_gone", runId }
+      }
+      if (action === "which" || tapIsStale(action, run)) {
+        await sendJobCard(jobChat(), run, { moved: action !== "which" })
+        return { handled: true, action: action === "which" ? "which_job" : "stale_button", runId }
+      }
+    }
     switch (action) {
       case "accept":
         return await handleAccept(scope, whatsapp, message.from, runId, partner.partnerId, partnerLang)
@@ -2723,7 +2790,8 @@ async function persistOutboundMessage(
   scope: any,
   conversationId: string,
   content: string,
-  waMessageId?: string
+  waMessageId?: string,
+  context?: { context_type: string; context_id: string }
 ): Promise<void> {
   const messagingService = scope.resolve(MESSAGING_MODULE) as any
 
@@ -2735,6 +2803,7 @@ async function persistOutboundMessage(
     message_type: "text",
     wa_message_id: waMessageId || null,
     status: "sent",
+    ...(context ?? {}),
   })
 
   await messagingService.updateMessagingConversations({

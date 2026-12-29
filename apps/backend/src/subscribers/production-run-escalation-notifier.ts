@@ -85,7 +85,9 @@ async function productionRunEscalationNotifier({
         } was accepted by ${who} and then stopped moving. ` +
         (event.data?.reminder_kind === "idle"
           ? `They are still reminded every 3 days until it moves. `
-          : `The reminders have run out, so no more will be sent. `) +
+          : event.data?.reminder_kind === "not_started"
+            ? `They get one final reminder, and none after it. `
+            : `The reminders have run out, so no more will be sent. `) +
         `${ctx.partnerName ?? "The partner"} still holds the work: chase them, or reassign the run if they have dropped it.`
     }
 
