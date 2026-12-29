@@ -253,3 +253,17 @@ Set up, after the courier steps above (same key, same token):
 - update
 
 `destroy` was NOT run.
+
+## Google and Facebook sign-in for buyers
+
+Only the partner's own Google or Facebook app works here. JYT's apps and keys
+are never copied to an instance, so there is no button until the partner adds
+theirs under Settings > Providers.
+
+1. In `secrets.env`, set `STOREFRONT_HOSTS` to the shop's addresses, comma
+   separated (`shop.example,www.shop.example`), then `tenant.sh update <slug>`.
+   Buyers can come back to these addresses only.
+2. The partner adds this return address to their own app:
+   `https://<public-host>/social-sign-in/callback` (from `MEDUSA_BACKEND_URL`).
+   Facebook also needs the data deletion address
+   `https://<public-host>/social-sign-in/facebook/data-deletion`.

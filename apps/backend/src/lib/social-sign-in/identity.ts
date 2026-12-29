@@ -110,7 +110,12 @@ export async function forgetFacebookApp(container: any, clientId: unknown): Prom
     { category: ["social_login", "authentication"] },
     { take: null }
   )
-  if (rows.some((r) => r?.api_config?.provider === "facebook" && r.api_config.client_id === clientId)) return
+  // Somebody else's row counts only if Facebook accepted it: an app ID is public.
+  const inUse = (r: any) =>
+    r?.api_config?.provider === "facebook" &&
+    r.api_config.client_id === clientId &&
+    (r.category !== "social_login" || r.metadata?.last_check?.ok === true)
+  if (rows.some(inUse)) return
   const auth: any = container.resolve(Modules.AUTH)
   const links: any[] = await auth.listProviderIdentities(
     { provider: STORE_IDENTITY_PROVIDER.facebook, entity_id: { $like: `%:${clientId}:%` } },

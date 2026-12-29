@@ -22,13 +22,18 @@ export const POST = async (
   res: MedusaResponse
 ) => {
   const id = await partnerId(req)
+  const socials = req.scope.resolve(SOCIALS_MODULE) as any
+  const before = (await getOwnRow(socials, id, req.params.id)).api_config
   const provider = await updatePartnerProvider(
-    req.scope.resolve(SOCIALS_MODULE) as any,
+    socials,
     req.scope.resolve(ENCRYPTION_MODULE) as any,
     id,
     req.params.id,
     req.validatedBody
   )
+  if (before?.provider === "facebook" && provider.client_id !== before.client_id) {
+    await forgetFacebookApp(req.scope, before.client_id)
+  }
   res.json({ provider })
 }
 

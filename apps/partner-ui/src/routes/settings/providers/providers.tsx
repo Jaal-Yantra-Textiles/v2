@@ -12,7 +12,7 @@ import {
   type PartnerProviderCategory,
   type PartnerProviderStatus,
 } from "../../../hooks/api/partner-providers"
-import { accountLine } from "./components/account-text"
+import { SOCIAL_NAMES, accountLine } from "./components/account-text"
 import { useAccountActions } from "./components/use-account-actions"
 
 /**
@@ -62,7 +62,16 @@ const useDefaultLine = () => {
           ? [row.jyt_provided.name, row.jyt_provided.note].filter(Boolean).join(" · ")
           : t("partner.providers.line.ai", "Your assistant uses JYT's standard model.")
       case "social_login":
-        return t("partner.providers.line.social", "Your buyers sign in with a code sent by email.")
+        return none
+          ? t("partner.providers.line.social", "Your buyers sign in with a code sent by email.")
+          : (row.apps ?? [])
+              .filter((a) => a.status !== "not_set_up")
+              .map((a) =>
+                a.status === "default"
+                  ? t("partner.providers.line.socialJyt", "{{name}} through JYT", { name: SOCIAL_NAMES[a.provider] })
+                  : t("partner.providers.line.socialOwn", "{{name}} on your account", { name: SOCIAL_NAMES[a.provider] })
+              )
+              .join(" · ")
       default:
         return ""
     }
@@ -84,14 +93,19 @@ const CategoryRow = ({ row, accounts }: { row: PartnerProviderCategory; accounts
   const accountActions = useAccountActions()
 
   const inUse = accounts.find((a) => a.id === row.provider_id)
+  // Google and Facebook work side by side: each has its own account in use.
+  const app = (a: PartnerProvider) => row.apps?.find((x) => x.provider === a.provider)
+  const isInUse = (a: PartnerProvider) => (row.apps ? app(a)?.provider_id === a.id : a.id === inUse?.id)
   const several = accounts.length > 1
   const status: PartnerProviderStatus = row.status ?? (row.mode === "own" ? "own" : "default")
 
   const actionsFor = (account: PartnerProvider) =>
     accountActions(account, {
-      inUse: account.id === inUse?.id,
-      next: accounts.find((a) => a.id !== account.id && a.status === "active"),
-      jytDefault: row.jyt_default !== false,
+      inUse: isInUse(account),
+      next: accounts.find(
+        (a) => a.id !== account.id && a.status === "active" && (!row.apps || a.provider === account.provider)
+      ),
+      jytDefault: row.apps ? !!app(account)?.jyt_default : row.jyt_default !== false,
     })
 
   const paymentAccounts = row.category === "payment" ? (row.accounts ?? []) : []
@@ -103,7 +117,7 @@ const CategoryRow = ({ row, accounts }: { row: PartnerProviderCategory; accounts
             : t("partner.providers.line.paymentUnfinished", "{{name}} isn't finished", { name: a.name })
         )
         .join(", ")
-    : inUse
+    : inUse && !row.apps
       ? accountLine(inUse, t)
       : defaultLine(row)
 
@@ -171,7 +185,7 @@ const CategoryRow = ({ row, accounts }: { row: PartnerProviderCategory; accounts
                 ) : null}
               </div>
               <div className="flex shrink-0 items-center gap-x-2">
-                {account.id === inUse?.id ? (
+                {isInUse(account) ? (
                   <Text size="xsmall" weight="plus" className="text-ui-fg-subtle whitespace-nowrap">
                     {t("partner.providers.inUse", "In use")}
                   </Text>

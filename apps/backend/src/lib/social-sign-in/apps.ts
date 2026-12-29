@@ -118,7 +118,9 @@ export async function markAppRefused(container: any, app: SocialApp): Promise<vo
 /**
  * Which Facebook app signed this request, and for whom. Every Facebook app
  * saved here is tried, switched off ones too: people who signed in with an
- * app may ask to be forgotten after it was replaced.
+ * app may ask to be forgotten after it was replaced. A partner's app counts
+ * only once Facebook accepted its ID and secret together: else anybody could
+ * save another shop's public app ID with a secret of their own, and delete.
  */
 export async function facebookAppOfRequest(
   container: any,
@@ -131,6 +133,7 @@ export async function facebookAppOfRequest(
   )
   for (const row of rows) {
     if (row?.api_config?.provider !== "facebook") continue
+    if (row.category === SOCIAL_LOGIN_CATEGORY && row.metadata?.last_check?.ok !== true) continue
     const keys = keysOfRow(row, encryption)
     const read = keys ? readSignedRequest(signedRequest, keys.secret) : null
     if (keys && read) return { client_id: keys.client_id, user_id: read.user_id }

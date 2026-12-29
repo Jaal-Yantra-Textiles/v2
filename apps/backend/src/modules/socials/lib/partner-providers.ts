@@ -224,7 +224,7 @@ export function socialLoginApps(ownRows: any[], jyt: readonly string[] = []) {
       : jyt.includes(provider)
         ? "default"
         : "not_set_up"
-    return { provider, status, provider_id: own?.id ?? null }
+    return { provider, status, provider_id: own?.id ?? null, jyt_default: jyt.includes(provider) }
   })
 }
 

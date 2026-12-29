@@ -8,11 +8,13 @@ import { RouteDrawer } from "../../../../components/modals"
 import { usePartnerProviders } from "../../../../hooks/api/partner-providers"
 import { EmailAccountForm, ShippingAccountForm, type AccountFormProps } from "../components/account-form"
 import { AiAccountForm } from "../components/ai-account-form"
+import { SocialAccountForm } from "../components/social-account-form"
 
 const FORMS: Record<string, { name: string; Form: ComponentType<AccountFormProps> }> = {
   email: { name: "Resend", Form: EmailAccountForm },
   shipping: { name: "Delhivery", Form: ShippingAccountForm },
   ai: { name: "Claude", Form: AiAccountForm },
+  social_login: { name: "sign-in", Form: SocialAccountForm },
 }
 
 /** Add or edit one account: /settings/providers/:category/add and /:category/:id/edit. */
@@ -25,6 +27,7 @@ export const ProviderAccount = () => {
   const canOwn = data?.categories.some((c) => c.category === category && c.can_own)
   const accounts = (data?.providers ?? []).filter((p) => p.category === category)
   const current = id ? accounts.find((p) => p.id === id) : undefined
+  const name = (category === "social_login" && current?.name) || kind?.name || ""
   const missing = !kind || !canOwn || (id && !current)
 
   return (
@@ -33,8 +36,8 @@ export const ProviderAccount = () => {
         <RouteDrawer.Title asChild>
           <Heading>
             {id
-              ? t("partner.providers.form.editTitle", "Edit {{name}} account", { name: kind?.name ?? "" })
-              : t("partner.providers.form.addTitle", "Add your {{name}} account", { name: kind?.name ?? "" })}
+              ? t("partner.providers.form.editTitle", "Edit {{name}} account", { name })
+              : t("partner.providers.form.addTitle", "Add your {{name}} account", { name })}
           </Heading>
         </RouteDrawer.Title>
       </RouteDrawer.Header>

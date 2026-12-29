@@ -344,6 +344,17 @@ setupSharedTestSuite(() => {
     process.env.JYT_INSTANCE_PROFILE = "store"
     expect(await s.providers(a)).toEqual([])
     expect((await s.start(a, "google")).status).toBe(400)
+
+    // The partner's own app, on the addresses the server was told about.
+    sim.apps.set("444444444444", "partner-own-invented-secret")
+    await api.post("/partners/providers", { category: "social_login", provider: "facebook", client_id: "444444444444", api_key: "partner-own-invented-secret" }, a.h)
+    process.env.STOREFRONT_HOSTS = "shop.example, www.shop.example"
+    try {
+      expect(await s.providers(a, "www.shop.example")).toEqual(["facebook"])
+      expect(await s.providers(a, "shop.example.evil.test")).toEqual([])
+    } finally {
+      delete process.env.STOREFRONT_HOSTS
+    }
   })
 
   describe("Meta's deletion request", () => {
@@ -368,6 +379,23 @@ setupSharedTestSuite(() => {
       expect((await s.signIn(a, "facebook", person)).status).toBe("signed_in")
       expect((await ask(good)).status).toBe(200)
       expect((await s.signIn(a, "facebook", person)).status).toBe("confirm_email")
+    })
+
+    it("another shop's app ID saved with one's own secret deletes nobody", async () => {
+      sim.apps.set("888888888888", "real-secret-invented-a")
+      await api.post("/partners/providers", { category: "social_login", provider: "facebook", client_id: "888888888888", api_key: "real-secret-invented-a" }, a.h)
+      const person = { id: digits(), email: `mine${unique()}@shop.example` }
+      const first = await s.signIn(a, "facebook", person)
+      await s.confirm(a, first.code, first.browser_key, await codes.prove(api, person.email))
+      const mine = "chosen-by-b-invented"
+      await api.post("/partners/providers", { category: "social_login", provider: "facebook", client_id: "888888888888", api_key: mine }, b.h)
+      expect((await ask(sim.signedRequest(person.id, mine))).status).toBe(400)
+      expect((await s.signIn(a, "facebook", person)).status).toBe("signed_in")
+      // Changing to another app: the old app's people are forgotten with it.
+      const own = (await api.get("/partners/providers", a.h)).data.providers.find((p: any) => p.category === "social_login")
+      sim.apps.set("999999999999", "new-secret-invented-a")
+      await api.post(`/partners/providers/${own.id}`, { client_id: "999999999999", api_key: "new-secret-invented-a" }, a.h)
+      expect(await identities()).toBe(0)
     })
 
     it("signed with one partner's app: forgets nobody of another app", async () => {
