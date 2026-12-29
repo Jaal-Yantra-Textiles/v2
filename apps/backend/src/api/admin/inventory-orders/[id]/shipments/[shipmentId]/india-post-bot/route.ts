@@ -12,8 +12,9 @@ import { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework"
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 
 import { actorEmail } from "../../../../../../../lib/actor-email";
-import { openCourierBooking, orderCost, queueCourierBooking } from "../../../../../../../lib/courier-booking/book";
+import { openCourierBooking, orderCost, orderParcelEnds, queueCourierBooking } from "../../../../../../../lib/courier-booking/book";
 import { indiaPostBooker } from "../../../../../../../lib/courier-booking/booker";
+import { offeredPricePaise, priceParcel } from "../../../../../../../lib/courier-booking/price";
 import { readParcel, readPickupDate, staffCourierBooking } from "../../../../../../../lib/courier-booking/rules";
 import { courierBookingsOf, requeueNotBooked } from "../../../../../../../lib/courier-booking/store";
 import InventoryOrdersStockLocationsLink from "../../../../../../../links/inventory-orders-stock-locations";
@@ -40,13 +41,13 @@ export async function POST(req: AuthenticatedMedusaRequest, res: MedusaResponse)
 
   let booking = (await courierBookingsOf(req.scope, [shipmentId])).get(shipmentId);
   if (booking) {
-    const queued = await requeueNotBooked(req.scope, booking.id, new Date());
+    const queued = await requeueNotBooked(req.scope, booking.id, booker, new Date());
     if (!queued) {
       return res.status(409).json({
-        message: "This parcel may already be in the India Post cart, so the bot will not book it again. Confirm or cancel it.",
+        message: "This parcel may already be booked, so it will not be sent again. Confirm or cancel it.",
       });
     }
-    await queueCourierBooking(req.scope, queued);
+    if (queued.status === "queued") await queueCourierBooking(req.scope, queued);
     booking = queued;
   } else {
     // Asked for before bookings were recorded. One the bot tried then is never tried again.
@@ -55,7 +56,9 @@ export async function POST(req: AuthenticatedMedusaRequest, res: MedusaResponse)
     }
     const asked = shipment.metadata?.manual_booking ?? {};
     // Refused here, not by the bot, when nobody measured it.
-    readParcel({ weightGrams: shipment.weight_grams, dimensionsCm: shipment.dimensions_cm });
+    const parcel = readParcel({ weightGrams: shipment.weight_grams, dimensionsCm: shipment.dimensions_cm });
+    const ends = orderParcelEnds(req.scope, id, shipment.pickup_stock_location_id);
+    const quotedPaise = offeredPricePaise(await priceParcel(ends, parcel));
     const { data: links } = await query.graph({
       entity: (InventoryOrdersStockLocationsLink as any).entryPoint,
       fields: ["to_location", "stock_location.id"],
@@ -68,6 +71,7 @@ export async function POST(req: AuthenticatedMedusaRequest, res: MedusaResponse)
       orderId: id,
       partnerId,
       requestedBy: (await actorEmail(req)) ?? null,
+      quotedPaise,
       pickupDate: readPickupDate(null, booker.pickup, new Date()),
       cost: await orderCost(req.scope, data[0], to, partnerId),
     });

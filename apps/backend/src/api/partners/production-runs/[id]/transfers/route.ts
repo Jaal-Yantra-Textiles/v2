@@ -5,9 +5,8 @@ import { z } from "@medusajs/framework/zod"
 import { indiaPostBooker } from "../../../../../lib/courier-booking/booker"
 import { partnerCourierBooking, pickupOffer } from "../../../../../lib/courier-booking/rules"
 import { courierBookingsOf } from "../../../../../lib/courier-booking/store"
-import { retrieveRunForProducer } from "../../../../../lib/producer-run-access"
+import { retrieveRunForMaker, retrieveRunForProducer } from "../../../../../lib/producer-run-access"
 import { assertMakerSendAllowed } from "../../../../../lib/producer-run-sends"
-import { PRODUCTION_RUNS_MODULE } from "../../../../../modules/production_runs"
 import { FULLFILLED_ORDERS_MODULE } from "../../../../../modules/fullfilled_orders"
 import { listRunTransfersWithCarrier } from "../../../../../modules/fullfilled_orders/lib/transfer-carrier"
 import { createProductionRunTransfer } from "../../../../../workflows/production-runs/create-production-run-transfer"
@@ -67,23 +66,6 @@ const CreateTransferSchema = z.object({
   pickup_date: z.string().optional(),
 })
 
-/** 404 (never 403) for a run that isn't this partner's — don't confirm it exists. */
-async function assertPartnerOwnsRun(
-  req: AuthenticatedMedusaRequest,
-  runId: string,
-  partnerId: string
-) {
-  const runService: any = req.scope.resolve(PRODUCTION_RUNS_MODULE)
-  const run = await runService.retrieveProductionRun(runId).catch(() => null)
-  if (!run || (run.partner_id !== partnerId && run.sub_partner_id !== partnerId)) {
-    throw new MedusaError(
-      MedusaError.Types.NOT_FOUND,
-      `Production run ${runId} not found`
-    )
-  }
-  return run
-}
-
 export async function POST(
   req: AuthenticatedMedusaRequest & { params: { id: string } },
   res: MedusaResponse
@@ -95,7 +77,7 @@ export async function POST(
       .json({ error: "Partner authentication required - no actor ID" })
   }
 
-  const run = await assertPartnerOwnsRun(req, req.params.id, partnerId)
+  const run = await retrieveRunForMaker(req.scope, req.params.id, partnerId)
 
   const parsed = CreateTransferSchema.safeParse(
     (req as any).validatedBody || req.body || {}
@@ -159,7 +141,7 @@ export async function GET(
 
   // The maker's own hops, and — read-only — the producer who hired them,
   // who confirms the last hop with `.../transfers/:transferId/receive`.
-  await assertPartnerOwnsRun(req, req.params.id, partnerId).catch(() =>
+  await retrieveRunForMaker(req.scope, req.params.id, partnerId).catch(() =>
     retrieveRunForProducer(req.scope, req.params.id, partnerId)
   )
 

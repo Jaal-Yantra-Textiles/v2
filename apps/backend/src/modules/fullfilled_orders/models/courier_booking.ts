@@ -4,8 +4,10 @@ import { model } from "@medusajs/framework/utils"
  * One India Post booking made on JYT's prepaid contract wallet for one parcel
  * (founder, 2026-12-29). Partners start it; the booker (today the browser bot,
  * later India Post's API) only puts it in JYT's cart. Nothing is booked or
- * paid until a person at JYT finishes it and marks it `confirmed`.
+ * paid until a person at JYT finishes it and marks it `confirmed`. India Post's
+ * API has no cart: there a person approves BEFORE it is booked.
  *
+ *   needs_approval         a booking that can't be undone: staff approve it first
  *   queued                 saved, and its money set aside for the day
  *   booking                handed to the booker, no answer yet
  *   awaiting_confirmation  in JYT's India Post cart
@@ -20,7 +22,7 @@ const CourierBooking = model
   .define("courier_booking", {
     id: model.id({ prefix: "cbk" }).primaryKey(),
     carrier: model.text().default("india_post"),
-    /** Which implementation made it: `bot` today. */
+    /** Which implementation makes it: `bot` or `api`. */
     booker: model.text(),
     inventory_shipment_id: model.text(),
     /** What the parcel is for: exactly one of these two. */
@@ -31,7 +33,7 @@ const CourierBooking = model
     partner_id: model.text().nullable(),
     requested_by: model.text().nullable(),
     status: model
-      .enum(["queued", "booking", "awaiting_confirmation", "unclear", "not_booked", "confirmed", "cancelled"])
+      .enum(["needs_approval", "queued", "booking", "awaiting_confirmation", "unclear", "not_booked", "confirmed", "cancelled"])
       .default("queued"),
     /** The day the postman comes, YYYY-MM-DD, India time. */
     pickup_date: model.text(),
@@ -39,6 +41,8 @@ const CourierBooking = model
     booking_day: model.text(),
     /** The most it may cost: what was set aside until the price is known. */
     max_total_paise: model.number(),
+    /** India Post's price when it was asked for; null when it could not be read. */
+    quoted_paise: model.number().nullable(),
     price_paise: model.number().nullable(),
     /** Null = the records do not say; staff choose when confirming. */
     cost_bearer: model.enum(["jyt", "partner"]).nullable(),
@@ -52,6 +56,8 @@ const CourierBooking = model
     error: model.text().nullable(),
     started_at: model.dateTime().nullable(),
     finished_at: model.dateTime().nullable(),
+    /** Who let a booking that can't be undone go ahead. */
+    approved_by: model.text().nullable(),
     confirmed_at: model.dateTime().nullable(),
     confirmed_by: model.text().nullable(),
     cancelled_at: model.dateTime().nullable(),

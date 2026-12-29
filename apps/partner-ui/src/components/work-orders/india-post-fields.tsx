@@ -1,8 +1,33 @@
-import { DatePicker, Input, Label, Text } from "@medusajs/ui"
+import { DatePicker, Input, Label, Skeleton, Text } from "@medusajs/ui"
 import { useTranslation } from "react-i18next"
 
+import type { IndiaPostPrice } from "../../hooks/api/india-post-price"
 import type { IndiaPostParcel, IndiaPostPickupOffer } from "../../lib/india-post-parcel"
+import { getStylizedAmount } from "../../lib/money-amount-helpers"
 import { InfoLayer } from "../common/info-layer"
+
+/** What it costs, or why it can't go. Nothing until the parcel is measured. */
+const PriceLine = ({ price, asking }: { price?: IndiaPostPrice; asking: boolean }) => {
+  const { t } = useTranslation()
+  if (asking) return <Skeleton className="h-5 w-40" />
+  if (!price) return null
+  if (price.state === "not_offered") {
+    return (
+      <Text size="small" className="text-ui-fg-error">
+        {price.reason}
+      </Text>
+    )
+  }
+  return (
+    <Text size="small" weight={price.price == null ? "regular" : "plus"}>
+      {price.price == null
+        ? t("partner.workOrders.indiaPost.priceUnknown")
+        : t(price.by_hand ? "partner.workOrders.indiaPost.priceByHand" : "partner.workOrders.indiaPost.price", {
+            amount: getStylizedAmount(price.price, "inr"),
+          })}
+    </Text>
+  )
+}
 
 const localDay = (d: Date) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`
@@ -16,10 +41,14 @@ export const IndiaPostFields = ({
   offer,
   value,
   onChange,
+  price,
+  asking = false,
 }: {
   offer: IndiaPostPickupOffer
   value: IndiaPostParcel
   onChange: (value: IndiaPostParcel) => void
+  price?: IndiaPostPrice
+  asking?: boolean
 }) => {
   const { t } = useTranslation()
   const set = (patch: Partial<IndiaPostParcel>) => onChange({ ...value, ...patch })
@@ -71,7 +100,10 @@ export const IndiaPostFields = ({
         </Text>
       </div>
       <div className="flex flex-col items-start gap-y-1">
-        <Text size="small">{t("partner.workOrders.indiaPost.cost")}</Text>
+        <PriceLine price={price} asking={asking} />
+        <Text size="small" className="text-ui-fg-subtle">
+          {t("partner.workOrders.indiaPost.cost")}
+        </Text>
         <InfoLayer
           id="india-post-next"
           link={t("partner.workOrders.indiaPost.whatNext")}

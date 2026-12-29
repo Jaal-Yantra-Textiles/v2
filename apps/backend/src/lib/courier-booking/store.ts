@@ -1,11 +1,14 @@
 import { ContainerRegistrationKeys, generateEntityId, MedusaError } from "@medusajs/framework/utils"
 
 import {
-  allowancePaise,
+  capPaise,
   indiaTime,
+  PARCEL_LIMIT_PAISE,
+  possiblePickupDate,
   type CostBearer,
   type CourierBookingRow,
   type CourierBookingStatus,
+  type PickupRules,
 } from "./rules"
 
 /**
@@ -63,7 +66,10 @@ const usedOfDay = async (trx: any, partnerId: string, day: string): Promise<numb
 const lockDay = (trx: any, partnerId: string) =>
   trx.raw(`select pg_advisory_xact_lock(hashtext(?))`, [`india-post-day:${partnerId}`])
 
-export const OVER_THE_LIMIT = "The partner's India Post limit for today is used up"
+const overTheLimit = (quotedPaise: number | null) =>
+  quotedPaise !== null && quotedPaise > PARCEL_LIMIT_PAISE
+    ? `It costs ₹${quotedPaise / 100}, more than the ₹${PARCEL_LIMIT_PAISE / 100} allowed for one parcel`
+    : "It is over the partner's India Post limit for today"
 
 export type NewCourierBooking = {
   booker: string
@@ -74,6 +80,10 @@ export type NewCourierBooking = {
   partnerId: string | null
   requestedBy?: string | null
   pickupDate: string
+  /** What India Post said it costs, when it could be asked. */
+  quotedPaise?: number | null
+  /** A booking that can't be undone waits for a person first. */
+  needsApproval?: boolean
   cost: { bearer: CostBearer | null; reason: string }
 }
 
@@ -88,18 +98,19 @@ export async function reserveCourierBooking(
 ): Promise<CourierBookingRow> {
   const day = indiaTime(now).day
   return pgOf(container).transaction(async (trx: any) => {
-    let allowed = allowancePaise(0)
+    const quoted = input.quotedPaise ?? null
+    let allowed = capPaise(0, quoted)
     if (input.partnerId) {
       await lockDay(trx, input.partnerId)
-      allowed = allowancePaise(await usedOfDay(trx, input.partnerId, day))
+      allowed = capPaise(await usedOfDay(trx, input.partnerId, day), quoted)
     }
     const [row] = rowsOf(
       await trx.raw(
         `insert into courier_booking
            (id, booker, inventory_shipment_id, inventory_order_id, goods_transfer_id, production_run_id,
             partner_id, requested_by, status, pickup_date, booking_day, max_total_paise,
-            cost_bearer, cost_reason, error)
-         values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            quoted_paise, cost_bearer, cost_reason, error)
+         values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          returning *`,
         [
           generateEntityId("", "cbk"),
@@ -110,13 +121,14 @@ export async function reserveCourierBooking(
           input.runId ?? null,
           input.partnerId,
           input.requestedBy ?? null,
-          allowed > 0 ? "queued" : "not_booked",
+          allowed > 0 ? (input.needsApproval ? "needs_approval" : "queued") : "not_booked",
           input.pickupDate,
           day,
           allowed,
+          quoted,
           input.cost.bearer,
           input.cost.reason,
-          allowed > 0 ? null : OVER_THE_LIMIT,
+          allowed > 0 ? null : overTheLimit(quoted),
         ]
       )
     )
@@ -128,23 +140,38 @@ export async function reserveCourierBooking(
  * Staff send a booking that certainly did not happen to the booker again.
  * Only from `not_booked`: an unclear one may already be in the cart.
  */
-export async function requeueNotBooked(container: any, id: string, now: Date): Promise<CourierBookingRow | null> {
+export async function requeueNotBooked(
+  container: any,
+  id: string,
+  booker: { id: string; needsApproval: boolean; pickup: PickupRules },
+  now: Date
+): Promise<CourierBookingRow | null> {
   const booking = await courierBookingById(container, id)
   const day = indiaTime(now).day
   return pgOf(container).transaction(async (trx: any) => {
-    let allowed = allowancePaise(0)
+    let allowed = capPaise(0, booking.quoted_paise)
     if (booking.partner_id) {
       await lockDay(trx, booking.partner_id)
-      allowed = allowancePaise(await usedOfDay(trx, booking.partner_id, day))
+      allowed = capPaise(await usedOfDay(trx, booking.partner_id, day), booking.quoted_paise)
     }
-    if (allowed <= 0) throw new MedusaError(MedusaError.Types.NOT_ALLOWED, `${OVER_THE_LIMIT}. Book it by hand.`)
+    if (allowed <= 0) {
+      throw new MedusaError(MedusaError.Types.NOT_ALLOWED, `${overTheLimit(booking.quoted_paise)}. Book it by hand.`)
+    }
     const [row] = rowsOf(
       await trx.raw(
         `update courier_booking
-            set status = 'queued', booking_day = ?, max_total_paise = ?, error = null, job_id = null,
-                started_at = null, finished_at = null, updated_at = now()
+            set status = ?, booker = ?, pickup_date = ?, booking_day = ?, max_total_paise = ?, error = null,
+                job_id = null, article_number = null, approved_by = null, started_at = null, finished_at = null,
+                updated_at = now()
           where id = ? and status = 'not_booked' returning *`,
-        [day, allowed, id]
+        [
+          booker.needsApproval ? "needs_approval" : "queued",
+          booker.id,
+          possiblePickupDate(booking.pickup_date, booker.pickup, now),
+          day,
+          allowed,
+          id,
+        ]
       )
     )
     return row ?? null

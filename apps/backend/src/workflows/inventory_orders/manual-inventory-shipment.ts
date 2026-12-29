@@ -1,7 +1,13 @@
 import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/framework/utils"
 import type { MedusaContainer } from "@medusajs/framework/types"
 
-import { assertPartnerMaySendFrom, openCourierBooking, orderCost } from "../../lib/courier-booking/book"
+import {
+  assertPartnerMaySendFrom,
+  openCourierBooking,
+  orderCost,
+  orderParcelEnds,
+} from "../../lib/courier-booking/book"
+import { offeredPricePaise, priceParcel } from "../../lib/courier-booking/price"
 import { indiaPostBooker } from "../../lib/courier-booking/booker"
 import { readParcel, readPickupDate, WAITING_FOR_JYT } from "../../lib/courier-booking/rules"
 import { courierBookingsOf } from "../../lib/courier-booking/store"
@@ -128,6 +134,9 @@ async function requestInTurn(
     })
   }
   const pickupStockLocationId = input.pickupStockLocationId || usual
+  const quotedPaise = parcel
+    ? offeredPricePaise(await priceParcel(orderParcelEnds(container, order.id, pickupStockLocationId), parcel))
+    : null
 
   const requestedAt = new Date().toISOString()
   const manualBooking = {
@@ -185,6 +194,7 @@ async function requestInTurn(
         partnerId: input.partnerId ?? null,
         requestedBy: input.actingEmail ?? null,
         pickupDate: pickupDate!,
+        quotedPaise,
         cost: await orderCost(container, order, toLocationId, input.partnerId ?? null),
       },
       { booker }

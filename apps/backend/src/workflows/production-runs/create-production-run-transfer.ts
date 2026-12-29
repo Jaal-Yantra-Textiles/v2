@@ -10,7 +10,13 @@ import {
   Modules,
 } from "@medusajs/framework/utils"
 import type { MedusaContainer } from "@medusajs/framework/types"
-import { assertPartnerMaySendFrom, openCourierBooking, transferCost } from "../../lib/courier-booking/book"
+import {
+  assertPartnerMaySendFrom,
+  openCourierBooking,
+  transferCost,
+  transferParcelEnds,
+} from "../../lib/courier-booking/book"
+import { offeredPricePaise, priceParcel } from "../../lib/courier-booking/price"
 import { indiaPostBooker } from "../../lib/courier-booking/booker"
 import { readParcel, readPickupDate } from "../../lib/courier-booking/rules"
 import { assertWithinSendable, piecesAlreadySent } from "../../lib/producer-run-sends"
@@ -434,10 +440,13 @@ async function prepareIndiaPost(
       usual: await resolveRunGoodsLocation(container, run),
     })
   }
+  const parcel = readParcel(input)
+  const ends = transferParcelEnds(container, { fromLocationId, toLocationId: input.toLocationId, toOrderId: input.toOrderId })
   return {
     booker,
     partnerId,
-    parcel: readParcel(input),
+    parcel,
+    quotedPaise: offeredPricePaise(await priceParcel(ends, parcel)),
     pickupDate: readPickupDate(input.pickupDate, booker.pickup, new Date()),
   }
 }
@@ -479,6 +488,7 @@ async function sendByIndiaPost(
         partnerId: prepared.partnerId,
         requestedBy: input.actingEmail ?? null,
         pickupDate: prepared.pickupDate,
+        quotedPaise: prepared.quotedPaise,
         cost: await transferCost(container, run, base.to_location_id, prepared.partnerId),
       },
       { booker: prepared.booker }

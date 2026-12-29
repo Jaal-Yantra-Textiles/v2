@@ -18,6 +18,16 @@ export function producerOnRun(run: { metadata?: Record<string, any> | null } | n
   return typeof id === "string" && id ? id : null
 }
 
+/** The run, when `partnerId` makes it (or was given it by its maker). Anyone else: 404. */
+export async function retrieveRunForMaker(container: any, runId: string, partnerId: string) {
+  const run: any = await container
+    .resolve(PRODUCTION_RUNS_MODULE)
+    .retrieveProductionRun(runId)
+    .catch(() => null)
+  if (run && (run.partner_id === partnerId || run.sub_partner_id === partnerId)) return run
+  throw new MedusaError(MedusaError.Types.NOT_FOUND, `Production run ${runId} not found`)
+}
+
 /**
  * The run, when `partnerId` is its producer. Anything else reads as missing
  * (404, never 403: do not confirm a run exists to someone it is not for).

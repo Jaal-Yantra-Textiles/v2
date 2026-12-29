@@ -3,29 +3,33 @@ import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/frame
 import InventoryOrdersStockLocationsLink from "../../links/inventory-orders-stock-locations"
 import { DESIGN_MODULE } from "../../modules/designs"
 import { FULLFILLED_ORDERS_MODULE } from "../../modules/fullfilled_orders"
-import { PARTNER_MODULE } from "../../modules/partner"
-import { PRODUCTION_RUNS_MODULE } from "../../modules/production_runs"
 import { originAddressFromLocation, resolveOriginAddress } from "../../modules/shipping-providers/origin-address"
 import type { ShipmentAddress } from "../../modules/shipping-providers/provider-interface"
 import { INDIA_POST_AUTO_BOOK_EVENT } from "../../workflows/inventory_orders/lib/india-post-proxy"
 import { resolveInventoryDestinationAddress } from "../../workflows/inventory_orders/lib/inventory-order-shipment"
-import {
-  sendManualBookingAlert,
-  adminProductionRunUrl,
-} from "../../workflows/inventory_orders/lib/manual-booking-alert"
-import { recordInventoryOrderActivity } from "../../workflows/inventory_orders/lib/record-inventory-order-activity"
+import { uploadedLabelUrl } from "../../workflows/inventory_orders/lib/store-label-pdf"
 import { readSendToOrders } from "../../workflows/production-runs/lib/run-send-to"
 import { partnerOwnLocationIds } from "../producer-run-access"
 import { producerOfRun } from "../producer-run-sends"
-import { indiaPostBooker, type BookingResult, type IndiaPostBooker } from "./booker"
+import { readIndiaPostSettings } from "../india-post/settings"
+import {
+  indiaPostBooker,
+  indiaPostBookerById,
+  type BookingRequest,
+  type BookingResult,
+  type IndiaPostBooker,
+} from "./booker"
+import { tellStaff } from "./effects"
+import { FEW_NUMBERS_LEFT, takeIndiaPostNumber } from "./numbers"
 import {
   decideCostBearer,
+  decidedBearer,
+  possiblePickupDate,
   pickupDateProblem,
-  staffCourierBooking,
-  WAITING_FOR_JYT,
   type CostBearer,
   type CourierBookingRow,
 } from "./rules"
+import { confirmCourierBooking } from "./settle"
 import { courierBookingById, moveCourierBooking, reserveCourierBooking, type NewCourierBooking } from "./store"
 
 /**
@@ -34,6 +38,9 @@ import { courierBookingById, moveCourierBooking, reserveCourierBooking, type New
  *
  * open → (event) → start → check … → awaiting_confirmation | unclear | not_booked
  *
+ * India Post's API has no cart, so there staff approve first and the booking is
+ * confirmed by itself: open → approve → (event) → start → confirmed.
+ *
  * Every ending needs a person at JYT, so every ending tells staff. The partner
  * hears nothing until JYT confirms (`settle.ts`).
  */
@@ -41,6 +48,9 @@ import { courierBookingById, moveCourierBooking, reserveCourierBooking, type New
 export type Deps = { booker?: IndiaPostBooker | null; now?: () => Date }
 
 const bookerOf = (deps: Deps) => (deps.booker !== undefined ? deps.booker : indiaPostBooker())
+/** The booker this booking was asked of, whatever is switched on now. */
+const bookerFor = (deps: Deps, booking: CourierBookingRow) =>
+  deps.booker !== undefined ? deps.booker : indiaPostBookerById(booking.booker)
 const nowOf = (deps: Deps) => (deps.now ?? (() => new Date()))()
 
 /* ------------------------------------------------------------- who pays */
@@ -111,13 +121,17 @@ export async function assertPartnerMaySendFrom(
 /** Save the booking and hand it to the background. Never waits for India Post. */
 export async function openCourierBooking(
   container: any,
-  input: Omit<NewCourierBooking, "booker">,
+  input: Omit<NewCourierBooking, "booker" | "needsApproval">,
   deps: Deps = {}
 ): Promise<CourierBookingRow> {
   const booker = bookerOf(deps)
   if (!booker) throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "India Post booking is not set up.")
-  const booking = await reserveCourierBooking(container, { ...input, booker: booker.id }, nowOf(deps))
-  if (booking.status === "not_booked") {
+  const booking = await reserveCourierBooking(
+    container,
+    { ...input, booker: booker.id, needsApproval: booker.needsApproval },
+    nowOf(deps)
+  )
+  if (booking.status !== "queued") {
     await tellStaff(container, booking)
     return booking
   }
@@ -139,70 +153,78 @@ export async function queueCourierBooking(container: any, booking: CourierBookin
 
 /* --------------------------------------------------------------- parcel */
 
-type Parcel = { from?: ShipmentAddress; to?: ShipmentAddress; shipment: any }
+export type ParcelEnds = { from?: ShipmentAddress; to?: ShipmentAddress }
+
+const shipTo = (dest: ReturnType<typeof resolveInventoryDestinationAddress>, name: string | null): ShipmentAddress => ({
+  name: [dest.first_name, dest.last_name].filter(Boolean).join(" ") || dest.company || name || "",
+  phone: dest.phone || "",
+  address_1: dest.address_1 || "",
+  address_2: dest.address_2 || undefined,
+  city: dest.city || "",
+  state: dest.province || "",
+  pincode: String(dest.postal_code || ""),
+  country: String(dest.country_code || "IN").toUpperCase(),
+})
+
+/** Where an inventory order's parcel leaves from and goes to. */
+export async function orderParcelEnds(
+  container: any,
+  orderId: string,
+  originId: string | null | undefined
+): Promise<ParcelEnds> {
+  const query = container.resolve(ContainerRegistrationKeys.QUERY)
+  const [{ data: orders }, { data: links }] = await Promise.all([
+    query.graph({ entity: "inventory_orders", fields: ["id", "shipping_address"], filters: { id: orderId } }),
+    query.graph({
+      entity: (InventoryOrdersStockLocationsLink as any).entryPoint,
+      fields: ["to_location", "from_location", "stock_location.id", "stock_location.name", "stock_location.address.*"],
+      filters: { inventory_orders_id: orderId },
+    }),
+  ])
+  const place = (which: "to_location" | "from_location") => (links || []).find((l: any) => l?.[which])?.stock_location
+  const to = place("to_location")
+  return {
+    from: originId
+      ? await resolveOriginAddress(container, originId)
+      : originAddressFromLocation(place("from_location")),
+    to: shipTo(
+      resolveInventoryDestinationAddress(orders?.[0]?.shipping_address, to?.address, to?.name ?? null),
+      to?.name ?? null
+    ),
+  }
+}
+
+/** The same for finished pieces going to a place or to a customer's order. */
+export async function transferParcelEnds(
+  container: any,
+  hop: { fromLocationId: string | null | undefined; toLocationId?: string | null; toOrderId?: string | null }
+): Promise<ParcelEnds> {
+  const from = await resolveOriginAddress(container, hop.fromLocationId)
+  if (hop.toOrderId) {
+    const order = (await readSendToOrders(container, [hop.toOrderId])).get(hop.toOrderId)
+    return { from, to: shipTo(resolveInventoryDestinationAddress(order?.shipping_address, null, null), null) }
+  }
+  const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
+    entity: "stock_location",
+    fields: ["id", "name", "address.*"],
+    filters: { id: hop.toLocationId },
+  })
+  const name = data?.[0]?.name ?? null
+  return { from, to: shipTo(resolveInventoryDestinationAddress(null, data?.[0]?.address, name), name) }
+}
+
+type Parcel = ParcelEnds & { shipment: any }
 
 async function readParcelOf(container: any, booking: CourierBookingRow): Promise<Parcel> {
-  const query = container.resolve(ContainerRegistrationKeys.QUERY)
   const goods = container.resolve(FULLFILLED_ORDERS_MODULE)
   const shipment = await goods.retrieveInventoryShipment(booking.inventory_shipment_id)
   const originId = shipment.pickup_stock_location_id
-  let dest: ReturnType<typeof resolveInventoryDestinationAddress>
-  let destName: string | null = null
-  let from = await resolveOriginAddress(container, originId)
-  if (booking.goods_transfer_id) {
-    const transfer = await goods.retrieveGoodsTransfer(booking.goods_transfer_id)
-    if (transfer.to_order_id) {
-      const order = (await readSendToOrders(container, [transfer.to_order_id])).get(transfer.to_order_id)
-      dest = resolveInventoryDestinationAddress(order?.shipping_address, null, null)
-    } else {
-      const { data } = await query.graph({
-        entity: "stock_location",
-        fields: ["id", "name", "address.*"],
-        filters: { id: transfer.to_location_id },
-      })
-      destName = data?.[0]?.name ?? null
-      dest = resolveInventoryDestinationAddress(null, data?.[0]?.address, destName)
-    }
-  } else {
-    const [{ data: orders }, { data: links }] = await Promise.all([
-      query.graph({
-        entity: "inventory_orders",
-        fields: ["id", "shipping_address"],
-        filters: { id: booking.inventory_order_id },
-      }),
-      query.graph({
-        entity: (InventoryOrdersStockLocationsLink as any).entryPoint,
-        fields: [
-          "to_location",
-          "from_location",
-          "stock_location.id",
-          "stock_location.name",
-          "stock_location.address.*",
-        ],
-        filters: { inventory_orders_id: booking.inventory_order_id },
-      }),
-    ])
-    const to = (links || []).find((l: any) => l?.to_location)?.stock_location
-    destName = to?.name ?? null
-    dest = resolveInventoryDestinationAddress(orders?.[0]?.shipping_address, to?.address, destName)
-    if (!originId) {
-      from = originAddressFromLocation((links || []).find((l: any) => l?.from_location)?.stock_location)
-    }
+  if (!booking.goods_transfer_id) {
+    return { shipment, ...(await orderParcelEnds(container, booking.inventory_order_id!, originId)) }
   }
-  return {
-    shipment,
-    from,
-    to: {
-      name: [dest.first_name, dest.last_name].filter(Boolean).join(" ") || dest.company || destName || "",
-      phone: dest.phone || "",
-      address_1: dest.address_1 || "",
-      address_2: dest.address_2 || undefined,
-      city: dest.city || "",
-      state: dest.province || "",
-      pincode: String(dest.postal_code || ""),
-      country: String(dest.country_code || "IN").toUpperCase(),
-    },
-  }
+  const transfer = await goods.retrieveGoodsTransfer(booking.goods_transfer_id)
+  const hop = { fromLocationId: originId, toLocationId: transfer.to_location_id, toOrderId: transfer.to_order_id }
+  return { shipment, ...(await transferParcelEnds(container, hop)) }
 }
 
 /* -------------------------------------------------------- start, check */
@@ -220,8 +242,9 @@ export async function startCourierBooking(
   if (booking.status !== "queued") return booking
   const notBooked = (error: string) => end(container, booking, ["queued"], { state: "not_booked", error })
 
-  const booker = bookerOf(deps)
+  const booker = bookerFor(deps, booking)
   if (!booker) return notBooked("India Post booking is not set up")
+  if (booker.needsApproval && !booking.approved_by) return notBooked("Nobody at JYT approved it")
   // It may have waited past the time a pickup today could still be asked for.
   const late = pickupDateProblem(booking.pickup_date, booker.pickup, nowOf(deps))
   if (late) return notBooked(late)
@@ -241,15 +264,32 @@ export async function startCourierBooking(
   if (!claimed) return courierBookingById(container, booking.id)
 
   const d = parcel.shipment.dimensions_cm ?? {}
-  const started = await booker.start({
+  let numbersLeft = Infinity
+  const request: BookingRequest = {
     from: parcel.from!,
     to: parcel.to!,
     weightGrams: Number(parcel.shipment.weight_grams),
     box: { length: Number(d.length), breadth: Number(d.breadth ?? d.width), height: Number(d.height) },
     pickupDate: booking.pickup_date,
     maxTotalPaise: booking.max_total_paise,
-  })
-  if (started.state !== "started") return end(container, claimed, ["booking"], started)
+    reference: booking.id,
+    // Saved before India Post hears it, so an unclear answer can be looked up.
+    takeNumber: async () => {
+      const range = readIndiaPostSettings()?.booking?.range
+      if (!range) throw new Error("Our India Post tracking numbers are not set up")
+      const taken = await takeIndiaPostNumber(container, range, booking.id)
+      numbersLeft = taken.left
+      await moveCourierBooking(container, booking.id, ["booking"], { article_number: taken.number })
+      return taken.number
+    },
+  }
+  const started = await booker.start(request)
+  if (started.state !== "started") {
+    const few = numbersLeft < FEW_NUMBERS_LEFT ? `Only ${numbersLeft} India Post tracking numbers are left.` : undefined
+    const ended = await end(container, claimed, ["booking"], started, few)
+    if (started.state !== "booked" || ended.status !== "awaiting_confirmation") return ended
+    return confirmApproved(container, ended, booker, request, started, few)
+  }
   return (
     (await moveCourierBooking(container, booking.id, ["booking"], { job_id: started.jobId })) ??
     courierBookingById(container, booking.id)
@@ -264,20 +304,20 @@ export async function checkCourierBooking(
 ): Promise<CourierBookingRow> {
   const booking = await courierBookingById(container, bookingId)
   if (booking.status !== "booking") return booking
-  const booker = bookerOf(deps)
+  const booker = bookerFor(deps, booking)
   const giveUpMs = booker?.giveUpMs ?? 0
   const age = nowOf(deps).getTime() - new Date(booking.started_at ?? booking.created_at).getTime()
   const giveUp = (why: string) => end(container, booking, ["booking"], { state: "unclear", error: why })
 
   // Asked, but the answer never reached us.
-  if (!booking.job_id) return age > 5 * 60_000 ? giveUp("The bot was asked but its answer was lost") : booking
+  if (!booking.job_id) return age > 5 * 60_000 ? giveUp("India Post was asked but the answer was lost") : booking
   let result: BookingResult = { state: "working" }
   let why = "It did not finish in time"
   try {
     if (!booker) throw new Error("it is no longer set up")
     result = await booker.check(booking.job_id)
   } catch (e: any) {
-    why = `The India Post bot could not be reached: ${e?.message}`
+    why = `The booking could not be looked up: ${e?.message}`
   }
   if (result.state === "working") return age > giveUpMs ? giveUp(why) : booking
   return end(container, booking, ["booking"], result)
@@ -288,7 +328,8 @@ async function end(
   container: any,
   booking: CourierBookingRow,
   from: Array<"queued" | "booking">,
-  result: Exclude<BookingResult, { state: "working" }>
+  result: Exclude<BookingResult, { state: "working" }>,
+  more?: string
 ): Promise<CourierBookingRow> {
   const over = result.state === "in_cart" && (result.pricePaise ?? 0) > booking.max_total_paise
   const row = await moveCourierBooking(container, booking.id, from, {
@@ -306,93 +347,82 @@ async function end(
               } allowed. Check it before paying.`
             : null,
         }
-      : { status: result.state, error: result.error.slice(0, 500) }),
+      : result.state === "booked"
+      ? {
+          status: "awaiting_confirmation" as const,
+          article_number: result.articleNumber,
+          price_paise: result.pricePaise,
+          error: result.note,
+        }
+      : {
+          status: result.state,
+          error: result.error.slice(0, 500),
+          // Refused for certain, so this number belongs to no parcel.
+          ...(result.state === "not_booked" ? { article_number: null } : {}),
+        }),
   })
   if (!row) return courierBookingById(container, booking.id)
-  await tellStaff(container, row)
+  // A clean API booking is confirmed next, in its approver's name: nothing to ask of staff.
+  if (result.state !== "booked" || result.note) await tellStaff(container, row, more)
   return row
 }
 
-/* --------------------------------------------------------------- staff */
+/* ------------------------------------------------------------ approval */
 
-/** Timeline and email. Best effort: the booking row is the record. */
-export async function tellStaff(container: any, booking: CourierBookingRow) {
-  const view = staffCourierBooking(booking)!
-  const text = [`India Post: ${WAITING_FOR_JYT.toLowerCase()}.`, view.line, booking.error].filter(Boolean).join(" ")
-  const payload = {
-    courier_booking_id: booking.id,
-    shipment_id: booking.inventory_shipment_id,
-    status: booking.status,
-    booking_ref: booking.booking_ref,
-  }
-  const logger = container.resolve(ContainerRegistrationKeys.LOGGER)
-  try {
-    const shipment = await container
-      .resolve(FULLFILLED_ORDERS_MODULE)
-      .retrieveInventoryShipment(booking.inventory_shipment_id)
-    if (booking.inventory_order_id) {
-      await recordInventoryOrderActivity(container, {
-        inventory_order_id: booking.inventory_order_id,
-        activity_type: "lifecycle_event",
-        kind: "shipment_waiting_for_jyt",
-        actor_type: "system",
-        actor_id: null,
-        summary: text,
-        payload,
-      })
-    } else {
-      await recordRunLine(container, booking, "goods_transfer_waiting_for_jyt", text, payload)
-    }
-    const partner = booking.partner_id
-      ? await container
-          .resolve(PARTNER_MODULE)
-          .retrievePartner(booking.partner_id, { select: ["id", "name"] })
-          .catch(() => null)
-      : null
-    await sendManualBookingAlert(container, "requested", {
-      orderId: booking.inventory_order_id ?? booking.production_run_id ?? booking.id,
-      ...(booking.inventory_order_id ? {} : { adminUrl: adminProductionRunUrl(booking.production_run_id ?? "") }),
-      shipmentId: booking.inventory_shipment_id,
-      carrier: booking.carrier,
-      partnerId: booking.partner_id,
-      partnerName: partner?.name ?? (booking.inventory_order_id ? null : "JYT"),
-      weightGrams: shipment.weight_grams,
-      dimensionsCm: shipment.dimensions_cm,
-      pickupDate: booking.pickup_date,
-      requestedAt: new Date(booking.created_at).toISOString(),
-      requestedBy: booking.requested_by,
-      notes: [shipment.metadata?.manual_booking?.notes, text].filter(Boolean).join(" | "),
-    })
-  } catch (e: any) {
-    logger.error(`[india-post] ${booking.id} is '${booking.status}' but staff could not be told: ${e?.message}`)
-  }
+/**
+ * A person at JYT lets a booking that can't be undone go ahead. Who pays is
+ * settled here, because the booking is confirmed by itself afterwards.
+ */
+export async function approveCourierBooking(
+  container: any,
+  input: { bookingId: string; costBearer?: CostBearer; actingEmail: string },
+  deps: Deps = {}
+): Promise<CourierBookingRow> {
+  const booking = await courierBookingById(container, input.bookingId)
+  const refuse = (message: string) => new MedusaError(MedusaError.Types.NOT_ALLOWED, message)
+  if (booking.status !== "needs_approval") throw refuse("This parcel is not waiting for approval.")
+  const booker = bookerFor(deps, booking)
+  if (!booker)
+    throw refuse("Booking through India Post's API is switched off. Cancel this parcel and send it another way.")
+  const approved = await moveCourierBooking(container, booking.id, ["needs_approval"], {
+    status: "queued",
+    cost_bearer: decidedBearer(booking, input.costBearer),
+    approved_by: input.actingEmail,
+    pickup_date: possiblePickupDate(booking.pickup_date, booker.pickup, nowOf(deps)),
+  })
+  if (!approved) throw refuse("This booking changed while you were approving it. Look again.")
+  await queueCourierBooking(container, approved)
+  return approved
 }
 
-/** A line on the production run's timeline. Best effort. */
-export async function recordRunLine(
+/** Booked, and approved before it was: make it real for the partner. */
+async function confirmApproved(
   container: any,
   booking: CourierBookingRow,
-  kind: string,
-  summary: string,
-  payload: Record<string, unknown>,
-  actorId: string | null = null
-) {
-  await container
-    .resolve(PRODUCTION_RUNS_MODULE)
-    .createProductionRunActivities({
-      production_run_id: booking.production_run_id,
-      activity_type: "lifecycle_event",
-      kind,
-      actor_type: actorId ? "admin" : "system",
-      actor_id: actorId,
-      partner_id: booking.partner_id,
-      channel: null,
-      message_id: null,
-      template_name: null,
-      recipient: null,
-      summary,
-      payload: { goods_transfer_id: booking.goods_transfer_id, ...payload },
-      occurred_at: new Date(),
-    })
-    .catch(() => undefined)
+  booker: IndiaPostBooker,
+  request: BookingRequest,
+  booked: Extract<BookingResult, { state: "booked" }>,
+  few: string | undefined
+): Promise<CourierBookingRow> {
+  if (booked.note) return booking
+  const awb = booked.articleNumber
+  let labelUrl: string | undefined
+  let noLabel: string | undefined
+  try {
+    const pdf = await booker.label?.(request, awb, booked.pricePaise)
+    labelUrl = pdf && (await uploadedLabelUrl(container, awb, [{ buffer: pdf, mimetype: "application/pdf" }]))
+  } catch (e: any) {
+    noLabel = `The label could not be made (${e?.message}). Print it on India Post's site and send it to the partner.`
+  }
+  let row = booking
+  let failed: string | undefined
+  try {
+    const actingEmail = booking.approved_by ?? undefined
+    row = (await confirmCourierBooking(container, { bookingId: booking.id, labelUrl, actingEmail })).booking
+  } catch (e: any) {
+    failed = `It is booked, but could not be confirmed here: ${e?.message}`
+  }
+  const news = [failed, noLabel, few].filter(Boolean).join(" ")
+  if (news) await tellStaff(container, row, news)
+  return row
 }

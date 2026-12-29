@@ -11,7 +11,7 @@ import { FULLFILLED_ORDERS_MODULE } from "../../../modules/fullfilled_orders"
 
 export const GET = async (req: AuthenticatedMedusaRequest, res: MedusaResponse) => {
   const [rows, count] = await (req.scope.resolve(FULLFILLED_ORDERS_MODULE) as any).listAndCountCourierBookings(
-    { status: ["queued", "booking", "awaiting_confirmation", "unclear", "not_booked"] },
+    { status: ["needs_approval", "queued", "booking", "awaiting_confirmation", "unclear", "not_booked"] },
     { order: { created_at: "ASC" }, take: 100 }
   )
   res.json({

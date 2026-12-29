@@ -15023,6 +15023,15 @@
                 "pickupPlain": {
                   "type": "string"
                 },
+                "price": {
+                  "type": "string"
+                },
+                "priceByHand": {
+                  "type": "string"
+                },
+                "priceUnknown": {
+                  "type": "string"
+                },
                 "cost": {
                   "type": "string"
                 },
@@ -15081,6 +15090,9 @@
                 "pickupDate",
                 "pickupHint",
                 "pickupPlain",
+                "price",
+                "priceByHand",
+                "priceUnknown",
                 "cost",
                 "weight",
                 "length",

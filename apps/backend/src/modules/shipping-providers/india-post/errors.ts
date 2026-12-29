@@ -3,9 +3,12 @@
 export class IndiaPostApiError extends Error {
   readonly status: number | null
   readonly raw: unknown
+  /** Certain that India Post was never asked (our relay said so). */
+  readonly notSent: boolean
   constructor(message: string, status: number | null, raw?: unknown) {
     super(message)
     this.name = "IndiaPostApiError"
+    this.notSent = (raw as any)?.relay === true && (raw as any)?.sent === false
     this.status = status
     this.raw = raw
   }

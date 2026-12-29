@@ -7,10 +7,9 @@ import {
 } from "../../workflows/inventory_orders/cancel-inventory-order-shipment"
 import { completeManualInventoryShipment } from "../../workflows/inventory_orders/manual-inventory-shipment"
 import { resolveExternalTrackingUrl } from "../../workflows/orders/external-awb"
-import { recordRunLine } from "./book"
 import { cancelCourierBooking } from "./cancel"
-import { moveBalance, tellPartner } from "./effects"
-import { confirmedMessage, type CostBearer, type CourierBookingRow } from "./rules"
+import { moveBalance, recordRunLine, tellPartner } from "./effects"
+import { confirmedMessage, decidedBearer, type CostBearer, type CourierBookingRow } from "./rules"
 import { courierBookingById, moveCourierBooking, withCourierBookingLock } from "./store"
 
 /**
@@ -46,18 +45,13 @@ export const confirmCourierBooking = (container: any, input: ConfirmInput) =>
     const already = booking.status === "confirmed"
     if (!already) {
       if (booking.status === "cancelled") throw refuse("This booking was cancelled.")
+      if (booking.status === "needs_approval") throw refuse("Approve this parcel first. It is not booked yet.")
       if (booking.status === "queued" || booking.status === "booking") {
-        throw refuse("The bot is still working on this booking. Wait until it has finished.")
+        throw refuse("This parcel is still being booked. Wait until it has finished.")
       }
       const awb = String(input.awb || booking.article_number || "").trim()
       if (!awb) throw invalid("Enter the India Post article number.")
-      if (booking.cost_bearer && input.costBearer && input.costBearer !== booking.cost_bearer) {
-        throw invalid(`Who pays is already decided: ${booking.cost_reason}`)
-      }
-      const bearer = booking.cost_bearer ?? input.costBearer
-      if (!bearer) throw invalid(`Say who pays for this parcel. ${booking.cost_reason ?? ""}`.trim())
-      if (bearer === "partner" && !booking.partner_id)
-        throw invalid("No partner asked for this parcel, so there is no one to charge.")
+      const bearer = decidedBearer(booking, input.costBearer)
       const price = input.price === undefined ? booking.price_paise : Math.round(input.price * 100)
       if (bearer === "partner" && !(Number(price) > 0)) throw invalid("Enter what India Post charged for this parcel.")
       await assertAwbUnused(container, booking, awb)

@@ -10,8 +10,11 @@
  * the five tariff products, JSON and file bulk booking, domestic label PDF,
  * bulk tracking, and normalising a webhook event.
  *
- * The CEPT API only answers whitelisted IPs. Inject `fetchImpl` to route it
+ * The test API only answers whitelisted IPs. Inject `fetchImpl` to route it
  * (the UAT runner tunnels through the Oracle box).
+ *
+ * Production only answers from India, so there we go through our own relay
+ * (`relayKey`): it signs in for us, and this process never holds the password.
  */
 
 import { IndiaPostApiError, describeFailure } from "./errors"
@@ -64,10 +67,14 @@ export type IndiaPostCallRecord = {
   error?: string
 }
 
-export type IndiaPostOptions = {
-  username: string
-  password: string
+export type IndiaPostOptions = (
+  | { username: string; password: string; relayKey?: undefined }
+  /** Our relay's key. `baseUrl` is then the relay's, and there is no sign-in. */
+  | { relayKey: string; username?: undefined; password?: undefined }
+) & {
   baseUrl?: string
+  /** Give up on a call after this long. A booking gets its own, longer time. */
+  timeoutMs?: number
   fetchImpl?: FetchLike
   now?: () => number
   onCall?: (record: IndiaPostCallRecord) => void
@@ -251,6 +258,41 @@ export type ArticleType =
 export const PICKUP_SLOTS = ["10:00-13:00", "13:00-16:00"] as const
 export type PickupSlot = (typeof PICKUP_SLOTS)[number]
 
+/** "2026-12-30" + "13:00-16:00" → "12/30/2026 01:00:00 PM", the only format booking takes. */
+export function pickupScheduleDate(day: string, slot: PickupSlot): string {
+  const [y, m, d] = day.split("-")
+  const hour = Number(slot.slice(0, 2))
+  return `${m}/${d}/${y} ${String(hour % 12 || 12).padStart(2, "0")}:${slot.slice(3, 5)}:00 ${hour < 12 ? "AM" : "PM"}`
+}
+
+/** What each article may measure and weigh: [min, max] in cm, and grams. */
+const DOC_SIZE = { weight: [1, 500], length: [1, 42], breadth: [1, 29], height: [1, 2] } as const
+const PARCEL_SIZE = { weight: [1, 35_000], length: [14, 150], breadth: [9, 150], height: [1, 150] } as const
+export const ARTICLE_SIZES = {
+  SP_INLAND_DOC: DOC_SIZE,
+  "24_SPEEDPOST_DOC": DOC_SIZE,
+  "48_SPEEDPOST_DOC": DOC_SIZE,
+  SP_INLAND_PARCEL: PARCEL_SIZE,
+  BUSINESS_PARCEL: PARCEL_SIZE,
+  "24_SPP_PARSPL": PARCEL_SIZE,
+} as const
+
+/** Why India Post would refuse this size, one line per problem. */
+export function sizeProblems(
+  type: ArticleType,
+  s: { weight_grams: number; length_cm?: number; breadth_cm?: number; height_cm?: number }
+): string[] {
+  const limits = ARTICLE_SIZES[type]
+  const range = (label: string, v: number | undefined, [min, max]: readonly [number, number], unit: string) =>
+    typeof v === "number" && v >= min && v <= max ? [] : [`${label} must be ${min} to ${max} ${unit}`]
+  return [
+    ...range("Weight", s.weight_grams, limits.weight, "g"),
+    ...range("Length", s.length_cm, limits.length, "cm"),
+    ...range("Breadth", s.breadth_cm, limits.breadth, "cm"),
+    ...range("Height", s.height_cm, limits.height, "cm"),
+  ]
+}
+
 export type ArticleParty = {
   name: string
   company?: string
@@ -337,7 +379,7 @@ export function buildArticle(a: ArticleInput): Record<string, unknown> {
     receiver_kyc: "",
     receiver_tax_reference: "",
     alt_address_flag: "FALSE",
-    pickup_address_flag: isPickup ? "TRUE" : "",
+    pickup_address_flag: bool(isPickup),
     drop_off_pincode: isPickup ? "" : a.drop_off_pincode ?? a.sender.pincode,
     sender_mobile_no: a.sender.mobile,
     receiver_mobile_no: a.receiver.mobile,
@@ -447,13 +489,9 @@ export function validateArticle(a: ArticleInput): string[] {
     }
   }
 
-  // Speed Post under 500 g travels as a document: 1–42 × 1–29 × 1–2 cm.
-  if (a.article_type === "SP_INLAND_DOC" && a.length_cm !== undefined) {
-    const [l, w, h] = [a.length_cm, a.breadth_cm ?? 0, a.height_cm ?? 0]
-    if (l < 1 || l > 42 || w < 1 || w > 29 || h < 1 || h > 2) {
-      errs.push("Speed Post under 500 g must be 1–42 × 1–29 × 1–2 cm")
-    }
-  }
+  // Booking refuses a parcel without its measurements. Said before a tracking
+  // number is spent on it.
+  errs.push(...sizeProblems(a.article_type, a))
   return errs
 }
 
@@ -528,6 +566,8 @@ export type TrackingEvent = {
   event: string
   office: string | null
   remarks: string | null
+  /** On its way back to the sender. */
+  returning?: boolean
 }
 
 export function normalizeTracking(raw: any): {
@@ -547,6 +587,7 @@ export function normalizeTracking(raw: any): {
       event: String(t?.event ?? ""),
       office: t?.office ?? null,
       remarks: t?.remarks ?? null,
+      ...(t?.rts === true ? { returning: true } : {}),
     }))
     return { barcode, status: r?.del_status?.del_status ?? null, events }
   })
@@ -568,13 +609,18 @@ export function normalizeWebhookEvent(body: any): TrackingEvent & {
   }
 }
 
+/**
+ * India Post's date and time, India time, as an ISO instant. Dates come as
+ * YYYY-MM-DD, DD-MM-YYYY or (production tracking) "2026-09-07T15:24:12Z".
+ * That Z is false: in India Post's own sample the same moment is written
+ * 23:24:16.038Z on the event and 23:24:16.038+05:30 on the booking.
+ */
 function istToIso(date?: string, time?: string): string | null {
-  if (!date) return null
-  // Accept YYYY-MM-DD or DD-MM-YYYY; times are IST.
-  const m = /^(\d{2})-(\d{2})-(\d{4})$/.exec(date)
-  const ymd = m ? `${m[3]}-${m[2]}-${m[1]}` : date
-  const hms = (time ?? "00:00:00").length === 5 ? `${time}:00` : time ?? "00:00:00"
-  const d = new Date(`${ymd}T${hms}+05:30`)
+  const [, day, clock] = /^([\d-]{10})(?:T(\d{2}:\d{2}:\d{2}))?/.exec(date ?? "") ?? []
+  if (!day) return null
+  const m = /^(\d{2})-(\d{2})-(\d{4})$/.exec(day)
+  const hms = time || clock || "00:00:00"
+  const d = new Date(`${m ? `${m[3]}-${m[2]}-${m[1]}` : day}T${hms.length === 5 ? `${hms}:00` : hms}+05:30`)
   return Number.isNaN(d.getTime()) ? null : d.toISOString()
 }
 
@@ -623,7 +669,11 @@ type RequestOpts = {
   auth?: boolean
   /** Return a 4xx JSON body to the caller's normaliser instead of throwing. */
   tolerateError?: boolean
+  timeoutMs?: number
 }
+
+/** The relay itself waits 60 s for a booking, after up to 25 s of signing in. */
+const BOOKING_TIMEOUT_MS = 120_000
 
 export class IndiaPostClient {
   private readonly baseUrl: string
@@ -657,6 +707,8 @@ export class IndiaPostClient {
   async pincodeSearch(pincode: string): Promise<PostOffice[]> {
     if (!/^\d{6}$/.test(pincode)) throw new Error("Pincode must be 6 digits")
     const res = await this.request("GET", "/v1/pincode-search", { query: { pincode } })
+    // Production's document shows a bare list; the test system wraps it.
+    if (Array.isArray(res)) return res
     if (res?.success !== true) {
       throw new IndiaPostApiError(describeFailure(res) ?? "Pincode search failed", null, res)
     }
@@ -672,6 +724,7 @@ export class IndiaPostClient {
   async bookArticles(customId: string, articles: ArticleInput[]): Promise<BookingResult> {
     const res = await this.request("POST", `/process-articles/${encodeURIComponent(customId)}`, {
       json: { articles: articles.map(buildArticle) },
+      timeoutMs: BOOKING_TIMEOUT_MS,
     })
     return summariseBooking(res)
   }
@@ -787,7 +840,9 @@ export class IndiaPostClient {
     const qs = opts.query ? `?${new URLSearchParams(opts.query).toString()}` : ""
     const url = `${this.baseUrl}${path}${qs}`
     const headers: Record<string, string> = { Accept: "application/json, application/pdf" }
-    if (opts.auth !== false) headers.Authorization = `Bearer ${await this.bearer()}`
+    const relayKey = this.options.relayKey
+    if (relayKey) headers["x-api-key"] = relayKey
+    else if (opts.auth !== false) headers.Authorization = `Bearer ${await this.bearer()}`
     let body: any
     if (opts.json !== undefined) {
       headers["Content-Type"] = "application/json"
@@ -816,7 +871,13 @@ export class IndiaPostClient {
 
     let res: FetchResponseLike
     try {
-      res = await this.fetchImpl(url, { method, headers, body })
+      const timeoutMs = opts.timeoutMs ?? this.options.timeoutMs
+      res = await this.fetchImpl(url, {
+        method,
+        headers,
+        body,
+        ...(timeoutMs ? { signal: AbortSignal.timeout(timeoutMs) } : {}),
+      })
     } catch (e: any) {
       record.error = e?.message ?? String(e)
       finish()
@@ -825,7 +886,7 @@ export class IndiaPostClient {
     record.http_status = res.status
     record.content_type = res.headers?.get("content-type") ?? null
 
-    if (res.status === 401 && opts.auth !== false && !retried) {
+    if (res.status === 401 && !relayKey && opts.auth !== false && !retried) {
       record.response_body = await res.text().catch(() => "")
       finish()
       this.token = null

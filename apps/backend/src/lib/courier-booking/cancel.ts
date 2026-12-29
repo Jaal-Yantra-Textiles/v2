@@ -1,7 +1,7 @@
 import { MedusaError } from "@medusajs/framework/utils"
 
-import { moveBalance, tellPartner } from "./effects"
-import type { CourierBookingRow } from "./rules"
+import { moveBalance, tellPartner, tellStaff } from "./effects"
+import { stillAtIndiaPost, type CourierBookingRow } from "./rules"
 import { courierBookingById, courierBookingsOf, moveCourierBooking, withCourierBookingLock } from "./store"
 
 /**
@@ -21,16 +21,17 @@ export const cancelCourierBooking = (
       const cancelled = await moveCourierBooking(
         container,
         bookingId,
-        ["queued", "awaiting_confirmation", "unclear", "not_booked", "confirmed"],
+        ["needs_approval", "queued", "awaiting_confirmation", "unclear", "not_booked", "confirmed"],
         { status: "cancelled", cancelled_at: new Date(), cancelled_by: actingEmail ?? null }
       )
       if (!cancelled) {
         throw new MedusaError(
           MedusaError.Types.NOT_ALLOWED,
-          "The bot is still working on this booking. Wait until it has finished, then cancel it."
+          "This parcel is being booked right now. Wait until it has finished, then cancel it."
         )
       }
       booking = cancelled
+      if (stillAtIndiaPost(booking)) await tellStaff(container, booking)
     }
     await moveBalance(container, booking, "reverse")
     await tellPartner(

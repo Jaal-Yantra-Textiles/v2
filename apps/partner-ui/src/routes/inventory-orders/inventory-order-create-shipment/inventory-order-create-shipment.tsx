@@ -14,6 +14,7 @@ import {
   type PartnerShiprocketRateOption,
 } from "../../../hooks/api/partner-inventory-orders"
 import { useInventoryActionTarget } from "../../../hooks/use-inventory-action-target"
+import { useIndiaPostPrice } from "../../../hooks/api/india-post-price"
 import { IndiaPostFields } from "../../../components/work-orders/india-post-fields"
 import { EMPTY_PARCEL, isParcelReady, parcelBody } from "../../../lib/india-post-parcel"
 
@@ -89,6 +90,10 @@ const InventoryOrderCreateShipmentContent = () => {
   const isManual = selected.booking === "manual"
   // India Post through JYT's account; without it the team books by hand.
   const indiaPost = selected.id === "india_post" ? selected.pickup_offer : undefined
+  const { price, asking } = useIndiaPostPrice(
+    indiaPost && id ? `/partners/inventory-orders/${id}/india-post-price` : undefined,
+    parcel
+  )
 
   const { mutateAsync, isPending } =
     useCreatePartnerInventoryOrderShipment(id || "")
@@ -265,7 +270,7 @@ const InventoryOrderCreateShipmentContent = () => {
             </Select.Content>
           </Select>
         </div>
-        {indiaPost && <IndiaPostFields offer={indiaPost} value={parcel} onChange={setParcel} />}
+        {indiaPost && <IndiaPostFields offer={indiaPost} value={parcel} onChange={setParcel} price={price} asking={asking} />}
         {isManual && !indiaPost && (
           <div className="rounded-md border border-ui-border-base bg-ui-bg-subtle px-3 py-2">
             <Text size="small" className="text-ui-fg-subtle">
@@ -472,7 +477,7 @@ const InventoryOrderCreateShipmentContent = () => {
             size="small"
             isLoading={isPending}
             onClick={handleConfirm}
-            disabled={!id || carriersLoading || (!!indiaPost && !isParcelReady(parcel, indiaPost))}
+            disabled={!id || carriersLoading || (!!indiaPost && (!isParcelReady(parcel, indiaPost) || price?.state === "not_offered"))}
           >
             {indiaPost
               ? t("partner.workOrders.indiaPost.send")

@@ -5478,6 +5478,22 @@ export default defineMiddlewares({
       ],
     },
     {
+      matcher: "/partners/inventory-orders/:orderId/india-post-price",
+      method: "GET",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+      ],
+    },
+    {
+      matcher: "/partners/production-runs/:id/india-post-price",
+      method: "GET",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+      ],
+    },
+    {
       // The courier list on "Create shipment" (#2694) shipped without a
       // matcher: authenticate("partner") never ran, the route answered 401,
       // and the mobile apps signed the partner out (same defect as #2618).

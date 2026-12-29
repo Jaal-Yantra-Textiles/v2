@@ -91,7 +91,10 @@ describe("India Post bot client", () => {
   })
 
   it("asking ends as not booked only when that is certain", async () => {
-    const request = { from: FROM, to: TO, weightGrams: 1, box, pickupDate: "2027-03-05", maxTotalPaise: 1000 }
+    const request = {
+      ...{ from: FROM, to: TO, weightGrams: 1, box, pickupDate: "2027-03-05", maxTotalPaise: 1000 },
+      ...{ reference: "cbk_1", takeNumber: jest.fn() },
+    }
     const start = async (fetchImpl: any) => (await indiaPostBot(config, { fetchImpl }).start(request)).state
     expect(await start(answer(401, {}))).toBe("not_booked")
     expect(await start(answer(422, { error: "maxTotal is required" }))).toBe("not_booked")

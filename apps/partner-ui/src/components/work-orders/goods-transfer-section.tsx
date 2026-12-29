@@ -32,6 +32,7 @@ import {
   runTransferParcelReady,
 } from "../../lib/run-transfer-carriers"
 import { CourierBookingNote } from "./courier-booking-note"
+import { useIndiaPostPrice } from "../../hooks/api/india-post-price"
 import { IndiaPostFields } from "./india-post-fields"
 
 /**
@@ -162,8 +163,14 @@ export const GoodsTransferSection = ({ runId, isCompleted }: Props) => {
   const chosenCarrier = carrierValue(carrier)
   const weightRequired = runTransferNeedsWeight(chosenCarrier)
   const indiaPost = chosenCarrier === "india_post" ? indiaPostOffer : null
+  const toLocation = sendTo ? undefined : toLocationId
+  const { price, asking } = useIndiaPostPrice(
+    indiaPost && toLocation !== "" ? `/partners/production-runs/${runId}/india-post-price` : undefined,
+    parcel,
+    toLocation
+  )
   const parcelReady = indiaPost
-    ? isParcelReady(parcel, indiaPost)
+    ? isParcelReady(parcel, indiaPost) && price?.state !== "not_offered"
     : runTransferParcelReady(chosenCarrier, positive(weight))
 
   const handleSubmit = async () => {
@@ -349,7 +356,7 @@ export const GoodsTransferSection = ({ runId, isCompleted }: Props) => {
                 </Text>
               )}
             </div>
-            {indiaPost && <IndiaPostFields offer={indiaPost} value={parcel} onChange={setParcel} />}
+            {indiaPost && <IndiaPostFields offer={indiaPost} value={parcel} onChange={setParcel} price={price} asking={asking} />}
 
             <div className="grid grid-cols-2 gap-3">
               <div className="flex flex-col gap-y-1">

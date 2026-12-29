@@ -7,16 +7,27 @@ import { VITE_MEDUSA_BACKEND_URL } from "../../lib/config"
 /** `staffCourierBooking` as the server sends it. */
 export type StaffCourierBooking = {
   id: string
-  status: "queued" | "booking" | "awaiting_confirmation" | "unclear" | "not_booked" | "confirmed" | "cancelled"
+  status:
+    | "needs_approval"
+    | "queued"
+    | "booking"
+    | "awaiting_confirmation"
+    | "unclear"
+    | "not_booked"
+    | "confirmed"
+    | "cancelled"
   label: string
   line: string
   error: string | null
   pickup_date: string
   price: number | null
+  quoted: number | null
+  booker: string
   cost_bearer: "jyt" | "partner" | null
   cost_reason: string | null
   can_charge_partner: boolean
   article_number: string | null
+  can_approve: boolean
   can_confirm: boolean
   can_cancel: boolean
 }
@@ -56,6 +67,7 @@ export const CourierBookingPanel = ({
   const [notes, setNotes] = useState("")
   const [file, setFile] = useState<File | null>(null)
 
+  const byApi = booking.booker === "api"
   const refresh = () => queryClient.invalidateQueries({ queryKey: refreshKey })
   const onError = (e: Error) => toast.error(e.message)
   const confirm = useMutation({
@@ -69,11 +81,32 @@ export const CourierBookingPanel = ({
   const cancel = useMutation({
     mutationFn: () => post(`/admin/courier-bookings/${booking.id}/cancel`, {}),
     onSuccess: () => {
-      toast.success("Cancelled. Take the parcel out of the India Post cart too.")
+      toast.success(byApi ? "Cancelled here." : "Cancelled. Take the parcel out of the India Post cart too.")
       refresh()
     },
     onError,
   })
+  const approve = useMutation({
+    mutationFn: () => post(`/admin/courier-bookings/${booking.id}/approve`, bearer ? { cost_bearer: bearer } : {}),
+    onSuccess: () => {
+      toast.success("Approved. India Post is being asked to book it.")
+      refresh()
+    },
+    onError,
+  })
+
+  const askApprove = async () => {
+    const ok = await prompt({
+      title: "Book this parcel with India Post?",
+      description: `${
+        booking.quoted == null ? "" : `It costs about ₹${booking.quoted}. `
+      }This can't be undone: India Post has no way to cancel a parcel booked this way.`,
+      confirmText: "Book it",
+      cancelText: "Not yet",
+      variant: "confirmation",
+    })
+    if (ok) approve.mutate()
+  }
 
   const paysPartner = (booking.cost_bearer ?? bearer) === "partner"
   const ready = !!awb.trim() && !!(booking.cost_bearer || bearer) && (!paysPartner || Number(price) > 0)
@@ -90,14 +123,37 @@ export const CourierBookingPanel = ({
   const askCancel = async () => {
     const ok = await prompt({
       title: "Cancel this India Post parcel?",
-      description:
-        "The partner is told not to send it, and gets back anything they were charged. This does not cancel it at India Post: do that on their site.",
+      description: `The partner is told not to send it, and gets back anything they were charged. ${
+        byApi && booking.article_number
+          ? `India Post can't cancel ${booking.article_number}, so JYT may still pay for it.`
+          : "This does not cancel it at India Post: do that on their site."
+      }`,
       confirmText: "Cancel parcel",
       cancelText: "Keep it",
     })
     if (ok) cancel.mutate()
   }
   const id = (name: string) => `courier-booking-${booking.id}-${name}`
+
+  const whoPays = !booking.cost_bearer && (
+    <div className="flex flex-col gap-1">
+      <Label size="small" htmlFor={id("bearer")}>
+        Who pays?
+      </Label>
+      <Select size="small" value={bearer} onValueChange={setBearer}>
+        <Select.Trigger id={id("bearer")}>
+          <Select.Value placeholder="Choose" />
+        </Select.Trigger>
+        <Select.Content>
+          <Select.Item value="jyt">JYT</Select.Item>
+          {booking.can_charge_partner && <Select.Item value="partner">The partner, from their JYT balance</Select.Item>}
+        </Select.Content>
+      </Select>
+      <Text size="xsmall" className="text-ui-fg-subtle">
+        {booking.cost_reason}
+      </Text>
+    </div>
+  )
 
   return (
     <div className="flex flex-col gap-y-3 rounded-md border border-ui-border-base bg-ui-bg-subtle p-3">
@@ -106,7 +162,10 @@ export const CourierBookingPanel = ({
           <Text size="small" leading="compact" weight="plus">
             India Post parcel
           </Text>
-          <Badge size="2xsmall" color={booking.status === "confirmed" ? "green" : booking.status === "cancelled" ? "red" : "orange"}>
+          <Badge
+            size="2xsmall"
+            color={booking.status === "confirmed" ? "green" : booking.status === "cancelled" ? "red" : "orange"}
+          >
             {booking.label}
           </Badge>
         </div>
@@ -120,7 +179,7 @@ export const CourierBookingPanel = ({
         )}
         <Text size="xsmall" className="text-ui-fg-subtle">
           {`Pickup on ${booking.pickup_date}`}
-          {booking.price != null ? ` · ₹${booking.price}` : ""}
+          {booking.price != null ? ` · ₹${booking.price}` : booking.quoted != null ? ` · about ₹${booking.quoted}` : ""}
           {booking.cost_bearer
             ? ` · ${booking.cost_bearer === "jyt" ? "JYT pays" : "Taken from the partner's JYT balance"}`
             : ""}
@@ -150,27 +209,7 @@ export const CourierBookingPanel = ({
               />
             </div>
           </div>
-          {!booking.cost_bearer && (
-            <div className="flex flex-col gap-1">
-              <Label size="small" htmlFor={id("bearer")}>
-                Who pays?
-              </Label>
-              <Select size="small" value={bearer} onValueChange={setBearer}>
-                <Select.Trigger id={id("bearer")}>
-                  <Select.Value placeholder="Choose" />
-                </Select.Trigger>
-                <Select.Content>
-                  <Select.Item value="jyt">JYT</Select.Item>
-                  {booking.can_charge_partner && (
-                    <Select.Item value="partner">The partner, from their JYT balance</Select.Item>
-                  )}
-                </Select.Content>
-              </Select>
-              <Text size="xsmall" className="text-ui-fg-subtle">
-                {booking.cost_reason}
-              </Text>
-            </div>
-          )}
+          {whoPays}
           <div className="flex flex-col gap-1">
             <Label size="small" htmlFor={id("label")}>
               Label PDF
@@ -190,12 +229,24 @@ export const CourierBookingPanel = ({
             <Textarea id={id("notes")} value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} />
           </div>
           <div className="flex flex-wrap justify-end gap-2">
-            <Button size="small" variant="secondary" type="button" isLoading={cancel.isPending} onClick={() => void askCancel()}>
+            <Button
+              size="small"
+              variant="secondary"
+              type="button"
+              isLoading={cancel.isPending}
+              onClick={() => void askCancel()}
+            >
               Cancel parcel
             </Button>
             {booking.status === "not_booked" && onSendToBot && (
-              <Button size="small" variant="secondary" type="button" isLoading={onSendToBot.busy} onClick={onSendToBot.run}>
-                Send to the bot again
+              <Button
+                size="small"
+                variant="secondary"
+                type="button"
+                isLoading={onSendToBot.busy}
+                onClick={onSendToBot.run}
+              >
+                Try booking again
               </Button>
             )}
             <Button size="small" type="submit" isLoading={confirm.isPending} disabled={!ready}>
@@ -204,11 +255,22 @@ export const CourierBookingPanel = ({
           </div>
         </form>
       )}
+      {booking.can_approve && whoPays}
       {!booking.can_confirm && booking.can_cancel && (
-        <div className="flex justify-end">
+        <div className="flex justify-end gap-x-2">
           <Button size="small" variant="secondary" isLoading={cancel.isPending} onClick={() => void askCancel()}>
             Cancel parcel
           </Button>
+          {booking.can_approve && (
+            <Button
+              size="small"
+              isLoading={approve.isPending}
+              disabled={!booking.cost_bearer && !bearer}
+              onClick={() => void askApprove()}
+            >
+              Approve and book
+            </Button>
+          )}
         </div>
       )}
     </div>

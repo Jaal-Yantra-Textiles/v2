@@ -11,6 +11,7 @@ export const PARCEL_LIMIT_PAISE = 1_000_00
 export const PARTNER_DAY_LIMIT_PAISE = 3_000_00
 
 export type CourierBookingStatus =
+  | "needs_approval"
   | "queued"
   | "booking"
   | "awaiting_confirmation"
@@ -35,6 +36,7 @@ export type CourierBookingRow = {
   pickup_date: string
   booking_day: string
   max_total_paise: number
+  quoted_paise: number | null
   price_paise: number | null
   cost_bearer: CostBearer | null
   cost_reason: string | null
@@ -45,6 +47,7 @@ export type CourierBookingRow = {
   error: string | null
   started_at: Date | string | null
   finished_at: Date | string | null
+  approved_by: string | null
   confirmed_at: Date | string | null
   confirmed_by: string | null
   cancelled_at: Date | string | null
@@ -63,6 +66,19 @@ export function indiaTime(at: Date): { day: string; time: string } {
 /** What may be set aside for a parcel when `usedPaise` of the day is taken. */
 export const allowancePaise = (usedPaise: number): number =>
   Math.max(0, Math.min(PARCEL_LIMIT_PAISE, PARTNER_DAY_LIMIT_PAISE - usedPaise))
+
+/** India Post weighs and measures again, so its price may end a little above the quote. */
+const QUOTE_ROOM = 1.1
+
+/**
+ * The most this parcel may cost, or 0 when staff must handle it: over a limit
+ * now. With no quote, everything the limits still allow is set aside.
+ */
+export function capPaise(usedPaise: number, quotedPaise: number | null): number {
+  const allowed = allowancePaise(usedPaise)
+  if (quotedPaise === null) return allowed
+  return quotedPaise > allowed ? 0 : Math.min(allowed, Math.ceil(quotedPaise * QUOTE_ROOM))
+}
 
 /* --------------------------------------------------------------- pickup */
 
@@ -106,6 +122,10 @@ export function readPickupDate(date: string | null | undefined, rules: PickupRul
   if (problem) throw bad(problem)
   return asked
 }
+
+/** The day asked for, or the first one still possible when that has passed. */
+export const possiblePickupDate = (date: string, rules: PickupRules, now: Date): string =>
+  pickupDateProblem(date, rules, now) ? firstPickupDate(rules, now) : date
 
 /** What a form needs to offer a pickup. */
 export const pickupOffer = (rules: PickupRules, now: Date) => ({ first_date: firstPickupDate(rules, now), ...rules })
@@ -170,6 +190,20 @@ export function decideCostBearer(f: CostFacts): { bearer: CostBearer | null; rea
   return { bearer: null, reason: "The design belongs to another partner." }
 }
 
+/** Who pays, once staff answered what the records did not say. */
+export function decidedBearer(
+  b: Pick<CourierBookingRow, "cost_bearer" | "cost_reason" | "partner_id">,
+  answer: CostBearer | undefined
+): CostBearer {
+  if (b.cost_bearer && answer && answer !== b.cost_bearer) throw bad(`Who pays is already decided: ${b.cost_reason}`)
+  const bearer = b.cost_bearer ?? answer
+  if (!bearer) throw bad(`Say who pays for this parcel. ${b.cost_reason ?? ""}`.trim())
+  if (bearer === "partner" && !b.partner_id) {
+    throw bad("No partner asked for this parcel, so there is no one to charge.")
+  }
+  return bearer
+}
+
 /* ------------------------------------------------------- what people see */
 
 /**
@@ -189,18 +223,32 @@ export function partnerCourierBooking(b: CourierBookingRow | null | undefined) {
 
 export const WAITING_FOR_JYT = "Waiting for JYT to confirm"
 
+/** India Post has no way to cancel what its API booked (confirmed by them, 2026-12-29). */
+const byApi = (b: CourierBookingRow) => b.booker === "api"
+export const stillAtIndiaPost = (b: CourierBookingRow) => byApi(b) && !!b.article_number
+
 export function staffCourierBooking(b: CourierBookingRow | null | undefined) {
   if (!b) return null
   const line: Record<CourierBookingStatus, string> = {
+    needs_approval:
+      "Approve it to book it with India Post. India Post can't cancel a parcel once it is booked this way.",
     queued: "The booking is about to start.",
-    booking: "The bot is filling the booking in. It takes about 4 minutes, longer when others are ahead of it.",
-    awaiting_confirmation: `In JYT's India Post cart${
-      b.booking_ref ? `, reference ${b.booking_ref}` : ""
-    }. Finish it on India Post's site, then confirm it here.`,
-    unclear: "No clear answer. A booking may be in the India Post cart: look there first. The bot will not try again.",
+    booking: byApi(b)
+      ? "India Post is being asked to book it."
+      : "The bot is filling the booking in. It takes about 4 minutes, longer when others are ahead of it.",
+    awaiting_confirmation: byApi(b)
+      ? `India Post booked it as ${b.article_number}. Check it, then confirm it here.`
+      : `In JYT's India Post cart${
+          b.booking_ref ? `, reference ${b.booking_ref}` : ""
+        }. Finish it on India Post's site, then confirm it here.`,
+    unclear: byApi(b)
+      ? `No clear answer. It may be booked as ${b.article_number}: look for that number at India Post first. It will not be tried again.`
+      : "No clear answer. A booking may be in the India Post cart: look there first. The bot will not try again.",
     not_booked: "Nothing was booked. Book it on India Post's site, then confirm it here.",
     confirmed: "Confirmed.",
-    cancelled: "Cancelled.",
+    cancelled: stillAtIndiaPost(b)
+      ? `Cancelled here only. India Post can't cancel ${b.article_number}: tell the post office, and don't hand the parcel over.`
+      : "Cancelled.",
   }
   return {
     id: b.id,
@@ -208,6 +256,9 @@ export function staffCourierBooking(b: CourierBookingRow | null | undefined) {
     label: b.status === "confirmed" ? "Confirmed" : b.status === "cancelled" ? "Cancelled" : WAITING_FOR_JYT,
     line: line[b.status],
     error: b.error,
+    booker: b.booker,
+    quoted: b.quoted_paise == null ? null : b.quoted_paise / 100,
+    can_approve: b.status === "needs_approval",
     pickup_date: b.pickup_date,
     price: b.price_paise == null ? null : b.price_paise / 100,
     max_total: b.max_total_paise / 100,
