@@ -1,6 +1,8 @@
 import { Container, Heading, Text, clx } from "@medusajs/ui"
 import { CSSProperties, ComponentPropsWithoutRef } from "react"
 
+import { LoadingRegion } from "./loading-region"
+
 type SkeletonProps = {
   className?: string
   style?: CSSProperties
@@ -242,7 +244,7 @@ export const SingleColumnPageSkeleton = ({
   showMetadata = false,
 }: SingleColumnPageSkeletonProps) => {
   return (
-    <div className="flex flex-col gap-y-3">
+    <LoadingRegion className="flex flex-col gap-y-3">
       {Array.from({ length: sections }, (_, i) => i).map((section) => {
         return (
           <Skeleton
@@ -257,7 +259,7 @@ export const SingleColumnPageSkeleton = ({
       })}
       {showMetadata && <Skeleton className="h-[60px] w-full rounded-lg" />}
       {showJSON && <Skeleton className="h-[60px] w-full rounded-lg" />}
-    </div>
+    </LoadingRegion>
   )
 }
 
@@ -277,7 +279,7 @@ export const TwoColumnPageSkeleton = ({
   const showExtraData = showJSON || showMetadata
 
   return (
-    <div className="flex flex-col gap-y-3">
+    <LoadingRegion className="flex flex-col gap-y-3">
       <div className="flex flex-col gap-x-4 gap-y-3 xl:flex-row xl:items-start">
         <div className="flex w-full flex-col gap-y-3">
           {Array.from({ length: mainSections }, (_, i) => i).map((section) => {
@@ -322,6 +324,6 @@ export const TwoColumnPageSkeleton = ({
           )}
         </div>
       </div>
-    </div>
+    </LoadingRegion>
   )
 }
