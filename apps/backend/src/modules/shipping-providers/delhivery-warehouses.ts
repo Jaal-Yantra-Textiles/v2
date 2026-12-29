@@ -95,7 +95,7 @@ export async function registerDelhiveryWarehouse(
   const existingName = (loc.metadata as any)?.[
     DELHIVERY_WAREHOUSE_METADATA_KEY
   ] as string | undefined
-  const name = existingName || delhiveryWarehouseNameForLocation(locationId)!
+  const name = existingName || delhiveryWarehouseNameForLocation(locationId, loc.metadata)!
 
   const addr = loc.address || {}
   // Delhivery rejects an incomplete warehouse, and the rejection is opaque —

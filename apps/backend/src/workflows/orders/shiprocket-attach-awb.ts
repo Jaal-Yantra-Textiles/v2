@@ -221,6 +221,7 @@ export async function attachExistingShiprocketAwb(
       shipment_id: shipmentId,
       sr_order_id: refs.sr_order_id,
       attached_existing: true,
+      ...((fulfillment.data as any)?.via ? { via: null } : {}),
       provider_refs: {
         shipment_id: shipmentId,
         sr_order_id: refs.sr_order_id,

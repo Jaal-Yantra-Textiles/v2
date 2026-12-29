@@ -11,6 +11,7 @@ import type {
 import {
   isSupportedCarrier,
 } from "../modules/shipping-providers/resolver"
+import { bookedOverLink, LINK_VIA } from "../modules/shipping-providers/cod-carrier"
 import { PARTNER_ACCOUNT_REF, partnerAccountIdOf } from "../modules/shipping-providers/partner-shipping-account"
 import { resolveShippingProviderForShipment } from "./partner-courier-account"
 import { shipmentStatusFromTracking } from "../workflows/inventory_orders/lib/shipment-tracking"
@@ -402,7 +403,10 @@ export async function findStoredShipment(
     carrier: normalizeCarrier(data.carrier || carrierFromProviderId(f.provider_id)),
     status,
     events: storedEventsToPublic(data.tracking_events),
-    account_ref: { [PARTNER_ACCOUNT_REF]: partnerAccountIdOf(data) },
+    account_ref: {
+      [PARTNER_ACCOUNT_REF]: partnerAccountIdOf(data),
+      via: bookedOverLink(data) ? LINK_VIA : null,
+    },
   }
 }
 

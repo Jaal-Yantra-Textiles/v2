@@ -17236,6 +17236,38 @@
             "noSubscription": {
               "type": "string"
             },
+            "server": {
+              "type": "object",
+              "properties": {
+                "label": {
+                  "type": "string"
+                },
+                "shared": {
+                  "type": "string"
+                },
+                "sharedDetail": {
+                  "type": "string"
+                },
+                "dedicated": {
+                  "type": "string"
+                },
+                "dedicatedDetail": {
+                  "type": "string"
+                },
+                "open": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "label",
+                "shared",
+                "sharedDetail",
+                "dedicated",
+                "dedicatedDetail",
+                "open"
+              ],
+              "additionalProperties": false
+            },
             "chooseHeading": {
               "type": "string"
             },
@@ -17575,6 +17607,7 @@
             "providerStripe",
             "cancelSubscription",
             "noSubscription",
+            "server",
             "chooseHeading",
             "chooseDescription",
             "badges",
@@ -21731,19 +21764,173 @@
             "notDedicated": {
               "type": "string"
             },
+            "needsUpdate": {
+              "type": "string"
+            },
+            "deliveryAddress": {
+              "type": "object",
+              "properties": {
+                "title": {
+                  "type": "string"
+                },
+                "which": {
+                  "type": "string"
+                },
+                "pin": {
+                  "type": "string"
+                },
+                "phone": {
+                  "type": "string"
+                },
+                "saved": {
+                  "type": "string"
+                },
+                "loadFailed": {
+                  "type": "string"
+                },
+                "locked": {
+                  "type": "object",
+                  "properties": {
+                    "pieces_on_the_way": {
+                      "type": "string"
+                    },
+                    "job_with_maker": {
+                      "type": "string"
+                    },
+                    "pieces_to_send": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "pieces_on_the_way",
+                    "job_with_maker",
+                    "pieces_to_send"
+                  ],
+                  "additionalProperties": false
+                },
+                "errors": {
+                  "type": "object",
+                  "properties": {
+                    "street": {
+                      "type": "string"
+                    },
+                    "city": {
+                      "type": "string"
+                    },
+                    "state": {
+                      "type": "string"
+                    },
+                    "pin": {
+                      "type": "string"
+                    },
+                    "phone": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["street", "city", "state", "pin", "phone"],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "title",
+                "which",
+                "pin",
+                "phone",
+                "saved",
+                "loadFailed",
+                "locked",
+                "errors"
+              ],
+              "additionalProperties": false
+            },
             "server": {
               "type": "object",
               "properties": {
                 "heading": {
                   "type": "string"
                 },
-                "address": {
-                  "type": "string"
-                },
                 "plan": {
                   "type": "string"
                 },
                 "planValue": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string"
+                },
+                "answering": {
+                  "type": "string"
+                },
+                "shop": {
+                  "type": "string"
+                },
+                "shopOn": {
+                  "type": "object",
+                  "properties": {
+                    "jyt": {
+                      "type": "string"
+                    },
+                    "dedicated": {
+                      "type": "string"
+                    },
+                    "both": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["jyt", "dedicated", "both"],
+                  "additionalProperties": false
+                },
+                "shopBadge": {
+                  "type": "object",
+                  "properties": {
+                    "jyt": {
+                      "type": "string"
+                    },
+                    "jytDown": {
+                      "type": "string"
+                    },
+                    "dedicated": {
+                      "type": "string"
+                    },
+                    "both": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["jyt", "jytDown", "dedicated", "both"],
+                  "additionalProperties": false
+                },
+                "version": {
+                  "type": "string"
+                },
+                "versionValue": {
+                  "type": "string"
+                },
+                "versionNoDate": {
+                  "type": "string"
+                },
+                "versionUnknown": {
+                  "type": "string"
+                },
+                "update": {
+                  "type": "object",
+                  "properties": {
+                    "up_to_date": {
+                      "type": "string"
+                    },
+                    "update_available": {
+                      "type": "string"
+                    },
+                    "not_known": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["up_to_date", "update_available", "not_known"],
+                  "additionalProperties": false
+                },
+                "details": {
+                  "type": "string"
+                },
+                "loadFailed": {
                   "type": "string"
                 },
                 "session": {
@@ -21754,6 +21941,47 @@
                 },
                 "notSignedIn": {
                   "type": "string"
+                },
+                "lastUpdate": {
+                  "type": "string"
+                },
+                "updatedLastNight": {
+                  "type": "string"
+                },
+                "updatedOn": {
+                  "type": "string"
+                },
+                "updateFailed": {
+                  "type": "object",
+                  "properties": {
+                    "went_back": {
+                      "type": "string"
+                    },
+                    "stopped": {
+                      "type": "string"
+                    },
+                    "down": {
+                      "type": "string"
+                    },
+                    "unclear": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["went_back", "stopped", "down", "unclear"],
+                  "additionalProperties": false
+                },
+                "updateBadge": {
+                  "type": "object",
+                  "properties": {
+                    "updated": {
+                      "type": "string"
+                    },
+                    "failed": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["updated", "failed"],
+                  "additionalProperties": false
                 },
                 "notAnswering": {
                   "type": "string"
@@ -21767,16 +21995,121 @@
               },
               "required": [
                 "heading",
-                "address",
                 "plan",
                 "planValue",
+                "status",
+                "answering",
+                "shop",
+                "shopOn",
+                "shopBadge",
+                "version",
+                "versionValue",
+                "versionNoDate",
+                "versionUnknown",
+                "update",
+                "details",
+                "loadFailed",
                 "session",
                 "signedIn",
                 "notSignedIn",
+                "lastUpdate",
+                "updatedLastNight",
+                "updatedOn",
+                "updateFailed",
+                "updateBadge",
                 "notAnswering",
                 "signIn",
                 "signInFailed"
               ],
+              "additionalProperties": false
+            },
+            "details": {
+              "type": "object",
+              "properties": {
+                "heading": {
+                  "type": "string"
+                },
+                "running": {
+                  "type": "string"
+                },
+                "latest": {
+                  "type": "string"
+                },
+                "lastHeard": {
+                  "type": "string"
+                },
+                "never": {
+                  "type": "string"
+                },
+                "build": {
+                  "type": "string"
+                },
+                "note": {
+                  "type": "object",
+                  "properties": {
+                    "up_to_date": {
+                      "type": "string"
+                    },
+                    "update_available": {
+                      "type": "string"
+                    },
+                    "not_known": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["up_to_date", "update_available", "not_known"],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "heading",
+                "running",
+                "latest",
+                "lastHeard",
+                "never",
+                "build",
+                "note"
+              ],
+              "additionalProperties": false
+            },
+            "checklist": {
+              "type": "object",
+              "properties": {
+                "heading": {
+                  "type": "string"
+                },
+                "summary": {
+                  "type": "string"
+                },
+                "state": {
+                  "type": "object",
+                  "properties": {
+                    "ready": {
+                      "type": "string"
+                    },
+                    "needs_you": {
+                      "type": "string"
+                    },
+                    "needs_jyt": {
+                      "type": "string"
+                    },
+                    "not_checked": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ready",
+                    "needs_you",
+                    "needs_jyt",
+                    "not_checked"
+                  ],
+                  "additionalProperties": false
+                },
+                "when": {
+                  "type": "string"
+                }
+              },
+              "required": ["heading", "summary", "state", "when"],
               "additionalProperties": false
             },
             "providers": {
@@ -21927,7 +22260,11 @@
             "heading",
             "subHeading",
             "notDedicated",
+            "needsUpdate",
+            "deliveryAddress",
             "server",
+            "details",
+            "checklist",
             "providers"
           ],
           "additionalProperties": false

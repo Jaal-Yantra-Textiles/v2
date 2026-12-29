@@ -4,6 +4,7 @@ import copy from "copy-to-clipboard"
 import { useTranslation } from "react-i18next"
 import { Navigate, useLocation, useRouteError } from "react-router-dom"
 
+import { isServerNeedsUpdate } from "../../../lib/client/needs-update"
 import { isFetchError } from "../../../lib/is-fetch-error"
 
 export const ErrorBoundary = () => {
@@ -78,6 +79,11 @@ export const ErrorBoundary = () => {
       title = t("errorBoundary.defaultTitle")
       message = t("errorBoundary.defaultMessage")
       break
+  }
+
+  if (isServerNeedsUpdate(error)) {
+    title = t("partner.dedicated.needsUpdate")
+    message = ""
   }
 
   const handleCopyError = () => {

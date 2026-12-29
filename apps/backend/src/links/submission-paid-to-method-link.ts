@@ -1,6 +1,7 @@
 import { defineLink } from "@medusajs/framework/utils"
 import PaymentSubmissionsModule from "../modules/payment_submissions"
 import InternalPaymentModule from "../modules/internal_payments"
+import { linkOff, OFF_LINK } from "../lib/instance-modules"
 
 /**
  * PaymentSubmission -> the payment METHOD it was paid to.
@@ -52,7 +53,8 @@ import InternalPaymentModule from "../modules/internal_payments"
  * was wrong, which is why no migration is needed and why nothing failed until a
  * partner was paid a second time.
  */
-export default defineLink(
+// Skips itself on a store instance that leaves this module out (#3063).
+export default linkOff("internal_payments", "payment_submissions") ? OFF_LINK : defineLink(
   {
     linkable: PaymentSubmissionsModule.linkable.paymentSubmission,
     isList: true,

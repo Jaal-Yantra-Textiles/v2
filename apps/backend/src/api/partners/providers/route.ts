@@ -2,9 +2,8 @@ import { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/
 import { MedusaError } from "@medusajs/framework/utils"
 
 import { partnerClaudeStatus } from "../../../lib/partner-claude/status"
-import { paymentAccountSummary } from "../../../lib/partner-payment-summary"
+import { partnerPaymentSummary } from "../../../lib/partner-payment-summary"
 import { ENCRYPTION_MODULE } from "../../../modules/encryption"
-import { PARTNER_PAYMENT_CONFIG_MODULE } from "../../../modules/partner-payment-config"
 import { SOCIALS_MODULE } from "../../../modules/socials"
 import { getPartnerFromAuthContext } from "../helpers"
 import { listPartnerProviders, savePartnerProvider } from "./lib"
@@ -29,7 +28,7 @@ export const GET = async (req: AuthenticatedMedusaRequest, res: MedusaResponse) 
     listPartnerProviders(req.scope.resolve(SOCIALS_MODULE) as any, id),
     // Read only: whether JYT provides Claude, and its limit, are staff's to set.
     partnerClaudeStatus(req.scope, id),
-    paymentAccountSummary(req.scope.resolve(PARTNER_PAYMENT_CONFIG_MODULE) as any, id),
+    partnerPaymentSummary(req.scope, id),
   ])
   const jyt_provided = {
     on: ai_assistant.provided.enabled,

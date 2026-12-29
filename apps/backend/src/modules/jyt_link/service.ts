@@ -8,7 +8,9 @@ import LinkMakerOrder from "./models/link-maker-order"
 import LinkPayment from "./models/link-payment"
 import LinkProductionJob from "./models/link-production-job"
 import LinkReferral from "./models/link-referral"
+import LinkServer from "./models/link-server"
 import LinkShipment from "./models/link-shipment"
+import MainBuildRun from "./models/main-build-run"
 
 /** #343 — JYT's records of work it did for dedicated instances over the link. */
 class JytLinkService extends MedusaService({
@@ -21,6 +23,8 @@ class JytLinkService extends MedusaService({
   LinkReferral,
   LinkListing,
   LinkProductionJob,
+  LinkServer,
+  MainBuildRun,
 }) {}
 
 export default JytLinkService

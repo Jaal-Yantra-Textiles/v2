@@ -181,7 +181,8 @@ setupSharedTestSuite(() => {
       if (r.status === 201) expect((await list(a)).providers).toHaveLength(1)
       const data = await list(a)
       expect(data.categories.find((c: any) => c.category === "social_login").status).toBe("not_available")
-      expect(data.categories.find((c: any) => c.category === "payment")).toMatchObject({ status: "default", accounts: [] })
+      // No payment method works in this test world, and the row says so instead of "JYT default".
+      expect(data.categories.find((c: any) => c.category === "payment")).toMatchObject({ status: "not_set_up", accounts: [], methods: [] })
     })
 
     it("Test asks Delhivery on that account and keeps the answer", async () => {

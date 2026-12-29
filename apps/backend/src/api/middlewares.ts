@@ -675,8 +675,13 @@ import { VerifyWeaverSchema } from "./web/census/verify/validators";
 import { dropshipShippingOptionsFilter } from "../lib/dropship-checkout-options";
 import { adminFulfilCarrierGuard } from "../lib/admin-fulfil-carrier-guard";
 import { ADMIN_CORE_ORDER_WRITE_ROUTES, refuseWorkOrder } from "../lib/work-orders/admin-work-order-guard";
-import { storeInstanceRouteGuard } from "../lib/instance-profile"
+import { middlewaresForThisInstance, storeInstanceRouteGuard } from "../lib/instance-profile"
+import { DeliveryAddressSchema } from "../lib/partner-delivery-address"
+import { partnerAdminApiProxy } from "../lib/instance-admin-pass-through"
 import { requireJytLink, requireSignedLinkBody } from "../lib/jyt-link"
+import { noteLinkCall } from "../lib/jyt-link-server"
+import { LinkServerReportSchema } from "./link/server/validators"
+import { LinkServerUpdateSchema } from "../lib/dedicated-server-update"
 import {
   LinkProductionAcceptSchema,
   LinkProductionCheckSchema,
@@ -714,7 +719,7 @@ import {
   AdminMakerAgreementCreateSchema,
   AdminMakerAgreementUpdateSchema,
 } from "./admin/partners/[id]/link-maker-items/validators"
-import { LinkBookSchema, LinkCancelSchema, LinkRatesSchema } from "./link/shipping/validators"
+import { LinkBookSchema, LinkCancelSchema, LinkPickupSchema, LinkRatesSchema } from "./link/shipping/validators"
 import { LinkPayuRefundSchema, LinkPayuSessionSchema, LinkPayuVerifySchema } from "./link/payu/validators"
 
 /**
@@ -1350,20 +1355,34 @@ const refuseOauthTokenOnAuthRoutes = (
 const publicCors = cors({ origin: "*", credentials: false });
 
 export default defineMiddlewares({
-  routes: [
+  routes: middlewaresForThisInstance([
     // #343: on a partner's store instance (JYT_INSTANCE_PROFILE=store), the
     // JYT network's routes (designs, runs, makers, quotes, JYT billing…)
     // answer 404 "not part of this store". Global (no method) and first, so
     // it runs ahead of auth. A no-op on JYT itself.
     { matcher: "/partners*", middlewares: [storeInstanceRouteGuard] },
     { matcher: "/admin*", middlewares: [storeInstanceRouteGuard] },
+    // #3063: a dedicated instance's partner reaches the admin API here.
+    { matcher: "/partners/admin-api*", middlewares: [partnerAdminApiProxy] },
     /**
      * #343 the JYT link: a partner's dedicated instance calls JYT server to
      * server. Its own root, so neither the partner chain (CORS + partner auth)
      * nor the admin session applies; the bearer link token is the credential
      * and the partner comes from it, never from the body. 404 on an instance.
      */
-    { matcher: "/link*", middlewares: [requireJytLink] },
+    { matcher: "/link*", middlewares: [requireJytLink, noteLinkCall] },
+    // The version a store says it runs decides what its partner is told, so
+    // the token is bound to the body.
+    {
+      matcher: "/link/server",
+      method: "POST",
+      middlewares: [requireSignedLinkBody, validateAndTransformBody(wrapSchema(LinkServerReportSchema))],
+    },
+    {
+      matcher: "/link/server/update",
+      method: "POST",
+      middlewares: [requireSignedLinkBody, validateAndTransformBody(wrapSchema(LinkServerUpdateSchema))],
+    },
     {
       matcher: "/link/shipping/rates",
       method: "POST",
@@ -1378,6 +1397,11 @@ export default defineMiddlewares({
       matcher: "/link/shipping/cancel",
       method: "POST",
       middlewares: [validateAndTransformBody(wrapSchema(LinkCancelSchema))],
+    },
+    {
+      matcher: "/link/shipping/pickup",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(LinkPickupSchema))],
     },
     {
       matcher: "/link/payu/session",
@@ -1983,6 +2007,40 @@ export default defineMiddlewares({
     {
       // #343 global sign-on: where this partner's shop lives, plus a pass.
       matcher: "/partners/me/instance",
+      method: "GET",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+      ],
+    },
+    {
+      matcher: "/partners/me/delivery-address",
+      method: "GET",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+      ],
+    },
+    {
+      matcher: "/partners/me/delivery-address",
+      method: "POST",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+        validateAndTransformBody(wrapSchema(DeliveryAddressSchema)),
+      ],
+    },
+    {
+      matcher: "/partners/me/delivery-address/:id",
+      method: "POST",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+        validateAndTransformBody(wrapSchema(DeliveryAddressSchema)),
+      ],
+    },
+    {
+      matcher: "/partners/me/instance/status",
       method: "GET",
       middlewares: [
         createCorsPartnerMiddleware(),
@@ -10633,7 +10691,7 @@ export default defineMiddlewares({
       method: "POST",
       middlewares: [validateAndTransformBody(wrapSchema(CatalogLookupSchema))],
     },
-  ],
+  ]),
   errorHandler: ((
     error: any, // or whatever type you prefer
     req,

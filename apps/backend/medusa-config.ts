@@ -1,5 +1,6 @@
 import { loadEnv, defineConfig, Modules } from "@medusajs/framework/utils";
 import path from "path";
+import { withoutOffModules, withoutOffPlugins } from "./src/lib/instance-modules"
 import { parseFlatFallbackAmounts } from "./src/modules/shipping-providers/shiprocket/flat-fallback"
 import { SOCIALS_MODULE } from "./src/modules/socials"
 import { ENCRYPTION_MODULE } from "./src/modules/encryption"
@@ -129,7 +130,7 @@ module.exports = defineConfig({
      view_configrations: true,
   },
 
-  plugins: [
+  plugins: withoutOffPlugins([
     {
       resolve: "@medusajs/draft-order",
       options: {},
@@ -161,9 +162,10 @@ module.exports = defineConfig({
           "http://localhost:9000/app/settings/oauth/faire/callback",
       },
     },
-  ],
+  ]),
 
-  modules: [
+  // #3063: a store instance leaves the maker-side modules out (src/lib/instance-modules.ts).
+  modules: withoutOffModules([
     // Auth: emailpass + phone-pin (#2320) + email-otp (#2543). Re-declares emailpass — see the helper.
     authModuleConfig(),
     // Custom app modules
@@ -1069,5 +1071,5 @@ module.exports = defineConfig({
   {
     resolve: "./src/modules/stats",
   },
-],
+]),
 });

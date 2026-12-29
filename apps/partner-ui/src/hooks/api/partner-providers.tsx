@@ -42,8 +42,20 @@ export type PartnerProviderCategory = {
   jyt_default?: boolean
   /** ai only: Claude provided by JYT. */
   jyt_provided?: { on: boolean; name: string; note?: string }
-  /** payment only: accounts kept on the payment settings screen. */
+  /** payment only: each way buyers can pay, and whose account it is. Missing on an older server. */
+  methods?: PartnerPaymentMethod[]
+  /** payment only: the partner's own accounts, all an older server sends. */
   accounts?: { provider: string; name: string; ready: boolean; mode: "test" | "live" | null }[]
+}
+
+export type PartnerPaymentMethod = {
+  provider: string
+  name: string
+  owner: "own" | "jyt"
+  /** Buyers can use it at checkout now; in test mode no real money moves. */
+  ready: boolean
+  mode: "test" | "live" | null
+  reason: "test" | "unfinished" | "not_at_checkout" | "no_answer" | null
 }
 
 /** Which model answers in the assistant. `provided` is JYT's to set, read only here. */

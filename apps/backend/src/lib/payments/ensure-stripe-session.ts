@@ -50,7 +50,6 @@ import { createPaymentSessionsWorkflow } from "@medusajs/core-flows"
 import {
   resolvePartnerConnect,
   connectContext,
-  resolvePartnerConnectedByRegion,
   CONNECT_CHECKOUT_PROVIDER_ID,
 } from "../../modules/stripe-connect-payment/lib/resolve-connect"
 import { resolveSalesChannelForCollection } from "../../modules/payu-payment/lib/resolve-partner-creds"
@@ -374,21 +373,12 @@ export async function ensureStripeSessionForCollection(
     Number(process.env.STRIPE_CONNECT_DEFAULT_FEE_PERCENT) || 0
   ).catch(() => null)
 
-  /**
-   * Whether to prefer the Connect provider. `resolvePartnerConnect` answers it
-   * for a sales channel; an order edit may have neither cart nor channel, so
-   * the region's own partner link is the fallback — the same signal
-   * `/store/payment-providers` uses to decide what the buyer is offered.
-   */
-  const connected =
-    !!connect ||
-    (await resolvePartnerConnectedByRegion(scope, routing.regionId).catch(
-      () => false
-    ))
-
+  // The shop that sold it decides, as in `/store/payment-providers`. No shop
+  // known means JYT's own Stripe: a region is shared by many partners and says
+  // nothing about whose sale this is.
   const candidates = stripeProviderCandidates(
     routing.regionProviderIds,
-    connected
+    !!connect
   )
   if (!candidates.length && optional) return { collection, session: null, created: false }
   if (!candidates.length) {

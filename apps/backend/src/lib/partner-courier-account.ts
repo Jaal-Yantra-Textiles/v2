@@ -16,12 +16,16 @@
  * refused in plain words: it never moves to JYT's account by itself.
  *
  * On a dedicated server the resolver already uses the partner's account; the
- * mark still matters there once they have two.
+ * mark still matters there once they have two. Cash on delivery is the
+ * exception there as well: it is booked on JYT's Delhivery over the JYT link
+ * (`jyt-link-courier.ts`), whatever courier was picked, and the parcel then
+ * carries `via: "jyt-link"`.
  */
 import type { MedusaContainer } from "@medusajs/framework/types"
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils"
 
 import { ENCRYPTION_MODULE } from "../modules/encryption"
+import { bookedOverLink } from "../modules/shipping-providers/cod-carrier"
 import { resolveRetailPartnerId } from "../modules/partner_billing/resolve-retail-partner"
 import { DelhiveryProviderAdapter } from "../modules/shipping-providers/delhivery/adapter"
 import { delhiveryWarehouseNameForLocation } from "../modules/shipping-providers/delhivery/warehouse-name"
@@ -41,8 +45,10 @@ import type {
   ShippingProviderClient,
 } from "../modules/shipping-providers/provider-interface"
 import { resolveShippingProvider } from "../modules/shipping-providers/resolver"
+import { isCodOrder } from "../modules/shipping-providers/shiprocket/payment-mode"
 import { SOCIALS_MODULE } from "../modules/socials"
 import { platformOwnerPartnerId } from "../modules/socials/lib/partner-providers"
+import { JytLinkCourier, linkCourierForCod } from "./jyt-link-courier"
 
 type Container = MedusaContainer | { resolve: (key: string) => any }
 
@@ -64,6 +70,8 @@ export async function ownCourierAccountForOrder(
   }
 ): Promise<any | null> {
   if (input.carrier !== "delhivery") return null
+  // Cash always goes on JYT's account: never look for the partner's own.
+  if (isCodOrder(input.order)) return null
   const socials: any = (container as any).resolve(SOCIALS_MODULE)
   const rows: any[] = (await socials.listSocialPlatforms({ category: "shipping", status: "active" })) ?? []
   if (onStoreInstance()) return pickPartnerShippingRow(rows, "delhivery")
@@ -122,9 +130,18 @@ export async function courierProviderForAccount(container: Container, row: any):
 export async function resolveShippingProviderForOrder(
   container: MedusaContainer,
   input: Parameters<typeof ownCourierAccountForOrder>[1]
-): Promise<{ provider: ShippingProviderClient; account: any | null }> {
+): Promise<{
+  provider: ShippingProviderClient
+  account: any | null
+  /** Booked by JYT over the link (cash on delivery on a dedicated server): the courier is then `COD_CARRIER`. */
+  link: boolean
+}> {
+  if (onStoreInstance() && isCodOrder(input.order)) {
+    return { account: null, provider: linkCourierForCod(), link: true }
+  }
   const account = await ownCourierAccountForOrder(container, input)
   return {
+    link: false,
     account,
     provider: account
       ? await courierProviderForAccount(container, account)
@@ -132,12 +149,13 @@ export async function resolveShippingProviderForOrder(
   }
 }
 
-/** The client for a parcel already booked: the account that booked it. */
+/** The client for a parcel already booked: the account that booked it, or JYT when it did. */
 export async function resolveShippingProviderForShipment(
   container: MedusaContainer,
   carrier: string,
   data: Record<string, any> | null | undefined
 ): Promise<ShippingProviderClient> {
+  if (bookedOverLink(data)) return new JytLinkCourier()
   const id = partnerAccountIdOf(data)
   if (!id) return resolveShippingProvider(container, carrier)
   return adapterFor(await delhiveryAccountById(container.resolve(SOCIALS_MODULE) as any, encryptionOf(container), id))
@@ -156,7 +174,7 @@ export async function ensureOwnAccountPickup(
 ): Promise<string> {
   const { data } = await query.graph({
     entity: "stock_location",
-    fields: ["id", "name", "address.*"],
+    fields: ["id", "name", "metadata", "address.*"],
     filters: { id: locationId },
   })
   const location = data?.[0]
@@ -173,7 +191,7 @@ export async function ensureOwnAccountPickup(
       `Add the ${missing.join(", ")} of "${location?.name ?? "your location"}" under Settings → Locations first: Delhivery collects the parcel there.`
     )
   }
-  const name = delhiveryWarehouseNameForLocation(locationId)!
+  const name = delhiveryWarehouseNameForLocation(locationId, location?.metadata)!
   try {
     await provider.registerPickupLocation?.({
       name,

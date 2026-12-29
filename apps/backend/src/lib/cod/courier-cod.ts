@@ -1,5 +1,7 @@
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 
+import { askLinkCod } from "../jyt-link-courier"
+import { onStoreInstance } from "../../modules/shipping-providers/partner-shipping-account"
 import { resolveShippingProvider } from "../../modules/shipping-providers/resolver"
 import type { DelhiveryPinCodeResult } from "../../modules/shipping-providers/delhivery/adapter"
 
@@ -22,6 +24,9 @@ import type { DelhiveryPinCodeResult } from "../../modules/shipping-providers/de
  *  - the cart total (before the COD fee) is at or under the founder's cap,
  *    ₹15,000 by default (`COD_COURIER_MAX_ORDER_TOTAL_INR` overrides; "0"
  *    switches courier COD off).
+ *
+ * On a partner's dedicated server JYT's Delhivery is asked over the JYT link and
+ * books the parcel, so without a working link there is no cash on delivery.
  *
  * Every store, partner stores included (founder, 2026-11-27).
  */
@@ -144,10 +149,22 @@ export function courierCodRefusalMessage(d: CourierCodDecision): string {
 
 const DELHIVERY_TIMEOUT_MS = 8000
 
+/**
+ * On a dedicated server: JYT's Delhivery answers over the link, because JYT is
+ * who will book the parcel and take the cash. Never the partner's own account.
+ * null = no link, or no answer: cash is then not offered.
+ */
+export async function linkCodForPin(pin: string): Promise<boolean | null> {
+  const answer = await askLinkCod(pin, { timeoutMs: DELHIVERY_TIMEOUT_MS })
+  if (!answer) return null
+  return answer.ready && answer.serviceable === true && answer.cod === true
+}
+
 /** Delhivery's COD flag for a PIN. null when Delhivery is not set up, fails or times out. */
 export async function delhiveryCodForPin(scope: any, pin: string): Promise<boolean | null> {
   const clean = String(pin ?? "").replace(/\s/g, "")
   if (!/^[1-9][0-9]{5}$/.test(clean)) return null
+  if (onStoreInstance()) return linkCodForPin(clean)
   try {
     const provider: any = await resolveShippingProvider(scope, "delhivery")
     const result = (await Promise.race([

@@ -18,6 +18,11 @@ name: Build ARM64 Image (Oracle A1)
 # amd64 tags the deploy pushes. The A1 box pulls `latest-arm64` from GHCR.
 # Nothing restarts the box's stack yet: pull + recreate by hand until the
 # compose file lives in this repo.
+#
+# `store-stable-arm64` (#3063) is the third tag: the newest image that was also
+# started as a DEDICATED STORE and answered (job `store-check`). It is the same
+# image, by digest, not a second build. Dedicated stores update to it; JYT's
+# own server never waits for it.
 
 on:
   push:
@@ -53,6 +58,9 @@ jobs:
     name: Build & push arm64
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 90
+    outputs:
+      image: ${{ steps.image-vars.outputs.image }}
+      digest: ${{ steps.build.outputs.digest }}
     steps:
       - uses: actions/checkout@v4
 
@@ -72,6 +80,8 @@ jobs:
           {
             echo "image=ghcr.io/${REPO_LC}"
             echo "tag=sha-${{ github.sha }}-arm64"
+            # The commit's own time, so a rebuild of one commit says the same.
+            echo "commit_time=$(TZ=UTC git log -1 --date=format-local:%Y-%m-%dT%H:%M:%SZ --format=%cd)"
           } >> "$GITHUB_OUTPUT"
 
       # Build args are baked into the Vite admin bundle at build time. Public
@@ -91,6 +101,8 @@ jobs:
             VITE_MEDUSA_BACKEND_URL=${{ vars.MEDUSA_BACKEND_URL }}
             VITE_MEDIA_GALLERY_BASE_URL=${{ vars.VITE_MEDIA_GALLERY_BASE_URL }}
             VITE_STOREFRONT_URL=${{ vars.VITE_STOREFRONT_URL }}
+            JYT_BUILD_COMMIT=${{ github.sha }}
+            JYT_BUILD_TIME=${{ steps.image-vars.outputs.commit_time }}
           tags: |
             ${{ steps.image-vars.outputs.image }}:latest-arm64
             ${{ steps.image-vars.outputs.image }}:${{ steps.image-vars.outputs.tag }}
@@ -117,3 +129,53 @@ jobs:
         run: |
           test -n "$DIGEST"
           cosign sign --yes "${{ steps.image-vars.outputs.image }}@${DIGEST}"
+
+  # Does this exact image also work as a partner's dedicated store? Runs AFTER
+  # JYT's own image is pushed and signed, in its own job, so a failure here (a
+  # red run) can neither block nor delay prod: the box reads `latest-arm64`,
+  # never this workflow's result. It only means stores stay on the last good one.
+  #
+  # `cancel-in-progress` above also covers this job: a newer push to main stops
+  # it, and that commit is never tagged for stores. The next one is tried
+  # instead, so in a busy hour the tag waits until ~15 minutes pass between
+  # merges. That is the wanted order: stores skip versions, prod does not wait.
+  store-check:
+    name: Works as a dedicated store
+    needs: build-arm64
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      packages: write
+    env:
+      REF: ${{ needs.build-arm64.outputs.image }}@${{ needs.build-arm64.outputs.digest }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Start it as a store, twice
+        run: deploy/tenant/smoke-store.sh "$REF" "$GITHUB_SHA"
+
+      - uses: sigstore/cosign-installer@v3.7.0
+        with:
+          cosign-release: v2.4.1
+
+      # The tag moves to the very digest that was just tried and was signed by
+      # the job above. The same check prod's box makes (deploy/oracle/auto-deploy.sh)
+      # is made here on the NEW tag, so "still signed" is shown, not assumed.
+      - name: Tag it for dedicated stores
+        if: github.ref == 'refs/heads/main'
+        run: |
+          deploy/tenant/promote-store-image.sh "$REF" store-stable-arm64
+          cosign verify \
+            --certificate-identity "https://github.com/${GITHUB_REPOSITORY}/.github/workflows/build-arm64.yml@refs/heads/main" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+            "${REF%@*}:store-stable-arm64" > /dev/null

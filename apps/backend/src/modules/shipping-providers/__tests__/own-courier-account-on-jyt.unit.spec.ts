@@ -117,6 +117,31 @@ describe("booking", () => {
   })
 })
 
+describe("the pickup point after an address change", () => {
+  const moved = (metadata: any) => ({ location: { ...LOCATION, metadata } })
+  const pickups = (calls: any[]) => calls.filter((c) => /cmu\/create/.test(c.url)).map((c) => JSON.parse(new URLSearchParams(c.body).get("data")!).pickup_location.name)
+  const registered = (calls: any[]) => calls.filter((c) => /clientwarehouse\/create/.test(c.url)).map((c) => JSON.parse(c.body))
+
+  it("their account: the new name, registered with the new address", async () => {
+    const { svc, calls, tokens } = setup([A], moved({ pickup_revision: 3, delhivery_warehouse_name: "jyt-recorded-name" }))
+    await book(svc)
+    expect(pickups(calls)).toEqual(["warehouse-shop0001-3"])
+    expect(registered(calls)).toEqual([expect.objectContaining({ name: "warehouse-shop0001-3", pin: "176215" })])
+    expect(tokens()).toEqual(["TOKEN_A"])
+  })
+  it("JYT's account: the recorded name, or the new one registered first", async () => {
+    const jyt = { ...ORDER, sales_channel_id: "sc_jyt" }
+    const kept = setup([], moved({ delhivery_warehouse_name: "warehouse-recorded" }))
+    await book(kept.svc, jyt).catch(() => undefined) // the stub knows no such warehouse; the name sent is the point
+    expect([pickups(kept.calls)[0], registered(kept.calls)]).toEqual(["warehouse-recorded", []])
+    const fresh = setup([], moved({ pickup_revision: 2 }))
+    await book(fresh.svc, jyt)
+    expect(pickups(fresh.calls)).toEqual(["warehouse-shop0001-2"])
+    expect(registered(fresh.calls)).toHaveLength(1)
+    expect(fresh.tokens()).toEqual(["TOKEN_JYT"])
+  })
+})
+
 describe("cancelling goes to the account that booked", () => {
   const data = (id?: string) => ({ data: { waybill: "123", ...(id ? { provider_refs: { [PARTNER_ACCOUNT_REF]: id } } : {}) } })
   it("theirs, JYT's, also after they removed or switched it", async () => {

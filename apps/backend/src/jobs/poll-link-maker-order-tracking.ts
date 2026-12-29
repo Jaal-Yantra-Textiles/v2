@@ -1,5 +1,6 @@
 import type { MedusaContainer } from "@medusajs/framework/types"
 
+import { syncLinkCodTracking } from "../lib/jyt-link-shipping"
 import { remindSilentMakers, syncMakerOrderTracking } from "../lib/jyt-link-maker-shipments"
 
 /**
@@ -15,7 +16,10 @@ import { remindSilentMakers, syncMakerOrderTracking } from "../lib/jyt-link-make
  */
 export default async function pollLinkMakerOrderTrackingJob(container: MedusaContainer) {
   const reminded = await remindSilentMakers(container).catch(() => [] as string[])
-  return { ...(await syncMakerOrderTracking(container)), reminded: reminded.length }
+  const makers = await syncMakerOrderTracking(container)
+  // Cash parcels a seller's own server booked: JYT owes that cash once delivered.
+  const cod = await syncLinkCodTracking(container)
+  return { ...makers, reminded: reminded.length, cod_checked: cod.checked, cod_delivered: cod.delivered }
 }
 
 export const config = {

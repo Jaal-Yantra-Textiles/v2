@@ -1,6 +1,7 @@
 import { defineLink } from "@medusajs/framework/utils"
 import { Modules } from "@medusajs/framework/utils"
 import AdPlanningModule from "../modules/ad-planning"
+import { linkOff, OFF_LINK } from "../lib/instance-modules"
 
 /**
  * Read-only link from Conversion to Order
@@ -9,7 +10,8 @@ import AdPlanningModule from "../modules/ad-planning"
  * - Get conversion with order details
  * - Get order with its conversion attribution
  */
-export default defineLink(
+// Skips itself on a store instance that leaves this module out (#3063).
+export default linkOff("ad-planning") ? OFF_LINK : defineLink(
   {
     linkable: {
       serviceName: Modules.ORDER,

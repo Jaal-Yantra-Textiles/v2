@@ -4544,6 +4544,14 @@
       "providerStripe": "Stripe (International)",
       "cancelSubscription": "Cancel Subscription",
       "noSubscription": "No active subscription. Choose a plan below to get started.",
+      "server": {
+        "label": "Where your shop runs",
+        "shared": "Shared",
+        "sharedDetail": "Your shop runs on JYT's own servers.",
+        "dedicated": "Dedicated",
+        "dedicatedDetail": "You have your own server.",
+        "open": "Open"
+      },
       "chooseHeading": "Choose Your Plan",
       "chooseDescription": "All plans include unlimited products, staff accounts, and live shipping. No limits on selling.",
       "badges": {
@@ -5695,19 +5703,101 @@
     },
     "dedicated": {
       "heading": "Dedicated server",
-      "subHeading": "Your shop runs on its own server. You sign in through JYT, as always.",
+      "subHeading": "Your own server, run by JYT. You sign in through JYT, as always.",
       "notDedicated": "Your shop runs on JYT. This account has no dedicated server.",
+      "needsUpdate": "Your server needs an update for this page",
+      "deliveryAddress": {
+        "title": "Delivery address",
+        "which": "Place",
+        "pin": "PIN code",
+        "phone": "Mobile number",
+        "saved": "Delivery address saved",
+        "loadFailed": "Could not load your delivery address. Please try again.",
+        "locked": {
+          "pieces_on_the_way": "Pieces are on the way to or from this address. You can change it once they arrive.",
+          "job_with_maker": "A maker already has a job that goes to this address. You can change it once that job is done.",
+          "pieces_to_send": "A maker has finished pieces that are still to be sent to this address. You can change it once they arrive."
+        },
+        "errors": {
+          "street": "Enter the street address.",
+          "city": "Enter the city.",
+          "state": "Enter the state.",
+          "pin": "Enter a 6-digit PIN code.",
+          "phone": "Enter a 10-digit Indian mobile number."
+        }
+      },
       "server": {
         "heading": "Server",
-        "address": "Address",
         "plan": "Plan",
         "planValue": "Dedicated",
+        "status": "Server",
+        "answering": "Answering",
+        "shop": "Your shop",
+        "shopOn": {
+          "jyt": "Your shop's address still opens on JYT. Your server is there, but not in use yet.",
+          "dedicated": "Your shop's address opens on your server.",
+          "both": "Some of your shop's addresses open on your server, the others still on JYT."
+        },
+        "shopBadge": {
+          "jyt": "Ready, not switched on",
+          "jytDown": "Not switched on",
+          "dedicated": "On your server",
+          "both": "Partly switched on"
+        },
+        "version": "Version",
+        "versionValue": "Built {{date}}",
+        "versionNoDate": "Build {{commit}}",
+        "versionUnknown": "Not known",
+        "update": {
+          "up_to_date": "Up to date",
+          "update_available": "Update available",
+          "not_known": "Not known"
+        },
+        "details": "Details",
+        "loadFailed": "Could not read your server's status. Please try again.",
         "session": "This session",
         "signedIn": "Signed in",
         "notSignedIn": "Not signed in",
+        "lastUpdate": "Last update",
+        "updatedLastNight": "Updated last night.",
+        "updatedOn": "Updated on {{date}}.",
+        "updateFailed": {
+          "went_back": "Update failed on {{date}}, still on the previous version. JYT has been told.",
+          "stopped": "Update did not start on {{date}}, still on the previous version. JYT has been told.",
+          "down": "Update failed on {{date}} and your shop may not be working. JYT has been told.",
+          "unclear": "The update on {{date}} did not end properly. JYT has been told."
+        },
+        "updateBadge": {
+          "updated": "Updated",
+          "failed": "Update failed"
+        },
         "notAnswering": "Not answering",
         "signIn": "Sign in to your server",
         "signInFailed": "Could not sign in to your server. Please try again in a minute."
+      },
+      "details": {
+        "heading": "Server version",
+        "running": "Running now",
+        "latest": "Newest for dedicated servers",
+        "lastHeard": "Last heard from",
+        "never": "Never",
+        "build": "{{date}} · {{commit}}",
+        "note": {
+          "up_to_date": "Your server runs the newest version that JYT has checked for dedicated servers.",
+          "update_available": "A newer version is checked and ready for your server.",
+          "not_known": "Your server or the newest version could not be read, so JYT does not guess."
+        }
+      },
+      "checklist": {
+        "heading": "Make on JYT from your server",
+        "summary": "{{ready}} of {{total}} ready",
+        "state": {
+          "ready": "Ready",
+          "needs_you": "Needs you",
+          "needs_jyt": "Needs JYT",
+          "not_checked": "Not checked"
+        },
+        "when": "Last: {{date}}"
       },
       "providers": {
         "heading": "Providers",

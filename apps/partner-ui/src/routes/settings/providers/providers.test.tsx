@@ -105,6 +105,42 @@ describe("Settings → Providers", () => {
     expect(html).toContain("Resend refused this key.")
   })
 
+  const method = (over: any) => ({ provider: "payu", name: "PayU", owner: "own", ready: true, mode: "live", reason: null, ...over })
+  const stripe = method({ provider: "stripe", name: "Stripe", owner: "jyt" })
+  const payments = (...methods: any[]) => render([cat("payment", { status: "own", methods, accounts: [] })])
+  /** What one method's line says, without tags. */
+  const said = (html: string, id: string) =>
+    (html.split(`data-testid="payment-method-${id}"`)[1] ?? "").split("data-testid")[0].replace(/<[^>]*>/g, "|").replace(/&#x27;/g, "'")
+
+  it("each way to pay has its own line and owner, never one JYT default badge", () => {
+    const html = payments(method({ mode: "test", reason: "test" }), stripe)
+    expect(said(html, "payu-own")).toMatch(/PayU · Test\|.*No real money is taken\..*Your own/)
+    expect(said(html, "stripe-jyt")).toMatch(/\|Stripe\|.*\|JYT\|/)
+    expect(html).toContain("How your buyers pay.")
+    expect(html).not.toContain("JYT default")
+    expect(html).toContain("[Manage payment accounts /settings/payment-providers]")
+  })
+
+  it("test only, unfinished and switched off are never read as taking money", () => {
+    expect(payments(method({ mode: "test", reason: "test" }))).toContain("Test only. No real money is taken yet.")
+    const half = method({ provider: "stripe", name: "Stripe", ready: false, reason: "unfinished" })
+    expect(said(payments(half, stripe), "stripe-own")).toContain("Buyers pay through JYT's.")
+    const alone = payments(half)
+    expect(said(alone, "stripe-own")).toContain("Buyers can't use it.")
+    expect(alone.replace(/&#x27;/g, "'")).toContain("Your shop can't take payments yet.")
+    expect(said(payments(method({ ready: false, reason: "not_at_checkout" }), stripe), "payu-own")).toContain("Not switched on")
+    expect(said(payments(method({ owner: "jyt", ready: false, mode: null, reason: "no_answer" })), "payu-jyt")).toContain("isn't answering")
+  })
+
+  it("an older server that sends no list: the row still works", () => {
+    const { accounts: _a, status: _s, ...bare } = cat("payment", { accounts: [] })
+    for (const row of [cat("payment"), cat("payment", { methods: null }), bare]) {
+      const html = render([row])
+      expect(html).toContain("JYT default")
+      expect(html).not.toContain("payment-method-")
+    }
+  })
+
   it("payments show the real accounts, and which one is not finished", () => {
     const html = render([
       cat("payment", {
