@@ -107,14 +107,15 @@ setupSharedTestSuite(() => {
       expect(await offered()).toEqual(["pp_stripe_stripe"])
 
       await configs.updatePartnerPaymentConfigs({ id: row.id, connect_charges_enabled: true })
-      // Checkout finds the shop's Connect account through the region's partner.
-      // Without that link buyers still pay JYT's Stripe, and the row says so.
+      // Checkout asks the FIRST partner linked to the region, and a new region is
+      // linked to every partner. Buyers then still pay JYT's Stripe: the row says so.
       expect(await lines(w.shared)).toEqual(["Stripe/own/live/not_at_checkout", "Stripe/jyt/live/"])
       expect(await offered()).toEqual(["pp_stripe_stripe"])
 
-      await getContainer().resolve(ContainerRegistrationKeys.LINK).create({
-        [PARTNER_MODULE]: { partner_id: w.shared.id }, [Modules.REGION]: { region_id: s.region_id },
-      })
+      const link: any = getContainer().resolve(ContainerRegistrationKeys.LINK)
+      for (const id of [w.seller.id, w.other.id]) {
+        await link.dismiss({ [PARTNER_MODULE]: { partner_id: id }, [Modules.REGION]: { region_id: s.region_id } })
+      }
       expect(await lines(w.shared)).toEqual(["Stripe/own/live/"])
       expect(await offered()).toEqual(["pp_stripe-connect_stripe-connect"])
     })
