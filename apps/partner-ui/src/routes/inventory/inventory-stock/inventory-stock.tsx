@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next"
 import { useSearchParams } from "react-router-dom"
+import { FocusModalSkeleton } from "../../../components/common/skeleton"
 import { RouteFocusModal } from "../../../components/modals"
 import { useInventoryItems, useStockLocations } from "../../../hooks/api"
 import { INVENTORY_ITEM_IDS_KEY } from "../common/constants"
@@ -49,6 +50,7 @@ export const InventoryStock = () => {
       <RouteFocusModal.Description asChild>
         <span className="sr-only">{t("inventory.stock.description")}</span>
       </RouteFocusModal.Description>
+      {(isPending || isPendingStockLocations) && <FocusModalSkeleton body="table" />}
       {ready && (
         <InventoryStockForm
           items={inventory_items}
