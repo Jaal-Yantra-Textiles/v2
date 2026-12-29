@@ -144,6 +144,10 @@ export const OrderDetail = () => {
   const isInventoryResolving =
     kind === "inventory" && !!legacyId && !inventoryOrder && !isInventoryError
 
+  // The inventory order's own currency: its unified copy may carry another one,
+  // and every figure below is the inventory order's.
+  const inventoryCurrency = inventoryOrder?.currency_code ?? (order as any)?.currency_code
+
   const invalidateOrder = () =>
     queryClient.invalidateQueries({ queryKey: ordersQueryKeys.detail(id!) })
 
@@ -299,19 +303,19 @@ export const OrderDetail = () => {
               <>
                 <InventoryOrderChangeBanner
                   inventoryOrder={inventoryOrder}
-                  currencyCode={(order as any).currency_code}
+                  currencyCode={inventoryCurrency}
                 />
                 <WorkOrderSummarySection kind="inventory" inventoryOrder={inventoryOrder} />
                 <InventoryOrderLines
                   orderLines={(inventoryOrder.order_lines ?? []) as Array<Record<string, any>>}
-                  currencyCode={(order as any).currency_code}
+                  currencyCode={inventoryCurrency}
                   totalPrice={(inventoryOrder as any).total_price}
                   charges={appliedCharges}
                   payableCeiling={payableCeiling}
                 />
                 <InventoryPaymentsSection
                   payments={((inventoryOrder as any).payments ?? []) as Array<Record<string, any>>}
-                  currencyCode={(order as any).currency_code}
+                  currencyCode={inventoryCurrency}
                 />
                 <InventoryFulfillmentsSection
                   orderLines={(inventoryOrder.order_lines ?? []) as Array<Record<string, any>>}

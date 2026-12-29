@@ -49,7 +49,7 @@ const InventoryOrderSubmitPaymentContent = () => {
   const [note, setNote] = useState<string>("")
 
   const ask = askPaymentState(inventoryOrder)
-  const currency = inventoryOrder?.currency_code || "inr"
+  const currency = inventoryOrder?.currency_code
   const displayAmount = amount ?? ask.prefill
   const over = ask.max != null && Number(displayAmount) > ask.max
 

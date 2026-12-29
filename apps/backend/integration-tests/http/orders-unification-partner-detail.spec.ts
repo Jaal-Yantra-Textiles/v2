@@ -12,8 +12,9 @@
  * Asserts: a partner CAN GET its own design/inventory/retail detail (and the
  * kind-discriminator fields are present), and CANNOT GET another partner's.
  */
-import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
+import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
 import { createOrderWorkflow } from "@medusajs/core-flows"
+import { syncWorkOrderFromMirror } from "../../src/lib/work-orders/sync-from-mirror"
 import { createAdminUser, getAuthHeaders } from "../helpers/create-admin-user"
 import { ensureHouseStoreRegion } from "../helpers/ensure-house-store-region"
 import { getSharedTestEnv, setupSharedTestSuite } from "./shared-test-setup"
@@ -262,7 +263,7 @@ setupSharedTestSuite(() => {
           notifiable: false,
           message_template: "",
           metadata: { workflow_type: "production_run" },
-          category: "Partner Detail Test",
+          category: `Partner Detail Test ${ctx.tag}`,
         },
         adminHeaders
       )
@@ -374,6 +375,72 @@ setupSharedTestSuite(() => {
       expect(order.metadata?.legacy_id).toBe(legacyId)
       expect(linked(order.production_runs)).toBe(true)
       expect(linked(order.inventory_orders)).toBe(false)
+    })
+
+    // The unified copy is stamped with the house store's default (EUR) when the
+    // source named no currency: a ₹16,000 order read €16,000 to its supplier.
+    it("a work order reads in ITS OWN currency, not the one stamped on its copy", async () => {
+      const inr = await createInventoryWorkOrder(partnerA)
+      const aud = await createInventoryWorkOrder(partnerA)
+      const run = await createDesignWorkOrder(partnerA)
+      const fromDesign = await createDesignWorkOrder({ ...partnerA, tag: "a2" })
+      const unstated = await createDesignWorkOrder({ ...partnerA, tag: "a3" })
+      const retail = await createRetailOrder(partnerA)
+
+      const c = getContainer()
+      await c.resolve("inventory_orders").updateInventoryOrders({ id: aud.legacyId, currency_code: "aud" })
+      const runs: any = c.resolve("production_runs")
+      const designs: any = c.resolve("design")
+      const designOf = async (id: string) => (await runs.retrieveProductionRun(id)).design_id
+      // The run's own answer beats its design's.
+      await designs.updateDesigns({ id: await designOf(run.legacyId), cost_currency: "usd" })
+      await runs.updateProductionRuns({ id: run.legacyId, cost_currency: "aud" })
+      await designs.updateDesigns({ id: await designOf(fromDesign.legacyId), cost_currency: "aud" })
+      await runs.updateProductionRuns({ id: fromDesign.legacyId, cost_currency: null })
+      await designs.updateDesigns({ id: await designOf(unstated.legacyId), cost_currency: null })
+      await runs.updateProductionRuns({ id: unstated.legacyId, cost_currency: null })
+
+      const work = [inr, aud, run, fromDesign, unstated].map((o) => o.unifiedId)
+      await c.resolve(Modules.ORDER).updateOrders([...work, retail].map((id) => ({ id, currency_code: "eur" })))
+      for (const id of work) await syncWorkOrderFromMirror(c, id)
+
+      const want: Record<string, string> = {
+        [inr.unifiedId]: "inr",
+        [aud.unifiedId]: "aud",
+        [run.unifiedId]: "aud",
+        [fromDesign.unifiedId]: "aud",
+        [unstated.unifiedId]: "inr",
+        // A sale's currency is the order's: never touched.
+        [retail]: "eur",
+      }
+      try {
+        for (const flag of ["false", "true"]) {
+          process.env.WORK_ORDER_READS = flag
+          for (const [id, currency] of Object.entries(want)) {
+            const res = await getDetail(`${id}?fields=id,currency_code,metadata,total`, partnerA.headers)
+            expect([flag, id, res.data.order.currency_code]).toEqual([flag, id, currency])
+          }
+          const rows: Record<string, string> = {}
+          for (const kind of ["all", "inventory", "design"]) {
+            const res = await api.get(`/partners/orders?kind=${kind}&limit=50`, partnerA.headers)
+            for (const o of res.data.orders) if (o.id in want) rows[`${kind}:${o.id}`] = o.currency_code
+          }
+          expect(rows).toEqual({
+            ...Object.fromEntries(Object.entries(want).map(([id, v]) => [`all:${id}`, v])),
+            [`inventory:${inr.unifiedId}`]: "inr",
+            [`inventory:${aud.unifiedId}`]: "aud",
+            [`design:${run.unifiedId}`]: "aud",
+            [`design:${fromDesign.unifiedId}`]: "aud",
+            [`design:${unstated.unifiedId}`]: "inr",
+          })
+        }
+      } finally {
+        delete process.env.WORK_ORDER_READS
+      }
+
+      // The page's figures and the Submit payment limit name the same currency.
+      const own = await api.get(`/partners/inventory-orders/${aud.legacyId}`, partnerA.headers)
+      expect(own.data.inventoryOrder.currency_code).toBe("aud")
     })
 
     it("STORELESS partner CAN GET its own design work-order detail (no store required)", async () => {
