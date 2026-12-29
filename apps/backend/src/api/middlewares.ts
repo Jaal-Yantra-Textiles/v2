@@ -697,7 +697,7 @@ import { PartnerJytNetworkSchema } from "./partners/jyt-network/validators"
 import { LinkStockReceivedSchema } from "./link/stock-orders/validators"
 import { AdminLinkReferralCreateSchema } from "./admin/partners/[id]/link-referrals/validators"
 import { PartnerBalanceTopupSchema } from "./partners/jyt-balance/validators"
-import { PartnerStockOrderSchema } from "./partners/maker-stock-orders/validators"
+import { PartnerStockOrderQuoteSchema, PartnerStockOrderSchema } from "./partners/maker-stock-orders/validators"
 import { AdminLinkCreditLimitSchema, AdminLinkDepositEntrySchema } from "./admin/partners/[id]/link-deposit/validators"
 import {
   AdminMakerAgreementCreateSchema,
@@ -3388,6 +3388,16 @@ export default defineMiddlewares({
         createCorsPartnerMiddleware(),
         authenticate("partner", ["session", "bearer"]),
         validateAndTransformBody(wrapSchema(PartnerStockOrderSchema)),
+      ],
+    },
+    // What it would cost, before buying. Reads only.
+    {
+      matcher: "/partners/maker-stock-orders/quote",
+      method: "GET",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+        validateAndTransformQuery(wrapSchema(PartnerStockOrderQuoteSchema), {}),
       ],
     },
     {

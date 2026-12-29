@@ -113,6 +113,7 @@ import { inRunStepOrder } from "../../../../lib/run-step-order"
 import { workOrderIdForRun, workOrderReadsEnabled } from "../../../../lib/work-orders/read-work-orders"
 import { findEstimateMakerRun } from "../../../../workflows/production-runs/lib/estimate-job-parent"
 import { readEstimateJob } from "../../../admin/estimate-jobs/lib/read-estimate-jobs"
+import { readProducerJobProgress } from "../../../../lib/producer-job-progress"
 import { isStalled, STALL_DAYS } from "../../../../lib/producer-run-sends"
 import {
   buyerForPartner,
@@ -125,7 +126,7 @@ import {
  * producer follows instead of driving the run: who makes it, the maker's
  * step, and the bill. Never the maker's payout or the check audit trail.
  */
-async function producerEstimateJob(scope: any, service: ProductionRunService, runId: string) {
+async function producerEstimateJob(scope: any, service: ProductionRunService, runId: string, producerId: string) {
   const firstMakerRun = await findEstimateMakerRun(service as any, runId)
   if (!firstMakerRun) return null
   const jobId = (firstMakerRun.metadata as any)?.purchase_bill_job_id
@@ -154,8 +155,12 @@ async function producerEstimateJob(scope: any, service: ProductionRunService, ru
   } else if (swappedIn && !makerRun.partner_id) {
     makerName = null
   }
+  const progress = await readProducerJobProgress(scope, { producerRunId: runId, producerId, makerRun })
   return {
     state: job?.state ?? null,
+    /** What the maker has ticked off, and the photos on the job. Read only. */
+    steps: progress.steps,
+    photos: progress.photos,
     maker: { id: makerRun.partner_id ?? null, name: makerName },
     maker_run: {
       id: makerRun.id,
@@ -298,7 +303,7 @@ export async function GET(
   )
 
   const estimateJob = isOriginator
-    ? await producerEstimateJob(req.scope, productionRunService, id)
+    ? await producerEstimateJob(req.scope, productionRunService, id, partnerId)
     : null
 
   // Where JYT wants the finished goods sent (null = not said yet). For a

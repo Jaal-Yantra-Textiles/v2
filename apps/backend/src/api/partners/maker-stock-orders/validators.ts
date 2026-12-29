@@ -22,3 +22,10 @@ export const PartnerStockOrderSchema = z.object({
   }).strict(),
 }).strict()
 export type PartnerStockOrderBody = z.infer<typeof PartnerStockOrderSchema>
+
+/** GET /partners/maker-stock-orders/quote: what buying these pieces would cost. */
+export const PartnerStockOrderQuoteSchema = z.object({
+  item_id: z.string().trim().min(1).max(64),
+  quantity: z.coerce.number().int().positive().max(10_000),
+})
+export type PartnerStockOrderQuoteQuery = z.infer<typeof PartnerStockOrderQuoteSchema>

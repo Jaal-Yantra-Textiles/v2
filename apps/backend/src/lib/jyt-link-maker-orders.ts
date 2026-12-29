@@ -660,6 +660,41 @@ export async function placeMakerOrder(deps: MakerOrderDeps, caller: LinkCaller, 
 
 export const STOCK_REFERENCE_PREFIX = "stock_"
 
+/**
+ * What a stock order of `quantity` pieces would cost, from the same rules the
+ * order itself is priced by. Writes nothing and holds nothing, so the figures
+ * can still move if another order takes the balance or the last included
+ * parcel first; the order decides again when it is placed.
+ */
+export async function previewStockOrder(
+  deps: MakerOrderDeps,
+  partnerId: string,
+  line: { item_id: string; quantity: number }
+) {
+  const items = await deps.items.list({ partner_id: partnerId, id: [line.item_id] })
+  const [group] = priceMakerLines(partnerId, items, [line], deps.env)
+  const [position, orders] = await Promise.all([loadPosition(deps, partnerId), deps.orders.list({ partner_id: partnerId })])
+  const month = monthKeyIST(now(deps))
+  const used = orders.filter(
+    (o) => o.courier_included && o.status !== "canceled" && monthKeyIST(o.created_at ?? now(deps)) === month
+  ).length
+  const included = isLightParcel(group.weight_grams) && used < SHIPMENTS_INCLUDED_PER_MONTH
+  const needs = round2((group.paid_by === "jyt" ? group.maker_pay : 0) + (included ? 0 : group.courier_estimate))
+  return {
+    currency_code: "inr" as const,
+    quantity: group.lines[0].quantity,
+    unit_price: group.lines[0].unit_price,
+    maker_pay: group.maker_pay,
+    maker_paid_by: group.paid_by,
+    courier_estimate: included ? 0 : group.courier_estimate,
+    courier_included: included,
+    /** Set aside from the balance with JYT when the order is placed. */
+    needs,
+    available: position.available,
+    covered: coversNeed(position, needs, position.available),
+  }
+}
+
 /** This seller's stock orders (pieces bought from a maker for themselves), newest first. */
 export async function listStockOrders(deps: MakerOrderDeps, partnerId: string) {
   const rows = (await deps.orders.list({ partner_id: partnerId, purpose: "stock" })).sort(

@@ -11,6 +11,7 @@ import {
 } from "../../../lib/jyt-link-maker-orders"
 import { placeMakerOrderWorkflow } from "../../../workflows/jyt-link/maker-orders"
 import { getPartnerFromAuthContext } from "../helpers"
+import { partnerNames } from "../production-runs/[id]/stage/helpers"
 import type { PartnerStockOrderBody } from "./validators"
 
 const signedIn = async (req: AuthenticatedMedusaRequest) => {
@@ -28,7 +29,10 @@ export const GET = async (req: AuthenticatedMedusaRequest, res: MedusaResponse) 
   const partner = await signedIn(req)
   const deps = containerMakerOrderDeps(req.scope)
   const { items } = await listMakerItems(deps, portalCaller(partner.id))
-  res.json({ stock_orders: await listStockOrders(deps, partner.id), items: (items || []).filter((i: any) => i.status === "active") })
+  const stockOrders = await listStockOrders(deps, partner.id)
+  const names = await partnerNames(req.scope, [...items, ...stockOrders].map((r) => r.maker_partner_id))
+  const named = <T extends { maker_partner_id: string }>(r: T) => ({ ...r, maker_name: names.get(r.maker_partner_id) ?? null })
+  res.json({ stock_orders: stockOrders.map(named), items: items.filter((i) => i.status === "active").map(named) })
 }
 
 /**
