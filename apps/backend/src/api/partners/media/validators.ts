@@ -68,13 +68,15 @@ export const PartnerMediaDetach = z.object({
 })
 
 export const PartnerMediaFolderCreate = z.object({
-  name: z.string().min(1).max(120),
+  name: z.string().trim().min(1).max(120),
   description: z.string().nullable().optional(),
   parent_folder_id: z.string().nullable().optional(),
 })
 export const PartnerMediaFolderUpdate = z
   .object({
-    name: z.string().min(1).max(120).optional(),
+    name: z.string().trim().min(1).max(120).optional(),
     description: z.string().nullable().optional(),
+    /** Move into another of the partner's folders; null = top level. */
+    parent_folder_id: z.string().min(1).nullable().optional(),
   })
   .strict()
