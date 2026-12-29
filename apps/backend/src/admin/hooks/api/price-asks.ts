@@ -46,7 +46,7 @@ export type AskShopAnswer = {
   message: { to: string; text: { title: string; body: string }; same_as_buyer: boolean; sent: boolean; delivery?: { emails: number } }
 }
 export type RevisionAnswer = {
-  revision: { currency_code: string; goods_before: number; goods_after: number; sent: boolean; quote_id?: string; email?: { sent?: boolean } }
+  revision: { currency_code: string; goods_before: number; goods_after: number; sent: boolean; quote_id?: string; buyer_url?: string | null; email?: { sent?: boolean } }
 }
 
 export const usePriceAsks = (about: { quote_id?: string; enquiry_id?: string }) =>

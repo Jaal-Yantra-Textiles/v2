@@ -1,4 +1,4 @@
-import { Button, Checkbox, Drawer, InlineTip, Input, Label, Select, Text, Textarea, toast } from "@medusajs/ui"
+import { Button, Checkbox, Copy, Drawer, InlineTip, Input, Label, Select, Text, Textarea, toast } from "@medusajs/ui"
 import { ReactNode, useEffect, useState } from "react"
 
 import {
@@ -69,6 +69,8 @@ export const ReviseDrawer = ({ ask, onClose }: { ask: PriceAsk; onClose: () => v
     Object.fromEntries(quote.lines.map((l) => [l.variant_id, String(l.unit_amount ?? "")]))
   )
   const [note, setNote] = useState("")
+  /** Made, but not emailed. The link is given once, so it is shown before this closes. */
+  const [unsent, setUnsent] = useState<{ url: string | null } | null>(null)
   const lines = quote.lines.map((l) => ({ ...l, next: positive(prices[l.variant_id]) }))
   const bad = lines.some((l) => l.next === null)
   const changed = lines.some((l) => l.next !== l.unit_amount)
@@ -79,13 +81,33 @@ export const ReviseDrawer = ({ ask, onClose }: { ask: PriceAsk; onClose: () => v
       { lines: lines.filter((l) => l.next !== l.unit_amount).map((l) => ({ variant_id: l.variant_id, unit_amount: l.next! })), note: note.trim() || null },
       {
         onSuccess: ({ revision }) => {
-          if (revision.email?.sent === false) toast.warning("The new quote is made, but the email did not go. Open it to send the link.")
-          else toast.success("New quote sent to the buyer")
+          if (revision.email?.sent !== true) return setUnsent({ url: revision.buyer_url ?? null })
+          toast.success("New quote sent to the buyer")
           onClose()
         },
         onError: failed,
       }
     )
+
+  if (unsent) {
+    return (
+      <Shell title="The email did not go" action="Done" busy={false} onAct={onClose} onClose={onClose}>
+        <Text size="small">
+          {unsent.url
+            ? "The new quote is made and the old one stopped, but the buyer was not emailed. Send them this link now: it is not shown again."
+            : "The new quote is made and the old one stopped, but the buyer was not emailed and this shop has no web address for a link. Make the quote again once it has one."}
+        </Text>
+        {unsent.url ? (
+          <div className="bg-ui-bg-subtle flex items-center gap-x-2 rounded-md p-3" data-testid="unsent-quote-link">
+            <Text size="small" className="min-w-0 break-all">
+              {unsent.url}
+            </Text>
+            <Copy content={unsent.url} />
+          </div>
+        ) : null}
+      </Shell>
+    )
+  }
 
   return (
     <Shell title="Send a new price" action="Send the new quote" busy={revise.isPending} disabled={bad || !changed} onAct={send} onClose={onClose}>

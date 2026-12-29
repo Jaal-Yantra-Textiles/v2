@@ -331,8 +331,11 @@ setupSharedTestSuite(() => {
       expect(quiet.status).toBe(201)
       expect((await sent()).filter((x) => /4,?321/.test(JSON.stringify(x.data)))).toEqual([])
       // Once the shop quotes, staff see the gap here as well.
-      await quoteFor(r.id)
+      const q = await quoteFor(r.id)
       expect((await asks(`enquiry_id=${r.id}`)).price_asks[0].gap).not.toBeNull()
+      // Asking on the quote takes the place of the first figure: one open at a time.
+      await ask(q.token, { amount: 5000, basis: "piece" })
+      expect((await asks(`enquiry_id=${r.id}`)).price_asks.map((x: any) => [x.from, x.status])).toEqual([["quote", "open"], ["request", "replaced"]])
     })
 
     it("a quote made out to the shop itself does not get the answer by email", async () => {

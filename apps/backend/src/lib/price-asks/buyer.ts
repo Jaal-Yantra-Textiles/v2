@@ -94,6 +94,8 @@ async function keepAsk(asks: any, quote: any, values: Record<string, unknown>): 
     return { ask: await asks.updatePartnerQuotePriceAsks({ id: recent[0].id, ...values }), tell: false }
   }
   await replaceOpen(asks, { quote_id: quote.id })
+  // What they had in mind when they sent the request is now out of date.
+  if (quote.enquiry_id) await replaceOpen(asks, { enquiry_id: quote.enquiry_id, quote_id: null })
   const ask = await asks.createPartnerQuotePriceAsks({ ...values, quote_id: quote.id, enquiry_id: quote.enquiry_id ?? null, store_id: quote.store_id })
   return { ask, tell: true }
 }
