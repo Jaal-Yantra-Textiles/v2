@@ -321,6 +321,12 @@ setupSharedTestSuite(() => {
       const s = await until(id, (x) => byId(x, tooMuch).status === "canceled")
       expect(s).toMatchObject({ total: 2000, paid: 2000, owed: 0, open: [] })
       expect(await alerts(id)).toEqual([]) // an ordinary payment
+
+      // The other way round: the money was reviewed first, then core opened it.
+      const late = await add(3000)
+      await refreshPaymentLink(container, id, "order_edit")
+      expect(byId(await stateOf(id), late).status).toBe("canceled")
+      expect(await emails(id)).toHaveLength(1)
     })
 
     it("two edits in a row leave one link, for the last amount", async () => {

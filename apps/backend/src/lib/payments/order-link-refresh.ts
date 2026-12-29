@@ -266,7 +266,15 @@ export const refreshPaymentLink = (
   orderId: string,
   reason: RefreshReason
 ): Promise<RefreshResult> =>
-  withOrderLinkLock(container, orderId, () => replaceLinks(container, orderId, { reason, resend: false }))
+  withOrderLinkLock(container, orderId, async () => {
+    const order = await readOrder(container, orderId)
+    if (!order || order.status === "canceled" || (await hasSchedule(container, orderId))) {
+      return { outcome: "none", replaced: [] }
+    }
+    // The payment may have landed, and been reviewed, before core opened this.
+    await fitUnsharedCollections(container, order)
+    return replaceLinks(container, orderId, { reason, resend: false })
+  })
 
 /**
  * After a claim, exchange or return is cancelled. Core moves the open
