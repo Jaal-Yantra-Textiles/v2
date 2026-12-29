@@ -106,6 +106,9 @@ describe("planCancelledFulfillmentData", () => {
       shipment_id: null,
       sr_order_id: null,
       provider_refs: null,
+      // The JYT link's own reference dies with the parcel it named.
+      jyt_link_shipment_id: null,
+      via: null,
       // The dead waybill's telemetry is nulled here too, and ONLY because
       // `captureTrackingHistory` lifts it into the cancellation record first.
       // If this list and that capture ever drift apart, the scans are deleted
