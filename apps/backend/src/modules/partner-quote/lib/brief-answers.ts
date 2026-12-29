@@ -36,7 +36,7 @@ export const DEFAULT_BRIEF_QUESTIONS: Array<BriefQuestionLike & { help?: string 
   { key: "quantity", label: "How many pieces?", kind: "number", required: true, help: "Your best guess is fine; it decides the estimate." },
   { key: "size", label: "Size and shape", kind: "text", help: "e.g. round crossbody, 22 cm across, 6 cm deep" },
   { key: "print_spots", label: "Where should the print or painting go?", kind: "multi_choice", options: ["Front", "Back", "Flap", "Strap", "Inside lining"] },
-  { key: "colours", label: "Colours", kind: "text", help: "Fabric colour and print/paint colours" },
+  { key: "colours", label: "Colours", kind: "colours", help: "Fabric colour and print/paint colours" },
   { key: "leather", label: "Leather or non-leather?", kind: "choice", options: ["Leather", "Non-leather", "Not sure yet"] },
   { key: "artwork", label: "Upload your artwork or references", kind: "file", help: "Images or PDF, up to 10 MB each, up to 10 files" },
   { key: "references", label: "Or a link to them", kind: "link", help: "A Drive, Dropbox or Pinterest link" },

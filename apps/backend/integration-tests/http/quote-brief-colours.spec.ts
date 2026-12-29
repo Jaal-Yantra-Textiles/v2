@@ -28,9 +28,7 @@ setupSharedTestSuite(() => {
       headers = await getAuthHeaders(api)
       seed = await setupQuoteFixture(api, getContainer)
       store = { headers: { "x-publishable-api-key": seed.publishableKey } }
-      await getContainer()
-        .resolve<any>(PARTNER_MODULE)
-        .updatePartners({ id: seed.partnerId, storefront_domain: `brief-${seed.unique}.cicilabel.com` })
+      await (getContainer().resolve(PARTNER_MODULE) as any).updatePartners({ id: seed.partnerId, storefront_domain: `brief-${seed.unique}.cicilabel.com` })
     })
 
     const call = (url: string, body: any, opts: any) => api.post(url, body, opts).catch((e: any) => e.response)
@@ -92,9 +90,9 @@ setupSharedTestSuite(() => {
         { hex: null, name: "Pantone 19-1557", quantity: null },
       ])
 
-      const [row] = await getContainer().resolve<any>(PARTNER_QUOTE_MODULE).listPartnerQuoteBriefs({ id: brief.id })
+      const [row] = await (getContainer().resolve(PARTNER_QUOTE_MODULE) as any).listPartnerQuoteBriefs({ id: brief.id })
       expect(row.crm_opportunity_id).toBeTruthy()
-      const [note] = await getContainer().resolve<any>(CRM_MODULE).listCrmNotes({ related_id: row.crm_opportunity_id })
+      const [note] = await (getContainer().resolve(CRM_MODULE) as any).listCrmNotes({ related_id: row.crm_opportunity_id })
       expect(note.body).toContain("Deep maroon (#6b1f2a) × 12, Pantone 19-1557")
       expect(note.body).toContain("Fringe, Plain hem (2 cm), Other: Rolled edge")
       expect(note.body).not.toContain("[object")

@@ -1,5 +1,5 @@
 import { estimateChoice, estimateOption } from "../brief-view"
-import { missingRequired, validateBriefAnswer } from "../brief-answers"
+import { DEFAULT_BRIEF_QUESTIONS, missingRequired, validateBriefAnswer } from "../brief-answers"
 
 const rate = (over: Partial<any> = {}) => ({
   id: "r",
@@ -348,5 +348,11 @@ describe("changing a question that has an answer (#2608)", () => {
     expect(questionProblem(q({ allow_custom: true }))).toMatch(/allow_custom/)
     expect(questionProblem(q({ kind: "colours", options: ["Maroon #6b1"] }))).toMatch(/Preset/)
     expect(questionProblem(q({ kind: "colours", options: ["Maroon #6b1f2a", "Undyed", "#ffffff"] }))).toBeNull()
+  })
+})
+
+describe("a new brief", () => {
+  it("asks for the colours with the colour picker", () => {
+    expect(DEFAULT_BRIEF_QUESTIONS.find((q) => q.key === "colours")).toMatchObject({ kind: "colours" })
   })
 })
