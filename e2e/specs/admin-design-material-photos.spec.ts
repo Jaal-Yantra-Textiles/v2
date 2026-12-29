@@ -75,7 +75,15 @@ test.describe("Admin design materials: the row shows the fabric", () => {
      * the global inventory list. The first attempt at this spec did exactly
      * that and then failed on a page it had asked for.
      */
-    const node = page
+    /**
+     * Inside the workspace DIALOG only. The design page underneath draws the
+     * same graph with the same node, and "networkidle" can pass before the
+     * dialog is up: the click then landed on the page's own node, whose panel
+     * shows no photo, or was blocked by the dialog opening over it.
+     */
+    const workspace = page.getByRole("dialog")
+    await expect(workspace).toBeVisible({ timeout: 30000 })
+    const node = workspace
       .getByRole("button")
       .filter({ hasText: /^inventory/i })
       .first()
@@ -83,7 +91,7 @@ test.describe("Admin design materials: the row shows the fabric", () => {
     await node.click()
 
     await expect(
-      page.getByText(seed.layoutMaterialTitle, { exact: false }).first()
+      workspace.getByText(seed.layoutMaterialTitle, { exact: false }).first()
     ).toBeVisible({ timeout: 15000 })
   }
 
