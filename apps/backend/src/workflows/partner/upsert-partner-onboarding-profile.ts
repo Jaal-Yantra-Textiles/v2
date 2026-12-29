@@ -6,7 +6,7 @@ import {
 } from "@medusajs/framework/workflows-sdk"
 
 import { PARTNER_ONBOARDING_PROFILE_MODULE } from "../../modules/partner-onboarding-profile"
-import type { OnboardingProfileUpdateInput } from "../../api/partners/onboarding-profile/validators"
+import type { AdminOnboardingProfileUpdateInput } from "../../api/partners/onboarding-profile/validators"
 import { assertPartnerExistsStep } from "./steps/assert-partner-exists"
 
 export type UpsertPartnerOnboardingProfileWorkflowInput = {
@@ -15,7 +15,7 @@ export type UpsertPartnerOnboardingProfileWorkflowInput = {
    * Only the supplied fields are written, so a caller can file one answer at
    * a time — same partial-progress semantics as the partner's own wizard.
    */
-  data: OnboardingProfileUpdateInput
+  data: AdminOnboardingProfileUpdateInput
 }
 
 const upsertPartnerOnboardingProfileStep = createStep(

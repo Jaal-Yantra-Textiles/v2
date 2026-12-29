@@ -276,7 +276,10 @@ import {
   setPartnerMePinSchema,
   updatePartnerMeSchema,
 } from "./partners/me/validators";
-import { onboardingProfileUpdateSchema } from "./partners/onboarding-profile/validators";
+import {
+  adminOnboardingProfileUpdateSchema,
+  onboardingProfileUpdateSchema,
+} from "./partners/onboarding-profile/validators";
 import { partnerTermsAcceptSchema } from "./partners/terms/validators";
 import { partnerUpdateOrderLinesSchema, partnerAddOrderChargeSchema } from "./partners/inventory-orders/change-schemas";
 import { registerDeviceTokenSchema, unregisterDeviceTokenSchema } from "./partners/device-tokens/validators";
@@ -7351,13 +7354,13 @@ export default defineMiddlewares({
     },
     // Admin Partner Onboarding Profile — the upsert behind the admin-assistant
     // filing of questionnaire answers a partner gave outside the wizard. Same
-    // schema the partner's own PUT registers, so the two surfaces cannot
-    // disagree about what an answer looks like.
+    // answers as the partner's own PUT, plus the agreed commission, which only
+    // staff set.
     {
       matcher: "/admin/partners/:id/onboarding-profile",
       method: "PUT",
       middlewares: [
-        validateAndTransformBody(wrapSchema(onboardingProfileUpdateSchema)),
+        validateAndTransformBody(wrapSchema(adminOnboardingProfileUpdateSchema)),
       ],
     },
     {

@@ -65,7 +65,7 @@ type OnboardingProfile = {
   team_size: string // kept as string for the input; coerced to number on save
   payment_collection: PaymentCollection | ""
   selling_mode: SellingMode | ""
-  commission_pct: string // % in the input; coerced to basis points on save
+  commission_bps: number | null // set by JYT staff; shown, never sent
   // #859/#861 — orthogonal supplier capability (we place orders WITH them).
   supplies_to_platform: boolean
 }
@@ -131,7 +131,7 @@ const emptyProfile: OnboardingProfile = {
   team_size: "",
   payment_collection: "",
   selling_mode: "",
-  commission_pct: "",
+  commission_bps: null,
   supplies_to_platform: false,
 }
 
@@ -353,10 +353,7 @@ const OnboardingForm = () => {
           payment_collection: (p.payment_collection ??
             prev.payment_collection) as PaymentCollection | "",
           selling_mode: (p.selling_mode ?? prev.selling_mode) as SellingMode | "",
-          commission_pct:
-            p.commission_bps === null || p.commission_bps === undefined
-              ? prev.commission_pct
-              : String(p.commission_bps / 100),
+          commission_bps: p.commission_bps ?? null,
           supplies_to_platform: Boolean(p.supplies_to_platform),
         }))
       } catch {
@@ -525,17 +522,9 @@ const OnboardingForm = () => {
         const n = Number.parseInt(profile.team_size, 10)
         if (Number.isFinite(n)) profileBody.team_size = n
       }
-      // #859 S1 / #860 — selling mode + agreed commission (% → basis points).
+      // #859 S1 / #860 — selling mode. The commission is agreed with JYT and
+      // set by staff, so it is shown on this page but never sent.
       if (profile.selling_mode) profileBody.selling_mode = profile.selling_mode
-      if (
-        profile.selling_mode === "core_channel_listing" &&
-        profile.commission_pct.trim() !== ""
-      ) {
-        const pct = Number.parseFloat(profile.commission_pct)
-        if (Number.isFinite(pct) && pct >= 0 && pct <= 100) {
-          profileBody.commission_bps = Math.round(pct * 100)
-        }
-      }
       // #859/#861 — supplier capability (orthogonal; always sent).
       profileBody.supplies_to_platform = profile.supplies_to_platform
 
@@ -1005,35 +994,19 @@ const OnboardingForm = () => {
                 })}
               </RadioGroup>
 
-              {profile.selling_mode === "core_channel_listing" && (
-                <div className="rounded-lg border px-4 py-3">
-                  <Text size="small" className="mb-1 block font-medium">
-                    Agreed commission{" "}
-                    <span className="text-ui-fg-muted font-normal">(%)</span>
-                  </Text>
-                  <Text size="xsmall" className="text-ui-fg-subtle mb-2 block">
-                    The revenue-share JYT keeps on each marketplace sale. Leave
-                    blank to use the platform default.
-                  </Text>
-                  <div className="flex max-w-[160px] items-center gap-x-2">
-                    <Input
-                      value={profile.commission_pct}
-                      onChange={(e) =>
-                        setProfile((prev) => ({
-                          ...prev,
-                          commission_pct: e.target.value.replace(
-                            /[^0-9.]/g,
-                            ""
-                          ),
-                        }))
-                      }
-                      placeholder="e.g. 20"
-                      inputMode="decimal"
-                    />
-                    <Text size="small" className="text-ui-fg-subtle">
-                      %
+              {profile.commission_bps !== null && (
+                <div className="flex items-center justify-between gap-x-4 rounded-lg border px-4 py-3">
+                  <div>
+                    <Text size="small" weight="plus">
+                      Agreed commission
+                    </Text>
+                    <Text size="xsmall" className="text-ui-fg-subtle">
+                      What JYT keeps on each sale. Our team sets this with you.
                     </Text>
                   </div>
+                  <Text size="small" weight="plus">
+                    {profile.commission_bps / 100}%
+                  </Text>
                 </div>
               )}
 
