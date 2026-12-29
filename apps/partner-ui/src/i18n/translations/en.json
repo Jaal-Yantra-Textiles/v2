@@ -5684,7 +5684,8 @@
         "loadFailed": "Could not load your delivery address. Please try again.",
         "locked": {
           "pieces_on_the_way": "Pieces are on the way to or from this address. You can change it once they arrive.",
-          "job_with_maker": "A maker already has a job that goes to this address. You can change it once that job is done."
+          "job_with_maker": "A maker already has a job that goes to this address. You can change it once that job is done.",
+          "pieces_to_send": "A maker has finished pieces that are still to be sent to this address. You can change it once they arrive."
         },
         "errors": {
           "street": "Enter the street address.",
@@ -5726,6 +5727,19 @@
         "session": "This session",
         "signedIn": "Signed in",
         "notSignedIn": "Not signed in",
+        "lastUpdate": "Last update",
+        "updatedLastNight": "Updated last night.",
+        "updatedOn": "Updated on {{date}}.",
+        "updateFailed": {
+          "went_back": "Update failed on {{date}}, still on the previous version. JYT has been told.",
+          "stopped": "Update did not start on {{date}}, still on the previous version. JYT has been told.",
+          "down": "Update failed on {{date}} and your shop may not be working. JYT has been told.",
+          "unclear": "The update on {{date}} did not end properly. JYT has been told."
+        },
+        "updateBadge": {
+          "updated": "Updated",
+          "failed": "Update failed"
+        },
         "notAnswering": "Not answering",
         "signIn": "Sign in to your server",
         "signInFailed": "Could not sign in to your server. Please try again in a minute."
@@ -5739,7 +5753,7 @@
         "build": "{{date}} · {{commit}}",
         "note": {
           "up_to_date": "Your server runs the newest version that JYT has checked for dedicated servers.",
-          "update_available": "A newer version is checked and ready. JYT updates your server and tells you before.",
+          "update_available": "A newer version is checked and ready for your server.",
           "not_known": "Your server or the newest version could not be read, so JYT does not guess."
         }
       },

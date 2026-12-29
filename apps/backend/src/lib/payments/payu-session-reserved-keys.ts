@@ -24,6 +24,10 @@ export const RESERVED_PAYU_SESSION_KEYS = [
   // "Already paid out-of-band" — set only by a paid link's server completion.
   // Courier cash on delivery trusts it to NOT collect at the door (2026-11-27).
   "external_payment",
+  // Whose account took the money: payouts read these (`paymentCollectedBy`), so
+  // a buyer's own value would make JYT think the seller was already paid.
+  "connect_account_id",
+  "btcpay_store_id",
 ] as const
 
 export function stripReservedPayuSessionKeys(

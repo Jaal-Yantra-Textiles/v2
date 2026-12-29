@@ -94,6 +94,8 @@ export function planExternalAttachData(
     external_attachment: input.attachment,
     external_attachments: [...history, input.attachment],
     provider_refs: { waybill: input.awb },
+    // JYT did not book this one, whatever the box carried before.
+    ...(data?.via ? { via: null } : {}),
   }
 }
 

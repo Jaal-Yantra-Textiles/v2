@@ -69,6 +69,7 @@ const SERVER = {
   version: { commit: "abc1234", built_at: "2026-12-20T10:00:00.000Z" },
   latest: { commit: "def5678", built_at: "2026-12-28T10:00:00.000Z" },
   update: "update_available",
+  last_update: null,
   last_heard_at: "2026-12-29T09:55:00.000Z",
 }
 const CHECKS = [
@@ -111,6 +112,20 @@ describe("Settings → Dedicated server (#343)", () => {
     expect(html).not.toContain('data-testid="dedicated-server"')
     expect(html).not.toContain("Sign in to your server")
     expect(enabledWith).not.toHaveBeenCalledWith(true)
+  })
+
+  it("the last nightly update: worked, failed, or none yet", () => {
+    expect(render()).not.toContain('data-testid="dedicated-last-update"')
+    const shown = (result: string, at = "2026-12-28T21:40:00.000Z") => {
+      answers({ last_update: { result, at } })
+      const html = render()
+      expect(html).not.toContain("MISSING:")
+      return html
+    }
+    expect(shown("updated")).toContain("Updated last night")
+    expect(shown("updated", "2026-12-20T21:40:00.000Z")).not.toContain("last night")
+    for (const result of ["went_back", "stopped"]) expect(shown(result)).toContain("still on the previous version")
+    for (const result of ["down", "unclear"]) expect(shown(result)).not.toContain("still on the previous version")
   })
 
   it("signed in to the instance: server, plan and each provider's status", () => {

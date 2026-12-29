@@ -75,6 +75,7 @@ export type ServerStatus =
         version: ServerBuild | null
         latest: ServerBuild | null
         update: "up_to_date" | "update_available" | "not_known"
+        last_update: { result: "updated" | "went_back" | "stopped" | "down" | "unclear"; at: string } | null
         last_heard_at: string | null
       }
       checklist: ServerCheck[]
@@ -103,7 +104,7 @@ export type DeliveryAddress = {
   name: string | null
   address: { [K in keyof DeliveryAddressFields]-?: string | null }
   complete: boolean
-  locked: "pieces_on_the_way" | "job_with_maker" | null
+  locked: "pieces_on_the_way" | "job_with_maker" | "pieces_to_send" | null
 }
 type DeliveryAddresses = { delivery_addresses: DeliveryAddress[] }
 

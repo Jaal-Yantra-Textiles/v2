@@ -94,7 +94,7 @@ setupSharedTestSuite(() => {
       expect(await refused(id, 400)).toMatch(/Ask JYT/)
     })
 
-    it("a job already sent to a maker holds the address; before that, or once done, it does not", async () => {
+    it("a job already sent to a maker holds the address, and still does when finished, until its pieces are sent", async () => {
       const id = await home(w.seller.id)
       const runs: any = getContainer().resolve(PRODUCTION_RUNS_MODULE)
       const run = await runs.createProductionRuns({
@@ -108,7 +108,25 @@ setupSharedTestSuite(() => {
         expect(await locked()).toBe("job_with_maker")
         expect(await refused(id, 400)).toMatch(/maker already has a job/)
       }
-      await runs.updateProductionRuns({ id: run.id, status: "completed" })
+      await runs.updateProductionRuns({ id: run.id, status: "completed", produced_quantity: 4, rejected_quantity: 1 })
+      expect(await locked()).toBe("pieces_to_send")
+      expect(await refused(id, 400)).toMatch(/still to be sent/)
+
+      const transfers: any = getContainer().resolve(FULLFILLED_ORDERS_MODULE)
+      const send = (quantity: number, status: string) =>
+        transfers.createGoodsTransfers({ production_run_id: run.id, quantity, from_location_id: "sloc_maker", to_location_id: id, reason: "stock", status })
+      await send(4, "cancelled")
+      await send(3, "delivered")
+      expect(await locked()).toBe("pieces_to_send")
+      const last = await send(1, "in_transit")
+      expect(await locked()).toBe("pieces_on_the_way")
+      await transfers.updateGoodsTransfers({ id: last.id, status: "delivered" })
+      expect(await locked()).toBeNull()
+
+      // Finished jobs due somewhere else, or refused at the check, hold nothing here.
+      const done = { design_id: "design_invented", quantity: 5, produced_quantity: 5, status: "completed", partner_id: w.shared.id, send_to_kind: "location", snapshot: {}, captured_at: new Date() }
+      await runs.createProductionRuns({ ...done, send_to_location_id: "sloc_elsewhere" })
+      await runs.createProductionRuns({ ...done, send_to_location_id: id, approval_decision: "rejected" })
       expect(await locked()).toBeNull()
       expect((await post(`${URL}/${id}`, NEXT, w.seller)).status).toBe(200)
       // The job itself still points where JYT set it.

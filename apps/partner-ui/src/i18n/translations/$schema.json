@@ -21671,9 +21671,16 @@
                     },
                     "job_with_maker": {
                       "type": "string"
+                    },
+                    "pieces_to_send": {
+                      "type": "string"
                     }
                   },
-                  "required": ["pieces_on_the_way", "job_with_maker"],
+                  "required": [
+                    "pieces_on_the_way",
+                    "job_with_maker",
+                    "pieces_to_send"
+                  ],
                   "additionalProperties": false
                 },
                 "errors": {
@@ -21810,6 +21817,47 @@
                 "notSignedIn": {
                   "type": "string"
                 },
+                "lastUpdate": {
+                  "type": "string"
+                },
+                "updatedLastNight": {
+                  "type": "string"
+                },
+                "updatedOn": {
+                  "type": "string"
+                },
+                "updateFailed": {
+                  "type": "object",
+                  "properties": {
+                    "went_back": {
+                      "type": "string"
+                    },
+                    "stopped": {
+                      "type": "string"
+                    },
+                    "down": {
+                      "type": "string"
+                    },
+                    "unclear": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["went_back", "stopped", "down", "unclear"],
+                  "additionalProperties": false
+                },
+                "updateBadge": {
+                  "type": "object",
+                  "properties": {
+                    "updated": {
+                      "type": "string"
+                    },
+                    "failed": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["updated", "failed"],
+                  "additionalProperties": false
+                },
                 "notAnswering": {
                   "type": "string"
                 },
@@ -21839,6 +21887,11 @@
                 "session",
                 "signedIn",
                 "notSignedIn",
+                "lastUpdate",
+                "updatedLastNight",
+                "updatedOn",
+                "updateFailed",
+                "updateBadge",
                 "notAnswering",
                 "signIn",
                 "signInFailed"

@@ -3,7 +3,7 @@ import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 
 import {
   dedupeStripeProviders,
-  resolvePartnerConnectedByRegion,
+  shopTakesOwnStripe,
 } from "../../../modules/stripe-connect-payment/lib/resolve-connect"
 
 /**
@@ -12,8 +12,9 @@ import {
  *
  * Behaviourally identical to core — returns the enabled payment providers linked
  * to the region — EXCEPT that the two Stripe providers are collapsed into a
- * single buyer-facing "Stripe", chosen by the region's OWNING partner's Stripe
- * Connect status (#985):
+ * single buyer-facing "Stripe", chosen by the Stripe Connect status of the SHOP
+ * the publishable key belongs to (#985), never by the region: regions are shared
+ * between partners:
  *
  *   • partner onboarded on Connect (charges enabled) → `pp_stripe-connect_stripe-connect`
  *     (the shopper's payment routes into the merchant's connected account)
@@ -45,8 +46,9 @@ export const GET = async (req: MedusaRequest, res: MedusaResponse) => {
       .map((p) => ({ id: p.id as string, is_enabled: p.is_enabled }))
   }
 
-  const connected = await resolvePartnerConnectedByRegion(req.scope, regionId).catch(
-    () => false
+  const connected = await shopTakesOwnStripe(
+    req.scope,
+    (req as any).publishable_key_context?.sales_channel_ids ?? []
   )
   const payment_providers = dedupeStripeProviders(providers, connected)
 

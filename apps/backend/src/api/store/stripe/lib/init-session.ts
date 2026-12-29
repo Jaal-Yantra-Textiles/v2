@@ -12,22 +12,28 @@ import { createPaymentSessionsWorkflow } from "@medusajs/medusa/core-flows"
 
 import { syncCodFeeForSession } from "../../../../lib/cod/cod-fee"
 import { ensureCartPaymentCollection } from "../../../../lib/payments/ensure-cart-collection"
+import { pickStripeProviderId } from "../../../../lib/payments/ensure-stripe-session"
 import { saveCardSessionData } from "../../../../lib/payments/save-card-intent"
 import {
   resolvePartnerConnect,
   connectContext,
 } from "../../../../modules/stripe-connect-payment/lib/resolve-connect"
 
-/** The Stripe provider enabled on the cart's region, or null. */
+/**
+ * The Stripe provider enabled on the cart's region, or null. `connected`: the
+ * shop takes cards in its own Stripe account, so its buyers are charged there,
+ * the same choice `/store/payment-providers` makes.
+ */
 export function resolveStripeProvider(
   regionProviders: Array<{ id: string; is_enabled?: boolean }> | undefined,
-  override?: string
+  override?: string,
+  connected = false
 ): string | null {
   if (override) return override
   const enabled = (regionProviders ?? [])
     .filter((p) => p?.is_enabled !== false)
     .map((p) => p.id)
-  return enabled.find((id) => id.includes("stripe")) ?? null
+  return pickStripeProviderId(enabled, connected)
 }
 
 /** Find the Stripe session on a payment collection's session list, if present. */
@@ -95,9 +101,17 @@ export async function ensureStripeSession(
     return { ok: false, status: 409, error: "Cart is already completed" }
   }
 
+  // The connected account of the shop this cart belongs to. Resolved here (we
+  // have query access): it picks the provider, and is handed to it via context.
+  const connect = await resolvePartnerConnect(
+    scope,
+    cart.sales_channel_id,
+    Number(process.env.STRIPE_CONNECT_DEFAULT_FEE_PERCENT) || 0
+  )
   const provider = resolveStripeProvider(
     cart.region?.payment_providers,
-    process.env.STRIPE_PAGE_PROVIDER
+    process.env.STRIPE_PAGE_PROVIDER,
+    !!connect
   )
   if (!provider) {
     return {
@@ -126,14 +140,8 @@ export async function ensureStripeSession(
   // Ensure a Stripe session (initiatePayment → creates the PaymentIntent).
   let session = findStripeSession(cart.payment_collection?.payment_sessions)
   if (!session) {
-    // Resolve the partner's connected account here (we have query access) and
-    // hand it to the provider via context — the provider's isolated container
-    // can't resolve it. Harmless for the plain Stripe/system providers.
-    const connect = await resolvePartnerConnect(
-      scope,
-      cart.sales_channel_id,
-      Number(process.env.STRIPE_CONNECT_DEFAULT_FEE_PERCENT) || 0
-    )
+    // `connect` goes in the context: the provider's isolated container can't
+    // resolve it. Harmless for the plain Stripe/system providers.
     await createPaymentSessionsWorkflow(scope).run({
       input: {
         payment_collection_id: pcId!,

@@ -21,19 +21,17 @@ import { PARTNER_PAYMENT_CONFIG_MODULE } from "../modules/partner-payment-config
 import { readPayuSalt } from "../modules/partner-payment-config/lib/credentials"
 import { BTCPAY_CONFIG_PROVIDER_ID } from "../modules/btcpay-payment/lib/resolve-partner-store"
 import { PAYU_CONFIG_PROVIDER_ID } from "../modules/payu-payment/lib/resolve-partner-creds"
-import { pickPartnerShippingRow } from "../modules/shipping-providers/partner-shipping-account"
 import { resolveShippingProvider } from "../modules/shipping-providers/resolver"
-import { SOCIALS_MODULE } from "../modules/socials"
 import type { ProviderStatus } from "../modules/socials/lib/partner-providers"
 import {
   CONNECT_CHECKOUT_PROVIDER_ID,
   CONNECT_CONFIG_PROVIDER_ID,
   dedupeStripeProviders,
-  resolvePartnerConnectedByRegion,
 } from "../modules/stripe-connect-payment/lib/resolve-connect"
 import { courierCodMaxTotal, isCodProvider } from "./cod/courier-cod"
 import { isStoreInstance } from "./instance-profile"
-import { linkRequest } from "./jyt-link"
+import { isLinkConfigured, linkRequest } from "./jyt-link"
+import { askLinkCod } from "./jyt-link-courier"
 import { isStripeAuProvider } from "./payments/stripe-accounts"
 
 const LINK_PAYU_PREFIX = "pp_jyt-link-payu"
@@ -62,8 +60,12 @@ export type PaymentFacts = {
   configs: any[]
   /** Dedicated server: whose PayU account JYT would use. Null: JYT did not answer, or has none. */
   link: { merchant: "partner" | "jyt"; mode: "test" | "live" } | null
-  /** The Delhivery account that collects cash. Null: none, so checkout refuses cash. */
-  courier: { owner: "own" | "jyt"; mode: Mode } | null
+  /**
+   * Who collects cash: always JYT's Delhivery, on a dedicated server over the
+   * link. Null: nobody can, so checkout refuses cash. `reason`: why checkout
+   * refuses it for now although JYT is connected.
+   */
+  courier: { owner: "jyt"; reason?: "no_answer" | "not_at_checkout" } | null
 }
 
 export type PaymentSummary = {
@@ -155,7 +157,9 @@ export function summarizePayments(f: PaymentFacts): PaymentSummary {
   const cashRegion = f.regions.some(
     (r) => r.currency === "inr" && r.countries.includes("in") && r.providers.some(isCodProvider)
   )
-  if (cashRegion && f.courier && courierCodMaxTotal(f.env) !== null) add("cash", f.courier.owner, f.courier.mode)
+  if (cashRegion && f.courier && courierCodMaxTotal(f.env) !== null) {
+    add("cash", f.courier.owner, null, f.courier.reason ?? null)
+  }
 
   const own = methods.filter((m) => m.owner === "own")
   const usable = methods.filter((m) => m.ready)
@@ -176,7 +180,18 @@ export function summarizePayments(f: PaymentFacts): PaymentSummary {
   }
 }
 
-async function shopRegions(container: MedusaContainer, partnerId: string, store: boolean): Promise<PaymentFacts["regions"]> {
+/** The partner's own Stripe account takes payments: what `resolvePartnerConnect` asks at checkout. */
+const stripeConnected = (configs: any[]): boolean => {
+  const row = configs.find((c) => c?.provider_id === CONNECT_CONFIG_PROVIDER_ID && c?.is_active !== false)
+  return Boolean(row?.connect_account_id && row.connect_charges_enabled)
+}
+
+async function shopRegions(
+  container: MedusaContainer,
+  partnerId: string,
+  store: boolean,
+  connected: boolean
+): Promise<PaymentFacts["regions"]> {
   const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
   let filters: Record<string, unknown> = {}
   if (!store) {
@@ -196,19 +211,14 @@ async function shopRegions(container: MedusaContainer, partnerId: string, store:
     filters,
     fields: ["id", "currency_code", "countries.iso_2", "payment_providers.id", "payment_providers.is_enabled"],
   })
-  return Promise.all(
-    (data ?? []).map(async (r: any) => {
-      const on = (r.payment_providers ?? []).filter((p: any) => p?.id && p.is_enabled !== false)
-      const connected = on.some((p: any) => p.id === CONNECT_CHECKOUT_PROVIDER_ID)
-        ? await resolvePartnerConnectedByRegion(container, r.id)
-        : false
-      return {
-        currency: String(r.currency_code ?? "").toLowerCase(),
-        countries: (r.countries ?? []).map((c: any) => String(c?.iso_2 ?? "").toLowerCase()),
-        providers: dedupeStripeProviders<{ id: string }>(on, connected).map((p) => p.id),
-      }
-    })
-  )
+  return (data ?? []).map((r: any) => {
+    const on = (r.payment_providers ?? []).filter((p: any) => p?.id && p.is_enabled !== false)
+    return {
+      currency: String(r.currency_code ?? "").toLowerCase(),
+      countries: (r.countries ?? []).map((c: any) => String(c?.iso_2 ?? "").toLowerCase()),
+      providers: dedupeStripeProviders<{ id: string }>(on, connected).map((p) => p.id),
+    }
+  })
 }
 
 /** Ask JYT whose PayU account this server's buyers pay into. It must not hold the page up. */
@@ -231,29 +241,33 @@ async function askLinkPayu(): Promise<PaymentFacts["link"]> {
 }
 
 async function cashCourier(container: MedusaContainer, store: boolean): Promise<PaymentFacts["courier"]> {
+  if (store) {
+    // Cash parcels go on JYT's Delhivery over the link, never the partner's own.
+    if (!isLinkConfigured()) return null
+    const answer = await askLinkCod(undefined, { timeoutMs: LINK_TIMEOUT_MS })
+    if (!answer) return { owner: "jyt", reason: "no_answer" }
+    return answer.ready ? { owner: "jyt" } : { owner: "jyt", reason: "not_at_checkout" }
+  }
   try {
     await resolveShippingProvider(container, "delhivery")
   } catch {
     return null
   }
-  if (!store) return { owner: "jyt", mode: null }
-  // A dedicated server books on the partner's own Delhivery account, which is
-  // then the one the courier pays the cash to.
-  const rows = await (container.resolve(SOCIALS_MODULE) as any).listSocialPlatforms({ category: "shipping", status: "active" })
-  const row = pickPartnerShippingRow(rows, "delhivery")
-  return { owner: "own", mode: row?.api_config?.mode === "test" ? "test" : "live" }
+  return { owner: "jyt" }
 }
 
 export async function partnerPaymentSummary(container: MedusaContainer, partnerId: string): Promise<PaymentSummary> {
   const store = isStoreInstance()
-  const [regions, configs] = await Promise.all([
-    shopRegions(container, partnerId, store),
-    (container.resolve(PARTNER_PAYMENT_CONFIG_MODULE) as any).listPartnerPaymentConfigs({ partner_id: partnerId, is_active: true }),
-  ])
+  const configs: any[] =
+    (await (container.resolve(PARTNER_PAYMENT_CONFIG_MODULE) as any).listPartnerPaymentConfigs({
+      partner_id: partnerId,
+      is_active: true,
+    })) ?? []
+  const regions = await shopRegions(container, partnerId, store, stripeConnected(configs))
   const ids = regions.flatMap((r) => r.providers)
   const [link, courier] = await Promise.all([
     ids.some((id) => id.startsWith(LINK_PAYU_PREFIX)) ? askLinkPayu() : null,
     ids.some(isCodProvider) ? cashCourier(container, store) : null,
   ])
-  return summarizePayments({ store, env: process.env, regions, configs: configs ?? [], link, courier })
+  return summarizePayments({ store, env: process.env, regions, configs, link, courier })
 }

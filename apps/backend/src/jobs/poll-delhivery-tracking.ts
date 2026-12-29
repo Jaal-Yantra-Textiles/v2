@@ -10,6 +10,7 @@ import { resolveShippingProviderForShipment } from "../lib/partner-courier-accou
 import { partnerAccountIdOf } from "../modules/shipping-providers/partner-shipping-account"
 import { SOCIALS_MODULE } from "../modules/socials"
 import { isPartnerOwnedPlatform, isRetiredAccount } from "../modules/socials/lib/partner-providers"
+import { bookedOverLink } from "../modules/shipping-providers/cod-carrier"
 import { networkOnly } from "../lib/instance-profile"
 
 /**
@@ -85,7 +86,8 @@ async function pollDelhiveryTracking(container: MedusaContainer) {
   // account that made it, and the provider follows that stamp when tracking.
   const refs = new Map<string, Record<string, any>>()
   const delhiveryFulfillments = (fulfillments || []).filter(
-    (f: any) => f?.data?.carrier === "delhivery" && !!f?.data?.waybill
+    // JYT's own parcels for a dedicated server are followed by poll-jyt-link-tracking.
+    (f: any) => f?.data?.carrier === "delhivery" && !!f?.data?.waybill && !bookedOverLink(f.data)
   )
   const fulfillmentAwbs = delhiveryFulfillments.map((f: any) => String(f.data.waybill))
   for (const f of delhiveryFulfillments) {

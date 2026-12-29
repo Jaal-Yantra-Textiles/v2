@@ -35,6 +35,22 @@ const LinkShipment = model.define("link_shipment", {
   provider_refs: model.json().nullable(),
   status: model.enum(["booked", "canceled"]).default("booked"),
   last_tracking_status: model.text().nullable(),
+  /**
+   * Cash on delivery: what the courier collects from the buyer for this
+   * parcel, on JYT's account. JYT holds it once `delivered_at` is set, and
+   * owes it to the seller; the `cod_*` fields below say when it was sent on.
+   * The same fields, with the same meaning, as on `link_maker_order`.
+   */
+  cod_amount: model.bigNumber().nullable(),
+  /** The carrier handed the parcel to the BUYER. Never set for one coming back. */
+  delivered_at: model.dateTime().nullable(),
+  cod_paid_on_amount: model.bigNumber().nullable(),
+  cod_paid_on_at: model.dateTime().nullable(),
+  cod_payout_ref: model.text().nullable(),
+  cod_paid_on_by: model.text().nullable(),
+  cod_jyt_brought: model.boolean().default(false),
+  cod_jyt_ref: model.text().nullable(),
+  cod_commission_amount: model.bigNumber().nullable(),
   canceled_at: model.dateTime().nullable(),
   metadata: model.json().nullable(),
 })

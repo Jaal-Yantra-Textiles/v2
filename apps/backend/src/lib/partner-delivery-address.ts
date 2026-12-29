@@ -6,8 +6,8 @@
  * server. A partner on JYT manages it there and is refused here.
  *
  * An address holds still while anything depends on it: pieces on the way to it,
- * pieces recorded to leave from it, or a job already with a maker that is set
- * to go to it. Transfers and jobs keep only the location's id, so changing the
+ * pieces recorded to leave from it, a job already with a maker that is set to
+ * go to it, or a finished job whose pieces are due there and not all sent yet. Transfers and jobs keep only the location's id, so changing the
  * address under them would change where those pieces are said to go.
  */
 import type { MedusaContainer } from "@medusajs/framework/types"
@@ -18,6 +18,7 @@ import { z } from "@medusajs/framework/zod"
 import { dedicatedInstanceFor } from "./instance-pass"
 import { isStoreInstance } from "./instance-profile"
 import { partnerOwnLocationIds } from "./producer-run-access"
+import { LIVE_OR_DONE_TRANSFER, sendablePieces } from "./producer-run-sends"
 import { indianMobile } from "./shipment-preflight"
 import { FULLFILLED_ORDERS_MODULE } from "../modules/fullfilled_orders"
 import { PRODUCTION_RUNS_MODULE } from "../modules/production_runs"
@@ -50,7 +51,7 @@ export const DeliveryAddressSchema = z
   .strict()
 export type DeliveryAddressInput = z.infer<typeof DeliveryAddressSchema>
 
-export type DeliveryLock = "pieces_on_the_way" | "job_with_maker"
+export type DeliveryLock = "pieces_on_the_way" | "job_with_maker" | "pieces_to_send"
 export type DeliveryAddress = {
   id: string
   name: string | null
@@ -63,6 +64,7 @@ export type DeliveryAddress = {
 const LOCK_MESSAGE: Record<DeliveryLock, string> = {
   pieces_on_the_way: "Pieces are on the way to or from this address. You can change it once they arrive.",
   job_with_maker: "A maker already has a job that goes to this address. You can change it once that job is done.",
+  pieces_to_send: "A maker has finished pieces that are still to be sent to this address. You can change it once they arrive.",
 }
 
 const notFound = () => new MedusaError(MedusaError.Types.NOT_FOUND, "Delivery address not found")
@@ -81,6 +83,40 @@ export const isDeliverable = (a: any): boolean =>
     phone: a?.phone ?? "",
   }).success && ["", "in"].includes(String(a?.country_code ?? "").toLowerCase())
 
+const count = (v: unknown) => (Number(v) > 0 ? Number(v) : 0)
+
+/**
+ * PURE: does this finished job still have pieces to send to the place it was
+ * set to go to? `sent` counts every transfer not cancelled. What was made is
+ * the good pieces only, a job refused at the check sends nothing, and pieces
+ * stocked at the place are already there.
+ */
+export function hasPiecesToSend(run: any, sent: number): boolean {
+  if (run?.status !== "completed" || run.approval_decision === "rejected") return false
+  if (run.stocked_at_location_id && run.stocked_at_location_id === run.send_to_location_id) return false
+  const gone = Math.max(count(sent), count(run.arrived_quantity), count(run.handed_over_quantity))
+  const due = sendablePieces(run)
+  // No count at all: held until something is sent.
+  return Number.isFinite(due) ? due > gone : gone === 0
+}
+
+/** A finished job is set to go here and part of it is still with the maker. */
+async function finishedPiecesDue(container: MedusaContainer, id: string): Promise<boolean> {
+  const runs: any[] = await (container.resolve(PRODUCTION_RUNS_MODULE) as any).listProductionRuns(
+    { send_to_kind: "location", send_to_location_id: id, status: "completed" },
+    { take: null }
+  )
+  const open = runs.filter((r) => hasPiecesToSend(r, 0))
+  if (!open.length) return false
+  const rows: any[] = await (container.resolve(FULLFILLED_ORDERS_MODULE) as any).listGoodsTransfers(
+    { production_run_id: open.map((r) => r.id), status: [...LIVE_OR_DONE_TRANSFER] },
+    { take: null, select: ["id", "production_run_id", "quantity"] }
+  )
+  const sent = new Map<string, number>()
+  for (const t of rows) sent.set(t.production_run_id, (sent.get(t.production_run_id) ?? 0) + count(t.quantity))
+  return open.some((r) => hasPiecesToSend(r, sent.get(r.id) ?? 0))
+}
+
 /** A job not sent yet does not hold it: it goes out with the address as it is then. */
 async function lockOf(container: MedusaContainer, id: string): Promise<DeliveryLock | null> {
   const transfers: any = container.resolve(FULLFILLED_ORDERS_MODULE)
@@ -94,7 +130,8 @@ async function lockOf(container: MedusaContainer, id: string): Promise<DeliveryL
     ),
   ])
   if (coming.length || leaving.length) return "pieces_on_the_way"
-  return jobs.length ? "job_with_maker" : null
+  if (jobs.length) return "job_with_maker"
+  return (await finishedPiecesDue(container, id)) ? "pieces_to_send" : null
 }
 
 export async function listDeliveryAddresses(container: MedusaContainer, partnerId: string): Promise<DeliveryAddress[]> {

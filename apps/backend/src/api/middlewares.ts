@@ -679,6 +679,7 @@ import { partnerAdminApiProxy } from "../lib/instance-admin-pass-through"
 import { requireJytLink, requireSignedLinkBody } from "../lib/jyt-link"
 import { noteLinkCall } from "../lib/jyt-link-server"
 import { LinkServerReportSchema } from "./link/server/validators"
+import { LinkServerUpdateSchema } from "../lib/dedicated-server-update"
 import {
   LinkProductionAcceptSchema,
   LinkProductionCheckSchema,
@@ -716,7 +717,7 @@ import {
   AdminMakerAgreementCreateSchema,
   AdminMakerAgreementUpdateSchema,
 } from "./admin/partners/[id]/link-maker-items/validators"
-import { LinkBookSchema, LinkCancelSchema, LinkRatesSchema } from "./link/shipping/validators"
+import { LinkBookSchema, LinkCancelSchema, LinkPickupSchema, LinkRatesSchema } from "./link/shipping/validators"
 import { LinkPayuRefundSchema, LinkPayuSessionSchema, LinkPayuVerifySchema } from "./link/payu/validators"
 
 /**
@@ -1376,6 +1377,11 @@ export default defineMiddlewares({
       middlewares: [requireSignedLinkBody, validateAndTransformBody(wrapSchema(LinkServerReportSchema))],
     },
     {
+      matcher: "/link/server/update",
+      method: "POST",
+      middlewares: [requireSignedLinkBody, validateAndTransformBody(wrapSchema(LinkServerUpdateSchema))],
+    },
+    {
       matcher: "/link/shipping/rates",
       method: "POST",
       middlewares: [validateAndTransformBody(wrapSchema(LinkRatesSchema))],
@@ -1389,6 +1395,11 @@ export default defineMiddlewares({
       matcher: "/link/shipping/cancel",
       method: "POST",
       middlewares: [validateAndTransformBody(wrapSchema(LinkCancelSchema))],
+    },
+    {
+      matcher: "/link/shipping/pickup",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(LinkPickupSchema))],
     },
     {
       matcher: "/link/payu/session",

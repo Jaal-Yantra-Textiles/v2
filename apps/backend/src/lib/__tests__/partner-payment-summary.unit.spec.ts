@@ -84,10 +84,13 @@ describe("who owns each way to pay", () => {
   })
 
   it("cash: rupees, India and a courier that can collect; never a card method", () => {
-    const courier = { owner: "jyt" as const, mode: null }
+    const courier = { owner: "jyt" as const }
     const offers = ["pp_system_default"]
     expect(run({ offers, courier }).lines).toEqual(["Cash on delivery/jyt//"])
     expect(run({ offers }).lines).toEqual([])
+    const silent = run({ store: true, env: INSTANCE, offers, courier: { ...courier, reason: "no_answer" } })
+    expect(silent.lines).toEqual(["Cash on delivery/jyt//no_answer"])
+    expect(silent.methods[0].ready).toBe(false)
     expect(run({ offers, courier, env: { ...JYT, COD_COURIER_MAX_ORDER_TOTAL_INR: "0" } }).lines).toEqual([])
     expect(run({ courier, regions: [{ currency: "eur", countries: ["fr"], providers: offers }] }).lines).toEqual([])
   })

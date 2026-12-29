@@ -20,6 +20,8 @@ const LinkServer = model.define("link_server", {
   reported_at: model.dateTime().nullable(),
   /** The last real call per area, written by JYT itself: { couriers: { ok, at }, … }. */
   last_calls: model.json().nullable(),
+  /** How its last nightly update ended (`dedicated-server-update.ts`). */
+  last_update: model.json().nullable(),
 })
 
 export default LinkServer

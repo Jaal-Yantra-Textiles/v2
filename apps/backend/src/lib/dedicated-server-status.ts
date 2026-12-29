@@ -13,6 +13,7 @@ import type { MedusaContainer } from "@medusajs/framework/types"
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 
 import type { BuildInfo } from "./build-info"
+import { lastUpdateShown, type ServerUpdate } from "./dedicated-server-update"
 import { dedicatedInstanceFor, storefrontHostMoves, type DedicatedInstance } from "./instance-pass"
 import { linkInstances } from "./jyt-link"
 import { containerMakerOrderDeps, depositStatement } from "./jyt-link-maker-orders"
@@ -260,6 +261,8 @@ export type DedicatedServerStatus =
         version: { commit: string; built_at: string | null } | null
         latest: { commit: string; built_at: string | null } | null
         update: UpdateState
+        /** How the last nightly update ended. Null: none yet, or it was updated by hand since. */
+        last_update: { result: ServerUpdate["result"]; at: string } | null
         last_heard_at: string | null
       }
       checklist: CheckItem[]
@@ -303,7 +306,7 @@ async function readFacts(
   instance: DedicatedInstance,
   probe: (apiUrl: string) => Promise<boolean>,
   now: Date
-): Promise<{ facts: Facts; hosts: string[] }> {
+): Promise<{ facts: Facts; hosts: string[]; lastUpdate: ServerUpdate | null }> {
   const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
   const link: any = container.resolve(JYT_LINK_MODULE)
   const graph = async (entity: string, fields: string[], filters: Record<string, unknown>) =>
@@ -360,6 +363,7 @@ async function readFacts(
   const mine = linkInstances().filter((e) => e.audience === instance.audience)
   return {
     hosts,
+    lastUpdate: row?.last_update ?? null,
     facts: {
       now,
       link_key: mine.length === 1 && mine[0].partner_id === partnerId,
@@ -399,7 +403,7 @@ export async function dedicatedServerStatus(
   if (!instance) return { plan: "shared", server: null, checklist: [] }
 
   const now = deps.now ?? new Date()
-  const [{ facts, hosts }, latest] = await Promise.all([
+  const [{ facts, hosts, lastUpdate }, latest] = await Promise.all([
     readFacts(container, partnerId, instance, deps.probe ?? probeServer, now),
     (deps.latest ?? latestStoreImage)(),
   ])
@@ -415,6 +419,7 @@ export async function dedicatedServerStatus(
       version: short(running),
       latest: short(latest),
       update: updateState(running, latest),
+      last_update: lastUpdateShown(lastUpdate, facts.report?.commit ?? null),
       last_heard_at: facts.heard_at,
     },
     checklist: makeChecklist(facts),

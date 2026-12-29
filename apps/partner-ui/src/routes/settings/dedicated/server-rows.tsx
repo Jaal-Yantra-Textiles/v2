@@ -66,7 +66,8 @@ const VersionDetails = ({ server }: { server: Server }) => {
 export const ServerRows = ({ server }: { server: Server }) => {
   const { t } = useTranslation()
   const { getFullDate } = useDate()
-  const { version } = server
+  const { version, last_update: last } = server
+  const lastNight = !!last && Date.parse(server.checked_at) - Date.parse(last.at) < 24 * 60 * 60 * 1000
   // "Ready" is only said of a server that answers.
   const shopBadge = server.shop_on === "jyt" && !server.answering ? "jytDown" : server.shop_on
   return (
@@ -109,6 +110,24 @@ export const ServerRows = ({ server }: { server: Server }) => {
         }
         action={<VersionDetails server={server} />}
       />
+      {last && (
+        <StatusRow
+          testId="dedicated-last-update"
+          label={t("partner.dedicated.server.lastUpdate")}
+          detail={
+            last.result === "updated"
+              ? lastNight
+                ? t("partner.dedicated.server.updatedLastNight")
+                : t("partner.dedicated.server.updatedOn", { date: getFullDate({ date: last.at }) })
+              : t(`partner.dedicated.server.updateFailed.${last.result}`, { date: getFullDate({ date: last.at }) })
+          }
+          badge={
+            <Badge color={last.result === "updated" ? "green" : last.result === "down" ? "red" : "orange"} size="2xsmall">
+              {t(`partner.dedicated.server.updateBadge.${last.result === "updated" ? "updated" : "failed"}`)}
+            </Badge>
+          }
+        />
+      )}
     </>
   )
 }

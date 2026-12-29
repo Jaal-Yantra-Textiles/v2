@@ -11,6 +11,7 @@ import { dedicatedWorld, resetDedicatedEnv, startNet, type Net } from "../helper
 import { __resetLinkJtis, linkRequest } from "../../src/lib/jyt-link"
 import { PARTNER_MODULE } from "../../src/modules/partner"
 import { resolvePartnerPayuCredentials } from "../../src/modules/payu-payment/lib/resolve-partner-creds"
+import { resolvePartnerConnect } from "../../src/modules/stripe-connect-payment/lib/resolve-connect"
 
 jest.setTimeout(240 * 1000)
 
@@ -91,33 +92,64 @@ setupSharedTestSuite(() => {
       expect(await lines(w.shared)).toEqual(["PayU/own/live/", "Stripe/jyt/live/"])
     })
 
-    it("an unfinished Connect account: JYT's Stripe takes the money, as the buyer is offered", async () => {
-      const s = await shop(w.shared, ["pp_stripe_stripe", "pp_stripe-connect_stripe-connect"])
-      const configs: any = getContainer().resolve("partner_payment_config")
-      const row = await configs.createPartnerPaymentConfigs({ partner_id: w.shared.id, provider_id: "pp_stripe_stripe", credentials: {} })
-      const offered = async () => {
-        const keys = await getContainer().resolve(Modules.API_KEY).createApiKeys({ title: "t", type: "publishable", created_by: "t" } as any) as any
-        const res = await api.get(`/store/payment-providers?region_id=${s.region_id}`, { headers: { "x-publishable-api-key": keys.token } })
-        return res.data.payment_providers.map((p: any) => p.id)
+    /** What a buyer in that shop is offered, asked with the shop's own key. */
+    const offered = async (...shops: { region_id: string; channel: string }[]) => {
+      const key: any = await getContainer().resolve(Modules.API_KEY).createApiKeys({ title: "t", type: "publishable", created_by: "t" } as any)
+      for (const s of shops) {
+        await getContainer().resolve(ContainerRegistrationKeys.LINK).create({ [Modules.API_KEY]: { publishable_key_id: key.id }, [Modules.SALES_CHANNEL]: { sales_channel_id: s.channel } })
       }
+      const res = await api.get(`/store/payment-providers?region_id=${shops[0].region_id}`, { headers: { "x-publishable-api-key": key.token } })
+      return res.data.payment_providers.map((p: any) => p.id)
+    }
+    const STRIPES = ["pp_stripe_stripe", "pp_stripe-connect_stripe-connect"]
+    const connect = (who: Who, over: any = {}) =>
+      (getContainer().resolve("partner_payment_config") as any).createPartnerPaymentConfigs({
+        partner_id: who.id, provider_id: "pp_stripe_stripe", credentials: {}, connect_account_id: `acct_invented_${who.id}`, connect_charges_enabled: true, ...over,
+      })
+
+    it("an unfinished or switched-off Connect account: JYT's Stripe takes the money, as the buyer is offered", async () => {
+      const s = await shop(w.shared, STRIPES)
+      const configs: any = getContainer().resolve("partner_payment_config")
+      const row = await connect(w.shared, { connect_account_id: null, connect_charges_enabled: false })
       expect(await lines(w.shared)).toEqual(["Stripe/jyt/live/"]) // no account id: never started
 
       await configs.updatePartnerPaymentConfigs({ id: row.id, connect_account_id: "acct_invented" })
       expect(await lines(w.shared)).toEqual(["Stripe/own/live/unfinished", "Stripe/jyt/live/"])
-      expect(await offered()).toEqual(["pp_stripe_stripe"])
+      expect(await offered(s)).toEqual(["pp_stripe_stripe"])
 
       await configs.updatePartnerPaymentConfigs({ id: row.id, connect_charges_enabled: true })
-      // Checkout asks the FIRST partner linked to the region, and a new region is
-      // linked to every partner. Buyers then still pay JYT's Stripe: the row says so.
-      expect(await lines(w.shared)).toEqual(["Stripe/own/live/not_at_checkout", "Stripe/jyt/live/"])
-      expect(await offered()).toEqual(["pp_stripe_stripe"])
-
-      const link: any = getContainer().resolve(ContainerRegistrationKeys.LINK)
-      for (const id of [w.seller.id, w.other.id]) {
-        await link.dismiss({ [PARTNER_MODULE]: { partner_id: id }, [Modules.REGION]: { region_id: s.region_id } })
-      }
       expect(await lines(w.shared)).toEqual(["Stripe/own/live/"])
-      expect(await offered()).toEqual(["pp_stripe-connect_stripe-connect"])
+      expect(await offered(s)).toEqual(["pp_stripe-connect_stripe-connect"])
+
+      await configs.updatePartnerPaymentConfigs({ id: row.id, is_active: false })
+      expect(await offered(s)).toEqual(["pp_stripe_stripe"])
+    })
+
+    it("one region, three partners: each shop's own answer, whatever the link order", async () => {
+      const mine = await shop(w.shared, STRIPES)
+      const second = { ...(await shop(w.other, STRIPES)), region_id: mine.region_id }
+      const plain = { ...(await shop(w.seller, STRIPES)), region_id: mine.region_id }
+      const link: any = getContainer().resolve(ContainerRegistrationKeys.LINK)
+      const at = (id: string) => ({ [PARTNER_MODULE]: { partner_id: id }, [Modules.REGION]: { region_id: mine.region_id } })
+      await connect(w.shared)
+      const account = async (s: { channel: string }) =>
+        (await resolvePartnerConnect(getContainer(), s.channel))?.connect_account_id ?? null
+
+      for (const order of [[w.shared, w.other, w.seller], [w.seller, w.other, w.shared]]) {
+        for (const p of order) await link.dismiss(at(p.id)).catch(() => undefined)
+        for (const p of order) await link.create(at(p.id))
+        expect(await offered(mine)).toEqual(["pp_stripe-connect_stripe-connect"])
+        expect(await offered(second)).toEqual(["pp_stripe_stripe"])
+        expect(await offered(plain)).toEqual(["pp_stripe_stripe"])
+      }
+      expect([await account(mine), await account(second), await account(plain)]).toEqual([`acct_invented_${w.shared.id}`, null, null])
+
+      await connect(w.other)
+      expect(await offered(second)).toEqual(["pp_stripe-connect_stripe-connect"])
+      expect(await account(second)).toBe(`acct_invented_${w.other.id}`)
+      expect(await account(mine)).toBe(`acct_invented_${w.shared.id}`)
+      // A key opened to two shops, or to none: no one account is right.
+      expect(await offered(mine, second)).toEqual(["pp_stripe_stripe"])
     })
 
     it("another partner's account never shows", async () => {
