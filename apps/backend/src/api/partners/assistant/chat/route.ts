@@ -72,6 +72,7 @@ import {
   formatPartnerIdentityBlock,
   resolvePartnerIdentity,
 } from "./identity-context"
+import { asProposed } from "../../../../lib/assistant-context/proposed"
 import { normaliseUiMessages } from "../../../../lib/assistant-messages"
 import { keepStreamAlive } from "../../../../lib/ai/stream-keepalive"
 import type { PartnerAssistantChatReq } from "./validators"
@@ -123,7 +124,7 @@ export const POST = async (
           (isSensitive(def) ? " [sensitive: requires user confirmation]" : "") +
           renderToolGuidance(def),
         inputSchema: jsonSchema(buildToolInputSchema(def)),
-        execute: async (input: any) => dispatchPartnerTool(ctx, def.name, input),
+        execute: async (input: any) => dispatchPartnerTool(ctx, def.name, asProposed(input)),
       }),
     ])
   )
@@ -292,7 +293,7 @@ export const POST = async (
   tools.run_plan = buildRunPlanTool({
     ctx,
     tools: enabled,
-    dispatch: (name, args) => dispatchPartnerTool(ctx, name, args),
+    dispatch: (name, args) => dispatchPartnerTool(ctx, name, asProposed(args)),
     resolveEntity,
   })
   activated.add("run_plan")
