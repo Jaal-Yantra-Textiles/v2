@@ -19,6 +19,8 @@ export type MakerEstimate = {
   response_id: string
   maker: { id: string; name: string | null }
   state: EstimateState
+  /** Why the maker turned the job down, when they did. */
+  turned_down_reason?: string | null
   verdict: InquiryVerdict | null
   quantity: number | null
   unit: string | null

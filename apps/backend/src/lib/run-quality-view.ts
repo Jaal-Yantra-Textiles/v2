@@ -1,6 +1,7 @@
 import { currencyOfRun } from "./work-orders/own-currency"
 import { readEstimateJob } from "../api/admin/estimate-jobs/lib/read-estimate-jobs"
 import { PAYMENT_SUBMISSIONS_MODULE } from "../modules/payment_submissions"
+import { FAILURE_REPORT_HOLD } from "../workflows/payment_submissions/lib/failure-report-hold"
 import { heldPayoutBlock } from "../workflows/payment_submissions/lib/run-retention"
 import { listRunQualityFailures } from "../workflows/production-runs/lib/run-quality-failures"
 import { readFailureReport } from "./producer-failure-report"
@@ -13,7 +14,7 @@ import { retrieveRunForMakerOrProducer } from "./producer-run-access"
  */
 
 export type RunPayHold = {
-  reason: "awaiting_quality_check" | "bill_not_paid" | "job_cancelled" | "quality_failure_open" | "held_until_not_reached"
+  reason: "awaiting_quality_check" | "bill_not_paid" | "job_cancelled" | "failure_report_open" | "quality_failure_open" | "held_until_not_reached"
   amount: number
   currency_code: string
   held_until: string | null
@@ -117,6 +118,8 @@ export async function readRunQuality(container: any, runId: string, partnerId: s
         }
       : null,
     pay_hold: payHold,
+    /** Producer only: their open report is what the maker's pay waits for. Never an amount. */
+    maker_pay_waits: viewer === "producer" && job?.payout_hold?.reason === FAILURE_REPORT_HOLD,
     /** Producer only: failed pieces found after passing the work (7 days). */
     report: viewer === "producer" && job ? await readFailureReport(container, run, failures) : null,
   }

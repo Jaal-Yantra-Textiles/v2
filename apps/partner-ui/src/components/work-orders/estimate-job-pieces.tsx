@@ -29,8 +29,9 @@ const placeName = (l: { id: string; name: string | null; city: string | null }) 
 const ownLocations = (s: RunSendTo) =>
   s.your_locations ?? s.your_location_ids.map((id) => ({ id, name: null, city: null }))
 
-/** JYT set it (a customer, or a warehouse that isn't theirs): shown, not theirs to change. */
+/** JYT set it: shown, not theirs to change. */
 const setByJyt = (s: RunSendTo) =>
+  s.set_by === "jyt" ||
   s.send_to_kind === "customer" ||
   (!!s.send_to_location_id && !s.your_location_ids.includes(s.send_to_location_id))
 
@@ -118,6 +119,11 @@ export const EstimateJobPieces = ({ makerRunId, cancelled }: { makerRunId: strin
 
       <div className="flex flex-col gap-y-2">
         <Fact label={t("partner.workOrders.pieces.goesTo")} value={where} />
+        {setByJyt(sendTo) ? (
+          <Text size="small" className="text-ui-fg-subtle" data-testid="set-by-jyt">
+            {t("partner.workOrders.pieces.lockedByJyt")}
+          </Text>
+        ) : null}
         <Fact
           label={t("partner.workOrders.pieces.insurance")}
           value={insurance.insure_in_transit ? t("partner.workOrders.pieces.on") : t("partner.workOrders.pieces.off")}

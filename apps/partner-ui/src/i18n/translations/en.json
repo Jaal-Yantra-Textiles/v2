@@ -4135,6 +4135,7 @@
       },
       "makerSwap": {
         "stalled": "No progress from the maker for {{days}} days. You can move this job to another maker.",
+        "declinedReason": "Their reason: {{reason}}",
         "declined": "The new maker turned the job down. Pick another maker and it goes to them straight away.",
         "sameRate": "The new maker takes the pieces still to make at the agreed {{rate}} a piece. The maker so far is paid for what they made, and you pay nothing more.",
         "sameRateNoFigure": "The new maker takes the pieces still to make at the agreed rate. The maker so far is paid for what they made, and you pay nothing more.",
@@ -4206,6 +4207,7 @@
         "insureLabel": "Insure the pieces on the way",
         "insureHint": "Only Delhivery can insure. While this is on, the maker can't book another courier.",
         "saved": "Delivery saved",
+        "setByJyt": "Set by JYT. Ask JYT to change it.",
         "setByProducer": "Set by the producer. Ask them if this needs to change.",
         "unnamedPlace": "Next location",
         "notMoved": "Nothing has been sent yet. When the pieces leave you, record where they went."
@@ -4225,9 +4227,11 @@
           "awaiting_quality_check": "It is released after the producer checks the work and pays the balance.",
           "bill_not_paid": "The work passed. It is released when the producer pays the balance.",
           "job_cancelled": "The job was cancelled, or the work did not pass its last check.",
+          "failure_report_open": "The producer reported failed pieces. It is released once you finish the rework, or JYT settles it.",
           "quality_failure_open": "Some pieces did not pass. It is released once they are redone and settled.",
           "held_until_not_reached": "It is held until {{date}} in case a quality problem shows up."
         },
+        "makerPayWaits": "The maker's pay waits until the rework is done, or JYT settles your report.",
         "piecesFailed_one": "{{count}} piece did not pass",
         "piecesFailed_other": "{{count}} pieces did not pass",
         "checkFailed": "Did not pass on {{date}}",
@@ -4264,7 +4268,7 @@
           "countError": "Enter a whole number from 1 to {{max}}.",
           "photos": "Photos (optional)",
           "removePhoto": "Remove {{name}}",
-          "next": "The maker is asked to redo them. JYT is told and settles it if they can't be fixed.",
+          "next": "The maker is asked to redo them, and their pay waits if they are not paid yet. JYT settles it if they can't be fixed.",
           "send": "Send report",
           "sent": "Report sent to the maker and JYT",
           "confirmTitle_one": "Report {{count}} failed piece?",
@@ -5568,6 +5572,7 @@
       "plan": {
         "heading": "Production plan",
         "text": "One stage for each maker's work.",
+        "turnedDownReason": "Turned the job down: {{reason}}",
         "ask": "Ask makers",
         "addStage": "Add a stage",
         "empty": "No stages yet. Ask makers to price the first one, for example stitching.",

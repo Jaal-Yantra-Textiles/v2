@@ -1091,7 +1091,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
   {
     name: "get_payment_submission",
     description:
-      "Get a single payment submission (payout) by id, with its lines, status and the partner it pays. `approval_check` says, for each inventory order it bills, the amount claimed, the amount allowed now and what is already paid, with `warnings` when the claim is over the limit or already paid. Tell the user about every warning before they approve.",
+      "Get a single payment submission (payout) by id, with its lines, status and the partner it pays. `approval_check` says, for each inventory order it bills, the amount claimed, the amount allowed now and what is already paid, with `warnings` when the claim is over the limit or already paid. Tell the user about every warning before they approve. `pay_hold`, when set, is why it cannot be approved yet (a producer's report of failed pieces is still open).",
     method: "GET",
     path: "/admin/payment-submissions/:id",
     pathParams: ["id"],

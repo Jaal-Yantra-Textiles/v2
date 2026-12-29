@@ -4,6 +4,7 @@ import { PAYMENT_SUBMISSIONS_MODULE } from "../../../../modules/payment_submissi
 import PaymentSubmissionsService from "../../../../modules/payment_submissions/service"
 import { deletePaymentSubmissionWorkflow } from "../../../../workflows/payment_submissions/delete-payment-submission"
 import { readApprovalCheck } from "../../../../workflows/payment_submissions/lib/approval-check"
+import { failureReportHoldFor } from "../../../../workflows/payment_submissions/lib/failure-report-hold"
 import {
   collectLineRefs,
   resolvePaymentEntities,
@@ -84,6 +85,8 @@ export const GET = async (req: MedusaRequest, res: MedusaResponse) => {
      * Null when it bills none.
      */
     approval_check: await readApprovalCheck(req.scope, id),
+    /** Why it cannot be approved yet, in one line: a producer's open report of failed pieces. */
+    pay_hold: await failureReportHoldFor(req.scope, submission as any),
   })
 }
 

@@ -2,9 +2,7 @@ import { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/
 import { MedusaError } from "@medusajs/framework/utils"
 import { PRODUCTION_RUNS_MODULE } from "../../../../../modules/production_runs"
 import type ProductionRunService from "../../../../../modules/production_runs/service"
-import { PRODUCTION_POLICY_MODULE } from "../../../../../modules/production_policy"
-import type ProductionPolicyService from "../../../../../modules/production_policy/service"
-import { reassignProductionRunWorkflow } from "../../../../../workflows/production-runs/reassign-production-run"
+import { DECLINE_REASON_LABELS, declineRun, NO_REASON_GIVEN, readDecline } from "../../../../../lib/decline-run"
 
 /**
  * POST /partners/production-runs/:id/decline
@@ -12,6 +10,10 @@ import { reassignProductionRunWorkflow } from "../../../../../workflows/producti
  * Lets a partner refuse a run they've been assigned before they've started
  * working on it. Intended for capacity/materials/scheduling conflicts
  * surfaced via the WhatsApp "Decline" button or the `decline` text command.
+ *
+ * Body: { reason, notes }. `reason` is one of DECLINE_REASONS; "other" needs
+ * `notes`. No `reason` at all is accepted for phone apps from before it was
+ * asked, and recorded as that.
  *
  * Guards:
  *   - Partner must own the run (partner_id match)
@@ -29,16 +31,6 @@ import { reassignProductionRunWorkflow } from "../../../../../workflows/producti
  *     `production_run.declined` (audit + existing decline listeners).
  */
 
-const ALLOWED_REASONS = ["capacity", "materials_unavailable", "scheduling_conflict", "other"] as const
-type DeclineReason = (typeof ALLOWED_REASONS)[number]
-
-const REASON_LABELS: Record<DeclineReason, string> = {
-  capacity: "No capacity / unavailable",
-  materials_unavailable: "Required materials unavailable",
-  scheduling_conflict: "Scheduling conflict",
-  other: "Other",
-}
-
 export async function POST(
   req: AuthenticatedMedusaRequest & { params: { id: string } },
   res: MedusaResponse
@@ -49,19 +41,7 @@ export async function POST(
   }
 
   const { id } = req.params
-  const body = ((req as any).validatedBody ?? req.body ?? {}) as {
-    reason?: string
-    notes?: string
-  }
-
-  const reason = (body.reason ?? "other") as DeclineReason
-  if (!ALLOWED_REASONS.includes(reason)) {
-    throw new MedusaError(
-      MedusaError.Types.INVALID_DATA,
-      `Invalid reason. Allowed: ${ALLOWED_REASONS.join(", ")}`
-    )
-  }
-  const notes = typeof body.notes === "string" ? body.notes.trim().slice(0, 500) : undefined
+  const decline = readDecline((req as any).validatedBody ?? req.body)
 
   const productionRunService: ProductionRunService = req.scope.resolve(PRODUCTION_RUNS_MODULE)
 
@@ -95,32 +75,11 @@ export async function POST(
   // Transition rules live in ProductionPolicyService: completed runs and
   // runs with started work can't be partner-declined (admin cancel is the
   // mid-flight path).
-  const productionPolicyService: ProductionPolicyService = req.scope.resolve(
-    PRODUCTION_POLICY_MODULE
-  )
-  await productionPolicyService.assertCanDecline(run)
-
-  // Compose a clear attribution string so admin feed / inspection tells
-  // the partner vs admin story at a glance.
-  const reasonLabel = REASON_LABELS[reason]
-  const composedReason = notes
-    ? `Declined by partner (${reasonLabel}): ${notes}`
-    : `Declined by partner (${reasonLabel})`
-
-  await reassignProductionRunWorkflow(req.scope).run({
-    input: {
-      production_run_id: id,
-      partner_id: partnerId,
-      source: "decline",
-      composed_reason: composedReason,
-      reason,
-      notes,
-    },
-  })
+  await declineRun(req.scope, run, partnerId, decline)
 
   const final = await productionRunService.retrieveProductionRun(id)
   return res.json({
     production_run: final,
-    message: `Production run declined (${reasonLabel}) — queued for reassignment`,
+    message: `Production run declined (${decline.reason ? DECLINE_REASON_LABELS[decline.reason] : NO_REASON_GIVEN}) — queued for reassignment`,
   })
 }

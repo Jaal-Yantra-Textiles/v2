@@ -295,9 +295,13 @@ export const GoodsTransferSection = ({ runId, isCompleted }: Props) => {
                     </Text>
                   )}
                   <Text size="xsmall" className="text-ui-fg-subtle">
-                    {runDetail?.metadata?.producer_partner_id && sendTo.kind === "location"
-                      ? t("partner.workOrders.pieces.setByProducer")
-                      : "Set by JYT. Ask JYT if this needs to change."}
+                    {t(
+                      runDetail?.metadata?.producer_partner_id &&
+                        sendTo.kind === "location" &&
+                        runDetail?.send_to_set_by !== "jyt"
+                        ? "partner.workOrders.pieces.setByProducer"
+                        : "partner.workOrders.pieces.setByJyt"
+                    )}
                   </Text>
                 </div>
               ) : (

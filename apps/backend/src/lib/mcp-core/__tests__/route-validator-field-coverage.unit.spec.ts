@@ -256,6 +256,7 @@ const NO_ROUTE_VALIDATOR = new Set<string>([
    * bind here — `partner-mcp-quotes.spec.ts` proves the tool reaches the route,
    * and `partner-quote-revoke.spec.ts` proves another partner's id 404s.
    */
+  "partner:decline_production_run",
   "partner:revoke_quote",
   /**
    * #2937 — the four stage writes (#2935 routes). Each handler `safeParse`s its

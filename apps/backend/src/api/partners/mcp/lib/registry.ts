@@ -1634,13 +1634,27 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
   },
   {
     name: "decline_production_run",
-    description: "Decline an assigned production run. Sensitive — the partner refuses the job.",
+    description:
+      "Turn down an assigned production run that has not been started. Ask the partner why first: a reason is required, and the producer (or JYT) reads it. Final. Sensitive.",
     method: "POST",
     path: "/partners/production-runs/:id/decline",
     pathParams: ["id"],
+    bodyParams: ["reason", "notes"],
     write: true,
     sensitive: true,
-    inputSchema: obj({ id: STR("Production-run id.") }, ["id"]),
+    inputSchema: obj(
+      {
+        id: STR("Production-run id."),
+        reason: {
+          type: "string",
+          enum: ["capacity", "materials_unavailable", "scheduling_conflict", "other"],
+          description:
+            "capacity: no time or people. materials_unavailable: can't get the material. scheduling_conflict: can't make the date. other: say it in notes.",
+        },
+        notes: STR("The partner's own words, up to 500 characters. Required for other. No links, phone numbers, emails or UPI ids."),
+      },
+      ["id", "reason"]
+    ),
   },
 
   // ===== Stages of a producer's quote job (#2935, tools #2937) ==============
@@ -6431,7 +6445,7 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
   },
   {
     name: "production_get_send_to",
-    description: "Dedicated store only. Where the maker will send the finished pieces, and your own warehouses on JYT. Read.",
+    description: "Dedicated store only. Where the maker will send the finished pieces, who set it (`set_by`), and your own warehouses on JYT. Read.",
     method: "GET",
     path: "/partners/production/runs/:runId/send-to",
     pathParams: ["runId"],
@@ -6440,7 +6454,7 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
   },
   {
     name: "production_set_send_to",
-    description: "Dedicated store only. Send the finished pieces to one of your own warehouses (null clears it). Write.",
+    description: "Dedicated store only. Send the finished pieces to one of your own warehouses (null clears it). Refused when JYT set the place (`set_by` is jyt): ask JYT to change it. Write.",
     method: "POST",
     path: "/partners/production/runs/:runId/send-to",
     pathParams: ["runId"],

@@ -4715,6 +4715,7 @@
       "send_to_kind",
       "send_to_location_id",
       "send_to_order_id",
+      "send_to_set_by",
       "short_close_reason",
       "short_closed_at",
       "short_closed_by",

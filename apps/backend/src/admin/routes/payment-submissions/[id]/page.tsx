@@ -315,6 +315,7 @@ const PaymentSubmissionDetailPage = () => {
   const {
     payment_submission: submission,
     approval_check: approvalCheck,
+    pay_hold: payHold,
     isPending: isLoading,
     isError,
     error,
@@ -421,6 +422,14 @@ const PaymentSubmissionDetailPage = () => {
               </div>
             )}
           </div>
+
+          {payHold ? (
+            <div className="px-6 py-4">
+              <Text size="small" className="text-ui-fg-subtle">
+                {payHold}
+              </Text>
+            </div>
+          ) : null}
 
           {/* Metadata Grid */}
           <div className="px-6 py-4">

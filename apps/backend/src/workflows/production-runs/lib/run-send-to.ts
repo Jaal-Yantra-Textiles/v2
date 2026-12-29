@@ -100,6 +100,22 @@ export function runSendToTarget(
   return null
 }
 
+/**
+ * PURE: who set the destination, or null when none is set. A run set before
+ * this was recorded is read from the place itself: a customer, or a warehouse
+ * that is not the producer's, can only have come from JYT.
+ */
+export function sendToSetBy(
+  run: (RunSendToColumns & { send_to_set_by?: string | null }) | null | undefined,
+  producerLocationIds: string[]
+): "jyt" | "producer" | null {
+  const target = runSendToTarget(run)
+  if (!target) return null
+  if (run?.send_to_set_by === "jyt" || target.kind === "customer") return "jyt"
+  if (run?.send_to_set_by === "producer") return "producer"
+  return producerLocationIds.includes(target.locationId) ? "producer" : "jyt"
+}
+
 export type TransferDestination =
   | { kind: "location"; locationId: string; source: "request" | "run" }
   | { kind: "customer"; orderId: string; source: "run" }

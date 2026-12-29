@@ -378,15 +378,17 @@ export async function startRunRework(container: any, failureId: string) {
 
   await pg.raw(`update run_quality_failure set rework_task_id = ?, updated_at = now() where id = ?`, [taskId, failureId])
 
+  const payWaits =
+    failure.metadata?.reported_by === "producer" ? " If this job is not paid yet, its pay waits until then." : ""
   await notifyMaker(container, {
     partner_id: failure.partner_id,
     run_id: failure.production_run_id,
     title: "Rework needed",
-    description: `${failure.quantity} piece(s) from your run did not pass the quality check: ${failure.reason}. Please rework them and mark the rework task done — reworked pieces cost you nothing.`,
+    description: `${failure.quantity} piece(s) from your run did not pass the quality check: ${failure.reason}. Please rework them and mark the rework task done — reworked pieces cost you nothing.${payWaits}`,
     key: `run_quality_failure:${failureId}:rework:${tries}`,
     whatsapp:
       `${failure.quantity} piece(s) from your finished run did not pass the quality check (${failure.reason}). ` +
-      `Please rework them and mark the rework task done in the app — reworked pieces cost you nothing.`,
+      `Please rework them and mark the rework task done in the app — reworked pieces cost you nothing.${payWaits}`,
   })
   return { task_id: taskId, tries }
 }

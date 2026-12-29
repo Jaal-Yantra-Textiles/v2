@@ -15548,6 +15548,9 @@
                 "stalled": {
                   "type": "string"
                 },
+                "declinedReason": {
+                  "type": "string"
+                },
                 "declined": {
                   "type": "string"
                 },
@@ -15587,6 +15590,7 @@
               },
               "required": [
                 "stalled",
+                "declinedReason",
                 "declined",
                 "sameRate",
                 "sameRateNoFigure",
@@ -15778,6 +15782,9 @@
                 "saved": {
                   "type": "string"
                 },
+                "setByJyt": {
+                  "type": "string"
+                },
                 "setByProducer": {
                   "type": "string"
                 },
@@ -15835,6 +15842,7 @@
                 "insureLabel",
                 "insureHint",
                 "saved",
+                "setByJyt",
                 "setByProducer",
                 "unnamedPlace",
                 "notMoved"
@@ -15886,6 +15894,9 @@
                     "job_cancelled": {
                       "type": "string"
                     },
+                    "failure_report_open": {
+                      "type": "string"
+                    },
                     "quality_failure_open": {
                       "type": "string"
                     },
@@ -15897,10 +15908,14 @@
                     "awaiting_quality_check",
                     "bill_not_paid",
                     "job_cancelled",
+                    "failure_report_open",
                     "quality_failure_open",
                     "held_until_not_reached"
                   ],
                   "additionalProperties": false
+                },
+                "makerPayWaits": {
+                  "type": "string"
                 },
                 "piecesFailed_one": {
                   "type": "string"
@@ -16070,6 +16085,7 @@
                 "held",
                 "notPaid",
                 "holdReason",
+                "makerPayWaits",
                 "piecesFailed_one",
                 "piecesFailed_other",
                 "checkFailed",
@@ -21189,6 +21205,9 @@
                 "text": {
                   "type": "string"
                 },
+                "turnedDownReason": {
+                  "type": "string"
+                },
                 "ask": {
                   "type": "string"
                 },
@@ -21317,6 +21336,7 @@
               "required": [
                 "heading",
                 "text",
+                "turnedDownReason",
                 "ask",
                 "addStage",
                 "empty",

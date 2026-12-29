@@ -574,6 +574,8 @@ export const usePayableInventoryOrders = (
 export type PaymentSubmissionDetailResponse = {
   payment_submission: PaymentSubmission
   approval_check: ApprovalCheck | null
+  /** Why it cannot be approved yet, in one line. */
+  pay_hold?: string | null
 }
 
 export const usePaymentSubmission = (
