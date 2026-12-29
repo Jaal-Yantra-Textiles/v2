@@ -64,6 +64,8 @@ export type EstimateBill = {
   rework_task_id: string | null
   reworks_used: number
   reworks_allowed: number
+  /** The steps picked for this job; null = JYT's own. Absent on older servers. */
+  task_template_ids?: string[] | null
   pay_link: string | null
 }
 
@@ -150,6 +152,14 @@ export const useCreateEstimateRequestBatch = (
       await queryClient.invalidateQueries({ queryKey: partnerEstimateRequestsQueryKeys.lists() })
       options?.onSuccess?.(...args)
     },
+  })
+
+/** Add what a sent request left out. Refused once a maker has answered. */
+export const useAmendEstimateRequest = (designId: string, requestId: string) =>
+  useMutation<{ request: { id: string }; notified: number }, FetchError, Record<string, unknown>>({
+    mutationFn: async (body) =>
+      await sdk.client.fetch(`/partners/designs/${designId}/estimate-requests/${requestId}`, { method: "POST", body }),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: partnerEstimateRequestsQueryKeys.lists() }),
   })
 
 export type AcceptEstimateResult = {

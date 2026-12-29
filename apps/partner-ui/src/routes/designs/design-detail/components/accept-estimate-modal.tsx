@@ -1,10 +1,12 @@
 import { Button, FocusModal, Heading, Text } from "@medusajs/ui"
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 import { RunStepsPicker } from "../../../../components/work-orders/run-steps-picker"
+import { usePartnerTaskTemplates } from "../../../../hooks/api/partner-task-templates"
 import type { MakerEstimate } from "../../../../hooks/api/partner-estimate-requests"
 import { money } from "../../../../lib/payment-submission-money"
+import { resolveRunSteps } from "../../../../lib/run-steps"
 
 /** Whole-unit half of the total, never under 1: the same deposit the bill asks for. */
 const depositOf = (total: number | null) => Math.max(1, Math.round(Math.round(Number(total)) / 2))
@@ -13,18 +15,33 @@ const depositOf = (total: number | null) => Math.max(1, Math.round(Math.round(Nu
 export const AcceptEstimateModal = ({
   estimate,
   technique,
+  lastSteps,
   isPending,
   onAccept,
   onClose,
 }: {
   estimate: MakerEstimate
   technique: string
+  /** The steps picked for this kind of work on the design before; the job starts from them. */
+  lastSteps?: string[] | null
   isPending: boolean
   onAccept: (steps: string[] | null) => void
   onClose: () => void
 }) => {
   const { t } = useTranslation()
   const [steps, setSteps] = useState<string[] | null>(null)
+  const { data: templates } = usePartnerTaskTemplates(technique)
+  const [reused, setReused] = useState(false)
+  useEffect(() => {
+    if (!templates || !lastSteps?.length) return
+    // Steps removed since are left out; with none left, JYT's own apply.
+    const kept = resolveRunSteps(templates.task_templates, templates.default_ids ?? [], lastSteps).steps.map((x) => x.id)
+    if (!kept.length) return
+    setSteps((now) => now ?? kept)
+    setReused(true)
+    // Once, when the steps arrive: later edits are the producer's.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [!!templates])
   const name = estimate.maker.name ?? t("partner.designs.acceptEstimate.aMaker")
   const facts: Array<[string, string]> = [
     [t("partner.designs.acceptEstimate.total"), money(estimate.total, estimate.currency_code)],
@@ -68,7 +85,14 @@ export const AcceptEstimateModal = ({
                 </div>
               ))}
             </div>
-            <RunStepsPicker technique={technique} value={steps} onChange={setSteps} />
+            <div className="flex flex-col gap-y-2">
+              <RunStepsPicker technique={technique} value={steps} onChange={setSteps} />
+              {reused ? (
+                <Text size="small" className="text-ui-fg-subtle">
+                  {t("partner.designs.acceptEstimate.sameSteps")}
+                </Text>
+              ) : null}
+            </div>
           </div>
         </FocusModal.Body>
         <FocusModal.Footer>

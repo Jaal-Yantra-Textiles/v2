@@ -167,3 +167,99 @@ export const toBatchPayload = (stages: StageDraft[], afterRequestId?: string | n
       : { after_stage: s.waitsForPrevious ? i - 1 : null }),
   })),
 })
+
+type EarlierRequest = {
+  id: string
+  after_request_id: string | null
+  facets: {
+    technique: string
+    quantity: number
+    size?: string | null
+    material?: string | null
+    complexity?: "simple" | "moderate" | "complex" | null
+    finishes?: string[] | null
+    style_text?: string | null
+  }
+  note: string | null
+  reference_media_ids: string[]
+  estimates: Array<{
+    state: string
+    maker: { id: string; name: string | null }
+    job?: { producer_run_id: string | null } | null
+  }>
+}
+
+/**
+ * "Order again": the stages of an earlier order as new drafts, with the maker
+ * who made them. Nothing of the old price is carried; the maker prices it
+ * afresh. `rounds` are the design's orders with their stages in order; `from`
+ * is a producer's run (that one stage) or a request (its whole order).
+ */
+export const againStages = (rounds: EarlierRequest[][], from: string, designPhotoIds: string[]): StageDraft[] | null => {
+  const taken = (r: EarlierRequest) => r.estimates.find((e) => e.state === "accepted")
+  const all = rounds.flat()
+  const job = all.find((r) => taken(r)?.job?.producer_run_id === from)
+  const source = job ? [job] : rounds.find((round) => round.some((r) => r.id === from))
+  if (!source?.length) return null
+  const own = new Set(designPhotoIds)
+  return source.slice(0, MAX_STAGES).map((r, i): StageDraft => {
+    const maker = taken(r)?.maker
+    const photos = r.reference_media_ids.filter((id) => own.has(id))
+    return {
+      technique: r.facets.technique,
+      quantity: String(r.facets.quantity),
+      size: r.facets.size ?? "",
+      material: r.facets.material ?? "",
+      complexity: r.facets.complexity ?? "",
+      finishes: (r.facets.finishes ?? []).join(", "),
+      style: r.facets.style_text ?? "",
+      note: r.note ?? "",
+      makers: maker ? [{ id: maker.id, name: maker.name ?? maker.id }] : [],
+      // Photos taken off the design since are refused by the server.
+      photoIds: (photos.length ? photos : designPhotoIds).slice(0, MAX_PHOTOS_PER_STAGE),
+      waitsForPrevious: i > 0 && r.after_request_id === source[i - 1].id,
+    }
+  })
+}
+
+/** The steps picked last time for this kind of work on the design, newest first. Null = JYT's own. */
+export const lastSteps = (
+  requests: Array<{
+    created_at: string
+    facets: { technique: string }
+    estimates: Array<{ state: string; job?: unknown; bill?: { task_template_ids?: string[] | null } | null }>
+  }>,
+  technique: string
+): string[] | null => {
+  const newest = [...requests].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))
+  for (const r of newest) {
+    if (r.facets.technique !== technique) continue
+    const e = r.estimates.find((x) => x.state === "accepted" && !!x.job)
+    if (e) return e.bill?.task_template_ids?.length ? e.bill.task_template_ids : null
+  }
+  return null
+}
+
+export type AskFields = Pick<StageDraft, "size" | "material" | "complexity" | "finishes" | "style" | "note" | "photoIds">
+
+/** Only what changed, the way the server takes it: null clears, left out stays. Null when nothing did. */
+export const askPatch = (before: AskFields, after: AskFields) => {
+  const text = (v: string) => v.trim() || null
+  const list = (v: string) => v.split(",").map((f) => f.trim()).filter(Boolean)
+  const patch: Record<string, unknown> = {}
+  const put = (key: string, a: unknown, b: unknown) => {
+    if (JSON.stringify(a) !== JSON.stringify(b)) patch[key] = b
+  }
+  put("size", text(before.size), text(after.size))
+  put("material", text(before.material), text(after.material))
+  put("complexity", before.complexity || null, after.complexity || null)
+  put("finishes", list(before.finishes), list(after.finishes))
+  put("style_text", text(before.style), text(after.style))
+  put("note", text(before.note), text(after.note))
+  put("reference_media_ids", before.photoIds, after.photoIds)
+  return Object.keys(patch).length ? patch : null
+}
+
+/** An ask can be changed until the first maker answers it. */
+export const canChangeAsk = (r: { status: string; estimates: Array<{ submitted_at: string | null; state: string }> }) =>
+  r.status === "open" && r.estimates.length > 0 && r.estimates.every((e) => !e.submitted_at && e.state === "awaiting")

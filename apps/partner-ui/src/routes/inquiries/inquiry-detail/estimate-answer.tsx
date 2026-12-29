@@ -1,6 +1,9 @@
 import { Badge, Button, Heading, Input, Label, Text, Textarea, clx, toast } from "@medusajs/ui"
 import { useEffect, useState } from "react"
+import { useTranslation } from "react-i18next"
 
+import { InfoLayer } from "../../../components/common/info-layer"
+import { PhotoStrip } from "../../../components/common/photo-strip"
 import { RouteFocusModal } from "../../../components/modals"
 import {
   InquiryVerdict,
@@ -24,6 +27,7 @@ const VERDICTS: { value: InquiryVerdict; label: string }[] = [
 ]
 
 export const EstimateAnswer = ({ detail }: { detail: PartnerInquiryDetail }) => {
+  const { t } = useTranslation()
   const { inquiry, design, response } = detail
   const f = inquiry.facets!
   const card = response.prefill ?? null
@@ -75,6 +79,11 @@ export const EstimateAnswer = ({ detail }: { detail: PartnerInquiryDetail }) => 
     }
   }
 
+  // The photos the producer picked for this ask; the design's own picture otherwise.
+  const photos = (inquiry.reference_media ?? []).filter((m) => !!m?.url)
+  const words = [f.style_text, inquiry.brief_note].filter(Boolean).join("\n\n")
+  const long = words.length > 160
+
   const facts = [
     ["Technique", f.technique.replace(/_/g, " ")],
     ["Quantity", `${f.quantity} pieces`],
@@ -106,7 +115,11 @@ export const EstimateAnswer = ({ detail }: { detail: PartnerInquiryDetail }) => 
             </Text>
           </div>
 
-          {design?.thumbnail_url && <img src={design.thumbnail_url} alt="" className="max-h-56 w-full rounded-lg object-cover" />}
+          {photos.length ? (
+            <PhotoStrip photos={photos} />
+          ) : design?.thumbnail_url ? (
+            <img src={design.thumbnail_url} alt="" className="max-h-56 w-full rounded-lg object-cover" />
+          ) : null}
 
           <div className="grid grid-cols-2 gap-3 rounded-lg border p-4">
             {facts.map(([k, v]) => (
@@ -115,18 +128,28 @@ export const EstimateAnswer = ({ detail }: { detail: PartnerInquiryDetail }) => 
                 <Text size="small">{v}</Text>
               </div>
             ))}
-            {f.style_text && (
+            {words ? (
               <div className="col-span-2">
-                <Text size="xsmall" className="text-ui-fg-subtle">The look</Text>
-                <Text size="small">{f.style_text}</Text>
+                <Text size="xsmall" className="text-ui-fg-subtle">{t("partner.designs.answer.words")}</Text>
+                <Text size="small" className={long ? "line-clamp-2" : "whitespace-pre-line"}>{words}</Text>
+                {long ? (
+                  <InfoLayer id="whole-ask" link={t("partner.designs.answer.readAll")} title={design?.name ?? t("partner.designs.answer.words")}>
+                    {f.style_text ? (
+                      <div>
+                        <Text size="small" leading="compact" weight="plus">{t("partner.designs.answer.look")}</Text>
+                        <Text size="small" className="text-ui-fg-subtle mt-1 whitespace-pre-line break-words">{f.style_text}</Text>
+                      </div>
+                    ) : null}
+                    {inquiry.brief_note ? (
+                      <div>
+                        <Text size="small" leading="compact" weight="plus">{t("partner.designs.answer.note")}</Text>
+                        <Text size="small" className="text-ui-fg-subtle mt-1 whitespace-pre-line break-words">{inquiry.brief_note}</Text>
+                      </div>
+                    ) : null}
+                  </InfoLayer>
+                ) : null}
               </div>
-            )}
-            {inquiry.brief_note && (
-              <div className="col-span-2">
-                <Text size="xsmall" className="text-ui-fg-subtle">Note</Text>
-                <Text size="small">{inquiry.brief_note}</Text>
-              </div>
-            )}
+            ) : null}
           </div>
 
           <div className="flex flex-wrap gap-2">

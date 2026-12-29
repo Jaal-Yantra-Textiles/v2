@@ -240,3 +240,14 @@ export const useReceiveIncomingJytMaterial = (
       options?.onSuccess?.(data, variables, onMutateResult, context)
     },
   })
+
+/** Who gets the fabric. Set once: a change of maker is arranged by JYT. */
+export const useSetJytMaterialMaker = (designId: string) =>
+  useMutation<{ materials: JytMaterialLine[] }, FetchError, { line_id: string; maker_partner_id: string }>({
+    mutationFn: async ({ line_id, maker_partner_id }) =>
+      await sdk.client.fetch(`/partners/designs/${designId}/jyt-materials/${line_id}/maker`, {
+        method: "POST",
+        body: { maker_partner_id },
+      }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: jytMaterialsQueryKeys.all }),
+  })

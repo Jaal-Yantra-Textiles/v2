@@ -1,5 +1,6 @@
-import { Badge, Button, Checkbox, Input, Label, Select, Text, toast, usePrompt } from "@medusajs/ui"
-import { useState } from "react"
+import { Badge, Button, Checkbox, Drawer, Input, Label, Select, Text, Textarea, toast } from "@medusajs/ui"
+import { useState, type ReactNode } from "react"
+import { useTranslation } from "react-i18next"
 
 import { PartnerDesignInventoryItem } from "../../hooks/api/partner-design-inventory"
 import {
@@ -8,9 +9,10 @@ import {
   useMaterialHandoff,
   useRunStage,
   useStageHandover,
-  useStageReceive,
-  useStageReceiveMaterial,
 } from "../../hooks/api/partner-run-stages"
+import { extractErrorMessage } from "../../lib/extract-error-message"
+import { receiptNote, shortBy } from "../../lib/stage-count"
+import { CountInDrawer } from "./count-in-drawer"
 
 /**
  * #2935 — one stage of a producer's job (stitching, then embroidery).
@@ -47,6 +49,20 @@ const WAIT: Record<string, string> = {
 }
 
 const isLive = (t: StageTransfer) => t.status === "draft" || t.status === "in_transit"
+
+/** Less arrived than was sent: how much, and what the workshop wrote about it. */
+const ShortLine = ({ t: x }: { t: StageTransfer }) => {
+  const { t } = useTranslation()
+  const missing = x.status === "delivered" && x.received_quantity != null ? shortBy(x.received_quantity, x.quantity) : 0
+  if (!missing) return null
+  const note = receiptNote(x.notes)
+  return (
+    <Text size="xsmall" className="text-ui-fg-error">
+      {t("partner.workOrders.stage.short", { missing, sent: x.quantity })}
+      {note ? `: ${note}` : ""}
+    </Text>
+  )
+}
 
 const TransferLine = ({
   t,
@@ -86,156 +102,210 @@ const TransferLine = ({
           </Text>
         )
       )}
+      <ShortLine t={t} />
     </div>
     {action}
   </div>
 )
 
-const CarrierSelect = ({ value, onChange }: { value: string; onChange: (v: string) => void }) => (
-  <Select value={value} onValueChange={onChange}>
-    <Select.Trigger>
-      <Select.Value />
-    </Select.Trigger>
-    <Select.Content>
-      {CARRIERS.map((c) => (
-        <Select.Item key={c.value} value={c.value}>
-          {c.label}
-        </Select.Item>
-      ))}
-    </Select.Content>
-  </Select>
-)
+const CarrierSelect = ({ id, value, onChange }: { id: string; value: string; onChange: (v: string) => void }) => {
+  const { t } = useTranslation()
+  return (
+    <div className="flex flex-col gap-y-2">
+      <Label size="small" weight="plus" htmlFor={id}>
+        {t("partner.workOrders.stage.courier")}
+      </Label>
+      <Select value={value} onValueChange={onChange}>
+        <Select.Trigger id={id}>
+          <Select.Value />
+        </Select.Trigger>
+        <Select.Content>
+          {CARRIERS.map((c) => (
+            <Select.Item key={c.value} value={c.value}>
+              {c.label}
+            </Select.Item>
+          ))}
+        </Select.Content>
+      </Select>
+    </div>
+  )
+}
 
-const SendPiecesForm = ({ stage, onDone }: { stage: RunStage; onDone: () => void }) => {
+/** Both sends are the same drawer: a few fields, Cancel and one action. */
+const SideForm = ({
+  title,
+  text,
+  action,
+  disabled,
+  isPending,
+  onSend,
+  onClose,
+  children,
+}: {
+  title: string
+  text: string
+  action: string
+  disabled?: boolean
+  isPending: boolean
+  onSend: () => void
+  onClose: () => void
+  children: ReactNode
+}) => {
+  const { t } = useTranslation()
+  return (
+    <Drawer open onOpenChange={(open) => !open && onClose()}>
+      <Drawer.Content>
+        <Drawer.Header>
+          <Drawer.Title>{title}</Drawer.Title>
+          <Drawer.Description className="txt-small text-ui-fg-subtle">{text}</Drawer.Description>
+        </Drawer.Header>
+        <Drawer.Body className="flex flex-1 flex-col gap-y-6 overflow-y-auto">{children}</Drawer.Body>
+        <Drawer.Footer>
+          <Button size="small" variant="secondary" onClick={onClose}>
+            {t("actions.cancel")}
+          </Button>
+          <Button size="small" disabled={disabled} isLoading={isPending} onClick={onSend}>
+            {action}
+          </Button>
+        </Drawer.Footer>
+      </Drawer.Content>
+    </Drawer>
+  )
+}
+
+const SendPiecesDrawer = ({ stage, onClose }: { stage: RunStage; onClose: () => void }) => {
+  const { t } = useTranslation()
   const [carrier, setCarrier] = useState<string>(NO_CARRIER)
   const [weight, setWeight] = useState("")
   const [notes, setNotes] = useState("")
   const next = stage.next_stages[0]
   const { mutateAsync, isPending } = useStageHandover(stage.run_id)
   const send = async () => {
-    await mutateAsync(
-      {
+    try {
+      const r = await mutateAsync({
         to_run_id: next?.run_id,
         carrier: carrierValue(carrier),
         weight_grams: weight ? Number(weight) : undefined,
         notes: notes.trim() || undefined,
-      },
-      {
-        onSuccess: (r) => {
-          toast.success(r.handover?.awb ? `Courier booked · AWB ${r.handover.awb}` : "Recorded: pieces sent")
-          onDone()
-        },
-        onError: (e) => toast.error(e.message),
-      }
-    )
+      })
+      toast.success(r.handover?.awb ? `Courier booked · AWB ${r.handover.awb}` : "Recorded: pieces sent")
+      onClose()
+    } catch (e) {
+      toast.error(extractErrorMessage(e))
+    }
   }
   return (
-    <div className="bg-ui-bg-subtle flex flex-col gap-y-2 rounded-md p-3">
-      <Text size="small" weight="plus">
-        Send the pieces to {next?.maker.name ?? "the next maker"}
-      </Text>
-      <Text size="xsmall" className="text-ui-fg-subtle">
-        We address it to their workshop. A courier is booked on JYT's account.
-      </Text>
-      <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
-        <div className="flex flex-col gap-y-1">
-          <Label size="xsmall">Courier</Label>
-          <CarrierSelect value={carrier} onChange={setCarrier} />
+    <SideForm
+      title={t("partner.workOrders.stage.sendPiecesTitle", {
+        name: next?.maker.name ?? t("partner.workOrders.stage.nextMaker"),
+      })}
+      text={t("partner.workOrders.stage.sendPiecesText")}
+      action={t("partner.workOrders.stage.sendPieces")}
+      isPending={isPending}
+      onSend={() => void send()}
+      onClose={onClose}
+    >
+      <CarrierSelect id="pieces-courier" value={carrier} onChange={setCarrier} />
+      {carrierValue(carrier) ? (
+        <div className="flex flex-col gap-y-2">
+          <Label size="small" weight="plus" htmlFor="pieces-weight">
+            {t("partner.workOrders.stage.weight")}
+          </Label>
+          <Input
+            id="pieces-weight"
+            type="number"
+            min={1}
+            value={weight}
+            onChange={(e) => setWeight(e.target.value)}
+            placeholder="500"
+          />
         </div>
-        <div className="flex flex-col gap-y-1">
-          <Label size="xsmall">Parcel weight (grams)</Label>
-          <Input type="number" min={1} value={weight} onChange={(e) => setWeight(e.target.value)} placeholder="500" />
-        </div>
+      ) : null}
+      <div className="flex flex-col gap-y-2">
+        <Label size="small" weight="plus" htmlFor="pieces-note">
+          {t("partner.workOrders.stage.noteNext")}
+        </Label>
+        <Textarea id="pieces-note" rows={3} maxLength={1000} value={notes} onChange={(e) => setNotes(e.target.value)} />
       </div>
-      <Input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Note for the next maker (optional)" />
-      <div className="flex justify-end gap-x-2">
-        <Button size="small" variant="secondary" onClick={onDone}>
-          Cancel
-        </Button>
-        <Button size="small" isLoading={isPending} onClick={send}>
-          Send pieces
-        </Button>
-      </div>
-    </div>
+    </SideForm>
   )
 }
 
-const LendMaterialForm = ({
+const LendMaterialDrawer = ({
   designId,
   runId,
   materials,
-  onDone,
+  onClose,
 }: {
   designId: string
   runId: string
   materials: PartnerDesignInventoryItem[]
-  onDone: () => void
+  onClose: () => void
 }) => {
+  const { t } = useTranslation()
   const [itemId, setItemId] = useState(materials[0]?.inventory_item_id ?? "")
   const [qty, setQty] = useState("")
   const [carrier, setCarrier] = useState<string>(NO_CARRIER)
   const [leftovers, setLeftovers] = useState(true)
   const { mutateAsync, isPending } = useMaterialHandoff(designId)
+  const quantity = Number(qty)
   const send = async () => {
-    const quantity = Number(qty)
-    if (!itemId || !(quantity > 0)) return toast.error("Choose a material and how much to send")
-    await mutateAsync(
-      { run_id: runId, inventory_item_id: itemId, quantity, carrier: carrierValue(carrier), return_leftovers: leftovers },
-      {
-        onSuccess: (r) => {
-          if (r.courier_error) toast.warning(`Material recorded, but the courier was not booked: ${r.courier_error}`)
-          else toast.success(r.courier?.awb ? `Courier booked · AWB ${r.courier.awb}` : "Recorded: material sent")
-          onDone()
-        },
-        onError: (e) => toast.error(e.message),
-      }
-    )
+    try {
+      const r = await mutateAsync({
+        run_id: runId,
+        inventory_item_id: itemId,
+        quantity,
+        carrier: carrierValue(carrier),
+        return_leftovers: leftovers,
+      })
+      if (r.courier_error) toast.warning(`Material recorded, but the courier was not booked: ${r.courier_error}`)
+      else toast.success(r.courier?.awb ? `Courier booked · AWB ${r.courier.awb}` : "Recorded: material sent")
+      onClose()
+    } catch (e) {
+      toast.error(extractErrorMessage(e))
+    }
   }
   return (
-    <div className="bg-ui-bg-subtle flex flex-col gap-y-2 rounded-md p-3">
-      <Text size="small" weight="plus">
-        Send material to this maker
-      </Text>
-      <div className="grid grid-cols-1 gap-2 md:grid-cols-3">
-        <div className="flex flex-col gap-y-1">
-          <Label size="xsmall">Material</Label>
-          <Select value={itemId} onValueChange={setItemId}>
-            <Select.Trigger>
-              <Select.Value placeholder="Choose" />
-            </Select.Trigger>
-            <Select.Content>
-              {materials.map((m) => (
-                <Select.Item key={m.inventory_item_id} value={m.inventory_item_id}>
-                  {m.inventory_item?.title ?? m.inventory_item?.sku ?? m.inventory_item_id}
-                </Select.Item>
-              ))}
-            </Select.Content>
-          </Select>
-        </div>
-        <div className="flex flex-col gap-y-1">
-          <Label size="xsmall">Quantity</Label>
-          <Input type="number" min={0} step="0.1" value={qty} onChange={(e) => setQty(e.target.value)} />
-        </div>
-        <div className="flex flex-col gap-y-1">
-          <Label size="xsmall">Courier</Label>
-          <CarrierSelect value={carrier} onChange={setCarrier} />
-        </div>
+    <SideForm
+      title={t("partner.workOrders.stage.sendMaterialTitle")}
+      text={t("partner.workOrders.stage.sendMaterialText")}
+      action={t("partner.workOrders.stage.sendMaterial")}
+      disabled={!itemId || !(quantity > 0)}
+      isPending={isPending}
+      onSend={() => void send()}
+      onClose={onClose}
+    >
+      <div className="flex flex-col gap-y-2">
+        <Label size="small" weight="plus" htmlFor="lend-material">
+          {t("partner.workOrders.stage.material")}
+        </Label>
+        <Select value={itemId} onValueChange={setItemId}>
+          <Select.Trigger id="lend-material">
+            <Select.Value />
+          </Select.Trigger>
+          <Select.Content>
+            {materials.map((m) => (
+              <Select.Item key={m.inventory_item_id} value={m.inventory_item_id}>
+                {m.inventory_item?.title ?? m.inventory_item?.sku ?? m.inventory_item_id}
+              </Select.Item>
+            ))}
+          </Select.Content>
+        </Select>
       </div>
+      <div className="flex flex-col gap-y-2">
+        <Label size="small" weight="plus" htmlFor="lend-quantity">
+          {t("partner.workOrders.stage.quantity")}
+        </Label>
+        <Input id="lend-quantity" type="number" min={0} step="any" value={qty} onChange={(e) => setQty(e.target.value)} />
+      </div>
+      <CarrierSelect id="lend-courier" value={carrier} onChange={setCarrier} />
       <div className="flex items-center gap-x-2">
         <Checkbox id={`leftovers-${runId}`} checked={leftovers} onCheckedChange={(v) => setLeftovers(v === true)} />
-        <Label htmlFor={`leftovers-${runId}`} size="xsmall">
-          Bring back what the maker does not use
+        <Label htmlFor={`leftovers-${runId}`} size="small">
+          {t("partner.workOrders.stage.leftovers")}
         </Label>
       </div>
-      <div className="flex justify-end gap-x-2">
-        <Button size="small" variant="secondary" onClick={onDone}>
-          Cancel
-        </Button>
-        <Button size="small" isLoading={isPending} onClick={send}>
-          Send material
-        </Button>
-      </div>
-    </div>
+    </SideForm>
   )
 }
 
@@ -250,10 +320,9 @@ export const RunStagePanel = ({
   materials?: PartnerDesignInventoryItem[]
 }) => {
   const { stage, isPending } = useRunStage(runId)
-  const receive = useStageReceive(runId)
-  const receiveMaterial = useStageReceiveMaterial(runId)
-  const prompt = usePrompt()
-  const [form, setForm] = useState<"send" | "lend" | null>(null)
+  const { t } = useTranslation()
+  const [open, setOpen] = useState<"send" | "lend" | null>(null)
+  const [counting, setCounting] = useState<{ kind: "pieces" | "material"; transfer: StageTransfer } | null>(null)
 
   if (isPending || !stage) return null
 
@@ -266,38 +335,6 @@ export const RunStagePanel = ({
     !!designId &&
     !!materials?.length &&
     ["approved", "sent_to_partner", "in_progress"].includes(stage.status)
-
-  const onReceive = async (t: StageTransfer) => {
-    const ok = await prompt({
-      title: "Did the pieces arrive?",
-      description: `Confirm ${t.quantity} piece${t.quantity === 1 ? "" : "s"} reached the workshop. If the earlier stage is finished, this job starts.`,
-      confirmText: "Yes, received",
-      cancelText: "Not yet",
-    })
-    if (!ok) return
-    await receive.mutateAsync(
-      { transfer_id: t.id },
-      {
-        onSuccess: (r) =>
-          toast.success(r.release?.result === "dispatched" ? "Received. The job can start now" : "Received"),
-        onError: (e) => toast.error(e.message),
-      }
-    )
-  }
-
-  const onReceiveMaterial = async (t: StageTransfer) => {
-    const ok = await prompt({
-      title: "Count the material in?",
-      description: `Confirm ${t.quantity} arrived. It moves to the maker's workshop for this job.`,
-      confirmText: "Yes, received",
-      cancelText: "Not yet",
-    })
-    if (!ok) return
-    await receiveMaterial.mutateAsync(
-      { transfer_id: t.id },
-      { onSuccess: () => toast.success("Material counted in"), onError: (e) => toast.error(e.message) }
-    )
-  }
 
   const hasAnything =
     stage.waiting ||
@@ -317,63 +354,66 @@ export const RunStagePanel = ({
           </Text>
         ))}
 
-      {stage.materials_incoming.map((t) => (
+      {stage.materials_incoming.map((x) => (
         <TransferLine
-          key={t.id}
-          t={t}
+          key={x.id}
+          t={x}
           label="Material"
           action={
-            isLive(t) && (
-              <Button size="small" variant="secondary" isLoading={receiveMaterial.isPending} onClick={() => onReceiveMaterial(t)}>
-                Material received
+            isLive(x) && (
+              <Button size="small" variant="secondary" onClick={() => setCounting({ kind: "material", transfer: x })}>
+                {t("partner.workOrders.countIn.confirm")}
               </Button>
             )
           }
         />
       ))}
 
-      {stage.incoming.map((t) => (
+      {stage.incoming.map((x) => (
         <TransferLine
-          key={t.id}
-          t={t}
+          key={x.id}
+          t={x}
           label="Pieces coming in"
           action={
-            isLive(t) && (
-              <Button size="small" variant="secondary" isLoading={receive.isPending} onClick={() => onReceive(t)}>
-                Pieces received
+            isLive(x) && (
+              <Button size="small" variant="secondary" onClick={() => setCounting({ kind: "pieces", transfer: x })}>
+                {t("partner.workOrders.countIn.confirm")}
               </Button>
             )
           }
         />
       ))}
 
-      {stage.outgoing.map((t) => (
+      {stage.outgoing.map((x) => (
         <TransferLine
-          key={t.id}
-          t={t}
+          key={x.id}
+          t={x}
           label={`Pieces sent to ${stage.next_stages[0]?.maker.name ?? "the next stage"}`}
         />
       ))}
 
-      {form === "send" && <SendPiecesForm stage={stage} onDone={() => setForm(null)} />}
-      {form === "lend" && designId && materials && (
-        <LendMaterialForm designId={designId} runId={runId} materials={materials} onDone={() => setForm(null)} />
-      )}
-
-      {!form && (canSend || canLend) && (
+      {(canSend || canLend) && (
         <div className="flex flex-wrap justify-end gap-2 pt-1">
           {canLend && (
-            <Button size="small" variant="secondary" onClick={() => setForm("lend")}>
-              Send material
+            <Button size="small" variant="secondary" onClick={() => setOpen("lend")}>
+              {t("partner.workOrders.stage.sendMaterial")}
             </Button>
           )}
           {canSend && (
-            <Button size="small" onClick={() => setForm("send")}>
-              Send pieces to {stage.next_stages[0]?.maker.name ?? "next stage"}
+            <Button size="small" onClick={() => setOpen("send")}>
+              {t("partner.workOrders.stage.sendPieces")}
             </Button>
           )}
         </div>
       )}
+
+      {open === "send" ? <SendPiecesDrawer stage={stage} onClose={() => setOpen(null)} /> : null}
+      {open === "lend" && designId && materials ? (
+        <LendMaterialDrawer designId={designId} runId={runId} materials={materials} onClose={() => setOpen(null)} />
+      ) : null}
+      {counting ? (
+        <CountInDrawer kind={counting.kind} runId={runId} transfer={counting.transfer} onClose={() => setCounting(null)} />
+      ) : null}
     </div>
   )
 }

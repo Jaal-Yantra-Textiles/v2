@@ -1,3 +1,5 @@
+import { useState } from "react"
+import { useTranslation } from "react-i18next"
 import { Badge, Button, Container, Heading, Text, toast, usePrompt } from "@medusajs/ui"
 
 import { PartnerDesign } from "../../../../hooks/api/partner-designs"
@@ -6,6 +8,7 @@ import {
   useDesignJytMaterials,
   useWithdrawJytMaterial,
 } from "../../../../hooks/api/partner-jyt-materials"
+import { FabricMakerDrawer } from "./fabric-maker-drawer"
 import { describeJytLine } from "../../../../lib/jyt-material-line"
 
 type Props = { design: PartnerDesign }
@@ -25,6 +28,8 @@ export const DesignJytMaterialsSection = ({ design }: Props) => {
   const { materials, isPending } = useDesignJytMaterials(design.id)
   const { mutateAsync: withdraw, isPending: withdrawing } = useWithdrawJytMaterial(design.id)
   const prompt = usePrompt()
+  const { t } = useTranslation()
+  const [choosing, setChoosing] = useState<JytMaterialLine | null>(null)
 
   if (isPending || !materials.length) return null
 
@@ -86,6 +91,11 @@ export const DesignJytMaterialsSection = ({ design }: Props) => {
                   </a>
                 </Button>
               ) : null}
+              {(line.status === "active" || line.status === "awaiting_payment") && !line.maker && line.where === "at_jyt" ? (
+                <Button size="small" variant="secondary" onClick={() => setChoosing(line)}>
+                  {t("partner.designs.fabricMaker.button")}
+                </Button>
+              ) : null}
               {d.canTakeBack ? (
                 <Button size="small" variant="secondary" disabled={withdrawing} onClick={() => takeBack(line)}>
                   Take it back
@@ -95,6 +105,9 @@ export const DesignJytMaterialsSection = ({ design }: Props) => {
           </div>
         )
       })}
+      {choosing ? (
+        <FabricMakerDrawer designId={design.id} line={choosing} onClose={() => setChoosing(null)} />
+      ) : null}
     </Container>
   )
 }

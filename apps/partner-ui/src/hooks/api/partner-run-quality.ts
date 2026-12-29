@@ -1,7 +1,10 @@
-import { useQuery } from "@tanstack/react-query"
+import { FetchError } from "@medusajs/js-sdk"
+import { useMutation, useQuery } from "@tanstack/react-query"
 
 import { sdk } from "../../lib/client"
+import { queryClient } from "../../lib/query-client"
 import { queryKeysFactory } from "../../lib/query-key-factory"
+import { partnerProductionRunsQueryKeys, uploadRunFiles } from "./partner-production-runs"
 
 /** GET /partners/production-runs/:id/quality-failures — as its maker, or the producer who hired them. */
 export type RunQualityFailure = {
@@ -15,6 +18,8 @@ export type RunQualityFailure = {
   rework_tries: number
   rework_task_id?: string | null
   created_at: string
+  /** Who counted these. Absent on older servers. */
+  reported_by?: "jyt" | "producer" | "maker"
   /** The maker's own money: never sent to the producer. */
   amount?: number | string | null
   currency_code?: string | null
@@ -56,6 +61,8 @@ export type RunQuality = {
     currency_code: string
     held_until: string | null
   } | null
+  /** Producer only: until when they can report failed pieces, and how many are left to report. */
+  report?: { open: boolean; until: string; pieces_left: number } | null
 }
 
 export const runQualityQueryKeys = queryKeysFactory("partner-run-quality" as const)
@@ -66,4 +73,21 @@ export const useRunQuality = (runId: string) =>
     enabled: !!runId,
     queryFn: () =>
       sdk.client.fetch<RunQuality>(`/partners/production-runs/${runId}/quality-failures`, { method: "GET" }),
+  })
+
+/** The producer reports pieces that failed after they passed the work. `runId` is the maker's run. */
+export const useReportFailedPieces = (runId: string) =>
+  useMutation<unknown, FetchError, { quantity: number; reason: string; files: File[] }>({
+    mutationFn: async ({ files, ...body }) => {
+      const photos = files.length ? (await uploadRunFiles(runId, files)).files.map((f) => f.url) : []
+      return await sdk.client.fetch(`/partners/production-runs/${runId}/quality-failures`, {
+        method: "POST",
+        body: { ...body, ...(photos.length ? { photos } : {}) },
+      })
+    },
+    // Also after a refusal: the week may have run out while the form was open.
+    onSettled: async () => {
+      await queryClient.invalidateQueries({ queryKey: runQualityQueryKeys.detail(runId) })
+      await queryClient.invalidateQueries({ queryKey: partnerProductionRunsQueryKeys.all })
+    },
   })

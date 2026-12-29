@@ -26,6 +26,8 @@ export const RunNextAction = ({
   isPending,
   reworkOpen,
   onAction,
+  onDecline,
+  pay,
 }: {
   run: any
   isSample?: boolean
@@ -35,6 +37,10 @@ export const RunNextAction = ({
   /** The pieces came back to be redone: the Quality section carries the action. */
   reworkOpen?: boolean
   onAction: (key: RunActionKey) => void
+  /** Turning the job down. Offered beside Accept only. */
+  onDecline?: () => void
+  /** What the job pays, shown while it can still be turned down. */
+  pay?: { amount: string; pieces: number | null } | null
 }) => {
   const { t } = useTranslation()
   const action = getRunNextAction(run, { isSample, actionable })
@@ -70,17 +76,26 @@ export const RunNextAction = ({
         <Text size="small" className="text-ui-fg-subtle mt-1">
           {t(action.descriptionKey)}
         </Text>
+        {action.key === "accept" && pay ? (
+          <Text size="small" weight="plus" className="mt-1">
+            {pay.pieces
+              ? t("partner.workOrders.nextAction.pay", { amount: pay.amount, count: pay.pieces })
+              : pay.amount}
+          </Text>
+        ) : null}
       </div>
       {/* Full-width on a phone — the primary action should not be a small
           target wedged beside text at 400px. */}
-      <Button
-        size="large"
-        isLoading={isPending}
-        onClick={() => onAction(action.key)}
-        className="w-full shrink-0 sm:w-auto"
-      >
-        {t(action.labelKey)}
-      </Button>
+      <div className="flex w-full shrink-0 flex-col-reverse gap-2 sm:w-auto sm:flex-row">
+        {action.key === "accept" && onDecline ? (
+          <Button size="large" variant="secondary" disabled={isPending} onClick={onDecline} className="w-full sm:w-auto">
+            {t("partner.workOrders.decline.button")}
+          </Button>
+        ) : null}
+        <Button size="large" isLoading={isPending} onClick={() => onAction(action.key)} className="w-full sm:w-auto">
+          {t(action.labelKey)}
+        </Button>
+      </div>
     </div>
   )
 }

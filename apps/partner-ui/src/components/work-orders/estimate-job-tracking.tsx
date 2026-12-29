@@ -1,8 +1,13 @@
-import { Heading, StatusBadge, Text } from "@medusajs/ui"
+import { CheckCircleSolid, CircleDottedLine } from "@medusajs/icons"
+import { Button, Heading, StatusBadge, Text } from "@medusajs/ui"
 import type { ReactNode } from "react"
+import { useTranslation } from "react-i18next"
+import { Link } from "react-router-dom"
 
+import { orderAgainPath } from "../../lib/design-next-step"
 import { money } from "../../lib/payment-submission-money"
 import { runStatusColor } from "../../lib/run-formatting"
+import { PhotoStrip } from "../common/photo-strip"
 import { EstimateJobPhotos, EstimateJobSwap, type ProducerJobSwap } from "./estimate-job-swap"
 import { EstimateJobTransitLosses } from "./estimate-job-transit-losses"
 
@@ -31,6 +36,16 @@ export type ProducerEstimateJob = {
   quality_check_task_id: string | null
   reworks_used: number
   reworks_allowed: number | null
+  /** What the maker works through, photos put on the job, and their finished count. Absent on older servers. */
+  steps?: Array<{ id: string; title: string; done: boolean; done_by: "maker" | "jyt" }>
+  photos?: Array<{ url: string; by: "maker" | "producer"; added_at: string | null }>
+  pieces?: {
+    ordered: number | null
+    good: number
+    failed: number
+    failed_reason: string | null
+    failed_notes: string | null
+  } | null
   bill: {
     id: string
     total: number
@@ -68,11 +83,15 @@ const Row = ({ label, value }: { label: string; value: ReactNode }) => (
 export const EstimateJobTracking = ({
   job,
   producerRunId,
+  designId,
 }: {
   job: ProducerEstimateJob
   /** The producer's own run (this page). Needed to swap the maker. */
   producerRunId?: string
+  /** To order the same job again once it is finished and checked. */
+  designId?: string | null
 }) => {
+  const { t } = useTranslation()
   const cur = job.currency_code
   const bill = job.bill
   const step = makerStep(job.maker_run)
@@ -84,9 +103,7 @@ export const EstimateJobTracking = ({
           {job.maker.name ? `${job.maker.name} is making this` : "A maker is making this"}
         </Heading>
         <Text size="small" className="text-ui-fg-subtle mt-1">
-          You follow the job here. It moves on its own as the maker accepts,
-          starts and finishes, so there is nothing to start or complete on your
-          side.
+          {t("partner.workOrders.tracking.text")}
         </Text>
       </div>
 
@@ -97,6 +114,22 @@ export const EstimateJobTracking = ({
             <StatusBadge color={runStatusColor(job.maker_run.status)}>{step}</StatusBadge>
           }
         />
+        {job.pieces ? (
+          <Row
+            label={t("partner.workOrders.tracking.made")}
+            value={
+              job.pieces.failed > 0
+                ? t("partner.workOrders.tracking.goodFailed", { good: job.pieces.good, failed: job.pieces.failed })
+                : t("partner.workOrders.tracking.good", { good: job.pieces.good })
+            }
+          />
+        ) : null}
+        {job.pieces?.failed && (job.pieces.failed_reason || job.pieces.failed_notes) ? (
+          <Row
+            label={t("partner.workOrders.tracking.whyFailed")}
+            value={[job.pieces.failed_reason?.replace(/_/g, " "), job.pieces.failed_notes].filter(Boolean).join(". ")}
+          />
+        ) : null}
         <Row label="Agreed price" value={money(job.amount, cur)} />
         {bill ? (
           <>
@@ -127,8 +160,49 @@ export const EstimateJobTracking = ({
 
       {producerRunId ? <EstimateJobTransitLosses producerRunId={producerRunId} /> : null}
 
+      {job.steps?.length ? (
+        <div className="flex flex-col gap-y-2">
+          <Text size="small" leading="compact" weight="plus">
+            {t("partner.workOrders.tracking.steps", {
+              done: job.steps.filter((s) => s.done).length,
+              total: job.steps.length,
+            })}
+          </Text>
+          <ul className="flex flex-col gap-y-1.5">
+            {job.steps.map((s) => (
+              <li key={s.id} className="flex items-center gap-x-2">
+                {s.done ? (
+                  <CheckCircleSolid className="text-ui-tag-green-icon shrink-0" aria-label={t("partner.workOrders.tracking.done")} />
+                ) : (
+                  <CircleDottedLine className="text-ui-fg-muted shrink-0" aria-label={t("partner.workOrders.tracking.notDone")} />
+                )}
+                <Text size="small" className={s.done ? "text-ui-fg-subtle" : undefined}>
+                  {s.title}
+                  {s.done_by === "jyt" ? ` · ${t("partner.workOrders.tracking.byJyt")}` : ""}
+                </Text>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+
+      {job.photos?.length ? (
+        <div className="flex flex-col gap-y-2">
+          <Text size="small" leading="compact" weight="plus">
+            {t("partner.workOrders.tracking.photos")}
+          </Text>
+          <PhotoStrip photos={job.photos.map((p) => ({ url: p.url, alt: t(`partner.workOrders.tracking.photoBy.${p.by}`) }))} />
+        </div>
+      ) : null}
+
       {job.maker_run.status !== "completed" && job.maker_run.status !== "cancelled" ? (
         <EstimateJobPhotos makerRunId={job.maker_run.id} />
+      ) : null}
+
+      {job.state === "checked" && producerRunId && designId ? (
+        <Button size="small" variant="secondary" className="w-fit" asChild>
+          <Link to={orderAgainPath(designId, producerRunId)}>{t("partner.designs.nextStep.done.action")}</Link>
+        </Button>
       ) : null}
 
       {bill?.pay_url && bill.due_now && !bill.balance_on_hold ? (

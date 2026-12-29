@@ -7,7 +7,7 @@ import { usePartnerDesignInventory } from "../../../../hooks/api/partner-design-
 import { PartnerDesign } from "../../../../hooks/api/partner-designs"
 import { useDesignEstimateRequests } from "../../../../hooks/api/partner-estimate-requests"
 import { useDesignJytMaterials } from "../../../../hooks/api/partner-jyt-materials"
-import { StepActionSpec, designMilestones, designNextStep, nextStepActions } from "../../../../lib/design-next-step"
+import { StepActionSpec, designMilestones, designNextStep, latestRound, nextStepActions } from "../../../../lib/design-next-step"
 import { PayEstimateButton, stageAnchorId } from "./design-estimates-section"
 
 const BADGE = { act: "blue", wait: "orange", done: "green" } as const
@@ -65,7 +65,8 @@ export const useDesignNextStep = (design: PartnerDesign) => {
     stageLabel,
     actions,
     billFor,
-    requests: estimate_requests,
+    /** The order in hand: earlier orders of the same design are left out. */
+    requests: latestRound(estimate_requests),
     materials: inventory_items,
     jytLines,
   }
