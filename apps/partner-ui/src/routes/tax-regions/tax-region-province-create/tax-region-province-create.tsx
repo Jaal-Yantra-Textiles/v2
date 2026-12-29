@@ -1,4 +1,5 @@
 import { useParams } from "react-router-dom"
+import { FocusModalSkeleton } from "../../../components/common/skeleton"
 import { RouteFocusModal } from "../../../components/modals"
 import { useTaxRegion } from "../../../hooks/api/tax-regions"
 import { TaxRegionProvinceCreateForm } from "./components/tax-region-province-create-form"
@@ -16,6 +17,7 @@ export const TaxProvinceCreate = () => {
 
   return (
     <RouteFocusModal>
+      {isPending && <FocusModalSkeleton />}
       {ready && <TaxRegionProvinceCreateForm parent={tax_region} />}
     </RouteFocusModal>
   )
