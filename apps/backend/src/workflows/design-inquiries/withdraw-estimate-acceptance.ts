@@ -2,6 +2,7 @@ import { StepResponse, WorkflowResponse, createStep, createWorkflow } from "@med
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils"
 
 import { resolvePartnerHomeLocationById } from "../../api/partners/lib/partner-home-location"
+import { startBillJobs } from "./start-estimate-job"
 import { moveFabricToBill, returnFabricFromBill } from "../../lib/design-fabric"
 import { cancelPendingBillPayment } from "../../lib/payments/cancel-open-bill-payment"
 import { deactivatePayuLink } from "../../lib/payments/payu-link-admin"
@@ -110,6 +111,10 @@ export const claimWithdrawnJobStep = createStep(
       `update inventory_purchase_bill_job set status = 'awaiting_payment', updated_at = now() where id = ? and status = 'cancelled'`,
       [jobId]
     )
+    // Refused because the payment landed meanwhile: its webhook found no job
+    // waiting, so send it now. Does nothing on an unpaid bill.
+    const [job] = await (container.resolve(ORDER_INVENTORY_MODULE) as any).listPurchaseBillJobs({ id: jobId }, { take: 1 })
+    if (job?.bill_id) await startBillJobs(container, job.bill_id).catch(() => null)
   }
 )
 
