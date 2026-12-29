@@ -537,9 +537,9 @@ setupSharedTestSuite(() => {
       expect(onAud.status).toBe(400)
     })
 
-    // #3097 — `convertAmount` existed but nothing called it: a run costed in
-    // AUD on an INR payout was added to the rupee total as if it were rupees.
-    it("a run costed in AUD on an INR payout is converted at a recorded rate, not added as rupees", async () => {
+    // #3097 converted this at a rate; since 2026-12-29 a payout is in its work's
+    // currency and one asked for in another is refused.
+    it("a run costed in AUD is refused on an INR payout, and paid in AUD", async () => {
       const runs: any = container().resolve("production_runs")
       const madeRun = async (currency: string) => {
         const design = await attempt(
@@ -572,27 +572,18 @@ setupSharedTestSuite(() => {
         return (Array.isArray(run) ? run[0] : run).id as string
       }
 
-      // A$480 of work on a payout in rupees: ₹26,400 at 55, the rate on the line.
       const audRun = await madeRun("aud")
-      const created = await attempt(
-        api().post("/admin/payment-submissions", { partner_id: au.partnerId, currency: "inr", run_lines: [{ run_ids: [audRun], amount: 480 }] }, admin)
-      )
+      const post = (body: Record<string, unknown>) =>
+        attempt(api().post("/admin/payment-submissions", { partner_id: au.partnerId, run_lines: [{ run_ids: [audRun], amount: 480 }], ...body }, admin))
+      const refused = await post({ currency: "inr" })
+      expect(refused.status).toBe(400)
+      expect(String(refused.data?.message)).toMatch(/INR.*AUD.*never converted/)
+
+      const created = await post({})
       expect(created.status).toBe(201)
       const submission = created.data.payment_submission ?? created.data.submission ?? created.data
-      expect(String(submission.currency).toLowerCase()).toBe("inr")
-      expect(Number(submission.total_amount)).toBe(480 * 55)
-      const submissions: any = container().resolve("payment_submissions")
-      const [line] = await submissions.listPaymentSubmissionItems({ submission_id: submission.id })
-      expect(Number(line.amount)).toBe(480 * 55)
-      expect(line.cost_breakdown?.fx).toMatchObject({ source_amount: 480, source_currency: "aud", target_currency: "inr", rate: 55 })
-
-      // No rate to be had (NZD here): refused, never added as rupees.
-      const nzdRun = await madeRun("nzd")
-      const refused = await attempt(
-        api().post("/admin/payment-submissions", { partner_id: au.partnerId, currency: "inr", run_lines: [{ run_ids: [nzdRun], amount: 480 }] }, admin)
-      )
-      expect(refused.status).toBe(400)
-      expect(String(refused.data?.message)).toMatch(/NZD.*INR|exchange rate/i)
+      expect(String(submission.currency).toLowerCase()).toBe("aud")
+      expect(Number(submission.total_amount)).toBe(480)
     })
   })
 })

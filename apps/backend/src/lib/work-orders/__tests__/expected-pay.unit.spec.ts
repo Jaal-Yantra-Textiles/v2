@@ -59,11 +59,14 @@ describe("expected pay", () => {
     expect(pay({ run: open({ design_id: "d_blank" }), history: [1, 2, 3].map(() => done({ design_id: "d_blank2" })) })).toBeNull()
   })
 
-  it("falls back to the maker's own rate, as a range, only when it fits the job", () => {
+  it("falls back to the maker's own rate, as up to its top, only when it fits the job", () => {
     expect(pay({ rates: [rate({ price_high: 450, setup_fee: 500 })] })).toMatchObject({
-      basis: "own_rate", amount: 6500, amount_max: 9500,
-      basis_text: "From your own rate: ₹300 to ₹450 a piece × 20 pieces + ₹500 set-up",
+      basis: "own_rate", amount: 9500, amount_max: null, amount_is_max: true,
+      basis_text: "From your own rate: up to ₹450 a piece × 20 pieces + ₹500 set-up",
     })
+    // A card with one price, or a top below its bottom, uses that one price.
+    expect(pay({ rates: [rate()] })).toMatchObject({ amount: 6000, amount_is_max: true })
+    expect(pay({ rates: [rate({ price_high: 100 })] })).toMatchObject({ amount: 6000 })
     for (const bad of [
       { partner_id: "partner_other" }, { status: "proposed" }, { unit: "metre" }, { unit: "set" }, { currency_code: "aud" },
       { min_qty: 21 }, { max_qty: 19 }, { price_low: 0 }, { observed_at: ago(400) }, { technique: "hand_embroidery" },
@@ -102,10 +105,36 @@ describe("expected pay", () => {
   it("adds an order up only when every job has a figure in one currency", () => {
     const agreed = pay({ run: open({ partner_cost_estimate: 5000, cost_type: "total" }) })!
     const guess = pay({ rates: [rate({ price_high: 450 })] })!
-    expect(sumExpectedPay([agreed, guess])).toMatchObject({ kind: "estimate", basis: "mixed", amount: 11000, amount_max: 14000 })
+    expect(sumExpectedPay([agreed, guess])).toMatchObject({ kind: "estimate", basis: "mixed", amount: 14000, amount_max: null, amount_is_max: true })
+    const ranged = { ...agreed, kind: "estimate" as const, amount: 4000, amount_max: 5000 }
+    expect(sumExpectedPay([agreed, ranged])).toMatchObject({ amount: 9000, amount_max: 10000, amount_is_max: false })
+    expect(sumExpectedPay([ranged, guess])).toMatchObject({ amount: 14000, amount_max: null, amount_is_max: true })
     expect(sumExpectedPay([agreed, agreed])).toMatchObject({ kind: "agreed", amount: 10000, amount_max: null })
     expect(sumExpectedPay([agreed, null])).toBeNull()
     expect(sumExpectedPay([agreed, { ...guess, currency_code: "aud" }])).toBeNull()
     expect(sumExpectedPay([])).toBeNull()
+  })
+
+  it("shows what jobs like it paid only after the maker's own past, and before the rate card", () => {
+    const paid = ["a", "b", "c"].flatMap((maker, i) =>
+      [1, 2].map((k) => ({
+        run_id: `${maker}${k}`, maker, unit: 400 + i * 20, quantity: 15, sample: false, technique: "stitching",
+        product_type: "kurta", currency: "inr", completed_at: ago(60).getTime(),
+      }))
+    )
+    const rates = [rate({ price_high: 900 })]
+    const out = pay({ paid, rates })!
+    expect(out).toMatchObject({
+      kind: "estimate", basis: "platform_jobs", unit_amount: 400, unit_amount_max: 440, amount: 8000, amount_max: 8800, amount_is_max: false,
+      basis_text: "Jobs like this usually paid ₹400 to ₹440 a piece", currency_code: "inr", jobs: null,
+    })
+    expect(pay({ paid, rates, history: [done()] })).toMatchObject({ basis: "same_design" })
+    const own = [430, 440, 450].map((p) => done({ design_id: "d_kurta2", partner_cost_estimate: p }))
+    expect(pay({ paid, rates, history: own })).toMatchObject({ basis: "similar_jobs" })
+    expect(pay({ paid: paid.slice(2), rates })).toMatchObject({ basis: "own_rate" })
+    // Asking with another quantity in the same band never gives a second equation.
+    expect(pay({ run: open({ quantity: 6 }), paid })).toMatchObject({ unit_amount: 400, unit_amount_max: 440 })
+    // Without a garment type nothing is "like this".
+    expect(pay({ run: open({ design_id: "d_blank" }), paid })).toBeNull()
   })
 })

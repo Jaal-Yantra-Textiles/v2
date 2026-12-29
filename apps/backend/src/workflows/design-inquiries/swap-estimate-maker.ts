@@ -14,6 +14,7 @@ import { PRODUCTION_RUNS_MODULE } from "../../modules/production_runs"
 import { attachProductionRunTasksWorkflow } from "../production-runs/attach-production-run-tasks"
 import { sendPartnerText } from "../whatsapp/send-partner-text"
 import { ESTIMATE_RUN_SOURCE } from "./estimate-job-constants"
+import { currencyOfRun } from "../../lib/work-orders/own-currency"
 
 /**
  * Swap the maker of a producer's job (founder 2026-12-28, shape A).
@@ -426,13 +427,20 @@ export async function swapEstimateMaker(container: any, input: SwapMakerInput): 
     }).catch((e: any) => logger?.warn?.(`[swap-maker] WhatsApp to ${partnerId}: ${e?.message}`))
   }
 
+  // What the makers read is in the job's own currency; a failed read never undoes the swap.
+  const currency = await currencyOfRun(container, {
+    id: plan.old_run_id,
+    cost_currency: plan.currency,
+    design_id: plan.design_id,
+  }).catch(() => plan.currency)
+
   // The stalled maker.
   if (plan.old_run_before.status !== "awaiting_reassignment") {
     await tell(
       plan.old_maker_id,
       plan.made > 0 ? "Job reduced to the pieces you made" : MOVED_REASON,
       plan.made > 0
-        ? `this job had no progress for ${STALL_DAYS} days, so the rest has moved to another maker. You keep the ${plan.made} piece(s) you made and are paid ${money(plan.old_amount, plan.currency)} for them: finish and hand them over as usual.`
+        ? `this job had no progress for ${STALL_DAYS} days, so the rest has moved to another maker. You keep the ${plan.made} piece(s) you made and are paid ${money(plan.old_amount, currency)} for them: finish and hand them over as usual.`
         : `this job had no progress for ${STALL_DAYS} days and has moved to another maker. Nothing was made, so nothing is due either way.`,
       `/production-runs/${plan.old_run_id}`,
       `estimate_maker_swapped_out:${plan.old_run_id}`
@@ -442,7 +450,7 @@ export async function swapEstimateMaker(container: any, input: SwapMakerInput): 
   await tell(
     newRunId ? (await (container.resolve(PRODUCTION_RUNS_MODULE) as any).retrieveProductionRun(newRunId)).partner_id : null,
     "New job — accept at the agreed rate",
-    `a producer's job needs a new maker: ${plan.remaining} piece(s) at the agreed rate of ${money(plan.unit_rate, plan.currency)} a piece, ${money(plan.new_amount, plan.currency)} in all. This rate is fixed (it is what the producer already paid for). Accept the job if you can make it at this rate, or decline.`,
+    `a producer's job needs a new maker: ${plan.remaining} piece(s) at the agreed rate of ${money(plan.unit_rate, currency)} a piece, ${money(plan.new_amount, currency)} in all. This rate is fixed (it is what the producer already paid for). Accept the job if you can make it at this rate, or decline.`,
     `/production-runs/${newRunId}`,
     `estimate_maker_swapped_in:${newRunId}`
   )

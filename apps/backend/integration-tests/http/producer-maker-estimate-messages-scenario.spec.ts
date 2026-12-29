@@ -293,7 +293,7 @@ setupSharedTestSuite(() => {
       const received = [...bell("estimate_received", "New estimate"), ...bell("estimate_received", "New estimate")]
       expect(await heard(producer.id)).toEqual(received)
       const receivedFeed = (await rowsOf(producer.id, "estimate_received")).filter((r) => r.channel === "feed")
-      expect(receivedFeed.map((r) => r.data.description.match(/₹(\d+) for 12/)?.[1]).sort()).toEqual(["11800", "9600"])
+      expect(receivedFeed.map((r) => r.data.description.match(/₹([\d,]+) for 12/)?.[1].replace(",", "")).sort()).toEqual(["11800", "9600"])
       expect(receivedFeed.every((r) => r.resource_id === request.id)).toBe(true)
       expect(await whatsappTo(producer.id)).toEqual([])
       // The makers do not hear each other's prices.
@@ -431,8 +431,8 @@ setupSharedTestSuite(() => {
       await quiet()
       const money = await feedOnly(t.producer.id, "estimate_job_money_back")
       expect(money.map((x) => x.data.title)).toEqual(["Your money is coming back"])
-      expect(money[0].data.description).toContain("₹4800")
-      expect(money[0].data.description).not.toContain("₹9600")
+      expect(money[0].data.description).toContain("₹4,800")
+      expect(money[0].data.description).not.toContain("₹9,600")
       const closed = await feedOnly(t.maker.id, "estimate_job_closed_unpaid")
       expect(closed.map((x) => x.data.title)).toEqual(["Job closed — not paid"])
       expect(closed[0]).toMatchObject({ resource_type: "production_run", resource_id: t.runId })
@@ -442,8 +442,8 @@ setupSharedTestSuite(() => {
       expect(waClosed[0][2]).toContain("do not sell them")
       const staff = await adminFeed("Maker job failed its last check — refund due")
       expect(staff).toHaveLength(1)
-      expect(staff[0].data.description).toContain("₹9600 came off")
-      expect(staff[0].data.description).toContain("₹4800 of what they paid is due back")
+      expect(staff[0].data.description).toContain("₹9,600 came off")
+      expect(staff[0].data.description).toContain("₹4,800 of what they paid is due back")
       // Neither side hears the other's closing message.
       expect(await feedOnly(t.maker.id, "estimate_job_money_back")).toHaveLength(0)
       expect(await feedOnly(t.producer.id, "estimate_job_closed_unpaid")).toHaveLength(0)

@@ -29,6 +29,7 @@ import { sendPartnerText } from "../whatsapp/send-partner-text"
 import { findEarlierStage } from "./earlier-stage"
 import { flagLaterStageWithoutEarlier, repointLaterStages, undoRepointLaterStages, type RepointedStage } from "./later-stage-hold"
 import { ESTIMATE_RUN_ROLE, ESTIMATE_RUN_SOURCE } from "./estimate-job-constants"
+import { formatMoney } from "../inventory_orders/lib/order-whatsapp-text"
 
 /**
  * #2753 S2e — the producer's money is in: give the maker the job.
@@ -359,8 +360,8 @@ const notifyMakerOfJobStep = createStep(
     // #2791 — tell the maker what THEY receive, and why it is less than the quote.
     const pct = a.commission_bps ? a.commission_bps / 100 : 0
     const money = pct
-      ? `₹${a.total.toLocaleString("en-IN")} (you receive ₹${a.maker_total.toLocaleString("en-IN")} after JYT's ${pct}%)`
-      : `₹${a.total.toLocaleString("en-IN")}`
+      ? `${formatMoney(a.total, a.currency_code)} (you receive ${formatMoney(a.maker_total, a.currency_code)} after JYT's ${pct}%)`
+      : formatMoney(a.total, a.currency_code)
     const what = `${a.quantity} ${a.unit}${a.quantity === 1 ? "" : "s"}`
     const sent = { bell: false, whatsapp: false }
     if (a.replacement) {

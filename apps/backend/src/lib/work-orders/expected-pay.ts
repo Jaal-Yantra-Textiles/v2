@@ -1,7 +1,6 @@
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 
 import { estimateTotal, pickRate, type RateLike } from "../../modules/design_inquiry/lib/estimate"
-import { normalizeTechnique } from "../../modules/partner_capability/lib/techniques"
 import { isProvenanceRun } from "../../workflows/consumption-logs/lib/reconcile-production-consumption"
 import { resolveApprovalCurrency } from "../../workflows/production-runs/approval-pricing"
 import {
@@ -10,24 +9,26 @@ import {
   runUnitCost,
 } from "../../workflows/production-runs/lib/run-payable"
 import { runIdsOf } from "./own-currency"
+import { isSampleJob, loadPaidJobs, platformRange, techniqueOf, type PaidJob } from "./platform-pay"
 
 /**
  * What a maker can expect to be paid for a design job that is still open.
  *
  * A job's price is often agreed only at the end. Until then this answers from
- * the maker's OWN evidence, or answers nothing.
+ * the maker's own evidence, then from what jobs like it paid, or answers nothing.
  *
  * 🔴 For reading only. It must never fill a price field, a payout, a claim or
  * an approval: nobody has agreed to it.
  *
  * 🔴 Everything read is scoped to the partner asking: their runs, their rates.
- * A design's `estimated_cost` is deliberately not read. It holds material and
+ * The one exception is the range in `platform-pay`, which has its own privacy
+ * rules. A design's `estimated_cost` is deliberately not read. It holds material and
  * our margin, and may be another maker's price.
  *
  * Order of evidence, checked against 62 priced production jobs (2026-12-29):
  * the maker's last price for this design was within 23% (5 of 5), three
  * agreeing jobs of the same kind were exact (2 of 2), while a technique-wide
- * rate missed often. So the rate card comes last, and as a range.
+ * rate missed often. So the rate card comes last, and only as "up to".
  */
 
 const YEAR_MS = 365 * 24 * 60 * 60 * 1000
@@ -42,14 +43,18 @@ export type ExpectedPay = {
   amount: number
   /** Set when the evidence is a range; `amount` is then its low end. */
   amount_max: number | null
+  /** `amount` is the most it could be, not what to expect: show "Up to ₹4,000". */
+  amount_is_max: boolean
   currency_code: string
-  basis: "agreed_price" | "same_design" | "similar_jobs" | "own_rate" | "mixed"
+  basis: "agreed_price" | "same_design" | "similar_jobs" | "platform_jobs" | "own_rate" | "mixed"
   /** One plain English line saying where the figure comes from. */
   basis_text: string
   /** The price per piece behind it, when there is one. */
   unit_amount: number | null
+  /** With a range, its high end per piece. */
+  unit_amount_max: number | null
   quantity: number | null
-  /** How many past jobs it rests on. */
+  /** How many of the maker's OWN past jobs it rests on. Never other makers'. */
   jobs: number | null
 }
 
@@ -94,9 +99,6 @@ const money = (amount: number, currency: string) => {
 }
 const pieces = (n: number) => `${n} ${n === 1 ? "piece" : "pieces"}`
 
-/** The kind of work a role names. "Sampling" says what the job is for, not what is done. */
-const techniqueOf = (r: PayRun) => (/sampl/i.test(r.role ?? "") ? null : normalizeTechnique(r.role))
-
 const currencyOf = (r: PayRun, designs: Map<string, PayDesign>) =>
   resolveApprovalCurrency({
     runCurrency: r.cost_currency,
@@ -123,6 +125,8 @@ export function expectedPayForRun(input: {
   history: PayRun[]
   /** The partner's own rate card. */
   rates: Array<RateLike & { partner_id?: string | null }>
+  /** What finished jobs paid, across makers. Only a rounded range leaves this function. */
+  paid?: PaidJob[]
   designs: Map<string, PayDesign>
   /** Runs that only group other runs: the money is on their parts. */
   rollups: Set<string>
@@ -141,6 +145,7 @@ export function expectedPayForRun(input: {
       kind: "agreed",
       amount: agreed,
       amount_max: null,
+      amount_is_max: false,
       currency_code,
       basis: "agreed_price",
       basis_text:
@@ -148,6 +153,7 @@ export function expectedPayForRun(input: {
           ? `Agreed: ${money(runUnitCost(run), currency_code)} a piece × ${pieces(quantity)}`
           : "The agreed price for the job",
       unit_amount: perPiece ? runUnitCost(run) : null,
+      unit_amount_max: null,
       quantity,
       jobs: null,
     }
@@ -163,10 +169,12 @@ export function expectedPayForRun(input: {
     kind: "estimate",
     amount: round2(unit * quantity),
     amount_max: null,
+    amount_is_max: false,
     currency_code,
     basis,
     basis_text,
     unit_amount: unit,
+    unit_amount_max: null,
     quantity,
     jobs,
   })
@@ -224,7 +232,30 @@ export function expectedPayForRun(input: {
     )
   }
 
-  if (!technique || runType(run) === "sample") return null
+  const range = kind
+    ? platformRange({
+        job: { run_id: run.id, maker: partnerId, sample: isSampleJob(run), technique, product_type: kind, currency: currency_code, quantity },
+        paid: input.paid ?? [],
+        now,
+      })
+    : null
+  if (range) {
+    return {
+      kind: "estimate",
+      amount: round2(range.low * quantity),
+      amount_max: round2(range.high * quantity),
+      amount_is_max: false,
+      currency_code,
+      basis: "platform_jobs",
+      basis_text: `Jobs like this usually paid ${money(range.low, currency_code)} to ${money(range.high, currency_code)} a piece`,
+      unit_amount: range.low,
+      unit_amount_max: range.high,
+      quantity,
+      jobs: null,
+    }
+  }
+
+  if (!technique || isSampleJob(run)) return null
   const rate = pickRate(
     input.rates.filter(
       (r) =>
@@ -240,18 +271,20 @@ export function expectedPayForRun(input: {
   )
   if (!rate) return null
   const low = Number(rate.price_low)
-  const high = Number(rate.price_high) > low ? Number(rate.price_high) : null
+  const top = Math.max(low, Number(rate.price_high) || 0)
   const setup = Number(rate.setup_fee) || 0
   return {
     kind: "estimate",
-    amount: estimateTotal(low, quantity, setup),
-    amount_max: high ? estimateTotal(high, quantity, setup) : null,
+    amount: estimateTotal(top, quantity, setup),
+    amount_max: null,
+    amount_is_max: true,
     currency_code,
     basis: "own_rate",
     basis_text:
-      `From your own rate: ${money(low, currency_code)}${high ? ` to ${money(high, currency_code)}` : ""} a piece × ${pieces(quantity)}` +
+      `From your own rate: up to ${money(top, currency_code)} a piece × ${pieces(quantity)}` +
       (setup > 0 ? ` + ${money(setup, currency_code)} set-up` : ""),
-    unit_amount: low,
+    unit_amount: top,
+    unit_amount_max: null,
     quantity,
     jobs: null,
   }
@@ -266,16 +299,20 @@ export function sumExpectedPay(parts: Array<ExpectedPay | null | undefined>): Ex
   const estimated = all.some((p) => p.kind === "estimate")
   const amount = round2(all.reduce((s, p) => s + p.amount, 0))
   const max = round2(all.reduce((s, p) => s + (p.amount_max ?? p.amount), 0))
+  // One job known only as "up to" makes the whole order "up to".
+  const isMax = all.some((p) => p.amount_is_max)
   return {
     kind: estimated ? "estimate" : "agreed",
-    amount,
-    amount_max: max > amount ? max : null,
+    amount: isMax ? max : amount,
+    amount_max: !isMax && max > amount ? max : null,
+    amount_is_max: isMax,
     currency_code: all[0].currency_code,
     basis: estimated ? "mixed" : "agreed_price",
     basis_text: estimated
       ? `Added up from ${all.length} jobs. Open a job to see where its figure comes from.`
       : `The agreed prices of ${all.length} jobs`,
     unit_amount: null,
+    unit_amount_max: null,
     quantity: null,
     jobs: null,
   }
@@ -347,11 +384,20 @@ export async function loadExpectedPay(
     ])
     const designs = new Map<string, PayDesign>(designRows.map((d) => [d.id, d]))
     const rollups = new Set<string>(children.map((c) => c.parent_run_id))
-    for (const run of runs) {
-      const pay = expectedPayForRun({ run, partnerId, history, rates, designs, rollups, now: new Date() })
-      out.set(run.id, pay)
-      if (!pay && isPaidJob(run, partnerId, rollups)) unset.add(run.id)
+    const now = new Date()
+    const answer = (paid: PaidJob[]) => {
+      for (const run of runs) {
+        const pay = expectedPayForRun({ run, partnerId, history, rates, designs, rollups, paid, now })
+        out.set(run.id, pay)
+        if (!pay && isPaidJob(run, partnerId, rollups)) unset.add(run.id)
+        else unset.delete(run.id)
+      }
     }
+    answer([])
+    // Other makers' pay is read only for a job nothing better answers.
+    const unanswered = runs.filter((r) => !out.get(r.id) || out.get(r.id)?.basis === "own_rate")
+    const kinds = unanswered.map((r) => designs.get(r.design_id)?.product_type).filter(Boolean) as string[]
+    if (kinds.length) answer(await loadPaidJobs(container, kinds, now))
   } catch (e: any) {
     container
       .resolve(ContainerRegistrationKeys.LOGGER)

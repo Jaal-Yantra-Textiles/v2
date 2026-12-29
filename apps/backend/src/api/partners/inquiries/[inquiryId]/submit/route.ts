@@ -12,6 +12,7 @@ import {
 import { saveInquiryAnswers } from "../../../../../modules/design_inquiry/lib/save-inquiry-answers"
 import { estimateFromSubmission } from "../../../../../modules/design_inquiry/lib/estimate"
 import { createPartnerNotification } from "../../../../../lib/notifications/create-partner-notification"
+import { formatMoney } from "../../../../../workflows/inventory_orders/lib/order-whatsapp-text"
 import { getPartnerFromAuthContext } from "../../../helpers"
 import type { PartnerPostInquirySubmitReq } from "../../validators"
 
@@ -141,7 +142,7 @@ export const POST = async (
       description:
         body.verdict === "cannot_make"
           ? `${partner.name ?? "A maker"} can't make this one.`
-          : `${partner.name ?? "A maker"}: ₹${estimate?.indicative_price} for ${estimate?.quantity}, firm for 14 days.`,
+          : `${partner.name ?? "A maker"}: ${formatMoney(Number(estimate?.indicative_price), updated?.currency_code)} for ${estimate?.quantity}, firm for 14 days.`,
       url: `/designs/${(inquiry as any).design_id}`,
       resource_type: "design_inquiry",
       resource_id: inquiry.id,

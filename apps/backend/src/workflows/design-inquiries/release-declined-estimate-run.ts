@@ -10,6 +10,7 @@ import { PRODUCTION_RUNS_MODULE } from "../../modules/production_runs"
 import { cancelProductionRunCascade } from "../production-runs/lib/cancel-production-run-cascade"
 import { ESTIMATE_RUN_SOURCE } from "./estimate-job-constants"
 import { holdLaterStages } from "./later-stage-hold"
+import { formatMoney } from "../inventory_orders/lib/order-whatsapp-text"
 
 /**
  * #2753 S2d — undo an accepted estimate whose maker declined the job.
@@ -86,7 +87,7 @@ export async function releaseDeclinedEstimateRun(container: any, runId: string) 
   if (out.result?.released === false) {
     return { released: false as const, reason: "already_released" }
   }
-  const refund = await refundDueAfterDecline(container, out.result?.credit ?? null, run.id)
+  const { due: refund, text: refundText } = await refundDueAfterDecline(container, out.result?.credit ?? null, run.id)
   // A paid later stage that waited on this maker's pieces is held, never stranded.
   const heldStages = await holdLaterStages(container, run).catch(() => [] as string[])
 
@@ -97,7 +98,7 @@ export async function releaseDeclinedEstimateRun(container: any, runId: string) 
         title: "A maker declined the job",
         description:
           "The maker turned down the job from your accepted estimate. Your request is open again — accept another estimate or ask more makers." +
-          (refund > 0 ? ` JYT will send back the ₹${refund.toLocaleString("en-IN")} you paid.` : ""),
+          (refund > 0 ? ` JYT will send back the ${refundText} you paid.` : ""),
         url: `/designs/${run.design_id}`,
         resource_type: "design_inquiry",
         resource_id: meta.design_inquiry_id,
@@ -244,17 +245,18 @@ export const releaseDeclinedEstimateRunWorkflow = createWorkflow(
 )
 
 /** After the decline: what the producer paid that is now owed back, and the admin told. Never throws. */
-async function refundDueAfterDecline(container: any, credit: { bill_id: string } | null, runId: string): Promise<number> {
-  if (!credit) return 0
+async function refundDueAfterDecline(container: any, credit: { bill_id: string } | null, runId: string): Promise<{ due: number; text: string }> {
+  if (!credit) return { due: 0, text: "" }
   const bills: any = container.resolve(ORDER_INVENTORY_MODULE)
   const bill: any = await bills.retrievePurchaseBill(credit.bill_id, { relations: ["payments", "adjustments"] })
   const due = billRefundDue(bill, bill.payments ?? [], bill.adjustments ?? [])
+  const text = formatMoney(due, bill.currency_code)
   if (due > 0) {
     await alertAdmin(
       container,
       "Refund due: maker declined a paid job",
-      `The maker declined run ${runId}. Bill ${bill.id} now owes the producer ₹${due}. Send it back and record the refund on the bill.`
+      `The maker declined run ${runId}. Bill ${bill.id} now owes the producer ${text}. Send it back and record the refund on the bill.`
     )
   }
-  return due
+  return { due, text }
 }

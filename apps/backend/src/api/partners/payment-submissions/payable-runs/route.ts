@@ -16,10 +16,7 @@ import {
   runBillableRemaining,
   runBillingStatus,
 } from "../../../../workflows/payment_submissions/lib/run-billing"
-import {
-  normaliseCurrency,
-  resolveSubmissionCurrency,
-} from "../../../../workflows/payment_submissions/lib/submission-currency"
+import { currencyByRun } from "../../../../lib/work-orders/own-currency"
 import { getPartnerFromAuthContext } from "../../helpers"
 import { runBillableCeiling } from "../../../../workflows/payment_submissions/lib/run-billable-ceiling"
 
@@ -199,6 +196,8 @@ export const GET = async (
   const { billedRuns, designsWithUnrecordedClaims, designsWithOpenSubmission } =
     foldPartnerBilling(priorItems as any[])
 
+  const currencies = await currencyByRun(req.scope, completedRuns as any[])
+
   const payable_runs = completedRuns
     .map((run) => {
       const design = designById.get(String(run.design_id))
@@ -263,9 +262,7 @@ export const GET = async (
         unit_is_derived: offer.unit_is_derived,
         amount: offer.amount,
         // What a claim for this run is made in: the same rule `create` uses.
-        currency_code:
-          normaliseCurrency((run as any).cost_currency) ||
-          resolveSubmissionCurrency({ partnerCurrency: (partner as any).currency_code }),
+        currency_code: currencies.get(String(run.id)) ?? "inr",
         cost_type: run.cost_type ?? null,
         partner_cost_estimate:
           run.partner_cost_estimate === null ||
