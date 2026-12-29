@@ -16,6 +16,8 @@ import type { INotificationModuleService } from "@medusajs/framework/types"
 import * as Handlebars from "handlebars"
 
 import { EMAIL_TEMPLATES_MODULE } from "../modules/email_templates"
+import { PARTNER_ONBOARDING_PROFILE_MODULE } from "../modules/partner-onboarding-profile"
+import { resolveRetailFeeRates } from "../modules/partner_billing/resolve-fee-rate"
 import { formatMoney } from "../workflows/inventory_orders/lib/order-whatsapp-text"
 import { UPDATES_FROM_EMAIL } from "./email-senders"
 import { supplierRecipients } from "./enquiry-supplier-notice"
@@ -46,6 +48,7 @@ export const ESTIMATE_ASKED_TEMPLATE = {
     facts: "List of { label, value }: work, pieces, material, size",
     note: "The producer's note, may be empty",
     price_filled_in: "True when the maker's own saved rate filled in a price",
+    commission_pct: "What JYT keeps of this maker's price, percent; empty when nothing, or not known",
     request_url: "Portal page for the request (signed-in)",
     current_year: "Year",
   },
@@ -56,6 +59,7 @@ export const ESTIMATE_ASKED_TEMPLATE = {
       facts +
       `{{#if note}}${p("Their note: {{note}}")}{{/if}}` +
       `{{#if price_filled_in}}${p("We have filled in a price from your saved rate. Please check it before you send it.")}{{else}}${p("Please enter your price per piece and how many days you need.")}{{/if}}` +
+      `{{#if commission_pct}}${p("JYT keeps {{commission_pct}}% of your price. You will see exactly what you receive before you send it.")}{{/if}}` +
       button("{{request_url}}", "Give your price") +
       p("Can't make this one? Open the request and tell them, so they can ask someone else.")
   ),
@@ -124,6 +128,29 @@ export type EstimateAskedFacts = {
   note?: string | null
   photo_url?: string | null
   price_filled_in: boolean
+  /** JYT's share of this maker's price, basis points; null = not known. */
+  commission_bps?: number | null
+}
+
+/** PURE — basis points as a percent: 1500 → "15", 1250 → "12.5". Empty for nothing or not known. */
+export const commissionPct = (bps: number | null | undefined): string => {
+  const n = Number(bps)
+  return Number.isFinite(n) && n > 0 ? String(n / 100) : ""
+}
+
+/**
+ * This maker's own rate, as their estimate page shows it. Null when it cannot
+ * be read. `resolveRetailFeeRates` falls back to the default when the maker's
+ * agreed rate cannot be read, which would tell them a wrong number, so that
+ * read is tried first. Never throws.
+ */
+async function makerCommissionBps(container: any, makerId: string): Promise<number | null> {
+  try {
+    await container.resolve(PARTNER_ONBOARDING_PROFILE_MODULE).findByPartner(makerId)
+    return (await resolveRetailFeeRates(container, { partnerId: makerId })).commission_bps
+  } catch {
+    return null
+  }
 }
 
 /** PURE — the maker email's variables. */
@@ -140,6 +167,7 @@ export function estimateAskedData(f: EstimateAskedFacts, greetName: string | nul
     ].filter((x) => x.value),
     note: f.note?.trim() || "",
     price_filled_in: f.price_filled_in,
+    commission_pct: commissionPct(f.commission_bps),
     request_url: `${portal()}/inquiries/${f.inquiry_id}`,
     current_year: String(now.getFullYear()),
   }
@@ -260,20 +288,22 @@ async function emailPartner(
 }
 
 /** Tell a maker a producer would like their price. Once per maker per request. */
-export const emailMakerEstimateAsked = (
+export const emailMakerEstimateAsked = async (
   container: any,
   makerId: string,
   responseId: string,
   f: EstimateAskedFacts
-): Promise<string[]> =>
-  emailPartner(container, {
+): Promise<string[]> => {
+  const commission_bps = await makerCommissionBps(container, makerId)
+  return emailPartner(container, {
     partner_id: makerId,
     template: ESTIMATE_ASKED_TEMPLATE,
-    data: (name) => estimateAskedData(f, name),
+    data: (name) => estimateAskedData({ ...f, commission_bps }, name),
     trigger_type: "estimate_request",
     inquiry_id: f.inquiry_id,
     key: `estimate-asked:${responseId}`,
   })
+}
 
 /** Tell the producer what a maker answered. Once per submission. */
 export const emailProducerEstimateAnswered = (
