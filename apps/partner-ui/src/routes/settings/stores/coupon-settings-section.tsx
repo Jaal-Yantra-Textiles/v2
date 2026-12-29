@@ -38,6 +38,7 @@ export const CouponSettingsSection = () => {
           )}
         </div>
         <Switch
+          className="shrink-0"
           aria-label="Let JYT coupons work in my store"
           checked={on}
           disabled={isPending || isError || saving}

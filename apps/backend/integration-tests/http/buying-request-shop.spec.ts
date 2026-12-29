@@ -52,6 +52,7 @@ setupSharedTestSuite(() => {
     it("is off until the partner switches it on, per shop, and only for their own shop", async () => {
       const mine = await api.get("/partners/b2b-request-settings", { headers: other.headers })
       expect(mine.data.stores).toEqual([expect.objectContaining({ store_id: other.storeId, receives_b2b_requests: false })])
+      expect(mine.data.refund_days).toBe(7)
 
       const theirs = { headers: { "x-publishable-api-key": other.publishableKey } }
       expect((await api.get("/store/b2b/buying-requests/settings?country=au", theirs)).data).toEqual({ enabled: false, deposit: null })

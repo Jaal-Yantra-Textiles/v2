@@ -75,10 +75,10 @@ const EnquiryPage = () => {
           <Container className="divide-y p-0">
             <div className="flex items-start justify-between px-6 py-4">
               <div>
-                <div className="flex items-center gap-x-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <Heading>{e.title}</Heading>
-                  <StatusBadge color={st?.color ?? "grey"}>{st?.label ?? e.status}</StatusBadge>
-                  {e.wants_jyt_help ? <StatusBadge color="purple">Wants our help</StatusBadge> : null}
+                  <StatusBadge className="shrink-0 whitespace-nowrap" color={st?.color ?? "grey"}>{st?.label ?? e.status}</StatusBadge>
+                  {e.wants_jyt_help ? <StatusBadge className="shrink-0 whitespace-nowrap" color="purple">Wants our help</StatusBadge> : null}
                 </div>
                 <Text size="small" className="text-ui-fg-subtle">
                   {fromShop

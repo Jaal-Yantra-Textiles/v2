@@ -10,19 +10,20 @@ export type B2bRequestSetting = {
   receives_b2b_requests: boolean
 }
 
+type Answer = { stores: B2bRequestSetting[]; refund_days: number }
+
 const KEY = ["partner-b2b-request-settings"] as const
 const PATH = "/partners/b2b-request-settings"
 
 export const useB2bRequestSettings = () =>
   useQuery({
     queryKey: KEY,
-    queryFn: async () => (await sdk.client.fetch<{ stores: B2bRequestSetting[] }>(PATH, { method: "GET" })).stores,
+    queryFn: () => sdk.client.fetch<Answer>(PATH, { method: "GET" }),
   })
 
 export const useUpdateB2bRequestSetting = () =>
-  useMutation<B2bRequestSetting[], Error, { store_id: string; receives_b2b_requests: boolean }>({
-    mutationFn: async (body) =>
-      (await sdk.client.fetch<{ stores: B2bRequestSetting[] }>(PATH, { method: "POST", body })).stores,
+  useMutation<Answer, Error, { store_id: string; receives_b2b_requests: boolean }>({
+    mutationFn: (body) => sdk.client.fetch<Answer>(PATH, { method: "POST", body }),
     // The server answers with what it stored; show that, not what was pressed.
-    onSuccess: (stores) => queryClient.setQueryData(KEY, stores),
+    onSuccess: (saved) => queryClient.setQueryData(KEY, saved),
   })
