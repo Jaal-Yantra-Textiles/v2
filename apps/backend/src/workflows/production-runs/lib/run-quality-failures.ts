@@ -2,6 +2,7 @@ import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/frame
 
 import { createPartnerNotification } from "../../../lib/notifications/create-partner-notification"
 import { currencyOfRun } from "../../../lib/work-orders/own-currency"
+import { formatMoney } from "../../inventory_orders/lib/order-whatsapp-text"
 import { PRODUCTION_RUNS_MODULE } from "../../../modules/production_runs"
 import { TASKS_MODULE } from "../../../modules/tasks"
 import { failurePieceRate } from "../../payment_submissions/lib/run-retention"
@@ -49,7 +50,6 @@ export type RecordFailureInput = {
 }
 
 const portal = () => (process.env.PARTNER_PORTAL_URL || "https://partner.jaalyantra.com").replace(/\/$/, "")
-const money = (n: number) => `₹${Number(n).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`
 
 /** Best-effort bell + WhatsApp, deduplicated by `key`. */
 export const notifyMaker = async (
@@ -472,8 +472,9 @@ export async function waiveRunQualityFailure(container: any, failureId: string, 
   return (await (container.resolve(PRODUCTION_RUNS_MODULE) as any).retrieveRunQualityFailure(failureId)) as any
 }
 
-export const describeDeduction = (input: { quantity: number; from_held: number; to_credit: number }) => {
+export const describeDeduction = (input: { quantity: number; from_held: number; to_credit: number; currency_code?: string | null }) => {
   const parts: string[] = []
+  const money = (n: number) => formatMoney(n, input.currency_code)
   if (input.from_held > 0) parts.push(`${money(input.from_held)} from the part of your payout we held`)
   if (input.to_credit > 0) parts.push(`${money(input.to_credit)} recorded as owed (it can come off a later payout)`)
   return `${input.quantity} piece(s) could not be reworked, so ${parts.join(" and ") || "nothing"} ${parts.length ? "is taken" : ""}`.trim()

@@ -7,6 +7,7 @@ import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 
 import { currencyByRun } from "../../src/lib/work-orders/own-currency"
 import { autoDraftRunPayout } from "../../src/workflows/payment_submissions/lib/auto-draft-run-payout"
+import { describeDeduction } from "../../src/workflows/production-runs/lib/run-quality-failures"
 import { producerMakerWorld } from "../helpers/producer-maker-world"
 import { createAdminUser, getAuthHeaders } from "../helpers/create-admin-user"
 import { getSharedTestEnv, setupSharedTestSuite } from "./shared-test-setup"
@@ -158,5 +159,9 @@ setupSharedTestSuite(() => {
     expect(failed.status).toBeLessThan(300)
     const [failure] = await runs().listRunQualityFailures({ production_run_id: id })
     expect(failure).toMatchObject({ currency_code: "aud", amount: 60 })
+
+    // The maker is told the deduction in that currency, not in rupees.
+    expect(describeDeduction({ quantity: 1, from_held: 12, to_credit: 48, currency_code: failure.currency_code })).toMatch(/12 AUD.*48 AUD/)
+    expect(describeDeduction({ quantity: 1, from_held: 0, to_credit: 1200 })).toContain("₹1,200")
   })
 })

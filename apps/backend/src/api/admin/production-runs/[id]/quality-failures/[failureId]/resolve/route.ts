@@ -56,13 +56,14 @@ export const POST = async (req: AuthenticatedMedusaRequest<AdminResolveRunQualit
   const { result } = await settleRunQualityFailureWorkflow(req.scope).run({
     input: { failure_id: failure.id, actor_id: actorId },
   })
+  const told = describeDeduction({ ...result, currency_code: failure.currency_code })
   await notifyMaker(req.scope, {
     partner_id: result.partner_id,
     run_id: result.production_run_id,
     title: "Deduction for pieces that could not be reworked",
-    description: describeDeduction(result) + ".",
+    description: told + ".",
     key: `run_quality_failure:${result.failure_id}:deducted`,
-    whatsapp: describeDeduction(result) + ".",
+    whatsapp: told + ".",
   })
   return res.json({ quality_failure: await runs.retrieveRunQualityFailure(failure.id), settlement: result })
 }
