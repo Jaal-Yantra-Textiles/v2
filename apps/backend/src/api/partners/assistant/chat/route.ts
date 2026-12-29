@@ -77,7 +77,7 @@ import {
   formatToday,
   resolvePartnerIdentity,
 } from "./identity-context"
-import { asProposed } from "./proposed"
+import { asProposed } from "../../../../lib/assistant-context/proposed"
 import { normaliseUiMessages } from "../../../../lib/assistant-messages"
 import { keepStreamAlive } from "../../../../lib/ai/stream-keepalive"
 import type { PartnerAssistantChatReq } from "./validators"

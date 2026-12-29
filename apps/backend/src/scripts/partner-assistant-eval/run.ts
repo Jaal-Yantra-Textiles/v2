@@ -18,7 +18,7 @@ import { createServer } from "node:http"
 import { createOpenAI } from "@ai-sdk/openai"
 import { convertToModelMessages, jsonSchema, stepCountIs, streamText, tool } from "ai"
 
-import { asProposed } from "../../api/partners/assistant/chat/proposed"
+import { asProposed } from "../../lib/assistant-context/proposed"
 import {
   buildToolInputSchema,
   dispatchPartnerTool,
