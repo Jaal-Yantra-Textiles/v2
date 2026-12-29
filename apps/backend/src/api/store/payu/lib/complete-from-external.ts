@@ -172,33 +172,22 @@ export async function completeCartFromExternalPayment(
     })
   }
 
+  // The cash provider keeps nothing of the session, so its payment looks like
+  // cash in somebody's hand. Say on the collection that JYT was paid, BEFORE the
+  // order exists: if this cannot be written nothing is completed, and PayU's
+  // next delivery tries again.
+  if (!isPayu) {
+    const paymentModule: any = scope.resolve(Modules.PAYMENT)
+    const collection = await paymentModule.retrievePaymentCollection(pcId!)
+    await paymentModule.updatePaymentCollections(pcId!, {
+      metadata: { ...(collection.metadata ?? {}), [EXTERNAL_PAYMENT_KEY]: ref ?? { source: "payu_link" } },
+    })
+  }
+
   // Standard completion → order.
   const { result } = await completeCartWorkflow(scope).run({ input: { id: cartId } })
   const orderId = (result as any)?.id ?? null
   logger.info(`[PayU Link] cart ${cartId} completed via ${provider} → order ${orderId}`)
-
-  // The cash provider keeps nothing of the session, so its payment looks like
-  // cash in somebody's hand. Say on the payment itself that JYT was paid.
-  if (orderId && !isPayu) {
-    try {
-      const { data: orders } = await query.graph({
-        entity: "order",
-        fields: ["id", "payment_collections.payments.id", "payment_collections.payments.metadata"],
-        filters: { id: orderId },
-      })
-      const paymentModule: any = scope.resolve(Modules.PAYMENT)
-      for (const pc of (orders?.[0] as any)?.payment_collections ?? []) {
-        for (const p of pc?.payments ?? []) {
-          await paymentModule.updatePayment({
-            id: p.id,
-            metadata: { ...(p.metadata ?? {}), [EXTERNAL_PAYMENT_KEY]: ref ?? { source: "payu_link" } },
-          })
-        }
-      }
-    } catch (e: any) {
-      logger.error(`[PayU Link] order ${orderId}: could not mark its payment as paid to JYT: ${e?.message}`)
-    }
-  }
 
   // Stamp the order id on the cart so a replayed webhook can return it
   // idempotently (see the completed_at branch above). Best-effort.

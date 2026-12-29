@@ -337,7 +337,8 @@ export const listPayableRuns = async (
       const payable_quantity = offer.quantity
 
       const produced = Number(run.produced_quantity)
-      const hasProduced = Number.isFinite(produced) && produced > 0
+      // A recorded 0 is shown as 0, the figure the offer is priced on.
+      const hasProduced = run.produced_quantity != null && Number.isFinite(produced)
       const ordered = Number(run.quantity)
 
       return {

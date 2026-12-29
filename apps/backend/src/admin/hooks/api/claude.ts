@@ -37,6 +37,7 @@ export type PartnerAiAssistant = {
   own_limit_usd: number | null
   standard_limit_usd: number
   jyt_key_saved: boolean
+  staff_key_saved: boolean
   problem: string | null
 }
 

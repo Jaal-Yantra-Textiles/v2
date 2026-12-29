@@ -4,6 +4,8 @@
  *   - Collected at the partner's own place: the partner took it. JYT pays
  *     nothing for the sale, and its 15% goes on the partner's monthly bill,
  *     as for a sale into the partner's own payment account.
+ *   - Collected there, but JYT staff wrote the payment down: it may have been a
+ *     transfer to JYT, so it is shown for staff to decide and never dropped.
  *   - Courier cash on delivery: it comes to JYT, which pays the partner.
  *   - Collected at JYT's pickup point, or paid to JYT by a PayU link that the
  *     cash provider only records: JYT has it, and pays the partner.
@@ -140,11 +142,15 @@ setupSharedTestSuite(() => {
         })
       ).data[0]
 
-    /** Staff take the cash, hand the goods over, and eight days pass. */
-    const handOver = async (orderId: string) => {
+    /** The payment is recorded, the goods handed over, and eight days pass. */
+    const handOver = async (orderId: string, recordedBy: "staff" | "seller" = "staff") => {
       const order = await read(orderId)
       const paid = await api()
-        .post(`/admin/payments/${order.payment_collections[0].payments[0].id}/capture`, {}, admin)
+        .post(
+          `/${recordedBy === "staff" ? "admin" : "partners"}/payments/${order.payment_collections[0].payments[0].id}/capture`,
+          {},
+          recordedBy === "staff" ? admin : { headers: seller.headers }
+        )
         .catch(fail)
       expect(paid.status).toBe(200)
       const items = order.items.map((i: any) => ({ id: i.id, quantity: i.quantity }))
@@ -194,7 +200,7 @@ setupSharedTestSuite(() => {
       const fee = await feeOf(orderId)
       expect(await sale(orderId)).toMatchObject({ status: "seller_collected", collected_by: "seller", payable: 0 })
 
-      await handOver(orderId)
+      await handOver(orderId, "seller")
       const theirs = { status: "seller_collected", collected_by: "seller", payable: 0 }
       expect(await sale(orderId)).toMatchObject(theirs)
       const refused = await pay(orderId)
@@ -240,6 +246,41 @@ setupSharedTestSuite(() => {
       expect(await sale(orderId)).toMatchObject(theirs)
     })
 
+    const listed = async (orderId: string) =>
+      (
+        await api().get(`/admin/payment-submissions/settleable-store-sales?partner_id=${seller.partnerId}`, admin)
+      ).data.store_sales.find((r: any) => r.order_id === orderId)
+    const decide = (orderId: string, held_by: string, who: any = admin) =>
+      api().post(`/admin/orders/${orderId}/cash-holder`, { held_by }, who).catch(fail)
+
+    it("a payment staff recorded: flagged with its amount until staff say who has it", async () => {
+      const orderId = await placeCash(ownPickup)
+      await feeOf(orderId)
+      await handOver(orderId, "staff")
+
+      // On the plain list, which hides sales that owe nothing.
+      const row = await listed(orderId)
+      expect(row).toMatchObject({ status: "check_payment", collected_by: "unsure", payable: 0 })
+      expect(row.amount).toBeGreaterThan(0)
+      const owed = (await api().get("/admin/payment-submissions/partners-owed", admin)).data
+      const mine = owed.partners_owed.find((p: any) => p.partner_id === seller.partnerId)
+      expect(mine).toMatchObject({ check_first_count: 1, check_first_amount: row.amount })
+      const refused = await pay(orderId)
+      expect([refused.status, refused.data.message]).toEqual([400, expect.stringMatching(/Say who holds it first/)])
+
+      expect((await decide(orderId, "nobody")).status).toBe(400)
+      expect((await decide(orderId, "seller", { headers: seller.headers })).status).toBe(401)
+      expect((await decide(orderId, "seller")).status).toBe(200)
+      expect(await listed(orderId)).toBeUndefined()
+      expect(await sale(orderId)).toMatchObject({ status: "seller_collected", collected_by: "seller", payable: 0 })
+
+      // Said wrong: it can be put right until it is on a payout.
+      expect((await decide(orderId, "jyt")).status).toBe(200)
+      expect(await listed(orderId)).toMatchObject({ status: "payable", collected_by: "jyt", payable: row.amount })
+      expect((await pay(orderId)).status).toBe(201)
+      expect((await decide(orderId, "seller")).data.message).toMatch(/already on a payout/)
+    })
+
     it("courier cash on delivery comes to JYT, which pays the partner", async () => {
       const orderId = await placeCash(seller.shippingOptionId)
       await feeOf(orderId)
@@ -255,6 +296,7 @@ setupSharedTestSuite(() => {
       expect(row.payable).toBe(row.amount)
       expect(row.payable).toBeGreaterThan(0)
       expect((await pay(orderId)).status).toBe(201)
+      expect((await decide(orderId, "seller")).data.message).toMatch(/nothing to decide/)
     })
 
     it("cash taken at JYT's own pickup point is JYT's to pay out", async () => {
@@ -266,18 +308,47 @@ setupSharedTestSuite(() => {
       expect(row.payable).toBeGreaterThan(0)
     })
 
-    it("a PayU link paid to JYT is not cash, though the cash provider records it", async () => {
+    const paidByLink = async (txnid: string) => {
       const cartId = await cartWith(ownPickup)
-      const { order_id } = await completeCartFromExternalPayment(container(), cartId, {
-        provider: "payu_link",
-        txnid: "test-link-txn",
-      })
+      const { order_id } = await completeCartFromExternalPayment(container(), cartId, { provider: "payu_link", txnid })
       expect(order_id).toBeTruthy()
       await feeOf(order_id!)
-      await handOver(order_id!)
-      const row = await sale(order_id!)
-      expect(row).toMatchObject({ status: "payable", collected_by: "jyt" })
+      return { cartId, orderId: order_id! }
+    }
+
+    it("a PayU link paid to JYT is not cash, though the cash provider records it", async () => {
+      const { cartId, orderId } = await paidByLink("test-link-txn")
+      // Even when the seller is the one who records it as paid.
+      await handOver(orderId, "seller")
+      const theirs = { status: "payable", collected_by: "jyt" }
+      const row = await sale(orderId)
+      expect(row).toMatchObject(theirs)
       expect(row.payable).toBeGreaterThan(0)
+
+      // The mark is missing: the cart still says a link placed this order.
+      const payment: any = container().resolve(Modules.PAYMENT)
+      const pc = (
+        await query().graph({ entity: "order", fields: ["payment_collections.id", "payment_collections.metadata"], filters: { id: orderId } })
+      ).data[0].payment_collections[0]
+      expect(pc.metadata.external_payment).toMatchObject({ txnid: "test-link-txn" })
+      await payment.updatePaymentCollections(pc.id, { metadata: { external_payment: null } })
+      expect(await sale(orderId)).toMatchObject({ ...theirs, payable: row.payable })
+
+      // The buyer cannot take that away: a completed cart is closed to them.
+      const touched = await api().post(`/store/carts/${cartId}`, { metadata: { payu_order_id: null } }, store).catch(fail)
+      expect(touched.status).toBeGreaterThanOrEqual(400)
+      expect(await sale(orderId)).toMatchObject(theirs)
+    })
+
+    it("no order is placed for a paid link that cannot be marked as paid to JYT", async () => {
+      const cartId = await cartWith(ownPickup)
+      const payment: any = container().resolve(Modules.PAYMENT)
+      const write = jest.spyOn(payment, "updatePaymentCollections").mockRejectedValue(new Error("down"))
+      const ref = { provider: "payu_link", txnid: "test-link-retry" }
+      await expect(completeCartFromExternalPayment(container(), cartId, ref)).rejects.toThrow("down")
+      write.mockRestore()
+      const again = await completeCartFromExternalPayment(container(), cartId, ref)
+      expect(again).toMatchObject({ already_completed: false, order_id: expect.any(String) })
     })
   })
 })

@@ -6,11 +6,11 @@
 import { MedusaError } from "@medusajs/framework/utils"
 
 import { AI_USAGE_MODULE } from "../../modules/ai_usage"
-import { presentPartnerProvider } from "../../modules/socials/lib/partner-providers"
+import { isStaffClaudeRow, presentPartnerProvider } from "../../modules/socials/lib/partner-providers"
 import { isStoreInstance } from "../instance-profile"
 import { billingPeriod, CLAUDE_MODEL, microsToUsd, usdToMicros } from "./cost"
 import { DEFAULT_BUDGET, TURN_RESERVE_MICROS, usageByPartner, type Budget, type Usage } from "./ledger"
-import { findJytClaudeKey, findOwnClaudeRow } from "./provider"
+import { findJytClaudeKey, findOwnClaudeRow, listOwnClaudeRows } from "./provider"
 
 const PROBLEMS: Record<string, string> = {
   bad_key: "Claude did not accept the key.",
@@ -120,11 +120,12 @@ export async function partnerClaudeStatus(container: any, partnerId: string) {
 
 /** The staff view of one partner: the same, plus what only staff may know. */
 export async function adminPartnerClaudeStatus(container: any, partnerId: string) {
-  const [status, access, budget, jytKey] = await Promise.all([
+  const [status, access, budget, jytKey, ownRows] = await Promise.all([
     partnerClaudeStatus(container, partnerId),
     accessRow(container, partnerId),
     getBudget(container),
     findJytClaudeKey(container),
+    listOwnClaudeRows(container, partnerId),
   ])
   const use = (await usageByPartner(container, "jyt", billingPeriod(budget.reset_day).start, partnerId)).get(partnerId)
   return {
@@ -133,6 +134,8 @@ export async function adminPartnerClaudeStatus(container: any, partnerId: string
     own_limit_usd: access?.limit_micros == null ? null : microsToUsd(access.limit_micros),
     standard_limit_usd: microsToUsd(budget.partner_micros),
     jyt_key_saved: !!jytKey,
+    /** Staff may replace or remove this one; a key the partner added is theirs. */
+    staff_key_saved: ownRows.some(isStaffClaudeRow),
     problem: problemText(use?.problem),
   }
 }

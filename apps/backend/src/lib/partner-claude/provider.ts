@@ -24,11 +24,15 @@ export type ClaudeKey = { paidBy: PaidBy; platformId: string; apiKey: string }
 
 /** The partner's own Claude account in use: their default one. */
 export async function findOwnClaudeRow(container: any, partnerId: string): Promise<any | null> {
+  const own = await listOwnClaudeRows(container, partnerId)
+  return pickDefaultAccount(own, "ai") ?? own[0] ?? null
+}
+
+export async function listOwnClaudeRows(container: any, partnerId: string): Promise<any[]> {
   const rows = await container
     .resolve(SOCIALS_MODULE)
     .listSocialPlatforms({ category: "ai", metadata: { partner_id: partnerId } }, { take: 50 })
-  const own: any[] = (rows ?? []).filter((r: any) => isOwnedBy(r, partnerId) && r.api_config?.provider === "anthropic")
-  return pickDefaultAccount(own, "ai") ?? own[0] ?? null
+  return (rows ?? []).filter((r: any) => isOwnedBy(r, partnerId) && r.api_config?.provider === "anthropic")
 }
 
 /** JYT's shared key, or null when staff have not saved one. */

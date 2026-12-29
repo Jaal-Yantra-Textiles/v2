@@ -25,7 +25,8 @@
  *
  * A sale paid into the seller's OWN payment account, or in cash at their own
  * pickup point (`lib/pickup-cash.ts`), is theirs already:
- * `collected_by: "seller"`, nothing payable.
+ * `collected_by: "seller"`, nothing payable. Cash there that nobody can place is
+ * `check_payment`: listed, not payable, until staff say who holds it.
  *
  * Store credit (founder 2026-12-23, `lib/store-credit`):
  *   - JYT's NETWORK credit is JYT's money. It never lowers the seller's share
@@ -62,7 +63,7 @@ import {
 } from "./dropship-supplier-pay"
 import { applyRate, fetchExchangeRate } from "./fx/exchange-rate"
 import { SHIPPING_BILLED_FROM } from "./partner-bill"
-import { ordersPaidAtSellerPickup } from "./pickup-cash"
+import { pickupCashHolders } from "./pickup-cash"
 import { ORDER_CREDIT_FIELDS, creditUseByOrder } from "./store-credit/redemptions"
 import type { OrderCreditUse } from "./store-credit/rules"
 import { readShippingCharges } from "../modules/partner_billing/shipping-ledger"
@@ -84,6 +85,8 @@ export type StoreSaleStatus =
   | "payable"
   /** Paid into the seller's own account, or in cash at their pickup point: nothing for JYT to pay. */
   | "seller_collected"
+  /** Cash at the seller's pickup point, and nothing says whether the seller or JYT has it: staff decide. */
+  | "check_payment"
 
 export type StoreSaleLine = {
   line_id: string
@@ -108,7 +111,7 @@ export type StoreSaleSettlement = {
   /** When the return window closes. Null until fully delivered. */
   releasable_at: string | null
   status: StoreSaleStatus
-  collected_by: "jyt" | "seller"
+  collected_by: "jyt" | "seller" | "unsure"
   goods: number
   maker_pay: number
   refunded: number
@@ -172,7 +175,7 @@ export function settleStoreSale(
     makerPay: Map<string, number>
     now?: Date
     holdDays?: number
-    collectedBy?: "jyt" | "seller"
+    collectedBy?: "jyt" | "seller" | "unsure"
     /** The store fee on the order, INR. */
     fee?: number
     /** The shipping shortfall on the order, INR (`shippingShortfall`). */
@@ -221,6 +224,7 @@ export function settleStoreSale(
   let status: StoreSaleStatus
   // A seller-collected sale owes nothing, unless JYT's credit paid part of it.
   if (collectedBy === "seller" && !(creditOwed > 0)) status = "seller_collected"
+  else if (collectedBy === "unsure") status = "check_payment"
   else if (!deliveredAt) status = "awaiting_delivery"
   else if (now.getTime() < new Date(releasableAt!).getTime()) status = "return_window"
   else status = "payable"
@@ -603,7 +607,7 @@ export async function listStoreSaleSettlements(
   })
   const fees = await storeFeesByOrder(container, partnerId, live.map((o: any) => o.id))
   const credit = await creditUseByOrder(container, live)
-  const pickupCash = await ordersPaidAtSellerPickup(container, live.map((o: any) => o.id))
+  const pickupCash = await pickupCashHolders(container, live.map((o: any) => o.id))
 
   const rows: StoreSaleSettlement[] = []
   for (const order of live) {
@@ -618,7 +622,10 @@ export async function listStoreSaleSettlements(
       shipping,
       now: opts.now,
       credit: credit.get(order.id),
-      collectedBy: paymentCollectedBy(order, undefined, pickupCash.has(order.id)),
+      collectedBy:
+        pickupCash.get(order.id) === "unsure"
+          ? "unsure"
+          : paymentCollectedBy(order, undefined, pickupCash.get(order.id) === "seller"),
     })
     const claimed = claims.get(order.id) ?? 0
     // #2815 — settled by an older payout of another kind: nothing more is owed.
@@ -628,7 +635,9 @@ export async function listStoreSaleSettlements(
         ? round2(Math.max(0, base.amount - claimed))
         : 0
 
-    if (base.status !== "payable" && !opts.includePending) continue
+    // A sale nobody can place is shown until staff do: a payout must not go missing quietly.
+    const undecided = base.status === "check_payment" && !settledElsewhere && claimed < base.amount
+    if (base.status !== "payable" && !opts.includePending && !undecided) continue
     if (base.status === "payable" && !(payable > 0) && !opts.includePaid) continue
 
     rows.push({ ...base, store_name: channels.get(order.sales_channel_id) ?? null, claimed, payable })

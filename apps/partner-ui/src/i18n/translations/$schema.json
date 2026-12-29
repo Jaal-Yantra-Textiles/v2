@@ -22596,6 +22596,22 @@
             "total": {
               "type": "string"
             },
+            "charges": {
+              "type": "string"
+            },
+            "noTotal": {
+              "type": "object",
+              "properties": {
+                "notStoreSale": {
+                  "type": "string"
+                },
+                "unavailable": {
+                  "type": "string"
+                }
+              },
+              "required": ["notStoreSale", "unavailable"],
+              "additionalProperties": false
+            },
             "rows": {
               "type": "object",
               "properties": {
@@ -22652,6 +22668,9 @@
                 "return_window": {
                   "type": "string"
                 },
+                "check_payment": {
+                  "type": "string"
+                },
                 "ready": {
                   "type": "string"
                 }
@@ -22664,12 +22683,13 @@
                 "part_paid",
                 "awaiting_delivery",
                 "return_window",
+                "check_payment",
                 "ready"
               ],
               "additionalProperties": false
             }
           },
-          "required": ["total", "rows", "note"],
+          "required": ["total", "charges", "noTotal", "rows", "note"],
           "additionalProperties": false
         },
         "workMessages": {

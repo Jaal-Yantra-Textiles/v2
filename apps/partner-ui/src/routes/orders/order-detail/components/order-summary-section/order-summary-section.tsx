@@ -1298,6 +1298,7 @@ const Total = ({ order }: { order: AdminOrder }) => {
  * Renders nothing for a retail order or one that never accrued a fee.
  */
 const PartnerPayout = ({ order }: { order: AdminOrder }) => {
+  const { t } = useTranslation()
   const { data, isLoading } = usePartnerOrderFee(order.id)
   const fee = data?.display
 
@@ -1331,10 +1332,10 @@ const PartnerPayout = ({ order }: { order: AdminOrder }) => {
     Math.round(customerPaidShipping * 100) !== Math.round(shipping.amount * 100)
 
   return (
-    <div className="flex flex-col gap-y-2 px-6 py-4">
+    <div className="flex flex-col gap-y-2 px-6 py-4" data-testid="order-charges">
       <div className="flex items-center justify-between">
         <Text size="small" leading="compact" weight="plus">
-          Your payout
+          {t("partner.orderPayout.charges")}
         </Text>
         {!fee.is_collectible && (
           <Badge size="2xsmall" color="grey">
@@ -1455,6 +1456,9 @@ const PartnerPayout = ({ order }: { order: AdminOrder }) => {
           </Text>
         </div>
       )}
+      <Text size="small" className="text-ui-fg-subtle">
+        {t(`partner.orderPayout.noTotal.${data?.no_payout === "unavailable" ? "unavailable" : "notStoreSale"}`)}
+      </Text>
     </div>
   )
 }

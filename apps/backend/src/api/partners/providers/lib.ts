@@ -18,6 +18,7 @@ import {
   canOwnCategory,
   isOwnedBy,
   isRetiredAccount,
+  isStaffClaudeRow,
   MAX_ACCOUNTS_PER_CATEGORY,
   PARTNER_PROVIDER_CATEGORIES,
   pickDefaultAccount,
@@ -181,8 +182,11 @@ export async function updatePartnerProvider(
     id,
     api_config: apiConfigFor(row.category, prev.provider, body, encryption, prev),
     ...(body.status ? { status: body.status } : {}),
-    // Changed details have not been checked yet.
-    ...(body.api_key || body.from_email || body.mode ? { metadata: { last_check: null } } : {}),
+    // Changed details have not been checked yet. A key the partner typed over
+    // the one staff set is theirs from then on.
+    ...(body.api_key || body.from_email || body.mode
+      ? { metadata: { last_check: null, ...(body.api_key ? { added_by: null } : {}) } }
+      : {}),
   })
   invalidatePartnerEmailSenderCache()
   return present(socials, partnerId, id)
@@ -202,6 +206,34 @@ export async function makeDefaultPartnerProvider(socials: Socials, partnerId: st
   await socials.updateSocialPlatforms({ id, status: "active", metadata: { default_at: at } })
   invalidatePartnerEmailSenderCache()
   return present(socials, partnerId, id)
+}
+
+/** The Claude keys JYT staff saved for a partner. A key the partner added is never one of these. */
+export async function listStaffClaudeRows(socials: Socials, partnerId: string): Promise<any[]> {
+  return (await listOwnRows(socials, partnerId)).filter(isStaffClaudeRow)
+}
+
+/**
+ * Staff paste a Claude key for the partner: it is the one used from now on, and
+ * it takes the place of the key staff set before, which is not kept. Keys the
+ * partner added stay as they are.
+ */
+export async function setStaffClaudeKey(socials: Socials, encryption: Encryption, partnerId: string, api_key: string) {
+  const body = { category: "ai", provider: "anthropic", api_key } as CreatePartnerProvider
+  const before = await listStaffClaudeRows(socials, partnerId)
+  const staffIds = new Set(before.map((r) => r.id))
+  const theirs = (await listOwnRows(socials, partnerId)).find(
+    (r) => !staffIds.has(r.id) && sameAccount(r, body, encryption)
+  )
+  let id: string = theirs?.id ?? before[0]?.id
+  if (!theirs && before[0]) {
+    await updatePartnerProvider(socials, encryption, partnerId, id, { api_key } as UpdatePartnerProvider)
+  } else if (!theirs) {
+    id = (await savePartnerProvider(socials, encryption, partnerId, body)).provider.id
+  }
+  if (!theirs) await socials.updateSocialPlatforms({ id, metadata: { added_by: "staff" } })
+  await makeDefaultPartnerProvider(socials, partnerId, id)
+  for (const old of before) if (old.id !== id) await deletePartnerProvider(socials, partnerId, old.id)
 }
 
 /**

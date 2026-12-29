@@ -37,7 +37,7 @@ import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/frame
 import { PAYMENT_SUBMISSIONS_MODULE } from "../modules/payment_submissions"
 import { listPartnerSubmissionItems } from "../workflows/payment_submissions/lib/run-claims"
 import { readDropshipState } from "./dropship"
-import { ordersPaidAtSellerPickup } from "./pickup-cash"
+import { pickupCashHolders } from "./pickup-cash"
 import { loadSupplierShipments, type SupplierShipment } from "./dropship-supplier"
 import { containerMakerOrderDeps, makerPayHold, makerSideOrders, type MakerOrderRow } from "./jyt-link-maker-orders"
 import {
@@ -160,7 +160,9 @@ const ORDER_PAY_FIELDS = [
  *   - BTCPay:         `btcpay_store_id` that is not ours (BTCPAY_SERVER_ID)
  *
  * Cash carries no such mark. Cash handed over at the seller's own pickup point
- * is the seller's: pass what `ordersPaidAtSellerPickup` says of the order.
+ * is the seller's when `pickupCashHolders` says so. When it is `unsure`, the
+ * lists ask staff first; everywhere else it reads as JYT's, so nothing is
+ * billed or written off on a guess.
  * Courier cash on delivery comes to JYT.
  */
 export function paymentCollectedBy(
@@ -390,7 +392,8 @@ export type PayableDropshipShipment = {
    * Who took the buyer's money. "seller" = the seller's own payment account:
    * the seller pays the maker, so JYT owes nothing (`payable` is 0).
    */
-  collected_by: "jyt" | "seller"
+  /** `unsure`: cash at the seller's pickup point that staff must place first (`set_order_cash_holder`). */
+  collected_by: "jyt" | "seller" | "unsure"
   lines: SupplierPayLine[]
   /** `link`: an order from a seller's dedicated instance (#3062); `order_id` is the maker order's id. */
   source?: "link"
@@ -442,7 +445,7 @@ export async function listPayableDropshipShipments(
     filters: { id: shipments.map((s) => s.order_id) },
   })
   const orderById = new Map<string, any>((orders || []).map((o: any) => [o.id, o]))
-  const pickupCash = await ordersPaidAtSellerPickup(container, shipments.map((s) => s.order_id))
+  const pickupCash = await pickupCashHolders(container, shipments.map((s) => s.order_id))
 
   const rows: PayableDropshipShipment[] = []
   for (const s of shipments) {
@@ -451,9 +454,13 @@ export async function listPayableDropshipShipments(
     const snap = locked ?? (await computeSupplierPay(container, partnerId, s, order))
     const claimed = claims.get(s.order_id) ?? 0
     const paidOutside = round2(readPaidOutside(order?.metadata, partnerId).reduce((t, p) => t + p.amount, 0))
-    const collectedBy = paymentCollectedBy(order, undefined, pickupCash.has(s.order_id))
-    const payable = collectedBy === "seller" ? 0 : round2(Math.max(0, snap.total - claimed - paidOutside))
-    if (!opts.includePaid && !(payable > 0)) continue
+    const cash = pickupCash.get(s.order_id)
+    const owed = round2(Math.max(0, snap.total - claimed - paidOutside))
+    // Nobody has said who holds the money: listed for staff, not paid and not dropped.
+    const unsure = cash === "unsure" && owed > 0
+    const collectedBy = unsure ? "unsure" : paymentCollectedBy(order, undefined, cash === "seller")
+    const payable = collectedBy === "jyt" ? owed : 0
+    if (!opts.includePaid && !(payable > 0) && !unsure) continue
     rows.push({
       order_id: s.order_id,
       display_id: s.display_id,

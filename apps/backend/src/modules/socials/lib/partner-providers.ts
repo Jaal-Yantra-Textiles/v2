@@ -108,6 +108,10 @@ export function isRetiredAccount(row: any): boolean {
   return !!row?.metadata?.retired_at
 }
 
+/** A Claude key JYT staff saved for the partner, not one the partner added. */
+export const isStaffClaudeRow = (row: any): boolean =>
+  row?.category === "ai" && row?.api_config?.provider === "anthropic" && row?.metadata?.added_by === "staff"
+
 /** The one account of a category in use, or null (JYT's is used). */
 export function pickDefaultAccount<T extends Record<string, any>>(
   rows: T[] | null | undefined,

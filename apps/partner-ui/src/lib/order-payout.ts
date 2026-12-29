@@ -11,7 +11,7 @@ export const payoutRows = (p: OrderPayout): Array<{ key: RowKey; amount: number 
 }
 
 export type PayoutNote =
-  | "cancelled" | "own" | "recover" | "paid" | "part_paid" | "awaiting_delivery" | "return_window" | "ready"
+  | "cancelled" | "own" | "recover" | "paid" | "part_paid" | "awaiting_delivery" | "return_window" | "check_payment" | "ready"
 
 /** The one thing to know about it. Money to give back comes before anything else. */
 export const payoutNote = (p: OrderPayout): PayoutNote => {

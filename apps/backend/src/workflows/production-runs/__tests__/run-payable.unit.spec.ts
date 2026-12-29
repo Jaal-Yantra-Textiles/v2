@@ -508,3 +508,34 @@ describe("founder 2026-12-28 — a maker's estimate job is paid for the pieces t
     expect(estimatePieces(job({}))).toEqual({ pieces: 6, ordered: 6, basis: "ordered" })
   })
 })
+
+describe("a recorded 0 made pays 0; only a count never recorded falls back", () => {
+  const perPiece = (over: Record<string, unknown> = {}) =>
+    ({
+      id: "run_zero",
+      status: "completed",
+      design_id: "des_1",
+      partner_id: "part_1",
+      quantity: 10,
+      cost_type: "per_unit",
+      partner_cost_estimate: 120,
+      ...over,
+    }) as any
+
+  it.each([[{ rejected_quantity: 10 }], [{}]])("0 good of 10 at 120 each is 0, and nothing is drafted (%j)", (over) => {
+    const run = perPiece({ produced_quantity: 0, ...over })
+    expect(runPayableOffer(run)).toMatchObject({ amount: 0, quantity: 0, quantity_basis: "produced", unit_amount: 120 })
+    expect(assessRunPayout(run)).toEqual({ eligible: false, reason: "no_cost" })
+  })
+
+  it("no count recorded still offers the ordered 10", () => {
+    for (const produced_quantity of [null, undefined]) {
+      expect(runPayableOffer(perPiece({ produced_quantity }))).toMatchObject({ amount: 1200, quantity: 10, quantity_basis: "ordered" })
+    }
+  })
+
+  it("an estimate job reads the same: a recorded 0 earns none of its total", () => {
+    const run = perPiece({ metadata: { source: "partner.estimate_accepted" }, cost_type: "total", partner_cost_estimate: 5000, produced_quantity: 0 })
+    expect(runPayableOffer(run)).toMatchObject({ amount: 0, quantity: 0 })
+  })
+})

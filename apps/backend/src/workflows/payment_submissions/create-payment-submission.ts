@@ -1713,6 +1713,13 @@ const validateDropshipLinesStep = createStep(
         line.amount != null && Number.isFinite(Number(line.amount))
           ? Math.round(Number(line.amount) * 100) / 100
           : row.payable
+      if (row.collected_by === "unsure") {
+        throw new MedusaError(
+          MedusaError.Types.NOT_ALLOWED,
+          `Drop-ship order #${row.display_id ?? line.order_id} was paid in cash at the seller's pickup point, and nothing says whether the seller or JYT has the money. ` +
+            `Say who holds it first (set_order_cash_holder).`
+        )
+      }
       if (row.collected_by === "seller") {
         throw new MedusaError(
           MedusaError.Types.NOT_ALLOWED,
@@ -1799,6 +1806,13 @@ const validateStoreSaleLinesStep = createStep(
         throw new MedusaError(
           MedusaError.Types.NOT_ALLOWED,
           `${name} was paid to the seller: into the seller's own payment account, or in cash at their pickup point. JYT never held the money.`
+        )
+      }
+      if (row.status === "check_payment") {
+        throw new MedusaError(
+          MedusaError.Types.NOT_ALLOWED,
+          `${name} was paid in cash at the seller's pickup point, and nothing says whether the seller or JYT has the money. ` +
+            `Say who holds it first (set_order_cash_holder).`
         )
       }
       if (row.status === "awaiting_delivery") {
