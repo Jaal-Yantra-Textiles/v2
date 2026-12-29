@@ -34,6 +34,7 @@ import { useRunQuality } from "../../hooks/api/partner-run-quality"
 import { openReworkTaskId } from "../../lib/run-quality"
 import { durationBetween, getTargetDateStatus, runCostCurrency, runStatusColor } from "../../lib/run-formatting"
 import { money } from "../../lib/payment-submission-money"
+import { WorkMessages } from "../work-messages"
 import { ProgressStepper } from "./run-progress-stepper"
 import { TimelineItem } from "./run-timeline-item"
 import { InfoBanner } from "./run-info-banner"
@@ -445,6 +446,13 @@ export const ProductionRunCard = ({
           maker's own run, or (on the producer's run) the maker's run it follows. */}
       {(fromProducer || estimateJob?.maker_run?.id) && (
         <RunStagePanel runId={estimateJob?.maker_run?.id ?? runId} className="px-6 py-4" />
+      )}
+
+      {(fromProducer || estimateJob?.maker_run?.id) && (
+        <WorkMessages
+          about={{ about_type: "production_run", about_id: estimateJob?.maker_run?.id ?? runId }}
+          className="px-6 py-4"
+        />
       )}
 
       {fromProducer && run.started_at && !isCompleted && !isCancelled ? (

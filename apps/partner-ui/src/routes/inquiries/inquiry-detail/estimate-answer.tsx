@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next"
 
 import { InfoLayer } from "../../../components/common/info-layer"
 import { PhotoStrip } from "../../../components/common/photo-strip"
+import { WorkMessages } from "../../../components/work-messages"
 import { RouteFocusModal } from "../../../components/modals"
 import {
   InquiryVerdict,
@@ -151,6 +152,11 @@ export const EstimateAnswer = ({ detail }: { detail: PartnerInquiryDetail }) => 
               </div>
             ) : null}
           </div>
+
+          <WorkMessages
+            about={{ about_type: "design_inquiry", about_id: inquiry.id }}
+            className="shadow-borders-base rounded-lg p-4"
+          />
 
           <div className="flex flex-wrap gap-2">
             {VERDICTS.map((v) => (

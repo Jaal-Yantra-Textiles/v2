@@ -22671,6 +22671,82 @@
           },
           "required": ["total", "rows", "note"],
           "additionalProperties": false
+        },
+        "workMessages": {
+          "type": "object",
+          "properties": {
+            "heading": {
+              "type": "string"
+            },
+            "messageMaker": {
+              "type": "string"
+            },
+            "remind": {
+              "type": "string"
+            },
+            "answer": {
+              "type": "string"
+            },
+            "writeAgain": {
+              "type": "string"
+            },
+            "you": {
+              "type": "string"
+            },
+            "reminder": {
+              "type": "string"
+            },
+            "with": {
+              "type": "string"
+            },
+            "seeAll": {
+              "type": "string"
+            },
+            "seeAllCount_one": {
+              "type": "string"
+            },
+            "seeAllCount_other": {
+              "type": "string"
+            },
+            "yourMessage": {
+              "type": "string"
+            },
+            "yourReminder": {
+              "type": "string"
+            },
+            "yourAnswer": {
+              "type": "string"
+            },
+            "reminderText": {
+              "type": "string"
+            },
+            "hint": {
+              "type": "string"
+            },
+            "send": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "heading",
+            "messageMaker",
+            "remind",
+            "answer",
+            "writeAgain",
+            "you",
+            "reminder",
+            "with",
+            "seeAll",
+            "seeAllCount_one",
+            "seeAllCount_other",
+            "yourMessage",
+            "yourReminder",
+            "yourAnswer",
+            "reminderText",
+            "hint",
+            "send"
+          ],
+          "additionalProperties": false
         }
       },
       "required": [
@@ -22697,7 +22773,8 @@
         "media",
         "makerStock",
         "expectedPay",
-        "orderPayout"
+        "orderPayout",
+        "workMessages"
       ],
       "additionalProperties": false
     },

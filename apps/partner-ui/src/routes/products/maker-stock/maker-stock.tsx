@@ -1,8 +1,10 @@
 import { Badge, Button, Container, Heading, Text, toast, usePrompt } from "@medusajs/ui"
+import { useState } from "react"
 import { useTranslation } from "react-i18next"
 import { Link } from "react-router-dom"
 
 import { ListSkeleton } from "../../../components/common/skeleton"
+import { WorkMessagesDrawer } from "../../../components/work-messages"
 import { SingleColumnPage } from "../../../components/layout/pages"
 import { useCancelMakerStock, useMakerStockOrders, type MakerStockOrder } from "../../../hooks/api/maker-stock-orders"
 import { extractErrorMessage } from "../../../lib/extract-error-message"
@@ -81,6 +83,7 @@ const OrderRow = ({ order: o }: { order: MakerStockOrder }) => {
   const prompt = usePrompt()
   const cancel = useCancelMakerStock()
   const step = stockStep(o)
+  const [writing, setWriting] = useState(false)
 
   const onCancel = async () => {
     const ok = await prompt({
@@ -145,12 +148,18 @@ const OrderRow = ({ order: o }: { order: MakerStockOrder }) => {
             <Link to="/settings/jyt-balance">{t("partner.makerStock.addMoney")}</Link>
           </Button>
         ) : null}
+        <Button size="small" variant="transparent" onClick={() => setWriting(true)}>
+          {t("partner.workMessages.heading")}
+        </Button>
         {canCancelStock(o) ? (
           <Button size="small" variant="transparent" isLoading={cancel.isPending} onClick={() => void onCancel()}>
             {t("partner.makerStock.cancel")}
           </Button>
         ) : null}
       </div>
+      {writing ? (
+        <WorkMessagesDrawer about={{ about_type: "maker_order", about_id: o.id }} onClose={() => setWriting(false)} />
+      ) : null}
     </div>
   )
 }

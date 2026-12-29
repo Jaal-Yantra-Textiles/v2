@@ -2,6 +2,7 @@ import { Button, Drawer, Text } from "@medusajs/ui"
 import { useTranslation } from "react-i18next"
 
 import { MakerCard } from "../../../../components/makers/maker-card"
+import { WorkMessages } from "../../../../components/work-messages"
 import type { EstimateRequest, MakerEstimate } from "../../../../hooks/api/partner-estimate-requests"
 import { money } from "../../../../lib/payment-submission-money"
 
@@ -31,7 +32,10 @@ export const EstimateDrawer = ({
     e.setup_fee ? [t("partner.designs.plan.setup"), money(e.setup_fee, e.currency_code)] : null,
     e.total != null ? [t("partner.designs.acceptEstimate.total"), money(e.total, e.currency_code)] : null,
     e.lead_time_days
-      ? [t("partner.designs.acceptEstimate.time"), t("partner.designs.acceptEstimate.days", { count: e.lead_time_days })]
+      ? [
+          t("partner.designs.acceptEstimate.time"),
+          t("partner.designs.acceptEstimate.days", { count: e.lead_time_days }),
+        ]
       : null,
     e.firm_until && (e.state === "firm" || e.state === "expired")
       ? [t("partner.designs.plan.firmUntil"), day(e.firm_until)]
@@ -76,6 +80,10 @@ export const EstimateDrawer = ({
               </Text>
             </div>
           ) : null}
+          <WorkMessages
+            about={{ about_type: "design_inquiry", about_id: request.id, maker_id: e.maker.id }}
+            className="shadow-borders-base rounded-lg px-4 py-3"
+          />
           <MakerCard makerId={e.maker.id} />
         </Drawer.Body>
         <Drawer.Footer>

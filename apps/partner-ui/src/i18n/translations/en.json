@@ -5936,6 +5936,25 @@
         "return_window": "It can be paid out from {{date}}.",
         "ready": "It is ready to be paid out."
       }
+    },
+    "workMessages": {
+      "heading": "Messages",
+      "messageMaker": "Message maker",
+      "remind": "Remind",
+      "answer": "Answer",
+      "writeAgain": "Write again",
+      "you": "You",
+      "reminder": "Reminder",
+      "with": "Messages with {{name}}",
+      "seeAll": "See all messages",
+      "seeAllCount_one": "See {{count}} message",
+      "seeAllCount_other": "See all {{count}} messages",
+      "yourMessage": "Your message",
+      "yourReminder": "Your reminder",
+      "yourAnswer": "Your answer",
+      "reminderText": "Could you tell me how this is going, please?",
+      "hint": "No phone numbers, links or payment details.",
+      "send": "Send"
     }
   },
   "layout": {

@@ -178,7 +178,7 @@ async function stockOrderWork(container: any, id: string, callerId: string, make
     closed: ORDER_CLOSED[order.status] ?? null,
     no_reminder: order.status === "shipped" ? "This order is already on its way." : null,
     maker_url: `/orders/ship-for-sellers/${id}`,
-    producer_url: "/orders",
+    producer_url: "/products/maker-stock",
     resource_type: "maker_order",
   }
 }
