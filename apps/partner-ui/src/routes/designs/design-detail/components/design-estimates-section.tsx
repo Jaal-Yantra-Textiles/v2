@@ -2,11 +2,13 @@ import { Badge, Button, Container, Heading, Text, Textarea, toast, usePrompt } f
 import { useState } from "react"
 import { Link } from "react-router-dom"
 
+import { ListSkeleton } from "../../../../components/common/skeleton"
 import { RunStagePanel } from "../../../../components/work-orders/run-stage-panel"
 import { usePartnerDesignInventory } from "../../../../hooks/api/partner-design-inventory"
 import { PartnerDesign } from "../../../../hooks/api/partner-designs"
 import {
   EstimateBill,
+  EstimateRequest,
   EstimateState,
   MakerEstimate,
   useAcceptEstimate,
@@ -16,6 +18,8 @@ import {
 } from "../../../../hooks/api/partner-estimate-requests"
 import { usePayPurchaseBill } from "../../../../hooks/api/partner-purchases"
 import { orderStages } from "../../../../lib/design-next-step"
+import { stepsPayload } from "../../../../lib/run-steps"
+import { AcceptEstimateModal } from "./accept-estimate-modal"
 
 // #2947 — the stage order and the "what next" rule live in the pure lib; the
 // path that used to sit here as a row of badges is now the next-step card at
@@ -185,27 +189,37 @@ export const useEstimateActions = (designId: string) => {
   const { mutateAsync: withdraw, isPending: withdrawing } = useWithdrawEstimate(designId)
   const prompt = usePrompt()
 
-  const onAccept = async (requestId: string, e: MakerEstimate) => {
-    const ok = await prompt({
-      title: `Accept ${e.maker.name ?? "this maker"}'s estimate?`,
-      description:
-        `${money(e.total, e.currency_code)} for ${e.quantity ?? ""} ${e.unit ?? "piece"}${e.quantity === 1 ? "" : "s"}` +
-        `${e.lead_time_days ? `, about ${e.lead_time_days} days` : ""}. ` +
-        `You pay a 50% deposit (${money(Math.max(1, Math.round(Math.round(Number(e.total)) / 2)), e.currency_code)}) now through JYT and the balance later. ` +
-        "The maker gets the job once your deposit is confirmed, and must accept it before work starts. " +
-        "The other estimates on this request will no longer be open.",
-      confirmText: "Accept and pay deposit",
-      cancelText: "Cancel",
-    })
-    if (!ok) return
+  // Accepting opens a modal: the price, the deposit, and the maker's steps.
+  const [taking, setTaking] = useState<{ requestId: string; estimate: MakerEstimate; technique: string } | null>(null)
+  const onAccept = (request: EstimateRequest, estimate: MakerEstimate) =>
+    setTaking({ requestId: request.id, estimate, technique: request.facets.technique })
+
+  const confirmAccept = async (steps: string[] | null) => {
+    if (!taking) return
     try {
-      const { bill } = await accept({ request_id: requestId, response_id: e.response_id, payment_mode: "deposit" })
+      const { bill } = await accept({
+        request_id: taking.requestId,
+        response_id: taking.estimate.response_id,
+        payment_mode: "deposit",
+        ...stepsPayload(steps),
+      })
+      setTaking(null)
       toast.success("Estimate accepted — pay the deposit to send the job to the maker")
       openPayLink(bill.pay_link, bill.pay_link_reason)
     } catch (err: any) {
       toast.error(err?.message ?? "Could not accept the estimate")
     }
   }
+
+  const acceptModal = taking ? (
+    <AcceptEstimateModal
+      estimate={taking.estimate}
+      technique={taking.technique}
+      isPending={accepting}
+      onAccept={(steps) => void confirmAccept(steps)}
+      onClose={() => setTaking(null)}
+    />
+  ) : null
 
   const onWithdraw = async (requestId: string, e: MakerEstimate) => {
     const ok = await prompt({
@@ -223,12 +237,12 @@ export const useEstimateActions = (designId: string) => {
     }
   }
 
-  return { onAccept, onWithdraw, accepting, withdrawing }
+  return { onAccept, onWithdraw, accepting, withdrawing, acceptModal }
 }
 
 export const DesignEstimatesSection = ({ design }: { design: PartnerDesign }) => {
   const { estimate_requests, isPending } = useDesignEstimateRequests(design.id, !!design.is_owner)
-  const { onAccept, onWithdraw, accepting, withdrawing } = useEstimateActions(design.id)
+  const { onAccept, onWithdraw, accepting, withdrawing, acceptModal } = useEstimateActions(design.id)
   const { inventory_items: materials } = usePartnerDesignInventory(design.id, { enabled: !!design.is_owner })
   if (!design.is_owner) return null
 
@@ -247,7 +261,7 @@ export const DesignEstimatesSection = ({ design }: { design: PartnerDesign }) =>
         </Button>
       </div>
 
-      {isPending && <Text size="small" className="text-ui-fg-subtle px-6 py-4">Loading…</Text>}
+      {isPending && <ListSkeleton rows={2} />}
       {!isPending && estimate_requests.length === 0 && (
         <Text size="small" className="text-ui-fg-subtle px-6 py-4">
           No stages yet. Ask makers to price the first step (for example stitching), then add the next (for example
@@ -325,7 +339,7 @@ export const DesignEstimatesSection = ({ design }: { design: PartnerDesign }) =>
                         <td className="py-2 pr-3">{e.state === "firm" || e.state === "expired" ? day(e.firm_until) : "—"}</td>
                         <td className="py-2 text-right">
                           {e.state === "firm" && !taken && e.total != null && (
-                            <Button size="small" variant="secondary" isLoading={accepting} onClick={() => onAccept(r.id, e)}>
+                            <Button size="small" variant="secondary" isLoading={accepting} onClick={() => onAccept(r, e)}>
                               Accept
                             </Button>
                           )}
@@ -385,6 +399,7 @@ export const DesignEstimatesSection = ({ design }: { design: PartnerDesign }) =>
           </div>
         )
       })}
+      {acceptModal}
     </Container>
   )
 }

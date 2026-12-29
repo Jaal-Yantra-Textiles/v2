@@ -2,6 +2,7 @@ import { Button, Heading, Input, Label, Text, Textarea, toast } from "@medusajs/
 import { useRef, useState } from "react"
 import { useParams } from "react-router-dom"
 
+import { FormSkeleton } from "../../../components/common/skeleton"
 import { RouteDrawer, useRouteModal } from "../../../components/modals"
 import { useUpdateCapabilitySample } from "../../../hooks/api/partner-capability-rates"
 import {
@@ -143,7 +144,9 @@ export const CapabilitySampleDrawer = () => {
         </RouteDrawer.Title>
         <RouteDrawer.Description className="sr-only">A photo of something you have made</RouteDrawer.Description>
       </RouteDrawer.Header>
-      {isPending ? null : isError || (sample_id && !sample) ? (
+      {isPending ? (
+        <FormSkeleton />
+      ) : isError || (sample_id && !sample) ? (
         <RouteDrawer.Body>
           <Text size="small">Could not load this sample.</Text>
         </RouteDrawer.Body>

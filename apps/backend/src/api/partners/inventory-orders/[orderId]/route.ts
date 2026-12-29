@@ -144,6 +144,7 @@ import { workOrderForInventoryOrder, workOrderReadsEnabled } from "../../../../l
 import { FULLFILLED_ORDERS_MODULE } from "../../../../modules/fullfilled_orders";
 import { lineLedger, sumDispatchedByLine } from "../../../../workflows/inventory_orders/lib/dispatch-ledger";
 import { carrierSupportsPickup, findOpenBooking, partnerBookingStage } from "../../../../workflows/inventory_orders/lib/manual-carriers";
+import { readSupplierPaymentAllowance } from "../../../../workflows/inventory_orders/lib/supplier-payment-billable";
 import { supplierShipTo } from "../../../../lib/supplier-to-maker";
 import { normalizeLineInventoryItems } from "./normalize-line-items";
 
@@ -282,6 +283,7 @@ export async function GET(
         status: order.status,
         quantity: order.quantity,
         total_price: order.total_price,
+        currency_code: order.currency_code ?? null,
         expected_delivery_date: order.expected_delivery_date,
         order_date: order.order_date,
         is_sample: order.is_sample,
@@ -359,6 +361,17 @@ export async function GET(
                     String(b.payment_date || "").localeCompare(String(a.payment_date || ""))
                 )
         })(),
+        // The most this supplier may ask for now, from the guard that decides it.
+        // Null = could not be read; the guard still answers on submit.
+        ask_payment: await readSupplierPaymentAllowance(req.scope, {
+            partner_id: assignedPartner.id,
+            order_id: order.id,
+        }).catch((e: any) => {
+            req.scope
+                .resolve(ContainerRegistrationKeys.LOGGER)
+                .warn(`[inventory-order ${order.id}] payment allowance not read: ${e?.message}`)
+            return null
+        }),
         partner_info: {
             assigned_partner_id: assignedPartner.id,
             partner_name: assignedPartner.name,

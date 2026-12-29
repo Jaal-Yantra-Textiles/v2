@@ -3940,7 +3940,6 @@
         "dropHint": "파일을 여기에 끌어다 놓거나 클릭하여 찾아보기",
         "existing": "기존",
         "selected": "선택됨",
-        "loadingDesign": "디자인 불러오는 중...",
         "addAtLeastOne": "최소 하나의 파일을 추가하세요",
         "uploadFailed": "파일 업로드에 실패했습니다",
         "attached": "미디어가 첨부되었습니다",
@@ -3990,7 +3989,6 @@
       "construction": {
         "heading": "구조 상세 추가",
         "details": "구조 상세",
-        "loading": "기법 불러오는 중…",
         "hint": "왼쪽에서 기법이나 프리셋을 선택하세요. 매개변수와 원단 규칙이 여기에 자동 입력됩니다.",
         "label": "라벨",
         "parameters": "매개변수",

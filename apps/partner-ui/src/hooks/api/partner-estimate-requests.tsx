@@ -168,15 +168,21 @@ export const useAcceptEstimate = (
   options?: UseMutationOptions<
     AcceptEstimateResult,
     FetchError,
-    { request_id: string; response_id: string; payment_mode?: "deposit" | "full" }
+    {
+      request_id: string
+      response_id: string
+      payment_mode?: "deposit" | "full"
+      /** The job's steps, in order. Left out: JYT's steps for the technique. */
+      task_template_ids?: string[]
+    }
   >
 ) =>
   useMutation({
     ...options,
-    mutationFn: async ({ request_id, response_id, payment_mode }) =>
+    mutationFn: async ({ request_id, ...body }) =>
       await sdk.client.fetch<AcceptEstimateResult>(
         `/partners/designs/${designId}/estimate-requests/${request_id}/accept`,
-        { method: "POST", body: { response_id, payment_mode } }
+        { method: "POST", body }
       ),
     onSuccess: async (...args) => {
       await queryClient.invalidateQueries({ queryKey: partnerEstimateRequestsQueryKeys.lists() })
@@ -210,7 +216,7 @@ export const useWithdrawEstimate = (
  */
 export const useEstimateJobCheck = (
   jobId: string,
-  options?: UseMutationOptions<{ check: unknown }, FetchError, { result: "passed" | "failed"; notes?: string }>
+  options?: UseMutationOptions<{ check: unknown }, FetchError, { result: "passed" | "failed"; notes?: string; photos?: string[] }>
 ) =>
   useMutation({
     ...options,

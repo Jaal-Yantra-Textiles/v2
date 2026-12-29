@@ -533,6 +533,51 @@ const TEMPLATE_PARTNER_MESSAGE: TemplateSpec = {
   ],
 }
 
+/**
+ * #1232 — the one final reminder for a run accepted and never started, for
+ * partners outside the 24-hour window. {{1}} name, {{2}} design name(s) and order number.
+ * The free text inside the window is `composeFinalStartReminder`; keep the
+ * words the same. No header, no buttons.
+ *
+ * "hi" is written in Hinglish, not Devanagari like the templates above: Meta
+ * has one Hindi code, and a partner who chose Hindi reads Hinglish from us
+ * (`proseLanguageFor`). These are the words the founder approved.
+ *
+ * ⚠️ Must be APPROVED in Meta before the reminder can reach these partners.
+ */
+const TEMPLATE_FINAL_START_REMINDER: TemplateSpec = {
+  name: "jyt_production_run_final_start_reminder_v1",
+  category: "UTILITY",
+  languages: [
+    {
+      language: "en",
+      body:
+        "Hello {{1}}, you accepted the work on {{2}}. Please start it, " +
+        "so our record of accepted work stays correct.",
+      examples: ["Rajesh", "Block Print Kurta (order #152)"],
+      footer: "JYT Textiles",
+    },
+    {
+      language: "hi",
+      body:
+        "Namaste {{1}} ji, aapne {{2}} ka kaam accept kiya tha. Kripya isko shuru kar lijiye, " +
+        "taaki accept kiye kaam ka record sahi rahe.",
+      examples: ["Rajesh", "Block Print Kurta (order #152)"],
+      footer: "JYT Textiles",
+    },
+  ],
+}
+
+/** The same words under the design's photo. Used when there is a picture Meta will take. */
+const TEMPLATE_FINAL_START_REMINDER_PHOTO: TemplateSpec = {
+  ...TEMPLATE_FINAL_START_REMINDER,
+  name: "jyt_production_run_final_start_reminder_photo_v1",
+  languages: TEMPLATE_FINAL_START_REMINDER.languages.map((l) => ({
+    ...l,
+    header: { format: "IMAGE" as const, example_url: REMINDER_HEADER_EXAMPLE_URL },
+  })),
+}
+
 export const PARTNER_RUN_TEMPLATES: TemplateSpec[] = [
   TEMPLATE_PARTNER_WELCOME,
   TEMPLATE_PARTNER_MESSAGE,
@@ -542,6 +587,8 @@ export const PARTNER_RUN_TEMPLATES: TemplateSpec[] = [
   TEMPLATE_REMINDER_PENDING,
   TEMPLATE_REMINDER_NOT_STARTED,
   TEMPLATE_REMINDER_IDLE,
+  TEMPLATE_FINAL_START_REMINDER,
+  TEMPLATE_FINAL_START_REMINDER_PHOTO,
 ]
 
 /**

@@ -2509,7 +2509,6 @@
     "domain": "Store credit",
     "subtitle": "Money you give a customer to spend in your store. You pay for it: when it is spent, it comes off what you earn on that order.",
     "give": "Give credit",
-    "loading": "Loading…",
     "loadError": "Could not load your store credit. Please reload the page.",
     "empty": {
       "heading": "No store credit given yet",
@@ -4120,6 +4119,130 @@
         "button": "Add photos",
         "added_one": "{{count}} photo added",
         "added_other": "{{count}} photos added"
+      },
+      "pieces": {
+        "heading": "Pieces coming to you",
+        "loadError": "We couldn't load where the pieces are.",
+        "retry": "Try again",
+        "edit": "Edit delivery",
+        "goesTo": "Send to",
+        "insurance": "Transit insurance",
+        "on": "On",
+        "off": "Off",
+        "notSet": "Not set yet",
+        "toCustomer": "The customer",
+        "toJyt": "A JYT warehouse",
+        "empty": "Nothing sent yet. When the maker sends the pieces, count them in here.",
+        "count_one": "{{count}} piece",
+        "count_other": "{{count}} pieces",
+        "status": {
+          "draft": "Not booked",
+          "in_transit": "On the way",
+          "delivered": "Received",
+          "cancelled": "Cancelled"
+        },
+        "track": "Track",
+        "short_one": "{{count}} piece did not arrive",
+        "short_other": "{{count}} pieces did not arrive",
+        "cancel": "Cancel",
+        "cancelTitle": "Cancel this transfer?",
+        "cancelText_one": "No courier is booked for this {{count}} piece. It can be sent again.",
+        "cancelText_other": "No courier is booked for these {{count}} pieces. They can be sent again.",
+        "cancelConfirm": "Cancel transfer",
+        "keep": "Keep it",
+        "cancelled": "Transfer cancelled",
+        "receive": "Count in",
+        "receiveTitle": "Count in the pieces",
+        "receiveText_one": "The maker sent {{count}} piece to {{place}}.",
+        "receiveText_other": "The maker sent {{count}} pieces to {{place}}.",
+        "yourWarehouse": "your warehouse",
+        "arrived": "Pieces that arrived",
+        "countError": "Enter a whole number from 0 to {{max}}.",
+        "missing_one": "{{count}} piece will be recorded as lost on the way. You can't change the count later.",
+        "missing_other": "{{count}} pieces will be recorded as lost on the way. You can't change the count later.",
+        "notes": "Note (optional)",
+        "receiveConfirm": "Count in",
+        "received_one": "{{count}} piece counted in",
+        "received_other": "{{count}} pieces counted in",
+        "alreadyReceived_one": "Already counted in: {{count}} piece",
+        "alreadyReceived_other": "Already counted in: {{count}} pieces",
+        "drawerTitle": "Delivery",
+        "lockedByJyt": "JYT set where these pieces go. Ask JYT to change it.",
+        "noWarehouse": "Add a location in Settings, Locations & Shipping first.",
+        "insureLabel": "Insure the pieces on the way",
+        "insureHint": "Only Delhivery can insure. While this is on, the maker can't book another courier.",
+        "saved": "Delivery saved",
+        "setByProducer": "Set by the producer. Ask them if this needs to change."
+      },
+      "quality": {
+        "heading": "Quality",
+        "loadError": "We couldn't load the quality checks.",
+        "check": "Check the work",
+        "checkText": "Look at the pieces before you decide. The balance becomes payable once you say the work is right.",
+        "readyToCheck": "The maker has finished. Check the pieces, then say if they are right.",
+        "openRework": "Open rework task",
+        "makerReworking": "The maker is redoing the pieces ({{n}} of {{max}}). You check again when they finish.",
+        "youRework": "The producer asked you to redo the pieces ({{n}} of {{max}}). Their notes are below.",
+        "held": "{{amount}} of your pay is waiting",
+        "notPaid": "You are not paid for this job",
+        "holdReason": {
+          "awaiting_quality_check": "It is released after the producer checks the work and pays the balance.",
+          "bill_not_paid": "The work passed. It is released when the producer pays the balance.",
+          "job_cancelled": "The job was cancelled, or the work did not pass its last check.",
+          "quality_failure_open": "Some pieces did not pass. It is released once they are redone and settled.",
+          "held_until_not_reached": "It is held until {{date}} in case a quality problem shows up."
+        },
+        "piecesFailed_one": "{{count}} piece did not pass",
+        "piecesFailed_other": "{{count}} pieces did not pass",
+        "checkFailed": "Did not pass on {{date}}",
+        "photo": "Photo {{n}}",
+        "state": {
+          "open": "Open",
+          "rework": "Being redone",
+          "reworked": "Redone",
+          "deducted": "Taken off pay",
+          "waived": "Waived",
+          "not_maker": "Not the maker's fault",
+          "money_back": "Money returned",
+          "partial_credit": "Part credit"
+        },
+        "notesLabel": "What is wrong?",
+        "notesPlaceholder": "The maker reads this to fix the pieces.",
+        "reworkHint": "Needed only to ask for rework. The maker redoes the pieces ({{n}} of {{max}}) and you check again.",
+        "lastHint": "The maker has used all reworks. Failing the work now closes the job and JYT returns your money.",
+        "askRework": "Ask for rework",
+        "pass": "The work is right",
+        "passedToast": "Marked as right",
+        "reworkToast": "Sent back to the maker",
+        "closedToast": "Job closed. JYT returns your money.",
+        "closeTitle": "Close this job?",
+        "closeText": "The maker is not paid and JYT returns your money. This can't be undone.",
+        "closeConfirm": "Close job"
+      },
+      "runSteps": {
+        "heading": "Steps",
+        "loadError": "We couldn't load the steps. The usual steps are used.",
+        "none": "No steps",
+        "change": "Change",
+        "reset": "Use usual steps",
+        "add": "Add a step",
+        "yours": "{{name}} (yours)",
+        "yoursBadge": "Yours",
+        "remove": "Remove {{name}}",
+        "alwaysLast": "Always last, done by JYT"
+      },
+      "askPayment": {
+        "upTo": "You can ask for up to {{amount}} now.",
+        "already": "Already asked for or paid: {{amount}}.",
+        "overLimit": "That is more than you can ask for now.",
+        "none": "Nothing to ask for right now",
+        "why": {
+          "awaiting_receipt": "The goods have not been received yet. You can ask once they arrive.",
+          "awaiting_quality_check": "JYT is still checking the goods. You can ask once they pass.",
+          "quality_failed": "The goods did not pass the quality check and are going back.",
+          "all_asked": "You have asked for everything allowed so far. More opens up as goods are received.",
+          "settled": "You have already asked for the full amount of this order."
+        }
       }
     },
     "inventoryOrders": {
@@ -4460,6 +4583,46 @@
         "created": "Payment method created",
         "updated": "Payment method updated",
         "deleted": "Payment method removed"
+      },
+      "tabs": {
+        "payouts": "Payouts",
+        "credits": "Credits",
+        "fees": "Fees"
+      },
+      "ledger": {
+        "error": "We couldn't load this.",
+        "retry": "Try again",
+        "range": "{{from}} to {{to}} of {{count}}",
+        "prev": "Previous",
+        "next": "Next"
+      },
+      "credits": {
+        "heading": "Already paid to you",
+        "text": "Money you have already received. It comes off a later payout.",
+        "empty": "No credits. Nothing will be taken off your next payout.",
+        "noReason": "Credit",
+        "status": {
+          "Open": "Not used yet",
+          "Applied": "Taken off a payout",
+          "Cancelled": "Cancelled"
+        }
+      },
+      "fees": {
+        "heading": "Commission and fees",
+        "text": "What JYT charges on each order. Waived and reversed fees are not in the total.",
+        "empty": "No fees yet.",
+        "order": "{{date}}, order of {{total}}",
+        "part": {
+          "gateway": "Payment fee",
+          "commission": "Commission",
+          "shipping": "Shipping, charged separately"
+        },
+        "status": {
+          "accrued": "Not billed yet",
+          "invoiced": "Billed",
+          "waived": "Waived",
+          "reversed": "Reversed"
+        }
       }
     },
     "stripeConnect": {
@@ -4711,7 +4874,6 @@
         "dropHint": "Drop files here or click to browse",
         "existing": "Existing",
         "selected": "Selected",
-        "loadingDesign": "Loading design...",
         "addAtLeastOne": "Add at least one file",
         "uploadFailed": "Failed to upload files",
         "attached": "Media attached",
@@ -4775,7 +4937,6 @@
       "construction": {
         "heading": "Add construction detail",
         "details": "Construction details",
-        "loading": "Loading techniques…",
         "hint": "Pick a technique or a preset on the left — its parameters and fabric rules auto-fill here.",
         "label": "Label",
         "parameters": "Parameters",
@@ -5229,7 +5390,20 @@
         "subPartnerPlaceholder": "partner_…",
         "subPartnerHint": "The partner you're handing this production to.",
         "createOrder": "Create design order",
-        "started": "Production started"
+        "started": "Production started",
+        "stepsFailed": "Production started, but its steps could not be added. Ask JYT to add them."
+      },
+      "acceptEstimate": {
+        "heading": "Accept {{name}}'s estimate?",
+        "aMaker": "this maker",
+        "text": "You pay the deposit now through JYT and the balance after you check the work. The maker gets the job once the deposit is confirmed. Other estimates on this request close.",
+        "total": "Total",
+        "pieces": "Pieces",
+        "time": "Time",
+        "days_one": "About {{count}} day",
+        "days_other": "About {{count}} days",
+        "deposit": "Deposit now",
+        "confirm": "Accept and pay deposit"
       }
     },
     "terms": {
@@ -5369,6 +5543,22 @@
         "pending": "The payment is not confirmed yet. Your balance updates as soon as it is.",
         "failed": "The payment did not go through. Nothing was added."
       }
+    },
+    "stepTemplates": {
+      "heading": "Your steps",
+      "subheading": "Extra steps you can add to a run or a maker's job, beside JYT's.",
+      "add": "Add step",
+      "empty": "No steps of your own yet. JYT's usual steps are used.",
+      "addTitle": "Add a step",
+      "editTitle": "Edit step",
+      "name": "Name",
+      "namePlaceholder": "For example, Tassels",
+      "description": "What to do (optional)",
+      "descriptionPlaceholder": "The person doing the step reads this.",
+      "saved": "Step saved",
+      "deleteTitle": "Delete {{name}}?",
+      "deleteText": "Jobs that already have this step keep it.",
+      "deleted": "Step deleted"
     }
   },
   "layout": {

@@ -2,6 +2,7 @@ import { Button, Heading, Input, Label, Select, Text, Textarea, toast } from "@m
 import { useState } from "react"
 import { useParams } from "react-router-dom"
 
+import { FormSkeleton } from "../../../components/common/skeleton"
 import { RouteDrawer, useRouteModal } from "../../../components/modals"
 import {
   CapabilityRate,
@@ -189,7 +190,9 @@ export const CapabilityRateDrawer = () => {
         </RouteDrawer.Title>
         <RouteDrawer.Description className="sr-only">What you charge for one technique</RouteDrawer.Description>
       </RouteDrawer.Header>
-      {isPending ? null : isError || (rate_id && !rate) ? (
+      {isPending ? (
+        <FormSkeleton />
+      ) : isError || (rate_id && !rate) ? (
         <RouteDrawer.Body>
           <Text size="small">Could not load this rate.</Text>
         </RouteDrawer.Body>

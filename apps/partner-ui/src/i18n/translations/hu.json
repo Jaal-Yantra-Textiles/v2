@@ -3943,7 +3943,6 @@
         "dropHint": "Húzza ide a fájlokat, vagy kattintson a tallózáshoz",
         "existing": "Létező",
         "selected": "Kiválasztva",
-        "loadingDesign": "Terv betöltése...",
         "addAtLeastOne": "Adjon hozzá legalább egy fájlt",
         "uploadFailed": "A fájlok feltöltése nem sikerült",
         "attached": "Média csatolva",
@@ -3993,7 +3992,6 @@
       "construction": {
         "heading": "Konstrukciós részlet hozzáadása",
         "details": "Konstrukciós részletek",
-        "loading": "Technikák betöltése…",
         "hint": "Válasszon egy technikát vagy beállítást a bal oldalon — annak paraméterei és anyagszabályai automatikusan kitöltődnek itt.",
         "label": "Címke",
         "parameters": "Paraméterek",

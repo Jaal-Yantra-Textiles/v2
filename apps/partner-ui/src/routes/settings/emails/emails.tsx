@@ -13,6 +13,7 @@ import {
 } from "@medusajs/ui"
 import { useEffect, useState } from "react"
 
+import { FormSkeleton, SectionSkeleton } from "../../../components/common/skeleton"
 import { SingleColumnPage } from "../../../components/layout/pages"
 import {
   usePartnerEmailTemplate,
@@ -94,7 +95,7 @@ function useDebounced<T>(value: T, ms = 600): T {
 
 export const EmailDrawer = ({ templateKey, onClose }: { templateKey: string; onClose: () => void }) => {
   const prompt = usePrompt()
-  const { data, isPending } = usePartnerEmailTemplate(templateKey)
+  const { data, isPending, isError } = usePartnerEmailTemplate(templateKey)
   const email = data?.email_template
   const save = useSavePartnerEmailTemplate(templateKey)
   const preview = usePreviewPartnerEmailTemplate(templateKey)
@@ -177,9 +178,11 @@ export const EmailDrawer = ({ templateKey, onClose }: { templateKey: string; onC
           ) : null}
         </Drawer.Header>
         <Drawer.Body className="flex flex-1 flex-col gap-y-6 overflow-y-auto">
-          {isPending || !email ? (
-            <Text size="small" className="text-ui-fg-subtle">
-              Loading…
+          {isPending ? (
+            <FormSkeleton className="" />
+          ) : isError || !email ? (
+            <Text size="small" className="text-ui-fg-error">
+              Couldn't load this email. Please try again.
             </Text>
           ) : (
             <>
@@ -273,11 +276,10 @@ export const SettingsEmails = () => {
         </Text>
       </Container>
       {isPending ? (
-        <Container className="px-6 py-4">
-          <Text size="small" className="text-ui-fg-subtle">
-            Loading…
-          </Text>
-        </Container>
+        <>
+          <SectionSkeleton rows={6} />
+          <SectionSkeleton rows={3} />
+        </>
       ) : isError ? (
         <Container className="px-6 py-4">
           <Text size="small" className="text-ui-fg-error">

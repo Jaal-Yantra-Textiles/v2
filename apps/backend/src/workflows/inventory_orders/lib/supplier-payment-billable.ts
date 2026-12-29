@@ -19,6 +19,44 @@ const round = (value: number): number => Math.round(value * 100) / 100
 /** These never moved money and hold nothing. */
 const DEAD_PAYMENT = new Set(["Cancelled", "Rejected", "Failed"])
 
+type LimitedOrder = OrderPaymentTerms & { orderlines?: InventoryOrderLineForValue[] | null }
+
+/**
+ * PURE: how much of the order may still be asked for, and what set the limit.
+ * Null when the order has no readable total: it has no limit, the same as a
+ * payout claim. The guard and the figure the portal shows both come from here.
+ */
+const supplierPaymentRoom = (order: LimitedOrder, used: number) => {
+  const ceiling = orderPayableCeiling(order, order.charges)
+  if (!(ceiling > 0) && !order.buyer_partner_id) return null
+  const terms = orderBillableLimit(order, valueInventoryOrderByReceipts(order.orderlines ?? []))
+  return { ...terms, ceiling, left: round(Math.max(0, terms.limit - used)) }
+}
+
+/** What the supplier's "submit payment" form shows: the figure, and why when it is nothing. */
+export type SupplierPaymentAllowance = {
+  /** Null: the order has no price to limit by. */
+  allowed_now: number | null
+  /** Already asked for or paid, through a payout or directly. */
+  used: number
+  reason: "awaiting_receipt" | "awaiting_quality_check" | "quality_failed" | "all_asked" | "settled" | null
+}
+
+/** PURE: see SupplierPaymentAllowance. */
+export function supplierPaymentAllowance(order: LimitedOrder, used: number): SupplierPaymentAllowance {
+  const room = supplierPaymentRoom(order, used)
+  if (!room) return { allowed_now: null, used: round(used), reason: null }
+  const reason =
+    room.left > 0
+      ? null
+      : room.basis === "awaiting_receipt" || room.basis === "awaiting_quality_check" || room.basis === "quality_failed"
+        ? room.basis
+        : room.limit < room.ceiling
+          ? "all_asked"
+          : "settled"
+  return { allowed_now: room.left, used: round(used), reason }
+}
+
 /**
  * PURE: why the supplier may not ask for `amount` now, or null when they may
  * (founder, 2026-12-29, #1712: "submit payment" follows the claim limit; an
@@ -27,19 +65,16 @@ const DEAD_PAYMENT = new Set(["Cancelled", "Rejected", "Failed"])
  * `used` is everything already asked for on the order, through either door.
  */
 export function supplierPaymentRefusal(
-  order: OrderPaymentTerms & { orderlines?: InventoryOrderLineForValue[] | null },
+  order: LimitedOrder,
   amount: number,
   used: number
 ): string | null {
-  const ceiling = orderPayableCeiling(order, order.charges)
-  // An order with no readable total has no limit, the same as a payout claim.
-  if (!(ceiling > 0) && !order.buyer_partner_id) return null
+  const room = supplierPaymentRoom(order, used)
+  if (!room) return null
 
-  const received = valueInventoryOrderByReceipts(order.orderlines ?? [])
-  const { limit, basis, advance_percent } = orderBillableLimit(order, received)
+  const { limit, basis, advance_percent, ceiling, left } = room
   if (used + amount <= limit + 0.005) return null
 
-  const left = round(Math.max(0, limit - used))
   const why =
     basis === "awaiting_receipt"
       ? order.buyer_partner_id
@@ -62,18 +97,17 @@ export function supplierPaymentRefusal(
 }
 
 /**
- * The supplier's direct "submit payment" on an inventory order, held to the
- * same limit as a payout claim. Call it inside the partner's claim lock.
+ * The order with what its limit needs, and everything already asked for on it.
  *
  * Counts both doors, so the same goods cannot be asked for once through a
  * payout and again here. A payment a person LINKED to a payout that bills this
  * order is already inside that payout's claim and is not counted twice; an
  * unlinked payment is separate money, because nobody has said otherwise.
  */
-export async function assertSupplierPaymentBillable(
+async function readSupplierPaymentUse(
   scope: any,
-  input: { partner_id: string; order_id: string; amount: number }
-): Promise<void> {
+  input: { partner_id: string; order_id: string }
+): Promise<{ order: LimitedOrder; used: number } | null> {
   const query: any = scope.resolve(ContainerRegistrationKeys.QUERY)
   const { data } = await query.graph({
     entity: "inventory_orders",
@@ -86,7 +120,7 @@ export async function assertSupplierPaymentBillable(
     filters: { id: input.order_id },
   })
   const order = data?.[0]
-  if (!order) return
+  if (!order) return null
 
   const { inventoryOrders } = await listPartnerClaims(
     scope.resolve(PAYMENT_SUBMISSIONS_MODULE),
@@ -110,10 +144,28 @@ export async function assertSupplierPaymentBillable(
     .filter((p: any) => p && !DEAD_PAYMENT.has(String(p.status)) && !insideClaim.has(String(p.id)))
     .reduce((sum: number, p: any) => sum + (Number(p.amount) || 0), 0)
 
-  const refusal = supplierPaymentRefusal(
-    order,
-    input.amount,
-    (claim?.claimed_total ?? 0) + direct
-  )
+  return { order, used: (claim?.claimed_total ?? 0) + direct }
+}
+
+/**
+ * The supplier's direct "submit payment" on an inventory order, held to the
+ * same limit as a payout claim. Call it inside the partner's claim lock.
+ */
+export async function assertSupplierPaymentBillable(
+  scope: any,
+  input: { partner_id: string; order_id: string; amount: number }
+): Promise<void> {
+  const read = await readSupplierPaymentUse(scope, input)
+  if (!read) return
+  const refusal = supplierPaymentRefusal(read.order, input.amount, read.used)
   if (refusal) throw new MedusaError(MedusaError.Types.NOT_ALLOWED, refusal)
+}
+
+/** The same answer as a figure, for the order read. */
+export async function readSupplierPaymentAllowance(
+  scope: any,
+  input: { partner_id: string; order_id: string }
+): Promise<SupplierPaymentAllowance | null> {
+  const read = await readSupplierPaymentUse(scope, input)
+  return read ? supplierPaymentAllowance(read.order, read.used) : null
 }

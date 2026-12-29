@@ -13,6 +13,7 @@ import { ButtonHTMLAttributes, ReactNode, forwardRef, useMemo, useState } from "
 import { useTranslation } from "react-i18next"
 import { Link } from "react-router-dom"
 
+import { LoadingRegion, Skeleton } from "../../../../../components/common/skeleton"
 import { RunStagePanel } from "../../../../../components/work-orders/run-stage-panel"
 import { PartnerDesign } from "../../../../../hooks/api/partner-designs"
 import {
@@ -253,6 +254,11 @@ export const DesignBoardView = ({ design, onShowList }: Props) => {
           </div>
         </Container>
 
+        {next.isPending && design.is_owner && (
+          <LoadingRegion>
+            <Skeleton className="h-[120px] w-full rounded-lg" />
+          </LoadingRegion>
+        )}
         {!next.isPending && (
           <Container className={look.band} data-testid="design-next-step" role="region" aria-labelledby="jyt-board-next">
             <div className={look.bandText}>
@@ -539,7 +545,7 @@ const StageCard = ({
   onTogglePanel,
 }: StageCardProps) => {
   const { t } = useTranslation()
-  const { onAccept, onWithdraw, accepting, withdrawing } = useEstimateActions(designId)
+  const { onAccept, onWithdraw, accepting, withdrawing, acceptModal } = useEstimateActions(designId)
   const f = request.facets
   const accepted = request.estimates.find((e) => e.state === "accepted") ?? null
   const bill = accepted?.bill ?? null
@@ -655,7 +661,7 @@ const StageCard = ({
                     {t("partner.designs.board.work.acceptBlocked", { n: after ?? stage - 1 })}
                   </span>
                 ) : (
-                  <Btn tone="main" disabled={accepting} onClick={() => onAccept(request.id, e)}>
+                  <Btn tone="main" disabled={accepting} onClick={() => onAccept(request, e)}>
                     {t("partner.designs.board.work.accept")}
                   </Btn>
                 ))}
@@ -704,6 +710,7 @@ const StageCard = ({
       {job && bill?.quality_check_task_id && !bill.quality_checked_at && !bill.rework_task_id && (
         <ReportProblem bill={bill} />
       )}
+      {acceptModal}
     </Container>
   )
 }

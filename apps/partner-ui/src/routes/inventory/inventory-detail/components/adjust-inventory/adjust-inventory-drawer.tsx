@@ -1,6 +1,7 @@
 import { Heading } from "@medusajs/ui"
 import { useTranslation } from "react-i18next"
 import { useParams } from "react-router-dom"
+import { FormSkeleton } from "../../../../../components/common/skeleton"
 import { RouteDrawer } from "../../../../../components/modals"
 import { useInventoryItem } from "../../../../../hooks/api/inventory"
 import { useStockLocation } from "../../../../../hooks/api/stock-locations"
@@ -41,6 +42,7 @@ export const AdjustInventoryDrawer = () => {
       <RouteDrawer.Header>
         <Heading>{t("inventory.manageLocationQuantity")}</Heading>
       </RouteDrawer.Header>
+      {(isLoading || isLoadingLocation) && <FormSkeleton />}
       {ready && (
         <AdjustInventoryForm
           item={inventoryItem}

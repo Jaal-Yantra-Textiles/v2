@@ -48,7 +48,7 @@ export const GET = async (
     filters.status = status
   }
 
-  const all = (await billing.listPartnerFees(filters)) || []
+  const all = (await billing.listPartnerFees(filters, { order: { created_at: "DESC" } })) || []
   const summary = summarizePartnerFees(all)
   const fees = all.slice(offset, offset + limit)
 

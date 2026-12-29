@@ -1,9 +1,10 @@
+import { ComponentProps } from "react"
 import { useParams } from "react-router-dom"
 
+import { FocusModalSkeleton } from "../../../components/common/skeleton"
 import { RouteFocusModal } from "../../../components/modals"
 import { useProductVariant } from "../../../hooks/api/products"
 import { EditProductVariantMediaForm } from "./components/edit-product-variant-media-form"
-import { ExtendedVariant } from "../product-variant-detail/constants"
 
 export const ProductVariantMedia = () => {
   const { id, variant_id } = useParams()
@@ -24,8 +25,9 @@ export const ProductVariantMedia = () => {
 
   return (
     <RouteFocusModal>
+      {isFetching && <FocusModalSkeleton />}
       {ready && (
-        <EditProductVariantMediaForm variant={variant as ExtendedVariant} />
+        <EditProductVariantMediaForm variant={variant as ComponentProps<typeof EditProductVariantMediaForm>["variant"]} />
       )}
     </RouteFocusModal>
   )

@@ -1,13 +1,17 @@
 import { Button, DatePicker, Heading, Input, Label, Select, Text, Textarea, toast } from "@medusajs/ui"
 import { useQueryClient } from "@tanstack/react-query"
 import { useState } from "react"
+import { useTranslation } from "react-i18next"
 
+import { ListSkeleton, TextSkeleton } from "../../../components/common/skeleton"
 import { RouteDrawer, useRouteModal } from "../../../components/modals"
 import { ordersQueryKeys } from "../../../hooks/api/orders"
 import { usePartnerInventoryOrder, useSubmitPartnerInventoryOrderPayment } from "../../../hooks/api/partner-inventory-orders"
 import { usePartnerPaymentMethods } from "../../../hooks/api/partner-payment-methods"
 import { useMe } from "../../../hooks/api/users"
 import { useInventoryActionTarget } from "../../../hooks/use-inventory-action-target"
+import { askPaymentState } from "../../../lib/ask-payment"
+import { money } from "../../../lib/payment-submission-money"
 
 export const InventoryOrderSubmitPayment = () => {
   return (
@@ -32,24 +36,28 @@ const InventoryOrderSubmitPaymentContent = () => {
   const { user } = useMe()
   const partnerId = user?.partner_id
 
-  const { inventoryOrder } = usePartnerInventoryOrder(id || "")
+  const { t } = useTranslation()
+  // Read again each time it opens: goods may have been received since.
+  const { inventoryOrder, isPending: isLoadingOrder } = usePartnerInventoryOrder(id || "", { refetchOnMount: "always" })
   const { paymentMethods, isLoading: isLoadingPaymentMethods } = usePartnerPaymentMethods(partnerId)
   const { mutateAsync, isPending } = useSubmitPartnerInventoryOrderPayment(id || "")
 
-  const [amount, setAmount] = useState<string>("")
+  /** Null until typed, so clearing the box does not bring the pre-filled figure back. */
+  const [amount, setAmount] = useState<string | null>(null)
   const [paymentDate, setPaymentDate] = useState<Date | null>(() => new Date())
   const [paidToId, setPaidToId] = useState<string>("__none__")
   const [note, setNote] = useState<string>("")
 
-  // Pre-fill amount from total_price when inventory order loads
-  const defaultAmount = inventoryOrder?.total_price != null ? String(inventoryOrder.total_price) : ""
-  const displayAmount = amount || defaultAmount
+  const ask = askPaymentState(inventoryOrder)
+  const currency = inventoryOrder?.currency_code
+  const displayAmount = amount ?? ask.prefill
+  const over = ask.max != null && Number(displayAmount) > ask.max
 
   const handleSubmit = async () => {
     if (!id) return
 
     const numericAmount = Number(displayAmount)
-    if (numericAmount <= 0) return
+    if (!(numericAmount > 0) || over) return
 
     const selected = (paymentMethods || []).find((m) => m.id === paidToId)
     const derivedPaymentType = selected
@@ -85,6 +93,41 @@ const InventoryOrderSubmitPaymentContent = () => {
     )
   }
 
+  if (id && isLoadingOrder) {
+    return (
+      <RouteDrawer.Body>
+        <ListSkeleton className="py-4" />
+      </RouteDrawer.Body>
+    )
+  }
+
+  if (ask.max === 0) {
+    return (
+      <>
+        <RouteDrawer.Body className="flex flex-col gap-y-1">
+          <Text size="small" leading="compact" weight="plus">
+            {t("partner.workOrders.askPayment.none")}
+          </Text>
+          <Text size="small" className="text-ui-fg-subtle">
+            {t(`partner.workOrders.askPayment.why.${ask.reason}`)}
+          </Text>
+          {ask.used > 0 ? (
+            <Text size="small" className="text-ui-fg-subtle">
+              {t("partner.workOrders.askPayment.already", { amount: money(ask.used, currency) })}
+            </Text>
+          ) : null}
+        </RouteDrawer.Body>
+        <RouteDrawer.Footer>
+          <RouteDrawer.Close asChild>
+            <Button size="small" variant="secondary">
+              {t("actions.close")}
+            </Button>
+          </RouteDrawer.Close>
+        </RouteDrawer.Footer>
+      </>
+    )
+  }
+
   return (
     <>
       <RouteDrawer.Body className="flex flex-col gap-y-4">
@@ -95,8 +138,15 @@ const InventoryOrderSubmitPaymentContent = () => {
             type="number"
             placeholder="0.00"
             value={displayAmount}
+            aria-invalid={over}
             onChange={(e) => setAmount(e.target.value)}
           />
+          {ask.max != null ? (
+            <Text size="small" className={over ? "text-ui-fg-error" : "text-ui-fg-subtle"}>
+              {over ? `${t("partner.workOrders.askPayment.overLimit")} ` : ""}
+              {t("partner.workOrders.askPayment.upTo", { amount: money(ask.max, currency) })}
+            </Text>
+          ) : null}
         </div>
 
         <div className="grid gap-y-2">
@@ -111,7 +161,7 @@ const InventoryOrderSubmitPaymentContent = () => {
           <Label>Payment Method (optional)</Label>
           <Select value={paidToId} onValueChange={setPaidToId} disabled={isLoadingPaymentMethods}>
             <Select.Trigger>
-              <Select.Value placeholder={isLoadingPaymentMethods ? "Loading methods..." : "Select a method"} />
+              {isLoadingPaymentMethods ? <TextSkeleton characters={12} /> : <Select.Value placeholder="Select a method" />}
             </Select.Trigger>
             <Select.Content>
               <Select.Item value="__none__">None</Select.Item>
@@ -145,7 +195,7 @@ const InventoryOrderSubmitPaymentContent = () => {
             size="small"
             isLoading={isPending}
             onClick={handleSubmit}
-            disabled={!id || Number(displayAmount) <= 0 || !paymentDate}
+            disabled={!id || !(Number(displayAmount) > 0) || over || !paymentDate}
           >
             Submit Payment
           </Button>

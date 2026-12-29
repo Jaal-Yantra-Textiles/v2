@@ -18,6 +18,7 @@ import {
 import { keepPreviousData } from "@tanstack/react-query"
 import {
   usePaymentSubmissions,
+  fetchApprovalCheck,
   useReviewPaymentSubmission,
   type PaymentSubmission,
 } from "../../../hooks/api/payment-submissions"
@@ -241,9 +242,46 @@ export const SubmissionsTab = () => {
     })
     if (!confirmed) return
 
+    /**
+     * Claims over the allowed amount or already paid need their own yes
+     * (#1712): nobody opened them, so this is where the warning is read. Saying
+     * no leaves them out and approves the rest.
+     */
+    const checks = await Promise.all(
+      reviewableSelected.map(async (submission) => ({
+        submission,
+        check: await fetchApprovalCheck(submission.id).catch(() => undefined),
+      }))
+    )
+    const flagged = checks.filter(({ check }) => check === undefined || !!check?.warnings.length)
+    let toApprove = reviewableSelected
+    if (flagged.length) {
+      const anyway = await prompt({
+        title: `${flagged.length} of these need${flagged.length === 1 ? "s" : ""} a closer look`,
+        description: flagged
+          .map(({ submission, check }) =>
+            check
+              ? check.warnings.map((w) => w.message).join(" ")
+              : `${submission.id}: the allowed amount could not be checked.`
+          )
+          .join(" "),
+        variant: "confirmation",
+        confirmText: "Approve anyway",
+        cancelText: "Leave them out",
+      })
+      if (!anyway) {
+        const left = new Set(flagged.map(({ submission }) => submission.id))
+        toApprove = reviewableSelected.filter((s) => !left.has(s.id))
+        if (!toApprove.length) {
+          toast.info("Nothing was approved")
+          return
+        }
+      }
+    }
+
     let approved = 0
     const failed: string[] = []
-    for (const submission of reviewableSelected) {
+    for (const submission of toApprove) {
       try {
         await reviewSubmission({ id: submission.id, action: "approve" })
         approved++

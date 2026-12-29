@@ -1,6 +1,6 @@
-import { Spinner } from "@medusajs/icons"
 import { useEffect, useState } from "react"
 import { Navigate, Outlet, useLocation, useNavigate } from "react-router-dom"
+import { AppShellSkeleton } from "../../common/skeleton"
 import { backendUrl } from "../../../lib/client/client"
 import { useMe } from "../../../hooks/api/users"
 import { endPartnerSession, queryClient } from "../../../lib/query-client"
@@ -202,11 +202,7 @@ export const ProtectedRoute = () => {
   }
 
   if (waExchangeState === "pending" || refreshing || connecting || isLoading) {
-    return (
-      <div className="flex min-h-screen items-center justify-center">
-        <Spinner className="text-ui-fg-interactive animate-spin" />
-      </div>
-    )
+    return <AppShellSkeleton />
   }
 
   if (!user) {

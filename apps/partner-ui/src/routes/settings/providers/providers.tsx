@@ -12,6 +12,7 @@ import {
 import { FormEvent, useState } from "react"
 import { useTranslation } from "react-i18next"
 
+import { FormSkeleton, ListSkeleton } from "../../../components/common/skeleton"
 import { SingleColumnPage } from "../../../components/layout/pages"
 import {
   useDeletePartnerProvider,
@@ -347,11 +348,7 @@ export const SettingsProviders = () => {
           </Text>
         </div>
         {isPending ? (
-          <div className="px-6 py-4">
-            <Text size="small" className="text-ui-fg-subtle">
-              {t("general.loading", "Loading...")}
-            </Text>
-          </div>
+          <ListSkeleton rows={4} />
         ) : (
           categories.map((row) => (
             <CategoryRow
@@ -366,7 +363,11 @@ export const SettingsProviders = () => {
         <div className="px-6 py-4">
           <Heading level="h2">{t("partner.providers.email.heading", "Your own email")}</Heading>
         </div>
-        {isPending ? null : <EmailProviderForm key={ownEmail?.id ?? "new"} current={ownEmail} />}
+        {isPending ? (
+          <FormSkeleton fields={3} className="px-6 py-4" />
+        ) : (
+          <EmailProviderForm key={ownEmail?.id ?? "new"} current={ownEmail} />
+        )}
       </Container>
       {!isPending && canOwnShipping ? (
         <Container className="divide-y p-0">

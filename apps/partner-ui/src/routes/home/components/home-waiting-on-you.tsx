@@ -4,6 +4,7 @@ import { useState } from "react"
 import { useTranslation } from "react-i18next"
 import { useNavigate } from "react-router-dom"
 
+import { SectionSkeleton } from "../../../components/common/skeleton"
 import { PartnerAsk, usePartnerAsks } from "../../../hooks/api/partner-asks"
 
 /**
@@ -72,8 +73,9 @@ export const HomeWaitingOnYou = () => {
   const { data, isPending, isError } = usePartnerAsks()
   const [allOpen, setAllOpen] = useState(false)
 
-  // Quiet while loading or on error: Home must never break on this block.
-  if (isPending || isError || !data) return null
+  if (isPending) return <SectionSkeleton rows={3} amount />
+  // Quiet on error: Home must never break on this block.
+  if (isError || !data) return null
 
   const asks = data.asks ?? []
   const shown = asks.slice(0, HOME_ASKS_SHOWN)

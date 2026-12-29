@@ -3945,7 +3945,6 @@
         "dropHint": "Déposez des fichiers ici ou cliquez pour parcourir",
         "existing": "Existants",
         "selected": "Sélectionnés",
-        "loadingDesign": "Chargement du design...",
         "addAtLeastOne": "Ajoutez au moins un fichier",
         "uploadFailed": "Échec du téléversement des fichiers",
         "attached": "Médias associés",
@@ -3995,7 +3994,6 @@
       "construction": {
         "heading": "Ajouter un détail de fabrication",
         "details": "Détails de fabrication",
-        "loading": "Chargement des techniques…",
         "hint": "Choisissez une technique ou un préréglage à gauche — ses paramètres et règles de tissu se remplissent automatiquement ici.",
         "label": "Libellé",
         "parameters": "Paramètres",

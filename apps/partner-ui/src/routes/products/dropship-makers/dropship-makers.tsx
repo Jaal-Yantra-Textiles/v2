@@ -2,6 +2,7 @@ import { Badge, Button, Container, Heading, Input, Select, Text } from "@medusaj
 import { useState } from "react"
 import { useNavigate } from "react-router-dom"
 
+import { CardGridSkeleton } from "../../../components/common/skeleton"
 import { SingleColumnPage } from "../../../components/layout/pages"
 import { useDebouncedSearch } from "../../../hooks/use-debounced-search"
 import { DropshipMaker, makerPlace, makerRecordLine, useDropshipMakers } from "../../../hooks/api/dropship-makers"
@@ -38,7 +39,7 @@ export const DropshipMakers = () => {
           />
         </div>
         {isPending ? (
-          <Empty text="Loading…" />
+          <CardGridSkeleton cards={4} className="grid grid-cols-1 gap-4 p-6 md:grid-cols-2" cardClassName="h-56" />
         ) : !producer ? (
           <Empty text="Selling a maker's work shipped from their workshop is part of the producer plan. Upgrade to Growth to use it." />
         ) : !makers.length ? (

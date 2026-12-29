@@ -2,6 +2,7 @@ import { Button, Container, Heading, Input, Text, toast, usePrompt } from "@medu
 import { useState } from "react"
 import { useNavigate, useParams } from "react-router-dom"
 
+import { SectionSkeleton } from "../../../components/common/skeleton"
 import { SingleColumnPage } from "../../../components/layout/pages"
 import {
   draftBuyerName,
@@ -31,11 +32,7 @@ export const DraftDetail = () => {
   if (isPending) {
     return (
       <SingleColumnPage widgets={{ before: [], after: [] }}>
-        <Container>
-          <Text size="small" className="text-ui-fg-subtle">
-            Loading…
-          </Text>
-        </Container>
+        <SectionSkeleton rows={4} amount />
       </SingleColumnPage>
     )
   }

@@ -5,6 +5,14 @@ export function formatCost(value: number | null | undefined, currency?: string |
   return code ? `${code} ${value}` : String(value)
 }
 
+/** What a run's cost is in: the run's own answer, then its design's. Null when neither says. */
+export function runCostCurrency(
+  run: { cost_currency?: string | null } | null | undefined,
+  design: { cost_currency?: string | null } | null | undefined
+): string | null {
+  return run?.cost_currency?.trim() || design?.cost_currency?.trim() || null
+}
+
 export function formatDateTime(dateStr: string | null | undefined): string {
   if (!dateStr) return "-"
   return new Date(dateStr).toLocaleString("en-US", {

@@ -3945,7 +3945,6 @@
         "dropHint": "Dateien hier ablegen oder zum Durchsuchen klicken",
         "existing": "Vorhanden",
         "selected": "Ausgewählt",
-        "loadingDesign": "Design wird geladen...",
         "addAtLeastOne": "Füge mindestens eine Datei hinzu",
         "uploadFailed": "Dateien konnten nicht hochgeladen werden",
         "attached": "Medien angehängt",
@@ -3995,7 +3994,6 @@
       "construction": {
         "heading": "Konstruktionsdetail hinzufügen",
         "details": "Konstruktionsdetails",
-        "loading": "Techniken werden geladen…",
         "hint": "Wähle links eine Technik oder eine Voreinstellung — deren Parameter und Stoffregeln werden hier automatisch ausgefüllt.",
         "label": "Bezeichnung",
         "parameters": "Parameter",

@@ -119,7 +119,7 @@ export const OrganizeCategoryForm = () => {
     <div className="flex h-full flex-col overflow-hidden">
       <RouteFocusModal.Header>
         <div className="flex items-center justify-end">
-          {loading && <Spinner className="animate-spin" />}
+          {isMutating && <Spinner className="animate-spin" />}
         </div>
       </RouteFocusModal.Header>
       <RouteFocusModal.Body className="bg-ui-bg-subtle flex flex-1 flex-col overflow-y-auto">
@@ -127,6 +127,7 @@ export const OrganizeCategoryForm = () => {
           renderValue={(item) => item.name}
           value={loading ? snapshot : product_categories || []}
           onChange={handleRankChange}
+          isLoading={isPending}
         />
       </RouteFocusModal.Body>
     </div>

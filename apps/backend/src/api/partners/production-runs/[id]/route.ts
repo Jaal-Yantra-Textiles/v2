@@ -109,6 +109,7 @@ import { PRODUCTION_RUNS_MODULE } from "../../../../modules/production_runs"
 import type ProductionRunService from "../../../../modules/production_runs/service"
 import { readRunAllocation } from "../../../../lib/production-run-allocation"
 import { partnerVisibleRunTasks } from "../../../../lib/partner-visible-run-tasks"
+import { inRunStepOrder } from "../../../../lib/run-step-order"
 import { workOrderIdForRun, workOrderReadsEnabled } from "../../../../lib/work-orders/read-work-orders"
 import { findEstimateMakerRun } from "../../../../workflows/production-runs/lib/estimate-job-parent"
 import { readEstimateJob } from "../../../admin/estimate-jobs/lib/read-estimate-jobs"
@@ -291,7 +292,10 @@ export async function GET(
   // offering the partner materials the consumption gate will refuse.
   // A re-dispatched run keeps its first dispatch's tasks, cancelled. Both
   // copies of the list drop them, or the partner sees every step twice.
-  const tasks = partnerVisibleRunTasks((node as any)?.tasks, (node as any)?.status)
+  const tasks = inRunStepOrder(
+    partnerVisibleRunTasks<any>((node as any)?.tasks, (node as any)?.status),
+    (node as any)?.dispatched_template_ids
+  )
 
   const estimateJob = isOriginator
     ? await producerEstimateJob(req.scope, productionRunService, id)

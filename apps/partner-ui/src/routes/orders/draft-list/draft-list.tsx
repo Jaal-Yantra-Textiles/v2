@@ -1,6 +1,7 @@
 import { Button, Container, Text } from "@medusajs/ui"
 import { Link } from "react-router-dom"
 
+import { ListSkeleton } from "../../../components/common/skeleton"
 import { RequiresStore } from "../../../components/common/requires-store/requires-store"
 import { OrdersAreaHeader } from "../../../components/orders-area/orders-area-layout"
 import { SingleColumnPage } from "../../../components/layout/pages"
@@ -40,9 +41,7 @@ const DraftTable = () => {
         </Link>
       </OrdersAreaHeader>
       {isPending ? (
-        <Text size="small" className="text-ui-fg-subtle px-6 py-4">
-          Loading…
-        </Text>
+        <ListSkeleton rows={5} amount className="px-6 py-3" />
       ) : isError ? (
         <Text size="small" className="text-ui-fg-error px-6 py-4">
           Couldn't load your draft orders.

@@ -419,6 +419,7 @@ import {
   AdminListPaymentSubmissionsQuerySchema,
   AdminPayableRunsQuerySchema,
   AdminPartnersOwedQuerySchema,
+  AdminApprovalCheckQuerySchema,
   AdminReviewPaymentSubmissionSchema,
   CreateAdminPaymentSubmissionSchema,
   SubmitPaymentSubmissionSchema as AdminSubmitPaymentSubmissionSchema,
@@ -5790,6 +5791,11 @@ export default defineMiddlewares({
       matcher: "/admin/payment-submissions/:id/review",
       method: "POST",
       middlewares: [validateAndTransformBody(wrapSchema(AdminReviewPaymentSubmissionSchema))],
+    },
+    {
+      matcher: "/admin/payment-submissions/:id/approval-check",
+      method: "GET",
+      middlewares: [validateAndTransformQuery(wrapSchema(AdminApprovalCheckQuerySchema), {})],
     },
     {
       // Draft -> Pending, in place (#1604). Declared before the ":id" entries

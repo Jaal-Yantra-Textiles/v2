@@ -19,9 +19,13 @@ import { formatPlannedOutput } from "../../lib/planned-sizes"
 import { GoodsTransferSection } from "./goods-transfer-section"
 import { RunStagePanel } from "./run-stage-panel"
 import { RunNextAction } from "./run-next-action"
+import { EstimateJobPieces } from "./estimate-job-pieces"
 import { EstimateJobTracking } from "./estimate-job-tracking"
+import { RunQualitySection } from "./run-quality-section"
 import type { RunActionKey } from "../../lib/run-phase"
-import { durationBetween, formatCost, getTargetDateStatus, runStatusColor } from "../../lib/run-formatting"
+import { useRunQuality } from "../../hooks/api/partner-run-quality"
+import { openReworkTaskId } from "../../lib/run-quality"
+import { durationBetween, formatCost, getTargetDateStatus, runCostCurrency, runStatusColor } from "../../lib/run-formatting"
 import { ProgressStepper } from "./run-progress-stepper"
 import { TimelineItem } from "./run-timeline-item"
 import { InfoBanner } from "./run-info-banner"
@@ -120,6 +124,8 @@ export const ProductionRunCard = ({
   // #2767 — a producer's run of an accepted maker estimate only mirrors the
   // maker's run: the maker starts, finishes and completes; this one follows.
   const estimateJob = (run as any)?.estimate_job ?? null
+  // The same read the Quality section uses; one request, shared by its key.
+  const { data: quality } = useRunQuality(isCompleted && !estimateJob ? runId : "")
   const actionable = !isCancelled && !assignmentCancelled && !estimateJob
   const canAccept = actionable && status === "sent_to_partner"
   const canStart = actionable && status === "in_progress" && !run.started_at
@@ -290,6 +296,7 @@ export const ProductionRunCard = ({
           isSample={isSample}
           actionable={actionable}
           isPending={actionPending}
+          reworkOpen={!!quality && !!openReworkTaskId(quality)}
           onAction={runAction}
         />
       )}
@@ -418,9 +425,24 @@ export const ProductionRunCard = ({
         <RunStagePanel runId={estimateJob?.maker_run?.id ?? runId} />
       )}
 
+      {/* Pieces that did not pass: the producer checks and sends back, the maker
+          sees what to redo and the pay that waits. The maker's run, for both. */}
+      {(isCompleted || estimateJob?.maker_run?.id) && (
+        <RunQualitySection runId={estimateJob?.maker_run?.id ?? runId} />
+      )}
+
+      {/* The producer's side of the finished pieces: where they go, and counting them in. */}
+      {estimateJob?.maker_run?.id && (
+        <EstimateJobPieces
+          makerRunId={estimateJob.maker_run.id}
+          cancelled={estimateJob.maker_run.status === "cancelled"}
+        />
+      )}
+
       {/* Where the output goes next (#891). Completed runs only — before that
-          there is nothing produced to move. */}
-      <GoodsTransferSection runId={runId} isCompleted={isCompleted} />
+          there is nothing produced to move. Not on a producer's own card: the
+          pieces are in the maker's run, shown above. */}
+      {!estimateJob && <GoodsTransferSection runId={runId} isCompleted={isCompleted} />}
 
       {/* Yield summary (shown after completion) */}
       {isCompleted && run.produced_quantity != null && (
@@ -476,14 +498,14 @@ export const ProductionRunCard = ({
                   Cost ({run.cost_type === "per_unit" ? "per unit" : "total"}):
                 </Text>
                 <Text size="xsmall" weight="plus">
-                  {formatCost(run.partner_cost_estimate, (design as any)?.cost_currency)}
+                  {formatCost(run.partner_cost_estimate, runCostCurrency(run, design as any))}
                   {/* #3095 — what you are paid: the pieces made, never more
                       than were ordered (the same figure as your payout). */}
                   {run.cost_type === "per_unit" && run.produced_quantity
                     ? (() => {
                         const ordered = Number(run.quantity) || 0
                         const billed = ordered > 0 ? Math.min(run.produced_quantity, ordered) : run.produced_quantity
-                        return ` × ${billed} = ${formatCost(Math.round(run.partner_cost_estimate * billed * 100) / 100, (design as any)?.cost_currency)}`
+                        return ` × ${billed} = ${formatCost(Math.round(run.partner_cost_estimate * billed * 100) / 100, runCostCurrency(run, design as any))}`
                       })()
                     : ""
                   }

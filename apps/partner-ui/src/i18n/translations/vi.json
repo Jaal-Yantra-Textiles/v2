@@ -3940,7 +3940,6 @@
         "dropHint": "Thả tệp vào đây hoặc nhấp để duyệt",
         "existing": "Hiện có",
         "selected": "Đã chọn",
-        "loadingDesign": "Đang tải thiết kế...",
         "addAtLeastOne": "Thêm ít nhất một tệp",
         "uploadFailed": "Tải tệp lên thất bại",
         "attached": "Đã đính kèm phương tiện",
@@ -3990,7 +3989,6 @@
       "construction": {
         "heading": "Thêm chi tiết cấu trúc",
         "details": "Chi tiết cấu trúc",
-        "loading": "Đang tải kỹ thuật…",
         "hint": "Chọn một kỹ thuật hoặc một mẫu thiết lập sẵn ở bên trái — các thông số và quy tắc vải sẽ tự động điền vào đây.",
         "label": "Nhãn",
         "parameters": "Thông số",

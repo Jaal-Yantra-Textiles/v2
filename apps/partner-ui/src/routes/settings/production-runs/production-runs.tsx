@@ -9,6 +9,7 @@ import {
 
 import { SingleColumnPage } from "../../../components/layout/pages"
 import { GeneralSectionSkeleton } from "../../../components/common/skeleton"
+import { StepTemplatesSection } from "./step-templates-section"
 import {
   usePartnerSettings,
   useUpdatePartnerSettings,
@@ -97,6 +98,7 @@ const AutoAcceptSection = () => {
           </Text>
         </div>
         <Switch
+          className="shrink-0"
           checked={enabled}
           disabled={isSaving}
           onCheckedChange={handleToggle}
@@ -152,6 +154,7 @@ export const SettingsProductionRuns = () => {
       </Container>
 
       <AutoAcceptSection />
+      <StepTemplatesSection />
     </SingleColumnPage>
   )
 }

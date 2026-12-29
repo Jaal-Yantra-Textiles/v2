@@ -1,6 +1,7 @@
 import { useParams } from "react-router-dom"
 
 import { AdminApiKeyResponse, AdminSalesChannelResponse } from "@medusajs/types"
+import { FocusModalSkeleton } from "../../../components/common/skeleton"
 import { RouteFocusModal } from "../../../components/modals"
 import { useApiKey } from "../../../hooks/api/api-keys"
 import { ApiKeySalesChannelsForm } from "./components/api-key-sales-channels-form"
@@ -24,6 +25,7 @@ export const ApiKeyManagementAddSalesChannels = () => {
 
   return (
     <RouteFocusModal>
+      {isLoading && <FocusModalSkeleton body="table" />}
       {ready && (
         <ApiKeySalesChannelsForm apiKey={id!} preSelected={preSelected} />
       )}
