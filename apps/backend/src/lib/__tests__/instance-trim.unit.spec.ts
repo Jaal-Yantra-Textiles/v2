@@ -120,7 +120,7 @@ describe("every module has a decision", () => {
     "fx_rates", "jyt_link", "jyt_network", "kit", "mcp_access", "mcp_oauth", "media", "partner",
     "partner-onboarding-profile", "partner-payment-config", "partner-plan", "partner-push",
     "partner-ui-prefs", "partner_billing", "partner_inventory", "payment_schedule", "person",
-    "platform-tax-identity", "product-spec", "social-provider", "socials",
+    "platform-tax-identity", "product-spec", "social-provider", "social_sign_in", "socials",
     "spec_store", "store_credit_grant", "tax_invoice", "unified_order_kind", "unified_order_status", "website",
   ]
   it("is either kept on a store or left out of it, never both", () => {
