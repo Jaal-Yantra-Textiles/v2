@@ -46,6 +46,8 @@ setupSharedTestSuite(() => {
     let claude: ReturnType<typeof fakeClaude>
     let script: FakeStep[]
     let askedToday: number
+    /** Tool calls today's model makes, one per request, before it answers. */
+    let todayCalls: { name: string; input: any }[]
 
     const status = (e: any) => {
       if (!e?.response) throw e
@@ -99,6 +101,7 @@ setupSharedTestSuite(() => {
       clearRestingKeys()
       script = []
       askedToday = 0
+      todayCalls = []
       claude = fakeClaude((_b, n) => script[n])
       global.fetch = (async (url: any, init: any) => {
         const to = String(url?.url ?? url)
@@ -107,7 +110,11 @@ setupSharedTestSuite(() => {
           askedToday++
           const chunk = (delta: any, finish_reason: any = null) =>
             `data: ${JSON.stringify({ id: "c", object: "chat.completion.chunk", created: 1, model: "today", choices: [{ index: 0, delta, finish_reason }] })}\n\n`
-          return new Response(chunk({ role: "assistant", content: "today's model" }) + chunk({}, "stop") + "data: [DONE]\n\n", {
+          const call = todayCalls[askedToday - 1]
+          const said = call
+            ? chunk({ role: "assistant", tool_calls: [{ index: 0, id: `call_${askedToday}`, type: "function", function: { name: call.name, arguments: JSON.stringify(call.input) } }] }) + chunk({}, "tool_calls")
+            : chunk({ role: "assistant", content: "today's model" }) + chunk({}, "stop")
+          return new Response(said + "data: [DONE]\n\n", {
             status: 200,
             headers: { "content-type": "text/event-stream" },
           })
@@ -232,6 +239,58 @@ setupSharedTestSuite(() => {
       expect(askedToday).toBe(0)
       expect(r.raw.match(/"type":"tool-output-available"/g)).toHaveLength(1)
       expect(await settledCalls()).toMatchObject([{ status: "failed", error_code: "bad_request", requests: 1 }])
+    })
+
+    describe("whichever model answers", () => {
+      const makeCustomer = async () => {
+        // A partner has customers once they have a store.
+        await api.post(
+          "/partners/stores",
+          {
+            store: { name: a.name, supported_currencies: [{ currency_code: "inr", is_default: true }] },
+            sales_channel: { name: a.name, description: "Default" },
+            region: { name: "India", currency_code: "inr", countries: ["in"] },
+            location: { name: "Loom shed", address: { address_1: "1 Test Lane", city: "Testpur", postal_code: "110001", country_code: "IN" } },
+          },
+          a.headers
+        )
+        const email = `buyer-${Math.random().toString(36).slice(2, 8)}@example.test`
+        const made = await api.post("/partners/customers", { email, first_name: "Asha", last_name: "K" }, a.headers)
+        return made.data.customer.id as string
+      }
+
+      it.each(["today", "claude"])("%s cannot approve its own sensitive call", async (who) => {
+        const id = await makeCustomer()
+        const call = { name: "delete_customer", input: { id, confirm: true } }
+        if (who === "claude") await switchOn(a)
+        script = [{ call }, { text: "Please approve it below." }]
+        todayCalls = [call]
+        const { raw } = await ask(a, "delete that customer")
+        expect(raw).toContain('"requires_confirmation":true')
+        expect((await api.get(`/partners/customers/${id}`, a.headers)).data.customer.id).toBe(id)
+      })
+
+      it("today's model remembers what an earlier step found", async () => {
+        const id = await makeCustomer()
+        todayCalls = [{ name: "get_customer", input: { id } }]
+        await ask(a, "who is my customer")
+        const cache = getContainer().resolve("assistant_context_cache") as any
+        let rows: any[] = []
+        for (let i = 0; i < 40 && !rows.length; i++) {
+          rows = await cache.listAssistantContextCaches({ principal_id: a.id })
+          if (!rows.length) await new Promise((r) => setTimeout(r, 50))
+        }
+        expect(JSON.stringify(rows)).toContain(id)
+      })
+
+      it("orders of a week: a range as text works, anything else is explained, never a 500", async () => {
+        const get = (created_at: string) => api.get("/partners/orders", { ...a.headers, params: { created_at } }).catch(status)
+        expect((await get('{"$gte":"2026-12-28","$lt":"2027-01-04"}')).status).toBe(200)
+        expect((await get("2026-12-28")).status).toBe(200)
+        const bad = await get("this week")
+        expect(bad.status).toBe(400)
+        expect(bad.data.message).toMatch(/created_at must be a day/)
+      })
     })
 
     describe("the limits", () => {

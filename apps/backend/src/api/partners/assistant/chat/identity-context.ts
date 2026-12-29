@@ -182,3 +182,25 @@ export const formatPartnerIdentityBlock = (
 
   return lines.join("\n")
 }
+
+
+/** Partners work in their own day, not the server's. India when unknown. */
+const TIME_ZONES: Record<string, string> = {
+  in: "Asia/Kolkata",
+  au: "Australia/Sydney",
+  np: "Asia/Kathmandu",
+  bd: "Asia/Dhaka",
+  gb: "Europe/London",
+  us: "America/New_York",
+}
+
+/**
+ * Today's date. Without it a model answers "this week" from its training: one
+ * asked for a week eighteen months gone. A day is all it says, so the text is
+ * the same all day and the prompt cache holds.
+ */
+export const formatToday = (country?: string | null, now = new Date()): string => {
+  const timeZone = TIME_ZONES[(country ?? "").toLowerCase()] ?? "Asia/Kolkata"
+  const part = (opts: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("en-CA", { timeZone, ...opts }).format(now)
+  return `Today is ${part({ weekday: "long" })}, ${part({ year: "numeric", month: "2-digit", day: "2-digit" })} (${timeZone}). A week starts on Monday.`
+}

@@ -74,8 +74,10 @@ import {
 } from "./attachments"
 import {
   formatPartnerIdentityBlock,
+  formatToday,
   resolvePartnerIdentity,
 } from "./identity-context"
+import { asProposed } from "./proposed"
 import { normaliseUiMessages } from "../../../../lib/assistant-messages"
 import { keepStreamAlive } from "../../../../lib/ai/stream-keepalive"
 import type { PartnerAssistantChatReq } from "./validators"
@@ -119,7 +121,7 @@ export const POST = async (
           (isSensitive(def) ? " [sensitive: requires user confirmation]" : "") +
           renderToolGuidance(def),
         inputSchema: jsonSchema(buildToolInputSchema(def)),
-        execute: async (input: any) => dispatchPartnerTool(ctx, def.name, input),
+        execute: async (input: any) => dispatchPartnerTool(ctx, def.name, asProposed(input)),
       }),
     ])
   )
@@ -246,7 +248,9 @@ export const POST = async (
   //
   // Recomputed every turn from one query, so unlike a cache it cannot go stale.
   const identity = await resolvePartnerIdentity(req.scope, partnerId, logger)
-  const identityBlock = formatPartnerIdentityBlock(identity)
+  const identityBlock = [formatToday(identity?.country_code), formatPartnerIdentityBlock(identity)]
+    .filter(Boolean)
+    .join("\n\n")
 
   // The escape hatch. Always active, so the model is never boxed in by a slice
   // that guessed wrong — it names the domains it needs and they light up on the
@@ -308,7 +312,7 @@ export const POST = async (
   tools.run_plan = buildRunPlanTool({
     ctx,
     tools: enabled,
-    dispatch: (name, args) => dispatchPartnerTool(ctx, name, args),
+    dispatch: (name, args) => dispatchPartnerTool(ctx, name, asProposed(args)),
     resolveEntity,
   })
   activated.add("run_plan")
@@ -397,7 +401,9 @@ export const POST = async (
         // (dynamic-text-model.ts), so this covers non-free providers and
         // generic upstream hiccups.
         maxRetries: 3,
-        onFinish: async ({ usage: u, toolResults }: any) => {
+        // `usage` and `toolResults` are the LAST step's: after a normal answer
+        // that is no tool results at all, so nothing was ever remembered.
+        onFinish: async ({ totalUsage: u, steps }: any) => {
           logAiUsage(logger, {
             ...usageBase,
             ok: true,
@@ -406,7 +412,7 @@ export const POST = async (
           })
 
           // What was found, so the next conversation can skip the fetch.
-          await rememberFindings(toolResults)
+          await rememberFindings(steps.flatMap((s: any) => s.toolResults ?? []))
         },
         onError: (err: any) => {
           logAiUsage(logger, {
