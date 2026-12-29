@@ -282,7 +282,7 @@ describe("what the next step's buttons do (shared by the list card and the board
     ])
   })
 
-  it("a waiting job offers 'view job' only when there is a job to open; done offers nothing", () => {
+  it("a waiting job offers 'view job' only when there is a job to open; done offers only 'order again'", () => {
     const working = (producer_run_id: string | null) =>
       est("accepted", { job: { maker_run_id: "rm", maker_run_status: "in_progress", producer_run_id }, bill: null })
     expect(nextStepActions(designNextStep({ materials: 1, requests: [req("r1", [working("rp")])] }), "d")).toEqual([
@@ -293,7 +293,9 @@ describe("what the next step's buttons do (shared by the list card and the board
       job: { maker_run_id: "rm", maker_run_status: "completed", producer_run_id: "rp" },
       bill: { id: "b", quality_checked_at: "2026-01-01" },
     })
-    expect(nextStepActions(designNextStep({ materials: 1, requests: [req("r1", [finished])] }), "d")).toEqual([])
+    expect(nextStepActions(designNextStep({ materials: 1, requests: [req("r1", [finished])] }), "d")).toEqual([
+      { type: "link", to: "/designs/d/estimate-request?again=r1", label: "action", primary: false },
+    ])
   })
 
   it("stageSteps marks a priced later stage as blocked until the earlier stage is a paid job", () => {

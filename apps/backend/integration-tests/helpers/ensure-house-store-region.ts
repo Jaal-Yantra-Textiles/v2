@@ -7,7 +7,7 @@ import { pickDefaultCurrency } from "../../src/lib/resolve-store-currency"
  * and let the CURRENCY FOLLOW THE REGION, not the other way round.
  *
  * 🔴 WHY THIS EXISTS. A work order is stamped with a region, and
- * `resolveRegionAndCurrency` (dual-write-unified-run-order.ts) refuses to stamp
+ * `resolveWorkOrderRegion` (dual-write-unified-run-order.ts) refuses to stamp
  * one whose currency contradicts the store's — the #2219 fix for the region
  * lottery. When the house store has no `default_region_id` it falls back to a
  * region matching the currency being stamped, and when nothing matches it
@@ -51,7 +51,7 @@ export const ensureHouseStoreRegion = async (container: any) => {
 
     /**
      * Ordered by id so two runs of the same data agree — the same reason
-     * `resolveRegionAndCurrency` sorts rather than taking whatever came back
+     * `resolveWorkOrderRegion` sorts rather than taking whatever came back
      * first. Region first, currency second.
      */
     const regions = await regionService.listRegions({})

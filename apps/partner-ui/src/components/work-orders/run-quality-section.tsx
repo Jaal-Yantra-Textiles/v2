@@ -9,6 +9,7 @@ import { runQualityQueryKeys, useRunQuality, type RunQuality } from "../../hooks
 import { extractErrorMessage } from "../../lib/extract-error-message"
 import { money } from "../../lib/payment-submission-money"
 import { queryClient } from "../../lib/query-client"
+import { lastDay, ReportFailedDrawer } from "./report-failed-drawer"
 import { openReworkTaskId, qualityRows, showQuality, type QualityRow } from "../../lib/run-quality"
 
 /**
@@ -20,6 +21,7 @@ export const RunQualitySection = ({ runId }: { runId: string }) => {
   const { t } = useTranslation()
   const { data, isPending, isError, refetch } = useRunQuality(runId)
   const [checking, setChecking] = useState(false)
+  const [reporting, setReporting] = useState(false)
 
   if (isPending) return null
   if (isError) {
@@ -39,6 +41,7 @@ export const RunQualitySection = ({ runId }: { runId: string }) => {
   const rows = qualityRows(data)
   const producer = data.viewer === "producer"
   const canCheck = producer && data.job?.state === "awaiting_check"
+  const report = producer && data.report?.open ? data.report : null
   const reworkTask = producer ? null : openReworkTaskId(data)
 
   return (
@@ -52,6 +55,10 @@ export const RunQualitySection = ({ runId }: { runId: string }) => {
         ) : reworkTask ? (
           <Button size="small" asChild>
             <Link to={`/tasks/${reworkTask}`}>{t("partner.workOrders.quality.openRework")}</Link>
+          </Button>
+        ) : report ? (
+          <Button size="small" variant="secondary" onClick={() => setReporting(true)}>
+            {t("partner.workOrders.quality.report.button")}
           </Button>
         ) : null}
       </div>
@@ -67,6 +74,10 @@ export const RunQualitySection = ({ runId }: { runId: string }) => {
         <Text size="small" className="text-ui-fg-subtle">
           {t("partner.workOrders.quality.readyToCheck")}
         </Text>
+      ) : report ? (
+        <Text size="small" className="text-ui-fg-subtle">
+          {t("partner.workOrders.quality.report.hint", { date: lastDay(report.until) })}
+        </Text>
       ) : null}
 
       {data.pay_hold ? <PayHold hold={data.pay_hold} /> : null}
@@ -80,6 +91,9 @@ export const RunQualitySection = ({ runId }: { runId: string }) => {
       ) : null}
 
       {checking && data.job ? <CheckDrawer job={data.job} runId={runId} onClose={() => setChecking(false)} /> : null}
+      {reporting && report ? (
+        <ReportFailedDrawer runId={runId} report={report} onClose={() => setReporting(false)} />
+      ) : null}
     </div>
   )
 }
@@ -115,6 +129,11 @@ const QualityLine = ({ row }: { row: QualityRow }) => {
             ? t("partner.workOrders.quality.piecesFailed", { count: row.quantity })
             : t("partner.workOrders.quality.checkFailed", { date: day(row.created_at) })}
         </Text>
+        {row.by === "producer" ? (
+          <Text size="xsmall" className="text-ui-fg-muted">
+            {t("partner.workOrders.quality.afterPass", { date: day(row.created_at) })}
+          </Text>
+        ) : null}
         {row.text ? (
           <Text size="small" className="text-ui-fg-subtle whitespace-pre-line break-words">
             {row.text}
@@ -141,12 +160,12 @@ const QualityLine = ({ row }: { row: QualityRow }) => {
   )
 }
 
-const CheckDrawer = ({
+export const CheckDrawer = ({
   job,
   runId,
   onClose,
 }: {
-  job: NonNullable<RunQuality["job"]>
+  job: Pick<NonNullable<RunQuality["job"]>, "id" | "reworks_used" | "reworks_allowed">
   runId: string
   onClose: () => void
 }) => {

@@ -5,22 +5,19 @@ import {
   DropdownMenu,
   Heading,
   StatusBadge,
-  Textarea,
   clx,
-  toast,
 } from "@medusajs/ui"
 import { ButtonHTMLAttributes, ReactNode, forwardRef, useMemo, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { Link } from "react-router-dom"
 
 import { LoadingRegion, Skeleton } from "../../../../../components/common/skeleton"
+import { CheckDrawer } from "../../../../../components/work-orders/run-quality-section"
 import { RunStagePanel } from "../../../../../components/work-orders/run-stage-panel"
 import { PartnerDesign } from "../../../../../hooks/api/partner-designs"
 import {
-  EstimateBill,
   EstimateRequest,
   MakerEstimate,
-  useEstimateJobCheck,
 } from "../../../../../hooks/api/partner-estimate-requests"
 import {
   BoardTile,
@@ -31,9 +28,12 @@ import {
   workName,
 } from "../../../../../lib/design-board"
 import { stageSteps } from "../../../../../lib/design-next-step"
+import { canChangeAsk } from "../../../../../lib/estimate-request-draft"
 import { deriveDesignSizes, normalizeColorPalette } from "../../../../../lib/design-spec"
 import { summarizeMoodboardScene } from "../../../../../lib/moodboard-scene"
 import { PayEstimateButton, stageAnchorId, useEstimateActions } from "../design-estimates-section"
+import { DesignVersionsDrawer } from "../design-versions-drawer"
+import { EstimateDrawer } from "../estimate-drawer"
 import { scrollToStage, useDesignNextStep } from "../design-next-step-section"
 
 import "./design-board.css"
@@ -191,6 +191,7 @@ export const DesignBoardView = ({ design, onShowList }: Props) => {
     [design, sizes, next.materials, next.jytLines]
   )
   const stages = useMemo(() => stageSteps(next.requests), [next.requests])
+  const [versions, setVersions] = useState(false)
 
   const summary = [
     sizes.length
@@ -242,6 +243,9 @@ export const DesignBoardView = ({ design, onShowList }: Props) => {
                 <MenuLink to={`${base}/edit`}>{t("partner.designs.board.menu.sizes")}</MenuLink>
                 <MenuLink to={`${base}/edit`}>{t("partner.designs.board.menu.notes")}</MenuLink>
                 <MenuLink to={`${base}/moodboard`}>{t("partner.designs.board.menu.moodboard")}</MenuLink>
+                <DropdownMenu.Item onClick={() => setVersions(true)}>
+                  {t("partner.designs.versions.heading")}
+                </DropdownMenu.Item>
                 <DropdownMenu.Separator />
                 <MenuLink to={`${base}/production-run-create`}>
                   {t("partner.designs.board.menu.createOrder")}
@@ -365,6 +369,8 @@ export const DesignBoardView = ({ design, onShowList }: Props) => {
           </div>
         )}
       </div>
+
+      {versions ? <DesignVersionsDrawer design={design} onClose={() => setVersions(false)} /> : null}
 
       {panelStage && panelRun && (
         <Container className="divide-y p-0">
@@ -546,6 +552,18 @@ const StageCard = ({
 }: StageCardProps) => {
   const { t } = useTranslation()
   const { onAccept, onWithdraw, accepting, withdrawing, acceptModal } = useEstimateActions(designId)
+  const [checking, setChecking] = useState(false)
+  const [reading, setReading] = useState<MakerEstimate | null>(null)
+  const makerName = (e: MakerEstimate) => (
+    <button
+      type="button"
+      className="text-ui-fg-interactive hover:text-ui-fg-interactive-hover focus-visible:shadow-borders-focus rounded text-left font-medium outline-none"
+      aria-label={t("partner.designs.plan.open", { name: e.maker.name ?? "" })}
+      onClick={() => setReading(e)}
+    >
+      {e.maker.name ?? t("partner.designs.nextStep.maker")}
+    </button>
+  )
   const f = request.facets
   const accepted = request.estimates.find((e) => e.state === "accepted") ?? null
   const bill = accepted?.bill ?? null
@@ -601,7 +619,7 @@ const StageCard = ({
       {accepted ? (
         <>
           <div className={look.lead}>
-            <strong className="font-medium">{accepted.maker.name ?? t("partner.designs.nextStep.maker")}.</strong>{" "}
+            {makerName(accepted)}{" "}
             {priceLine(accepted)}
           </div>
           {bill && (
@@ -639,7 +657,7 @@ const StageCard = ({
           return (
             <div key={e.response_id} className={firm ? look.offer : look.offerWaiting}>
               <div className="min-w-0 flex-[1_1_180px]">
-                <div className={look.name}>{e.maker.name ?? e.maker.id}</div>
+                <div className={look.name}>{makerName(e)}</div>
                 <div className={look.small}>
                   {firm
                     ? priceLine(e)
@@ -653,7 +671,6 @@ const StageCard = ({
                     ? t("partner.designs.board.work.turnedDown")
                     : t("partner.designs.board.work.notTaken")}
                 </div>
-                {e.notes && <div className={look.small}>“{e.notes}”</div>}
               </div>
               {firm &&
                 (blocked ? (
@@ -681,7 +698,7 @@ const StageCard = ({
         )}
         {job && bill?.due_now && !bill.balance_on_hold && <PayEstimateButton bill={bill} />}
         {job && bill?.quality_check_task_id && !bill.quality_checked_at && !bill.rework_task_id && (
-          <Btn tone="main" to={`/tasks/${bill.quality_check_task_id}`}>
+          <Btn tone="main" onClick={() => setChecking(true)}>
             {t("partner.designs.board.work.checkWork")}
           </Btn>
         )}
@@ -702,83 +719,37 @@ const StageCard = ({
             {t("partner.designs.board.work.askOthers")}
           </Btn>
         )}
+        {canChangeAsk(request) ? (
+          <Btn tone="second" to={`/designs/${designId}/estimate-request/${request.id}/edit`}>
+            {t("partner.designs.plan.change")}
+          </Btn>
+        ) : null}
         <Btn tone="quiet" to={`/designs/${designId}/estimate-request?after=${request.id}`}>
           {t("partner.designs.board.work.addNext")}
         </Btn>
       </div>
 
-      {job && bill?.quality_check_task_id && !bill.quality_checked_at && !bill.rework_task_id && (
-        <ReportProblem bill={bill} />
-      )}
+      {checking && job && bill ? (
+        <CheckDrawer
+          job={{ id: bill.job_id, reworks_used: bill.reworks_used, reworks_allowed: bill.reworks_allowed }}
+          runId={job.maker_run_id}
+          onClose={() => setChecking(false)}
+        />
+      ) : null}
+      {reading ? (
+        <EstimateDrawer
+          request={request}
+          estimate={reading}
+          canAccept={!accepted && !blocked && reading.state === "firm" && reading.total != null}
+          isPending={accepting}
+          onAccept={() => {
+            setReading(null)
+            onAccept(request, reading)
+          }}
+          onClose={() => setReading(null)}
+        />
+      ) : null}
       {acceptModal}
     </Container>
-  )
-}
-
-/**
- * The work is not right: the maker reworks it (up to the allowed tries); one
- * more failure after that returns the money. Same action as the plan table's.
- */
-const ReportProblem = ({ bill }: { bill: EstimateBill }) => {
-  const { t } = useTranslation()
-  const [open, setOpen] = useState(false)
-  const [notes, setNotes] = useState("")
-  const { mutateAsync, isPending } = useEstimateJobCheck(bill.job_id)
-  const last = bill.reworks_used >= bill.reworks_allowed
-  const fieldId = `jyt-problem-${bill.job_id}`
-
-  if (!open) {
-    return (
-      <div>
-        <Btn tone="quiet" onClick={() => setOpen(true)}>
-          {t("partner.designs.board.work.reportProblem")}
-        </Btn>
-      </div>
-    )
-  }
-
-  const send = async () => {
-    await mutateAsync(
-      { result: "failed", notes: notes.trim() },
-      {
-        onSuccess: () => {
-          toast.success(
-            last
-              ? t("partner.designs.board.work.problem.sentLast")
-              : t("partner.designs.board.work.problem.sent")
-          )
-          setOpen(false)
-          setNotes("")
-        },
-        onError: (e) => toast.error(e.message),
-      }
-    )
-  }
-
-  return (
-    <div className="flex flex-col gap-2">
-      <label htmlFor={fieldId} className={look.label}>
-        {t("partner.designs.board.work.problem.label")}
-      </label>
-      <Textarea id={fieldId} value={notes} onChange={(e) => setNotes(e.target.value)} />
-      <div className={look.small}>
-        {last
-          ? t("partner.designs.board.work.problem.last")
-          : t("partner.designs.board.work.problem.rework", {
-              n: bill.reworks_used + 1,
-              max: bill.reworks_allowed,
-            })}
-      </div>
-      <div className={look.row}>
-        <Btn tone="second" onClick={() => setOpen(false)}>
-          {t("partner.designs.board.work.problem.cancel")}
-        </Btn>
-        <Btn tone="main" disabled={isPending || !notes.trim()} onClick={send}>
-          {last
-            ? t("partner.designs.board.work.problem.sendLast")
-            : t("partner.designs.board.work.problem.send")}
-        </Btn>
-      </div>
-    </div>
   )
 }

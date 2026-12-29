@@ -5,6 +5,8 @@ import {
   createColumnHelper,
 } from "@tanstack/react-table"
 import { useMemo } from "react"
+import { ExpectedPayCell } from "../../../components/work-orders/expected-pay"
+import { payView } from "../../../lib/expected-pay"
 import {
   DateCell,
   DateHeader,
@@ -101,6 +103,9 @@ export const useOrderTableColumns = (props: UseOrderTableColumnsProps) => {
       columnHelper.accessor("total", {
         header: () => <TotalHeader />,
         cell: ({ getValue, row }) => {
+            // An open design job: what it should pay, not an order total.
+            const pay = payView(row.original as any)
+            if (pay) return <ExpectedPayCell pay={pay} />
             const isFullyRefunded = row.original.payment_status === "refunded"
             const total = !isFullyRefunded
               ? getValue()

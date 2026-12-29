@@ -13,6 +13,7 @@ import {
   verifyPayuTransaction,
   type VerifyResult,
 } from "../../api/store/payu/lib/verify-payment"
+import { PAYU_LINK_CAPTURED_BY } from "../pickup-cash"
 import { pickOutstandingBalanceCollection } from "./reconcile-balance"
 
 /**
@@ -290,7 +291,7 @@ export async function settlePayuBalance(
       input: {
         order_id: orderId,
         payment_collection_id: collection.id,
-        captured_by: "payu_link",
+        captured_by: PAYU_LINK_CAPTURED_BY,
       },
     })
   } else {

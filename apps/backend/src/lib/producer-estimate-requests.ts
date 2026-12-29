@@ -86,6 +86,8 @@ export async function listEstimateRequests(scope: any, designId: string, produce
           job.quality_check_task_id && job.quality_check_task_id !== "claiming" ? job.quality_check_task_id : null,
         quality_checked_at: job.quality_checked_at ?? null,
         job_id: job.id,
+        /** The steps picked for this job (null = JYT's defaults): ordering again starts from them. */
+        task_template_ids: job.task_template_ids ?? null,
         rework_task_id: job.rework_task_id ?? null,
         reworks_used: reworkCount(job.checks ?? []),
         reworks_allowed: MAX_REWORK_TRIES,

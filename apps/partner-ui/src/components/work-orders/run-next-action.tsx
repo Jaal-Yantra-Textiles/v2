@@ -2,6 +2,7 @@ import { Button, Heading, Text } from "@medusajs/ui"
 import { useTranslation } from "react-i18next"
 
 import { getRunNextAction, type RunActionKey } from "../../lib/run-phase"
+import { ExpectedPayLine } from "./expected-pay"
 
 /**
  * The one thing the partner has to do, at the top of the page (#2018).
@@ -26,6 +27,7 @@ export const RunNextAction = ({
   isPending,
   reworkOpen,
   onAction,
+  onDecline,
 }: {
   run: any
   isSample?: boolean
@@ -35,6 +37,8 @@ export const RunNextAction = ({
   /** The pieces came back to be redone: the Quality section carries the action. */
   reworkOpen?: boolean
   onAction: (key: RunActionKey) => void
+  /** Turning the job down. Offered beside Accept only. */
+  onDecline?: () => void
 }) => {
   const { t } = useTranslation()
   const action = getRunNextAction(run, { isSample, actionable })
@@ -70,17 +74,20 @@ export const RunNextAction = ({
         <Text size="small" className="text-ui-fg-subtle mt-1">
           {t(action.descriptionKey)}
         </Text>
+        <ExpectedPayLine row={run} />
       </div>
       {/* Full-width on a phone — the primary action should not be a small
           target wedged beside text at 400px. */}
-      <Button
-        size="large"
-        isLoading={isPending}
-        onClick={() => onAction(action.key)}
-        className="w-full shrink-0 sm:w-auto"
-      >
-        {t(action.labelKey)}
-      </Button>
+      <div className="flex w-full shrink-0 flex-col-reverse gap-2 sm:w-auto sm:flex-row">
+        {action.key === "accept" && onDecline ? (
+          <Button size="large" variant="secondary" disabled={isPending} onClick={onDecline} className="w-full sm:w-auto">
+            {t("partner.workOrders.decline.button")}
+          </Button>
+        ) : null}
+        <Button size="large" isLoading={isPending} onClick={() => onAction(action.key)} className="w-full sm:w-auto">
+          {t(action.labelKey)}
+        </Button>
+      </div>
     </div>
   )
 }

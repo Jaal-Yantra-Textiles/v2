@@ -19,7 +19,9 @@ import { useEffect, useMemo, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { Link, useParams, useSearchParams } from "react-router-dom"
 
-import { FormSkeleton } from "../../../components/common/skeleton"
+import { InfoLayer } from "../../../components/common/info-layer"
+import { FormSkeleton, ListSkeleton } from "../../../components/common/skeleton"
+import { MakerCard } from "../../../components/makers/maker-card"
 import { RouteFocusModal, useRouteModal } from "../../../components/modals"
 import { usePartnerCapabilityRates } from "../../../hooks/api/partner-capability-rates"
 import { usePartnerDesignInventory } from "../../../hooks/api/partner-design-inventory"
@@ -35,6 +37,7 @@ import {
   MAX_STAGES,
   StageDraft,
   StageGap,
+  againStages,
   designDefaults,
   newStage,
   stageGaps,
@@ -42,6 +45,7 @@ import {
   stageQuantity,
   toBatchPayload,
 } from "../../../lib/estimate-request-draft"
+import { orderRounds, orderStages } from "../../../lib/design-next-step"
 
 /**
  * #2753 S2c / #2947 — a producer asks makers to price this design.
@@ -108,7 +112,12 @@ const EstimateRequestForm = ({ designId }: { designId: string }) => {
   // first stage here waits for that earlier maker's pieces.
   const [searchParams] = useSearchParams()
   const afterId = searchParams.get("after")
-  const { estimate_requests: earlierRequests } = useDesignEstimateRequests(designId, !!afterId)
+  // "Order again" opens it with ?again=<the producer's run, or a request>.
+  const againId = searchParams.get("again")
+  const { estimate_requests: earlierRequests, isPending: earlierPending } = useDesignEstimateRequests(
+    designId,
+    !!afterId || !!againId
+  )
   const earlier = afterId ? earlierRequests.find((r) => r.id === afterId) ?? null : null
 
   // What the design already says: carried into every stage.
@@ -133,10 +142,13 @@ const EstimateRequestForm = ({ designId }: { designId: string }) => {
   // The first stage is made once, when the design and its materials are in, so
   // a late answer never overwrites what the partner has typed.
   const [stages, setStages] = useState<StageDraft[] | null>(null)
-  const ready = !designPending && !bomPending
+  const ready = !designPending && !bomPending && (!againId || !earlierPending)
   useEffect(() => {
-    if (ready && !stages) setStages([newStage(defaults)])
-  }, [ready, stages, defaults])
+    if (!ready || stages) return
+    const rounds = orderRounds(earlierRequests).map((r) => orderStages(r).map((x) => x.request))
+    const again = againId ? againStages(rounds, againId, photos.map((p) => p.id)) : null
+    setStages(again ?? [newStage(defaults)])
+  }, [ready, stages, defaults, againId, earlierRequests, photos])
 
   const [tab, setTab] = useState<string>(stageTab(0))
   const send = useCreateEstimateRequestBatch(designId)
@@ -272,8 +284,11 @@ const EstimateRequestForm = ({ designId }: { designId: string }) => {
               techniques={techniques}
               photos={photos}
               designId={designId}
+              copied={!!againId}
               intro={
-                i === 0 && afterId
+                i === 0 && againId
+                  ? t("partner.designs.askMakers.againText")
+                  : i === 0 && afterId
                   ? t("partner.designs.askMakers.afterExisting", {
                       work: earlier
                         ? workLabel(techniques, earlier.facets.technique)
@@ -283,7 +298,9 @@ const EstimateRequestForm = ({ designId }: { designId: string }) => {
               }
               heading={
                 i === 0
-                  ? afterId
+                  ? againId
+                    ? t("partner.designs.askMakers.headingAgain")
+                    : afterId
                     ? t("partner.designs.askMakers.headingNext")
                     : t("partner.designs.askMakers.heading")
                   : null
@@ -346,6 +363,7 @@ const StageStep = ({
   designId,
   heading,
   intro,
+  copied,
 }: {
   index: number
   total: number
@@ -357,6 +375,8 @@ const StageStep = ({
   designId: string
   heading: string | null
   intro: string | null
+  /** Filled in from an earlier order, not from the design. */
+  copied?: boolean
 }) => {
   const { t } = useTranslation()
   const qty = stageQuantity(stage)
@@ -397,7 +417,7 @@ const StageStep = ({
               </Button>
             )}
           </div>
-          {index === 0 && (
+          {index === 0 && !copied && (
             <Text size="small" className="text-ui-fg-subtle">
               {t("partner.designs.askMakers.intro")}
             </Text>
@@ -407,11 +427,13 @@ const StageStep = ({
               {intro}
             </Text>
           )}
-          <Text size="small" className="text-ui-fg-subtle">
-            {index === 0
-              ? t("partner.designs.askMakers.fromDesign")
-              : t("partner.designs.askMakers.fromPrevious", { n: index })}
-          </Text>
+          {copied ? null : (
+            <Text size="small" className="text-ui-fg-subtle">
+              {index === 0
+                ? t("partner.designs.askMakers.fromDesign")
+                : t("partner.designs.askMakers.fromPrevious", { n: index })}
+            </Text>
+          )}
         </div>
 
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -566,7 +588,24 @@ const StageStep = ({
             </Text>
           </div>
           {!hasFilter && <Hint>{t("partner.designs.askMakers.makers.chooseTechnique")}</Hint>}
-          {hasFilter && isFetching && <Hint>{t("partner.designs.askMakers.makers.looking")}</Hint>}
+          {hasFilter && isFetching && !makers.length && <ListSkeleton rows={2} />}
+          {/* Chosen before, but not in this search: still asked, and can be taken off. */}
+          {stage.makers
+            .filter((m) => !isFetching && !makers.some((x) => x.partner.id === m.id))
+            .map((m) => (
+              <label
+                key={m.id}
+                className="border-ui-border-interactive bg-ui-bg-highlight flex cursor-pointer items-center gap-x-3 rounded-lg border p-3"
+              >
+                <Checkbox checked onCheckedChange={() => onChange({ makers: stage.makers.filter((x) => x.id !== m.id) })} />
+                <Text size="small" weight="plus">
+                  {m.name}
+                </Text>
+                <Badge size="2xsmall" color="blue">
+                  {t("partner.designs.askMakers.makers.asking")}
+                </Badge>
+              </label>
+            ))}
           {hasFilter && producer === false && <Hint>{t("partner.designs.askMakers.makers.notProducer")}</Hint>}
           {hasFilter && producer && !isFetching && makers.length === 0 && (
             <Hint>{t("partner.designs.askMakers.makers.nobody")}</Hint>
@@ -606,9 +645,14 @@ const StageStep = ({
                     )}
                   </div>
                   <Text size="small">{stage.technique ? cardPrice(t, m, stage.technique, qty || 1) : ""}</Text>
-                  <Text size="xsmall" className="text-ui-fg-subtle">
-                    {t("partner.designs.askMakers.makers.ownRate")}
-                  </Text>
+                  <InfoLayer
+                    id={`maker-${index}-${m.partner.id}`}
+                    link={t("partner.designs.maker.see")}
+                    title={m.partner.name}
+                    description={t("partner.designs.askMakers.makers.ownRate")}
+                  >
+                    <MakerCard makerId={m.partner.id} />
+                  </InfoLayer>
                 </div>
               </label>
             )

@@ -3,6 +3,7 @@ import { useState } from "react"
 import { useTranslation } from "react-i18next"
 
 import { Combobox } from "../../../components/inputs/combobox"
+import { StackedDrawer, useStackedModal } from "../../../components/modals"
 import { usePartnerDesigns } from "../../../hooks/api/partner-designs"
 import { useAttachMedia, type AttachTarget, type MediaUse } from "../../../hooks/api/partner-media"
 import { usePartnerProductionRuns } from "../../../hooks/api/partner-production-runs"
@@ -22,7 +23,7 @@ type Option = { value: string; label: string; thumbnail?: string | null }
  */
 export const AttachForm = ({ fileId, uses }: { fileId: string; uses: MediaUse[] }) => {
   const { t } = useTranslation()
-  const [open, setOpen] = useState(false)
+  const { setIsOpen } = useStackedModal()
   const [type, setType] = useState<AttachTarget>("design")
   const [target, setTarget] = useState<string>()
 
@@ -33,92 +34,110 @@ export const AttachForm = ({ fileId, uses }: { fileId: string; uses: MediaUse[] 
 
   const attach = useAttachMedia(fileId)
 
-  if (!open) {
-    return (
-      <Button size="small" variant="secondary" className="self-start" onClick={() => setOpen(true)}>
-        {t("partner.media.addTo")}
-      </Button>
-    )
-  }
-
   const already = new Set(uses.filter((u) => u.type === type).map((u) => u.id))
   const pick = { value: target, onChange: setTarget, already }
 
   return (
-    <div className="flex flex-col gap-y-3 rounded-lg border p-4">
-      <div className="flex flex-col gap-y-2">
-        <Label size="small" weight="plus" htmlFor="attach-kind">
-          {t("partner.media.addToKind")}
-        </Label>
-        <Select
-          value={type}
-          onValueChange={(v) => {
-            setType(v as AttachTarget)
-            setTarget(undefined)
-          }}
-        >
-          <Select.Trigger id="attach-kind">
-            <Select.Value />
-          </Select.Trigger>
-          <Select.Content>
-            {kinds.map((k) => (
-              <Select.Item key={k} value={k}>
-                {t(`partner.media.places.${k}`)}
-              </Select.Item>
-            ))}
-          </Select.Content>
-        </Select>
-      </div>
-      <div className="flex flex-col gap-y-2">
-        <Label size="small" weight="plus" htmlFor="attach-target">
-          {t("partner.media.addToWhich")}
-        </Label>
-        {type === "design" ? (
-          <DesignPicker {...pick} />
-        ) : type === "production_run" ? (
-          <RunPicker {...pick} />
-        ) : (
-          <ProductPicker {...pick} />
-        )}
-      </div>
-      <div className="flex justify-end gap-x-2">
-        <Button size="small" variant="secondary" onClick={() => setOpen(false)}>
-          {t("actions.cancel")}
+    <StackedDrawer id="attach-media">
+      <StackedDrawer.Trigger asChild>
+        <Button size="small" variant="secondary" className="self-start">
+          {t("partner.media.addTo")}
         </Button>
-        <Button
-          size="small"
-          disabled={!target}
-          isLoading={attach.isPending}
-          onClick={() =>
-            attach.mutate(
-              { target_type: type, target_id: target!, ...(type === "product" && { store_id: storeId }) },
-              {
-                onSuccess: () => {
-                  toast.success(t("partner.media.added"))
-                  setTarget(undefined)
-                  setOpen(false)
+      </StackedDrawer.Trigger>
+      <StackedDrawer.Content aria-describedby={undefined}>
+        <StackedDrawer.Header>
+          <StackedDrawer.Title>{t("partner.media.addTo")}</StackedDrawer.Title>
+        </StackedDrawer.Header>
+        <StackedDrawer.Body className="flex flex-1 flex-col gap-y-6 overflow-y-auto">
+          <div className="flex flex-col gap-y-2">
+            <Label size="small" weight="plus" htmlFor="attach-kind">
+              {t("partner.media.addToKind")}
+            </Label>
+            <Select
+              value={type}
+              onValueChange={(v) => {
+                setType(v as AttachTarget)
+                setTarget(undefined)
+              }}
+            >
+              <Select.Trigger id="attach-kind">
+                <Select.Value />
+              </Select.Trigger>
+              <Select.Content>
+                {kinds.map((k) => (
+                  <Select.Item key={k} value={k}>
+                    {t(`partner.media.places.${k}`)}
+                  </Select.Item>
+                ))}
+              </Select.Content>
+            </Select>
+          </div>
+          <div className="flex flex-col gap-y-2">
+            <Label size="small" weight="plus" htmlFor="attach-target">
+              {t("partner.media.addToWhich")}
+            </Label>
+            {type === "design" ? (
+              <DesignPicker {...pick} />
+            ) : type === "production_run" ? (
+              <RunPicker {...pick} />
+            ) : (
+              <ProductPicker {...pick} />
+            )}
+          </div>
+        </StackedDrawer.Body>
+        <StackedDrawer.Footer>
+          <StackedDrawer.Close asChild>
+            <Button size="small" variant="secondary">
+              {t("actions.cancel")}
+            </Button>
+          </StackedDrawer.Close>
+          <Button
+            size="small"
+            disabled={!target}
+            isLoading={attach.isPending}
+            onClick={() =>
+              attach.mutate(
+                {
+                  target_type: type,
+                  target_id: target!,
+                  ...(type === "product" && { store_id: storeId }),
                 },
-                onError: (e) => {
-                  toast.error(e.message)
-                },
-              }
-            )
-          }
-        >
-          {t("partner.media.add")}
-        </Button>
-      </div>
-    </div>
+                {
+                  onSuccess: () => {
+                    toast.success(t("partner.media.added"))
+                    setTarget(undefined)
+                    setIsOpen("attach-media", false)
+                  },
+                  onError: (e) => {
+                    toast.error(e.message)
+                  },
+                }
+              )
+            }
+          >
+            {t("partner.media.add")}
+          </Button>
+        </StackedDrawer.Footer>
+      </StackedDrawer.Content>
+    </StackedDrawer>
   )
 }
 
-type PickerProps = { value?: string; onChange: (v?: string) => void; already: Set<string> }
+type PickerProps = {
+  value?: string
+  onChange: (v?: string) => void
+  already: Set<string>
+}
 
 const Picker = ({
   options,
   already,
   ...props
-}: PickerProps & { options: Option[]; searchValue?: string; onSearchValueChange?: (v: string) => void }) => {
+}: PickerProps & {
+  options: Option[]
+  searchValue?: string
+  onSearchValueChange?: (v: string) => void
+}) => {
   const { t } = useTranslation()
   return (
     <Combobox
@@ -138,7 +157,11 @@ const DesignPicker = (props: PickerProps) => {
       {...props}
       searchValue={searchValue}
       onSearchValueChange={onSearchValueChange}
-      options={designs.map((d) => ({ value: d.id, label: d.name || d.id, thumbnail: d.thumbnail_url }))}
+      options={designs.map((d) => ({
+        value: d.id,
+        label: d.name || d.id,
+        thumbnail: d.thumbnail_url,
+      }))}
     />
   )
 }
@@ -170,7 +193,11 @@ const ProductPicker = (props: PickerProps) => {
   return (
     <Picker
       {...props}
-      options={(products ?? []).map((p) => ({ value: p.id, label: p.title, thumbnail: p.thumbnail }))}
+      options={(products ?? []).map((p) => ({
+        value: p.id,
+        label: p.title,
+        thumbnail: p.thumbnail,
+      }))}
     />
   )
 }

@@ -101,7 +101,7 @@ export const useStageReceive = (runId: string) =>
 
 /** Count in material the producer lent this job. */
 export const useStageReceiveMaterial = (runId: string) =>
-  useMutation<{ received: any }, FetchError, { transfer_id: string; received_quantity?: number }>({
+  useMutation<{ received: any }, FetchError, { transfer_id: string; received_quantity?: number; notes?: string }>({
     mutationFn: async (body) =>
       await sdk.client.fetch(`/partners/production-runs/${runId}/stage/receive-material`, { method: "POST", body }),
     onSuccess: refreshStages,

@@ -1,11 +1,12 @@
 import * as Handlebars from "handlebars"
 
+import { describeProblems, findHtmlProblems } from "./html-safety"
+
 /**
  * PURE — checks a partner's own wording for one email before it is saved.
  *
- * - No scripts, frames, embedded objects, `on…=` handlers or `javascript:`
- *   links. Refused, not stripped: a silently changed email is worse than a
- *   clear message.
+ * - The HTML must be safe: see `html-safety.ts`. A whole document is fine (our
+ *   own defaults are), anything that runs, loads or redirects is refused.
  * - The text must be valid Handlebars.
  * - Every variable must be one the email can fill. The allowed names are the
  *   ones the default wording of that same email uses, plus `store.*` and the
@@ -30,15 +31,6 @@ export const EMAIL_HELPERS = new Set([
 ])
 
 const LIMITS = { subject: 300, html_content: 100_000 }
-
-const DANGEROUS: Array<{ re: RegExp; message: string }> = [
-  { re: /<\s*script\b/i, message: "Scripts aren't allowed in an email." },
-  { re: /<\s*(iframe|object|embed|frame|frameset|applet)\b/i, message: "Frames and embedded objects aren't allowed in an email." },
-  { re: /<\s*(form|input|button|textarea|select)\b/i, message: "Forms aren't allowed in an email." },
-  { re: /\son[a-z]+\s*=/i, message: "Event handlers (onclick=… and the like) aren't allowed in an email." },
-  { re: /(href|src)\s*=\s*["']?\s*(javascript|vbscript|data):/i, message: "Links must start with https:// or mailto:." },
-  { re: /<\s*(meta|base|link)\b/i, message: "Meta, base and link tags aren't allowed in an email." },
-]
 
 /** Every variable root a template refers to: `order.total` → `order`, `../x` → `x`. */
 export function variableRoots(source: string): Set<string> {
@@ -82,14 +74,19 @@ export function validatePartnerEmail(
   if (html.length > LIMITS.html_content) errors.push("The email is too long.")
   if (/[\r\n]/.test(subject)) errors.push("The subject must be one line.")
 
-  for (const d of DANGEROUS) {
-    if (d.re.test(html) || d.re.test(subject)) errors.push(d.message)
+  // What the partner wrote, read the way it will be printed. Text that does not
+  // parse is reported below, with the variables.
+  for (const [text, isSubject] of [
+    [subject, true],
+    [html.length > LIMITS.html_content ? "" : html, false],
+  ] as const) {
+    try {
+      const problems = findHtmlProblems(text)
+      errors.push(...describeProblems(isSubject ? problems.map((p) => ({ message: `In the subject: ${p.message}`, line: null })) : problems))
+    } catch {
+      // broken {{…}}
+    }
   }
-  // Triple braces print raw HTML from the order data: never from a partner's text.
-  if (/\{\{\{/.test(html) || /\{\{\{/.test(subject)) {
-    errors.push("Use {{name}}, not {{{name}}}: raw values aren't allowed.")
-  }
-  if (/\{\{>/.test(html) || /\{\{>/.test(subject)) errors.push("Partials ({{> …}}) aren't allowed.")
 
   const allowed = new Set<string>(["store", "this", "@index", "@first", "@last", "@key", "@root", "locale"])
   for (const h of EMAIL_HELPERS) allowed.add(h)

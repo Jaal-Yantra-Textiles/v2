@@ -60,7 +60,7 @@ const Amount = ({ value, note }: { value: number; note?: string }) =>
 const Flags = ({ row }: { row: PartnerOwedRow }) => (
   <div className="flex flex-wrap gap-1">
     {row.check_first_count > 0 && (
-      <Tooltip content="An older payout for these designs never said which runs it paid for. These may already be paid. Check before billing them.">
+      <Tooltip content="An older payout for these designs never said which runs it paid for. These may already be paid. Or cash was taken at a seller's pickup point and nobody has said who holds it. Check before billing them.">
         <Badge size="2xsmall" color="orange">
           {row.check_first_count} to check ({inr(row.check_first_amount)})
         </Badge>

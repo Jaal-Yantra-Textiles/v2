@@ -578,6 +578,34 @@ const TEMPLATE_FINAL_START_REMINDER_PHOTO: TemplateSpec = {
   })),
 }
 
+/**
+ * A producer's message to the maker on their work, for makers outside the
+ * 24-hour window (`lib/work-messages.ts`). {{1}} maker, {{2}} producer,
+ * {{3}} the work, {{4}} the message. The button's {{1}} is the page's path
+ * without its leading slash. As submitted to Meta on 2026-12-29; "hi" is
+ * Hinglish, as above.
+ */
+const TEMPLATE_PARTNER_WORK_MESSAGE: TemplateSpec = {
+  name: "jyt_partner_work_message_v1",
+  category: "UTILITY",
+  languages: [
+    {
+      language: "en",
+      body: "Hello {{1}}, {{2}} has sent you a message on JYT about {{3}}: {{4}} Please open the job in the JYT app to answer them.",
+      examples: ["Rajesh", "Sample Looms", "Block Print Kurta (order #152)", "Can you send a photo of the first piece?"],
+      footer: "JYT Textiles",
+      buttons: [{ type: "URL", text: "Open job", url: "https://partner.jaalyantra.com/{{1}}", example: ["https://partner.jaalyantra.com/production-runs/sample"] }],
+    },
+    {
+      language: "hi",
+      body: "Namaste {{1}}, {{2}} ne JYT par {{3}} ke baare mein message bheja hai: {{4}} Jawab dene ke liye JYT app mein kaam kholiye.",
+      examples: ["Rajesh", "Sample Looms", "Block Print Kurta (order #152)", "Kya aap pehle piece ki photo bhej sakte hain?"],
+      footer: "JYT Textiles",
+      buttons: [{ type: "URL", text: "Open job", url: "https://partner.jaalyantra.com/{{1}}", example: ["https://partner.jaalyantra.com/production-runs/sample"] }],
+    },
+  ],
+}
+
 export const PARTNER_RUN_TEMPLATES: TemplateSpec[] = [
   TEMPLATE_PARTNER_WELCOME,
   TEMPLATE_PARTNER_MESSAGE,
@@ -589,6 +617,7 @@ export const PARTNER_RUN_TEMPLATES: TemplateSpec[] = [
   TEMPLATE_REMINDER_IDLE,
   TEMPLATE_FINAL_START_REMINDER,
   TEMPLATE_FINAL_START_REMINDER_PHOTO,
+  TEMPLATE_PARTNER_WORK_MESSAGE,
 ]
 
 /**
@@ -601,6 +630,8 @@ export const TEMPLATE_NAMES = {
   PARTNER_WELCOME: TEMPLATE_PARTNER_WELCOME.name,
   /** #2122 — the prose carrier: one free-text variable, no header, no buttons. */
   PARTNER_MESSAGE: TEMPLATE_PARTNER_MESSAGE.name,
+  /** A producer's message to a maker. Four body variables and an "Open job" button. */
+  PARTNER_WORK_MESSAGE: TEMPLATE_PARTNER_WORK_MESSAGE.name,
   RUN_ASSIGNED: TEMPLATE_ASSIGNED.name,
   RUN_CANCELLED: TEMPLATE_CANCELLED.name,
   RUN_COMPLETED: TEMPLATE_COMPLETED.name,

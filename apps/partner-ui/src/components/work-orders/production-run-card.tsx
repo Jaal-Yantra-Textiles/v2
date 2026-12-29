@@ -10,6 +10,8 @@ import {
   usePrompt,
 } from "@medusajs/ui"
 import { useState } from "react"
+import { useTranslation } from "react-i18next"
+import { useNavigate } from "react-router-dom"
 import { PartnerDesign } from "../../hooks/api/partner-designs"
 import { useAcceptPartnerProductionRun, useCompletePartnerProductionRun, useFinishPartnerProductionRun, useStartPartnerProductionRun } from "../../hooks/api/partner-production-runs"
 import { useMe } from "../../hooks/api/users"
@@ -18,14 +20,21 @@ import { getReassignmentNotice } from "../../lib/reassignment-notice"
 import { formatPlannedOutput } from "../../lib/planned-sizes"
 import { GoodsTransferSection } from "./goods-transfer-section"
 import { RunStagePanel } from "./run-stage-panel"
+import { DeclineRunDrawer } from "./decline-run-drawer"
+import { EstimateJobPhotos } from "./estimate-job-swap"
 import { RunNextAction } from "./run-next-action"
 import { EstimateJobPieces } from "./estimate-job-pieces"
 import { EstimateJobTracking } from "./estimate-job-tracking"
 import { RunQualitySection } from "./run-quality-section"
 import type { RunActionKey } from "../../lib/run-phase"
+import { isProducerJob } from "../../lib/run-pay"
+import { ownPendingTasks } from "../../lib/task-row"
+import { useRunStage } from "../../hooks/api/partner-run-stages"
 import { useRunQuality } from "../../hooks/api/partner-run-quality"
 import { openReworkTaskId } from "../../lib/run-quality"
-import { durationBetween, formatCost, getTargetDateStatus, runCostCurrency, runStatusColor } from "../../lib/run-formatting"
+import { durationBetween, getTargetDateStatus, runCostCurrency, runStatusColor } from "../../lib/run-formatting"
+import { money } from "../../lib/payment-submission-money"
+import { WorkMessages } from "../work-messages"
 import { ProgressStepper } from "./run-progress-stepper"
 import { TimelineItem } from "./run-timeline-item"
 import { InfoBanner } from "./run-info-banner"
@@ -74,6 +83,7 @@ export const ProductionRunCard = ({
   // #2500 — the sizes this run is planned in, shown before completion.
   const plannedSizes = formatPlannedOutput(run.planned_output)
   const prompt = usePrompt()
+  const { t } = useTranslation()
 
   // #1228 — how this run got here. Needs the viewer's own partner id to tell
   // "re-assigned to you from someone else" apart from a run handed back to you.
@@ -83,6 +93,8 @@ export const ProductionRunCard = ({
   const [showFinishForm, setShowFinishForm] = useState(false)
   const [showCompleteForm, setShowCompleteForm] = useState(false)
   const [finishNotes, setFinishNotes] = useState("")
+  const [declining, setDeclining] = useState(false)
+  const navigate = useNavigate()
 
   const accept = useAcceptPartnerProductionRun(runId, {
     onSuccess: () => {
@@ -127,16 +139,18 @@ export const ProductionRunCard = ({
   // The same read the Quality section uses; one request, shared by its key.
   const { data: quality } = useRunQuality(isCompleted && !estimateJob ? runId : "")
   const actionable = !isCancelled && !assignmentCancelled && !estimateJob
+  // A maker's job from a producer's accepted estimate, seen by its maker.
+  const fromProducer = isProducerJob(run) && !estimateJob
+  const { stage } = useRunStage(runId, fromProducer)
+  const goesToNextMaker = !!stage?.next_stages.length
   const canAccept = actionable && status === "sent_to_partner"
   const canStart = actionable && status === "in_progress" && !run.started_at
   const canFinish = actionable && status === "in_progress" && !!run.started_at && !run.finished_at
   const canComplete = actionable && status === "in_progress" && !!run.finished_at
 
-  const completedTasks = tasks.filter((t: any) => String(t.status) === "completed").length
+  const completedTasks = tasks.filter((x: any) => String(x.status) === "completed").length
   const totalTasks = tasks.length
-  const pendingTasks = tasks.filter(
-    (t: any) => t.status !== "completed" && t.status !== "cancelled"
-  )
+  const pendingTasks = ownPendingTasks(tasks as any[])
 
   const targetDateInfo = getTargetDateStatus((design as any)?.target_completion_date)
 
@@ -289,7 +303,7 @@ export const ProductionRunCard = ({
       {/* #2018 — the action first. Above the reassignment notice, the stepper
           and every section: this is what the partner came here to do. */}
       {estimateJob ? (
-        <EstimateJobTracking job={estimateJob} producerRunId={runId} />
+        <EstimateJobTracking job={estimateJob} producerRunId={runId} designId={run.design_id ?? design?.id} />
       ) : (
         <RunNextAction
           run={run}
@@ -298,8 +312,17 @@ export const ProductionRunCard = ({
           isPending={actionPending}
           reworkOpen={!!quality && !!openReworkTaskId(quality)}
           onAction={runAction}
+          onDecline={() => setDeclining(true)}
         />
       )}
+      {declining && canAccept ? (
+        <DeclineRunDrawer
+          runId={runId}
+          fromProducer={fromProducer}
+          onClose={() => setDeclining(false)}
+          onDeclined={() => navigate("/orders/design", { replace: true })}
+        />
+      ) : null}
 
       {/* #1228 — how this run reached the partner. Sits ABOVE the stepper: a
           re-sent run and a fresh one are otherwise identical on screen, and
@@ -342,7 +365,7 @@ export const ProductionRunCard = ({
       )}
 
       {/* Inline tips — stage-specific workflow help */}
-      {!isCancelled && !isCompleted && (
+      {(canAccept || canStart || canComplete || (canFinish && consumptionCount === 0)) && (
         <div className="px-6 py-2">
           {canAccept && (
             <Alert variant="info" dismissible>
@@ -421,9 +444,25 @@ export const ProductionRunCard = ({
       {/* #2935 — a stage of a producer's job: pieces coming in from the earlier
           maker, sent on to the next, and material lent by the producer. The
           maker's own run, or (on the producer's run) the maker's run it follows. */}
-      {((run as any)?.metadata?.source === "partner.estimate_accepted" || estimateJob?.maker_run?.id) && (
-        <RunStagePanel runId={estimateJob?.maker_run?.id ?? runId} />
+      {(fromProducer || estimateJob?.maker_run?.id) && (
+        <RunStagePanel runId={estimateJob?.maker_run?.id ?? runId} className="px-6 py-4" />
       )}
+
+      {(fromProducer || estimateJob?.maker_run?.id) && (
+        <WorkMessages
+          about={{ about_type: "production_run", about_id: estimateJob?.maker_run?.id ?? runId }}
+          className="px-6 py-4"
+        />
+      )}
+
+      {fromProducer && run.started_at && !isCompleted && !isCancelled ? (
+        <div className="flex items-center justify-between gap-x-4 px-6 py-4">
+          <Text size="small" className="text-ui-fg-subtle">
+            {t("partner.workOrders.runPhotos.makerHint")}
+          </Text>
+          <EstimateJobPhotos makerRunId={runId} />
+        </div>
+      ) : null}
 
       {/* Pieces that did not pass: the producer checks and sends back, the maker
           sees what to redo and the pay that waits. The maker's run, for both. */}
@@ -441,8 +480,9 @@ export const ProductionRunCard = ({
 
       {/* Where the output goes next (#891). Completed runs only — before that
           there is nothing produced to move. Not on a producer's own card: the
-          pieces are in the maker's run, shown above. */}
-      {!estimateJob && <GoodsTransferSection runId={runId} isCompleted={isCompleted} />}
+          pieces are in the maker's run, shown above. Nor when the next maker
+          takes them: they are sent from the stage panel above. */}
+      {!estimateJob && !goesToNextMaker && <GoodsTransferSection runId={runId} isCompleted={isCompleted} />}
 
       {/* Yield summary (shown after completion) */}
       {isCompleted && run.produced_quantity != null && (
@@ -456,12 +496,12 @@ export const ProductionRunCard = ({
               <Text size="small" weight="plus">{run.quantity}</Text>
             </div>
             <div>
-              <Text size="xsmall" className="text-ui-fg-muted">Produced</Text>
+              <Text size="xsmall" className="text-ui-fg-muted">Good</Text>
               <Text size="small" weight="plus">{run.produced_quantity}</Text>
             </div>
             {(run.rejected_quantity || 0) > 0 && (
               <div>
-                <Text size="xsmall" className="text-ui-fg-muted">Rejected</Text>
+                <Text size="xsmall" className="text-ui-fg-muted">Failed</Text>
                 <Text size="small" weight="plus" className="text-ui-fg-error">{run.rejected_quantity}</Text>
               </div>
             )}
@@ -474,8 +514,8 @@ export const ProductionRunCard = ({
           </div>
           {run.rejection_reason && (
             <Text size="xsmall" className="text-ui-fg-subtle mt-2">
-              Rejection: {run.rejection_reason.replace(/_/g, " ")}
-              {run.rejection_notes ? ` — ${run.rejection_notes}` : ""}
+              Why they failed: {run.rejection_reason.replace(/_/g, " ")}
+              {run.rejection_notes ? `. ${run.rejection_notes}` : ""}
             </Text>
           )}
         </div>
@@ -485,27 +525,27 @@ export const ProductionRunCard = ({
       {/* Boolean, not the last truthy operand — a cost of 0 with no notes
           would otherwise render a bare 0 where the section should be. */}
       {Boolean(
-        run.finish_notes || run.completion_notes || run.partner_cost_estimate != null
+        run.finish_notes || run.completion_notes || (run.partner_cost_estimate != null && !canAccept)
       ) && (
         <div className="px-6 py-4">
           <Text size="xsmall" weight="plus" className="text-ui-fg-subtle mb-2">
             Your submitted details
           </Text>
           <div className="flex flex-col gap-y-1.5">
-            {run.partner_cost_estimate != null && (
+            {run.partner_cost_estimate != null && !canAccept && (
               <div className="flex items-center gap-2">
                 <Text size="xsmall" className="text-ui-fg-subtle">
                   Cost ({run.cost_type === "per_unit" ? "per unit" : "total"}):
                 </Text>
                 <Text size="xsmall" weight="plus">
-                  {formatCost(run.partner_cost_estimate, runCostCurrency(run, design as any))}
+                  {money(run.partner_cost_estimate, runCostCurrency(run, design as any))}
                   {/* #3095 — what you are paid: the pieces made, never more
                       than were ordered (the same figure as your payout). */}
                   {run.cost_type === "per_unit" && run.produced_quantity
                     ? (() => {
                         const ordered = Number(run.quantity) || 0
                         const billed = ordered > 0 ? Math.min(run.produced_quantity, ordered) : run.produced_quantity
-                        return ` × ${billed} = ${formatCost(Math.round(run.partner_cost_estimate * billed * 100) / 100, runCostCurrency(run, design as any))}`
+                        return ` × ${billed} = ${money(Math.round(run.partner_cost_estimate * billed * 100) / 100, runCostCurrency(run, design as any))}`
                       })()
                     : ""
                   }
@@ -587,8 +627,8 @@ export const ProductionRunCard = ({
             Tasks ({completedTasks}/{totalTasks})
           </Text>
           <div className="divide-y divide-ui-border-base">
-            {tasks.map((t: any) => (
-              <TaskRow key={String(t.id)} task={t} linkBase={taskLinkBase} />
+            {tasks.map((x: any) => (
+              <TaskRow key={String(x.id)} task={x} linkBase={taskLinkBase} />
             ))}
           </div>
         </div>

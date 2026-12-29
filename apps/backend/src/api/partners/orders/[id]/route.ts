@@ -3,6 +3,7 @@ import { getOrderDetailWorkflow } from "@medusajs/medusa/core-flows"
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
 import { validatePartnerOrderOwnership } from "../../helpers"
 import { findWorkOrder, workOrderReadsEnabled } from "../../../../lib/work-orders/read-work-orders"
+import { withOrderPay } from "../../../../lib/work-orders/expected-pay"
 import { withOwnCurrency } from "../../../../lib/work-orders/own-currency"
 import { toOrderShape } from "../../../../lib/work-orders/to-order-shape"
 import { PROTECTED_UNIFICATION_METADATA_KEYS } from "../../../../workflows/inventory_orders/dual-write-unified-order"
@@ -57,8 +58,19 @@ export const GET = async (
     const workOrder = await findWorkOrder(req.scope, req.params.id)
     if (workOrder) {
       const shaped = toOrderShape(workOrder)
-      const [own] = await withOwnCurrency(req.scope, [{ ...shaped, order_kind: workOrder.kind }])
-      res.json({ order: { ...shaped, currency_code: own.currency_code } })
+      const partnerId = req.auth_context.actor_id
+      const [own] = await withOrderPay(
+        req.scope,
+        partnerId,
+        await withOwnCurrency(req.scope, [{ ...shaped, order_kind: workOrder.kind }] as any[])
+      )
+      res.json({
+        order: {
+          ...shaped,
+          currency_code: own.currency_code,
+          ...("expected_pay" in own ? { expected_pay: own.expected_pay, price_unset: own.price_unset } : {}),
+        },
+      })
       return
     }
   }
@@ -117,8 +129,16 @@ export const GET = async (
         : linked(links.inventory_orders)
           ? "inventory"
           : "retail"
-      const [own] = await withOwnCurrency(req.scope, [{ ...(result as any), order_kind }])
+      const [own] = await withOrderPay(
+        req.scope,
+        req.auth_context.actor_id,
+        await withOwnCurrency(req.scope, [{ ...(result as any), order_kind }])
+      )
       ;(result as any).currency_code = own.currency_code
+      if ("expected_pay" in own) {
+        ;(result as any).expected_pay = own.expected_pay
+        ;(result as any).price_unset = own.price_unset
+      }
     }
   } catch {
     // leave the order as-is; the UI falls back to retail rendering

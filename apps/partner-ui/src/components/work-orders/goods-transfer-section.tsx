@@ -148,8 +148,8 @@ export const GoodsTransferSection = ({ runId, isCompleted }: Props) => {
     if (ok) cancel.mutate(transfer.id)
   }
 
-  const locationName = (id?: string | null) =>
-    locations.find((l: any) => l.id === id)?.name || id || "—"
+  const locationName = (id: string) =>
+    locations.find((l: any) => l.id === id)?.name || t("partner.workOrders.pieces.unnamedPlace")
 
   const chosenCarrier = carrierValue(carrier)
   const weightRequired = runTransferNeedsWeight(chosenCarrier)
@@ -205,9 +205,7 @@ export const GoodsTransferSection = ({ runId, isCompleted }: Props) => {
         <ListSkeleton rows={1} className="" />
       ) : transfers.length === 0 ? (
         <Text size="small" className="text-ui-fg-subtle">
-          This run's output hasn't moved. Record where it goes next — a
-          finishing or QC partner, a packaging warehouse, or into stock — so the
-          customer leg ships from where the goods actually are.
+          {t("partner.workOrders.pieces.notMoved")}
         </Text>
       ) : (
         <div className="flex flex-col gap-y-2">
@@ -221,7 +219,7 @@ export const GoodsTransferSection = ({ runId, isCompleted }: Props) => {
                 {transfer.to_location_id
                   ? sendTo?.location_id === transfer.to_location_id
                     ? sendTo.name
-                    : locationName(transfer.to_location_id)
+                    : (transfer.to_location_name ?? locationName(transfer.to_location_id))
                   : transfer.to_order_id
                     ? "Customer"
                     : "—"}

@@ -115,7 +115,7 @@ class FxRatesService extends MedusaService({ FxRate, FxPriceMeta }) {
    *
    * ⚠️ Falls back to the cached value if the provider fetch fails but the cache
    * could answer. A stale rate beats no payout; a MISSING rate still throws,
-   * because `convertAmount` must never see a rate it can treat as 1.
+   * because a conversion must never see a rate it can treat as 1.
    */
   async getRateLive(
     from: string,

@@ -152,6 +152,11 @@ export function getPartnerRouteMap(): RouteObject[] {
                       lazy: () => import("../../routes/designs/design-estimate-request"),
                     },
                     {
+                      // Add what a sent ask left out, until a maker answers
+                      path: "estimate-request/:requestId/edit",
+                      lazy: () => import("../../routes/designs/design-estimate-change"),
+                    },
+                    {
                       // Phase 4 — partner starts a production run
                       path: "production-run-create",
                       lazy: () =>
@@ -379,6 +384,17 @@ export function getPartnerRouteMap(): RouteObject[] {
                   path: "dropship-makers",
                   lazy: () => import("../../routes/products/dropship-makers"),
                   handle: { breadcrumb: () => "Find drop-ship makers", breadcrumbRoot: true },
+                },
+                {
+                  path: "maker-stock",
+                  lazy: () => import("../../routes/products/maker-stock"),
+                  handle: { breadcrumb: () => "Stock from makers", breadcrumbRoot: true },
+                  children: [
+                    {
+                      path: "buy/:item_id",
+                      lazy: () => import("../../routes/products/maker-stock-buy"),
+                    },
+                  ],
                 },
                 {
                   path: "made-by-you",
@@ -1477,11 +1493,16 @@ export function getPartnerRouteMap(): RouteObject[] {
                 {
                   path: "emails",
                   lazy: () => import("../../routes/settings/emails"),
+                  children: [{ path: ":key", lazy: () => import("../../routes/settings/emails/email-edit") }],
                 },
                 // #343 — own provider accounts (email first) or JYT's default.
                 {
                   path: "providers",
                   lazy: () => import("../../routes/settings/providers"),
+                  children: [
+                    { path: ":category/add", lazy: () => import("../../routes/settings/providers/provider-account") },
+                    { path: ":category/:id/edit", lazy: () => import("../../routes/settings/providers/provider-account") },
+                  ],
                 },
                 // #343 — the partner's own server (only shown when they have one).
                 {

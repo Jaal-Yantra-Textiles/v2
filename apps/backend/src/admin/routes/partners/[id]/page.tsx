@@ -15,6 +15,7 @@ import { PartnerStoreSwitchSection } from "../../../components/partners/partner-
 import { PartnerInspectionSection } from "../../../components/partners/partner-inspection-section"
 import { PartnerSubscriptionSection } from "../../../components/partners/partner-subscription-section"
 import { PartnerPeopleSection } from "../../../components/partners/partner-people-section"
+import { PartnerAiAssistantSection } from "../../../components/partners/partner-ai-assistant-section"
 import { PartnerWhatsAppSection } from "../../../components/partners/partner-whatsapp-section"
 import { PartnerEmailVerificationSection } from "../../../components/partners/partner-email-verification-section"
 import { PartnerTransactionFeesSection } from "../../../components/partners/partner-transaction-fees-section"
@@ -89,6 +90,7 @@ const PartnerDetailPage = () => {
             partnerName={partner.name}
           />
           <PartnerSubscriptionSection partnerId={partner.id} />
+          <PartnerAiAssistantSection partnerId={partner.id} />
           <PartnerPeopleSection partnerId={partner.id} />
           <PartnerAdminsSection partnerId={partner.id} admins={partner.admins || []} />
           {/* ONE panel over both money records (#1612). It used to be two —

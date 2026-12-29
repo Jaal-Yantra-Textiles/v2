@@ -1,0 +1,19 @@
+{
+  "name": "jyt-store",
+  "displayName": "JYT Store",
+  "version": "1.0.0",
+  "description": "Find handmade clothing and textiles from JYT and its partner shops: search, compare sizes and prices, see who made a piece, and get the link to buy it.",
+  "author": {
+    "name": "Jaal Yantra Textiles",
+    "url": "https://www.jaalyantra.com"
+  },
+  "homepage": "https://www.jaalyantra.com",
+  "license": "MIT",
+  "keywords": [
+    "shopping",
+    "textiles",
+    "handmade",
+    "clothing",
+    "handloom"
+  ]
+}

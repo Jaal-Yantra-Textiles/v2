@@ -1,5 +1,6 @@
-import { PencilSquare, PlaySolid, Plus, Trash } from "@medusajs/icons"
+import { ArrowPath, PencilSquare, PlaySolid, Plus, Trash } from "@medusajs/icons"
 import { Button, Container, Heading, Text, toast, usePrompt } from "@medusajs/ui"
+import { useState } from "react"
 import { useTranslation } from "react-i18next"
 import { Link, useNavigate } from "react-router-dom"
 
@@ -9,6 +10,7 @@ import {
   useDeletePartnerDesign,
 } from "../../../../hooks/api/partner-designs"
 import { usePartnerProductionRuns } from "../../../../hooks/api/partner-production-runs"
+import { DesignVersionsDrawer } from "./design-versions-drawer"
 import { DesignMediaStrip } from "./design-media-strip"
 
 const TERMINAL_RUN_STATUSES = ["completed", "cancelled"]
@@ -33,6 +35,7 @@ export const DesignOwnerActionsSection = ({ design, onShowBoard }: Props) => {
   const { mutateAsync } = useDeletePartnerDesign(design.id)
 
   const isOwner = !!design.is_owner
+  const [versions, setVersions] = useState(false)
   const { production_runs = [] } = usePartnerProductionRuns(
     { design_id: design.id, limit: 50 },
     { enabled: isOwner }
@@ -109,6 +112,11 @@ export const DesignOwnerActionsSection = ({ design, onShowBoard }: Props) => {
               {
                 actions: [
                   { label: t("actions.edit"), icon: <PencilSquare />, to: "edit" },
+                  {
+                    label: t("partner.designs.versions.heading"),
+                    icon: <ArrowPath />,
+                    onClick: () => setVersions(true),
+                  },
                 ],
               },
               {
@@ -129,6 +137,7 @@ export const DesignOwnerActionsSection = ({ design, onShowBoard }: Props) => {
       <div className="border-ui-border-base border-t px-6 py-3">
         <DesignMediaStrip design={design} />
       </div>
+      {versions ? <DesignVersionsDrawer design={design} onClose={() => setVersions(false)} /> : null}
     </Container>
   )
 }

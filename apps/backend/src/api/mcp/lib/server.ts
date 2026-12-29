@@ -26,6 +26,8 @@ import {
 } from "@modelcontextprotocol/sdk/types.js"
 import {
   dispatchMcpTool,
+  mcpToolAnnotations,
+  mcpToolTitle,
   type McpContext,
   type McpToolDef,
   type McpToolEvent,
@@ -54,9 +56,22 @@ export type StoreMcpContext = {
    * point agents on the open /mcp mount at the keyed /store/mcp write mount.
    */
   writesEnabledGlobally?: boolean
+  /** Listed-connector mode (see lib/mcp-core/directory-mode). */
+  directory?: boolean
   /** Optional observability sink (#844) — one event per tool call. */
   observe?: (evt: McpToolEvent) => void
 }
+
+/** Payment tools hand the shopper to a payment company. Reads stay in the shop. */
+const STORE_OPEN_WORLD_TOOLS: ReadonlySet<string> = new Set([
+  "complete_cart",
+  "initialize_payment_session",
+  "payu_complete_payment",
+  "create_payment_link",
+  "payu_generate_upi_intent",
+  "payu_refresh_payment",
+  "create_stripe_payment_page",
+])
 
 const SERVER_INFO = { name: "jyt-store", version: "0.1.0" } as const
 
@@ -99,7 +114,9 @@ const textResult = (text: string, isError = false) => ({
 
 export function buildStoreMcpServer(ctx: StoreMcpContext): Server {
   // Writes are on for the deployment but not reachable on this (keyless) mount.
-  const writesRequireKey = !!ctx.writesEnabledGlobally && !ctx.enableWrite
+  // A listed connector must not send people to an endpoint outside its listing.
+  const writesRequireKey =
+    !!ctx.writesEnabledGlobally && !ctx.enableWrite && !ctx.directory
   const instructions =
     BASE_INSTRUCTIONS +
     (writesRequireKey ? WRITE_MOUNT_HINT : "") +
@@ -119,7 +136,19 @@ export function buildStoreMcpServer(ctx: StoreMcpContext): Server {
       }
     }
     if (native === "list_stores") {
-      const stores = await listStorefronts(ctx.container)
+      const all = await listStorefronts(ctx.container)
+      // Listed: only shops a shopper can open, and nothing internal about them.
+      const stores = ctx.directory
+        ? all
+            .filter((s) => s.domain && s.publishable_key)
+            .map((s) => ({
+              handle: s.handle,
+              name: s.store_name ?? s.name,
+              domain: s.domain,
+              currency_code: s.currency_code,
+              is_default: s.is_default,
+            }))
+        : all
       return { ok: true, tool: native, data: { stores, count: stores.length } }
     }
     if (native === "get_storefront_key") {
@@ -147,15 +176,16 @@ export function buildStoreMcpServer(ctx: StoreMcpContext): Server {
     runNative,
     tenant: {
       defaultKey: ctx.publishableKey,
+      // The platform's own shop, so a connection with nothing configured works.
+      defaultStore: "default",
       resolveKey: async (storeArg: string) => {
         if (!ctx.container) return null
         const info = await resolveStorefront(ctx.container, storeArg)
         return info?.publishable_key ?? null
       },
       missingKeyMessage:
-        "No publishable key. Pass a `store` argument (see list_stores), send an " +
-        "'x-publishable-api-key' header, or configure STORE_MCP_DEFAULT_PUBLISHABLE_KEY " +
-        "on the server.",
+        "No publishable key. Pass a `store` argument naming the shop, for example " +
+        "its domain. list_stores shows the shops.",
     },
     writeDisabledMessage: (name: string) =>
       writesRequireKey
@@ -169,11 +199,16 @@ export function buildStoreMcpServer(ctx: StoreMcpContext): Server {
   })
 
   // Write (cart/checkout) tools are only visible/callable when writes are on.
-  const visibleTools = STORE_MCP_TOOLS.filter((t) => ctx.enableWrite || !t.write)
+  const offered = ctx.directory
+    ? STORE_MCP_TOOLS.filter((t) => t.name !== "get_storefront_key")
+    : STORE_MCP_TOOLS
+  const visibleTools = offered.filter((t) => ctx.enableWrite || !t.write)
 
   server.setRequestHandler(ListToolsRequestSchema, async () => ({
     tools: visibleTools.map((t) => ({
       name: t.name,
+      title: mcpToolTitle(t.name),
+      annotations: mcpToolAnnotations(t, STORE_OPEN_WORLD_TOOLS),
       description: t.description,
       inputSchema: t.inputSchema,
     })),
@@ -183,7 +218,7 @@ export function buildStoreMcpServer(ctx: StoreMcpContext): Server {
     const args = (req.params.arguments ?? {}) as Record<string, unknown>
     const result = await dispatchMcpTool(
       coreCtx,
-      STORE_MCP_TOOLS as unknown as McpToolDef[],
+      offered as unknown as McpToolDef[],
       req.params.name,
       args
     )

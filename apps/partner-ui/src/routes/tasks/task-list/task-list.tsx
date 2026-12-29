@@ -1,14 +1,14 @@
 import { createDataTableColumnHelper } from "@medusajs/ui"
 import { Container, Heading } from "@medusajs/ui"
 import { useMemo } from "react"
+import { useTranslation } from "react-i18next"
 
 import { SingleColumnPage } from "../../../components/layout/pages"
 import { Filter } from "../../../components/table/data-table"
 import { _DataTable } from "../../../components/table/data-table/data-table"
-import {
-  PartnerAssignedTask,
-  usePartnerAssignedTasks,
-} from "../../../hooks/api/partner-assigned-tasks"
+import { PartnerAssignedTask, usePartnerAssignedTasks } from "../../../hooks/api/partner-assigned-tasks"
+import { isJytStep } from "../../../lib/task-row"
+import { DateCell } from "../../../components/table/table-cells/common/date-cell"
 import { useDataTable } from "../../../hooks/use-data-table"
 import { useQueryParams } from "../../../hooks/use-query-params"
 
@@ -35,6 +35,7 @@ export const TaskList = () => {
   const priorityFilter = raw.priority?.trim() || ""
   const order = raw.order?.trim() || ""
 
+  const { t } = useTranslation()
   const { tasks, isPending, isError, error } = usePartnerAssignedTasks()
 
   const filteredSorted = useMemo(() => {
@@ -50,7 +51,7 @@ export const TaskList = () => {
         if (status !== statusFilter.toLowerCase()) {
           return false
         }
-      } else if (EXCLUDED_TASK_STATUSES.includes(task.status)) {
+      } else if (EXCLUDED_TASK_STATUSES.includes(task.status ?? "")) {
         return false
       }
 
@@ -68,6 +69,9 @@ export const TaskList = () => {
       return (
         title.includes(text) ||
         description.includes(text) ||
+        String(task.production_run?.design_name || "")
+          .toLowerCase()
+          .includes(text) ||
         status.includes(text) ||
         priority.includes(text)
       )
@@ -126,11 +130,25 @@ export const TaskList = () => {
     () => [
       columnHelper.accessor("title", {
         header: () => "Title",
-        cell: ({ getValue }) => (getValue() ? String(getValue()) : "-"),
+        cell: ({ getValue, row }) => (
+          <div className="flex min-w-0 flex-col">
+            <span className="truncate">{getValue() ? String(getValue()) : "-"}</span>
+            {row.original.production_run?.design_name ? (
+              <span className="text-ui-fg-muted txt-compact-xsmall truncate">
+                {row.original.production_run.design_name}
+              </span>
+            ) : null}
+          </div>
+        ),
       }),
       columnHelper.accessor("status", {
         header: () => "Status",
-        cell: ({ getValue }) => (getValue() ? String(getValue()) : "-"),
+        cell: ({ getValue, row }) =>
+          isJytStep(row.original) && getValue() !== "completed"
+            ? t("partner.workOrders.tracking.byJyt")
+            : getValue()
+            ? String(getValue())
+            : "-",
       }),
       columnHelper.accessor("priority", {
         header: () => "Priority",
@@ -138,10 +156,10 @@ export const TaskList = () => {
       }),
       columnHelper.accessor("updated_at", {
         header: () => "Updated",
-        cell: ({ getValue }) => (getValue() ? String(getValue()) : "-"),
+        cell: ({ getValue }) => <DateCell date={getValue() as string | null | undefined} />,
       }),
     ],
-    []
+    [t]
   )
 
   const { table } = useDataTable({

@@ -1,8 +1,7 @@
 import {
-  convertAmount,
   normaliseCurrency,
+  payoutCurrency,
   resolveSubmissionCurrency,
-  withConversion,
 } from "../submission-currency"
 
 describe("resolveSubmissionCurrency", () => {
@@ -34,104 +33,44 @@ describe("resolveSubmissionCurrency", () => {
   })
 })
 
-describe("convertAmount", () => {
-  it("passes an amount through untouched when the currencies match", () => {
-    const result = convertAmount({ amount: 8974, from: "inr", to: "inr" })
+describe("payoutCurrency", () => {
+  const job = (id: string, currency: string | null) => ({ label: `job ${id}`, currency })
 
-    expect(result.amount).toBe(8974)
-    expect(result.conversion).toBeNull()
+  it("is the currency of the work it pays for", () => {
+    expect(payoutCurrency({ sources: [job("r1", "AUD"), job("r2", "aud ")] })).toBe("aud")
   })
 
-  it("needs no rate for a same-currency line", () => {
-    expect(() =>
-      convertAmount({ amount: 100, from: "inr", to: "INR" })
-    ).not.toThrow()
+  it("🔴 the work decides, not the partner's own currency", () => {
+    expect(payoutCurrency({ partnerCurrency: "inr", sources: [job("r1", "aud")] })).toBe("aud")
+    expect(payoutCurrency({ partnerCurrency: "aud", sources: [job("r1", "inr")] })).toBe("inr")
   })
 
-  /**
-   * 🔴 The load-bearing test. `amount * (rate ?? 1)` looks defensive and bills
-   * a USD figure as rupees — off by ~88x with nothing in the record showing a
-   * conversion was attempted. Refusing is the only safe answer.
-   */
-  it("REFUSES a cross-currency line with no rate rather than defaulting to 1", () => {
-    expect(() => convertAmount({ amount: 93, from: "usd", to: "inr" })).toThrow(
-      /without an exchange rate/
+  it("🔴 refuses to mix currencies, naming the jobs on each side", () => {
+    const mix = () => payoutCurrency({ sources: [job("r1", "aud"), job("r2", "inr"), job("r3", "inr")] })
+    expect(mix).toThrow(/one currency.*AUD \(job r1\) and INR \(job r2, job r3\).*separate payout/)
+    // Asking for one of the two does not make the other one fit.
+    expect(() => payoutCurrency({ explicit: "inr", sources: [job("r1", "aud"), job("r2", "inr")] })).toThrow(/one currency/)
+  })
+
+  it("🔴 refuses a stated currency the work is not in, and never converts", () => {
+    expect(() => payoutCurrency({ explicit: "inr", sources: [job("r1", "aud")] })).toThrow(
+      /asked for in INR.*AUD \(job r1\).*never converted/
     )
   })
 
-  it("refuses a zero, negative, NaN or infinite rate", () => {
-    for (const rate of [0, -1, NaN, Infinity, null, undefined]) {
-      expect(() =>
-        convertAmount({ amount: 93, from: "usd", to: "inr", rate: rate as any })
-      ).toThrow(/without an exchange rate/)
-    }
+  it("a line that states nothing is in the payout's stated currency, then the partner's, then INR", () => {
+    const task = { label: "task t1", currency: null }
+    expect(payoutCurrency({ explicit: "AUD", partnerCurrency: "eur", sources: [task] })).toBe("aud")
+    expect(payoutCurrency({ partnerCurrency: "eur", sources: [task] })).toBe("eur")
+    expect(payoutCurrency({ sources: [task] })).toBe("inr")
   })
 
-  it("converts and records the arithmetic so it can be replayed", () => {
-    // The order #79 payout: $93 settled as rupees.
-    const result = convertAmount({
-      amount: 93,
-      from: "usd",
-      to: "inr",
-      rate: 96.49,
-    })
-
-    expect(result.amount).toBe(8973.57)
-    expect(result.conversion).toEqual({
-      source_amount: 93,
-      source_currency: "usd",
-      target_currency: "inr",
-      rate: 96.49,
-      converted_amount: 8973.57,
-    })
+  it("🔴 an unstated line does not silently join a payout in another currency", () => {
+    expect(() => payoutCurrency({ sources: [job("r1", "aud"), { label: "task t1", currency: null }] })).toThrow(/one currency/)
   })
 
-  it("rounds to paise rather than leaving a floating-point tail", () => {
-    const result = convertAmount({
-      amount: 0.1 + 0.2,
-      from: "usd",
-      to: "inr",
-      rate: 3,
-    })
-
-    expect(result.amount).toBe(0.9)
-  })
-
-  it("rejects a non-numeric amount instead of writing NaN", () => {
-    expect(() =>
-      convertAmount({ amount: undefined as any, from: "usd", to: "inr", rate: 90 })
-    ).toThrow(/non-numeric amount/)
-  })
-})
-
-describe("withConversion", () => {
-  it("preserves what the pricing step already recorded", () => {
-    const result = withConversion(
-      { basis: "produced_quantity", rate: 1200 },
-      {
-        source_amount: 93,
-        source_currency: "usd",
-        target_currency: "inr",
-        rate: 96.49,
-        converted_amount: 8973.57,
-      }
-    )
-
-    expect(result).toEqual({
-      basis: "produced_quantity",
-      rate: 1200,
-      fx: {
-        source_amount: 93,
-        source_currency: "usd",
-        target_currency: "inr",
-        rate: 96.49,
-        converted_amount: 8973.57,
-      },
-    })
-  })
-
-  it("leaves the breakdown alone when nothing was converted", () => {
-    expect(withConversion({ basis: "total" }, null)).toEqual({ basis: "total" })
-    expect(withConversion(null, null)).toBeNull()
+  it("nothing to read a currency from: the old fallbacks", () => {
+    expect(payoutCurrency({ explicit: "usd", sources: [] })).toBe("usd")
+    expect(payoutCurrency({ sources: [] })).toBe("inr")
   })
 })

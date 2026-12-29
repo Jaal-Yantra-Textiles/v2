@@ -25,7 +25,17 @@ export type TaskRow = {
   subtasksTotal: number
   /** Does finishing need a cost? Drives whether the row defers to the drawer. */
   needsCost: boolean
+  /** JYT staff do this step (the quality check); the server refuses it from a partner. */
+  byJyt: boolean
 }
+
+type TaskLike = Record<string, any>
+
+export const isJytStep = (task: TaskLike | null | undefined): boolean => task?.done_by === "jyt"
+
+/** The partner's own steps still to do. JYT's steps stay open: nothing the partner does closes them. */
+export const ownPendingTasks = <T extends TaskLike>(tasks: ReadonlyArray<T> | null | undefined): T[] =>
+  (tasks ?? []).filter((t) => t.status !== "completed" && t.status !== "cancelled" && !isJytStep(t))
 
 const ACCEPTABLE = new Set(["pending", "assigned"])
 const FINISHABLE = new Set(["accepted", "in_progress"])
@@ -42,7 +52,9 @@ export const deriveTaskRow = (task: Record<string, any> | null | undefined): Tas
 
   const isCompleted = status === "completed"
   let action: TaskRowAction = null
-  if (ACCEPTABLE.has(status)) {
+  if (isJytStep(t)) {
+    action = null
+  } else if (ACCEPTABLE.has(status)) {
     action = "accept"
   } else if (FINISHABLE.has(status)) {
     action = "finish"
@@ -53,6 +65,7 @@ export const deriveTaskRow = (task: Record<string, any> | null | undefined): Tas
     title: String(t.title ?? ""),
     status,
     isCompleted,
+    byJyt: isJytStep(t),
     action,
     subtasksDone: subtasks.filter(
       (s: any) => String(s?.status) === "completed"

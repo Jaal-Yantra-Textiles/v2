@@ -24,6 +24,7 @@ import {
   readIsCollated,
 } from "../inventory_orders/dual-write-unified-order"
 import { pickDefaultCurrency } from "../../lib/resolve-store-currency"
+import { currencyForNewCopy } from "../../lib/work-orders/own-currency"
 import { shadowSyncWorkOrder } from "../../lib/work-orders/sync-from-mirror"
 import {
   pickHouseStore,
@@ -74,7 +75,9 @@ type MirrorResult = {
 }
 
 /**
- * The region and currency stamped on a partner work-order mirror.
+ * The region stamped on a partner work-order mirror. The CURRENCY is the run's
+ * own (`currencyForNewCopy`), not the house store's: that is EUR and the work
+ * is not. The store's currency is read here only to pick a matching region.
  *
  * 🔴 THIS USED TO BE `stores?.[0]` AND A `take: 1` REGION READ.
  *
@@ -97,7 +100,7 @@ type MirrorResult = {
  * — refusing, the way an unreadable dependency counts as unmet rather than
  * released.
  */
-const resolveRegionAndCurrency = async (container: MedusaContainer) => {
+const resolveWorkOrderRegion = async (container: MedusaContainer) => {
   const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
   const logger: any = container.resolve(ContainerRegistrationKeys.LOGGER)
 
@@ -122,12 +125,11 @@ const resolveRegionAndCurrency = async (container: MedusaContainer) => {
     logger.error(
       "[orders-unification] no single house store could be identified — not stamping a region or currency onto a work order from an arbitrary tenant"
     )
-    return { regionId: undefined, currencyCode: undefined }
+    return { regionId: undefined }
   }
 
   // #485: centralised default-currency selection (was a hand-rolled is_default
-  // scan). Partner is linked AFTER creation, so the platform/base store
-  // currency is stamped now; the #457 backfill re-stamps to partner currency.
+  // scan). Only used to match a region below.
   const currencyCode = pickDefaultCurrency(store, "inr")
 
   let regionId: string | undefined = store.default_region_id ?? undefined
@@ -177,7 +179,7 @@ const resolveRegionAndCurrency = async (container: MedusaContainer) => {
     }
   }
 
-  return { regionId, currencyCode }
+  return { regionId }
 }
 
 const ensureWorkOrdersChannel = async (container: MedusaContainer) => {
@@ -299,13 +301,15 @@ export const projectRunToUnifiedOrder = async (
       }
     }
 
-    const { regionId, currencyCode } = await resolveRegionAndCurrency(container)
+    const { regionId } = await resolveWorkOrderRegion(container)
     if (!regionId) {
       logger.warn(
         `[orders-unification] skipped run dual-write for ${productionRunId}: no region exists`
       )
       return { unified_order_id: null, skipped: "no_region" }
     }
+
+    const { currencyCode } = await currencyForNewCopy(container, { kind: "design", runIds: [run.id] })
 
     const channel = await ensureWorkOrdersChannel(container)
 
@@ -588,12 +592,21 @@ export const collateRunsIntoWorkOrder = async (
   opts: { sourceOrderId?: string | null } = {}
 ): Promise<CollatedProjectionResult> => {
   const logger: any = container.resolve(ContainerRegistrationKeys.LOGGER)
-  const { regionId, currencyCode } = await resolveRegionAndCurrency(container)
+  const { regionId } = await resolveWorkOrderRegion(container)
   if (!regionId) {
     logger.warn(
       `[orders-unification] skipped collated work-order: no region exists`
     )
     return { unified_order_id: null, skipped: "no_region" }
+  }
+  const { currencyCode, known: currencyKnown } = await currencyForNewCopy(container, {
+    kind: "design",
+    runIds: runs.map((r) => r.id),
+  })
+  if (!currencyKnown) {
+    logger.warn(
+      `[orders-unification] collated work-order: runs ${runs.map((r) => r.id).join(", ")} do not share one currency — stamped ${currencyCode}`
+    )
   }
   const channel = await ensureWorkOrdersChannel(container)
 
@@ -1342,7 +1355,7 @@ export const projectChildRunsCollated = async (
       /*
        * 🔴 A missing REGION cannot be fixed by retrying per run:
        * `projectRunToUnifiedOrder` opens with the same
-       * `resolveRegionAndCurrency` guard and refuses for the same reason, so
+       * `resolveWorkOrderRegion` guard and refuses for the same reason, so
        * this "fallback" used to re-ask the question that had just failed and
        * log as though it had done something. Say so, and leave the runs
        * unprojected — loudly — rather than claim a recovery.

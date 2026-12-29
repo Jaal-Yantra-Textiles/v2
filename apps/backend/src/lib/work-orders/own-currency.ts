@@ -1,6 +1,6 @@
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 
-import { resolveApprovalCurrency } from "../../workflows/production-runs/approval-pricing"
+import { APPROVAL_FALLBACK_CURRENCY, resolveApprovalCurrency } from "../../workflows/production-runs/approval-pricing"
 
 /**
  * The currency a work order's money is really in.
@@ -17,7 +17,8 @@ type Row = Record<string, any>
 
 const list = (v: unknown): string[] => (Array.isArray(v) ? v : v ? [v] : []).map(String)
 
-const runIdsOf = (row: Row): string[] => {
+/** The runs a design work order carries. */
+export const runIdsOf = (row: Row): string[] => {
   const m = row.metadata ?? {}
   const many = list(m.production_run_ids)
   return many.length ? many : list(m.production_run_id ?? m.legacy_id)
@@ -37,6 +38,54 @@ export function runsCurrency(
     )
   )
   return all.size === 1 ? [...all][0] : null
+}
+
+/**
+ * The currency each run's money is in (run, then its design, then INR), by run
+ * id. For anything that PAYS: a run that cannot be read throws, it is never
+ * guessed. Ids that name no run are absent from the map.
+ */
+export async function currencyByRun(
+  container: any,
+  runs: Array<string | { id: string; cost_currency?: string | null; design_id?: string | null }>
+): Promise<Map<string, string>> {
+  const out = new Map<string, string>()
+  if (!runs.length) return out
+  const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
+  const read = async (entity: string, fields: string[], ids: string[]): Promise<Row[]> => {
+    if (!ids.length) return []
+    const { data } = await query.graph({ entity, fields, filters: { id: [...new Set(ids)] } })
+    return data ?? []
+  }
+  const loaded = runs.filter((r): r is Exclude<typeof r, string> => typeof r !== "string") as Row[]
+  const rows = [
+    ...loaded,
+    ...(await read("production_runs", ["id", "cost_currency", "design_id"], runs.filter((r): r is string => typeof r === "string"))),
+  ]
+  const designs = await read(
+    "design",
+    ["id", "cost_currency"],
+    rows.filter((r) => !r.cost_currency && r.design_id).map((r) => String(r.design_id))
+  )
+  const designCurrency = new Map(designs.map((d) => [d.id, d.cost_currency]))
+  for (const r of rows) {
+    out.set(
+      String(r.id),
+      resolveApprovalCurrency({
+        runCurrency: r.cost_currency,
+        designCurrency: r.design_id ? designCurrency.get(r.design_id) : null,
+      })
+    )
+  }
+  return out
+}
+
+/** One run already in hand. */
+export async function currencyOfRun(
+  container: any,
+  run: { id: string; cost_currency?: string | null; design_id?: string | null }
+): Promise<string> {
+  return (await currencyByRun(container, [run])).get(String(run.id)) as string
 }
 
 /**
@@ -89,4 +138,24 @@ export async function withOwnCurrency<T extends Row>(container: any, rows: T[]):
       .warn(`[work-orders] could not read the orders' own currency: ${e?.message}`)
     return rows
   }
+}
+
+/**
+ * The currency to stamp on a NEW unified copy: its source's own, by the same
+ * rule the partner reads use. Never the house store's default. `known` is
+ * false when the source could not be read, or its runs do not agree; the copy
+ * is then stamped in rupees, which is what our work is costed in.
+ */
+export async function currencyForNewCopy(
+  container: any,
+  source: { kind: "inventory"; id: string } | { kind: "design"; runIds: string[] }
+): Promise<{ currencyCode: string; known: boolean }> {
+  const [row] = await withOwnCurrency(container, [
+    {
+      order_kind: source.kind,
+      metadata: source.kind === "inventory" ? { legacy_id: source.id } : { production_run_ids: source.runIds },
+      currency_code: null as string | null,
+    },
+  ])
+  return { currencyCode: row.currency_code || APPROVAL_FALLBACK_CURRENCY, known: !!row.currency_code }
 }

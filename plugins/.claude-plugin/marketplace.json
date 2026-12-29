@@ -1,0 +1,20 @@
+{
+  "name": "jyt-plugins",
+  "description": "JYT plugins: shop handmade textiles, or run your workshop.",
+  "owner": {
+    "name": "Jaal Yantra Textiles",
+    "url": "https://www.jaalyantra.com"
+  },
+  "plugins": [
+    {
+      "name": "jyt-store",
+      "source": "./jyt-store",
+      "description": "Find handmade clothing and textiles from JYT and its partner shops: search, compare sizes and prices, see who made a piece, and get the link to buy it."
+    },
+    {
+      "name": "jyt-partner",
+      "source": "./jyt-partner",
+      "description": "Run a workshop or a shop on JYT from a conversation: designs, makers, jobs, orders, couriers, stock and your shop page. Needs a JYT partner account."
+    }
+  ]
+}

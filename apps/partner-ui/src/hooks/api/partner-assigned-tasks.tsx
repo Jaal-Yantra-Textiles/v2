@@ -32,6 +32,8 @@ export type PartnerAssignedTask = Record<string, any> & {
   completed_at?: string
   metadata?: Record<string, any>
   subtasks?: Array<Record<string, any>>
+  /** The job the task belongs to. */
+  production_run?: { id: string; design_name?: string | null; quantity?: number | null } | null
 }
 
 export type PartnerAssignedTasksListResponse = {

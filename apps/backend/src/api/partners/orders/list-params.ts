@@ -1,3 +1,5 @@
+import { MedusaError } from "@medusajs/framework/utils"
+
 import type { PartnerOrderKind } from "./validators"
 import { partnerWorkOrderStatusFilter } from "../../../lib/partner-cancelled-visibility"
 
@@ -98,6 +100,43 @@ const isPresent = (v: unknown): boolean =>
   v !== null &&
   !(typeof v === "string" && v.trim() === "")
 
+const DATE_OPS = ["$gt", "$gte", "$lt", "$lte"]
+
+/**
+ * A date filter as the orders query takes it. The portal sends operators
+ * (`created_at[$gte]=…`), but an assistant can only send text, and that text
+ * went to the database as a timestamp: "how many orders this week?" was a 500.
+ * Text may be JSON operators, or one day, which means that whole day (UTC).
+ */
+export function parseDateFilter(key: string, raw: unknown): Record<string, string> {
+  const refuse = () =>
+    new MedusaError(
+      MedusaError.Types.INVALID_DATA,
+      `${key} must be a day (2026-01-31) or a range as JSON: {"$gte":"2026-01-01","$lt":"2026-02-01"}`
+    )
+  let value: any = raw
+  if (typeof raw === "string") {
+    const text = raw.trim()
+    if (/^\d{4}-\d{2}-\d{2}$/.test(text)) {
+      const day = Date.parse(`${text}T00:00:00Z`)
+      if (Number.isNaN(day)) throw refuse()
+      return { $gte: new Date(day).toISOString(), $lt: new Date(day + 86_400_000).toISOString() }
+    }
+    try {
+      value = JSON.parse(text)
+    } catch {
+      throw refuse()
+    }
+  }
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw refuse()
+  const entries = Object.entries(value)
+  const valid = entries.every(
+    ([op, v]) => DATE_OPS.includes(op) && typeof v === "string" && !Number.isNaN(Date.parse(v))
+  )
+  if (!entries.length || !valid) throw refuse()
+  return value
+}
+
 // Translate the UI's `order` query param (`-created_at`, `display_id`, …) into
 // the remote-query order object (`{ created_at: "DESC" }`). Leading `-` = DESC.
 // Unset / blank → newest-first (`-created_at`), matching the UI's own default —
@@ -123,7 +162,7 @@ export function buildPartnerOrderListParams(
 
   for (const key of UNIVERSAL_FILTER_KEYS) {
     if (isPresent(query[key])) {
-      baseFilters[key] = query[key]
+      baseFilters[key] = key === "created_at" || key === "updated_at" ? parseDateFilter(key, query[key]) : query[key]
     }
   }
 

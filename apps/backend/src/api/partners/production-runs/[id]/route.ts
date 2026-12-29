@@ -113,6 +113,8 @@ import { inRunStepOrder } from "../../../../lib/run-step-order"
 import { workOrderIdForRun, workOrderReadsEnabled } from "../../../../lib/work-orders/read-work-orders"
 import { findEstimateMakerRun } from "../../../../workflows/production-runs/lib/estimate-job-parent"
 import { readEstimateJob } from "../../../admin/estimate-jobs/lib/read-estimate-jobs"
+import { readProducerJobProgress } from "../../../../lib/producer-job-progress"
+import { withRunMoney } from "../../../../lib/work-orders/expected-pay"
 import { isStalled, STALL_DAYS } from "../../../../lib/producer-run-sends"
 import {
   buyerForPartner,
@@ -125,7 +127,7 @@ import {
  * producer follows instead of driving the run: who makes it, the maker's
  * step, and the bill. Never the maker's payout or the check audit trail.
  */
-async function producerEstimateJob(scope: any, service: ProductionRunService, runId: string) {
+async function producerEstimateJob(scope: any, service: ProductionRunService, runId: string, producerId: string) {
   const firstMakerRun = await findEstimateMakerRun(service as any, runId)
   if (!firstMakerRun) return null
   const jobId = (firstMakerRun.metadata as any)?.purchase_bill_job_id
@@ -154,8 +156,12 @@ async function producerEstimateJob(scope: any, service: ProductionRunService, ru
   } else if (swappedIn && !makerRun.partner_id) {
     makerName = null
   }
+  const progress = await readProducerJobProgress(scope, { producerRunId: runId, producerId, makerRun })
   return {
     state: job?.state ?? null,
+    /** What the maker has ticked off, and the photos on the job. Read only. */
+    steps: progress.steps,
+    photos: progress.photos,
     maker: { id: makerRun.partner_id ?? null, name: makerName },
     maker_run: {
       id: makerRun.id,
@@ -181,6 +187,17 @@ async function producerEstimateJob(scope: any, service: ProductionRunService, ru
       quantity,
       unit_rate: quantity > 0 ? Math.round((agreed / quantity) * 100) / 100 : null,
     },
+    /** The maker's own count, once they gave it: only the good pieces are paid and sent on. */
+    pieces:
+      makerRun.produced_quantity == null
+        ? null
+        : {
+            ordered: Number(makerRun.quantity) || quantity,
+            good: Number(makerRun.produced_quantity),
+            failed: Number(makerRun.rejected_quantity ?? 0),
+            failed_reason: (makerRun.rejection_reason ?? null) as string | null,
+            failed_notes: (makerRun.rejection_notes ?? null) as string | null,
+          },
     amount: job?.amount ?? Number(makerRun.partner_cost_estimate ?? 0),
     currency_code: makerRun.cost_currency ?? null,
     quality_check_task_id: job?.quality_check_task_id ?? null,
@@ -298,7 +315,7 @@ export async function GET(
   )
 
   const estimateJob = isOriginator
-    ? await producerEstimateJob(req.scope, productionRunService, id)
+    ? await producerEstimateJob(req.scope, productionRunService, id, partnerId)
     : null
 
   // Where JYT wants the finished goods sent (null = not said yet). For a
@@ -317,8 +334,15 @@ export async function GET(
       )
     : undefined
 
+  // What the job's money is in, and what the maker can expect for it before a
+  // price is agreed. The pay is the maker's own; anyone else reads null.
+  const [money] = await withRunMoney(req.scope, partnerId, [{ ...(node as any), id }])
+
   const runWithMaterials = {
     ...(node as any),
+    currency_code: money.currency_code,
+    expected_pay: money.expected_pay,
+    price_unset: money.price_unset,
     tasks,
     send_to: sendTo,
     materials: allocation,

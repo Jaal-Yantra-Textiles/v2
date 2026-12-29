@@ -16,6 +16,7 @@
   "scripts": {
     "build": "medusa build && pnpm run resolve:aliases && pnpm run build:schemas",
     "build:schemas": "tsx src/scripts/build-workflow-schemas.ts",
+    "plugins:build": "tsx scripts/build-plugins.ts",
     "seed": "medusa exec ./src/scripts/seed.ts",
     "start": "medusa start",
     "dev": "medusa develop",
@@ -43,7 +44,7 @@
     "e2e": "pnpm e2e:seed && pnpm e2e:test"
   },
   "dependencies": {
-    "@ai-sdk/anthropic": "^1.1.17",
+    "@ai-sdk/anthropic": "^2.0.119",
     "@ai-sdk/fireworks": "^2.0.4",
     "@ai-sdk/google": "^3.0.6",
     "@ai-sdk/mistral": "^3.0.5",

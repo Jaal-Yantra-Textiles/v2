@@ -23,6 +23,7 @@ import {
 } from "../../lib/collated-actions"
 import { extractErrorMessage } from "../../lib/extract-error-message"
 import type { RunActionKey } from "../../lib/run-phase"
+import { ownPendingTasks } from "../../lib/task-row"
 import { runPartnerBadge } from "./collated-design-detail"
 import { CompleteRunForm } from "./complete-run-form"
 
@@ -147,9 +148,7 @@ export const BulkActionDrawer = ({
   const pendingTasks =
     bulk.action === "finish"
       ? picked.flatMap((r) =>
-          (r.run?.tasks ?? [])
-            .filter((t: any) => t.status !== "completed" && t.status !== "cancelled")
-            .map((t: any) => ({ ...t, design: r.name }))
+          ownPendingTasks(r.run?.tasks as any[]).map((t: any) => ({ ...t, design: r.name }))
         )
       : []
   const canConfirm =

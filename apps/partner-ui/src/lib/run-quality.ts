@@ -10,6 +10,8 @@ export type QualityRow = {
   state: "open" | "rework" | "reworked" | "deducted" | "waived" | "not_maker" | "money_back" | "partial_credit"
   color: "grey" | "green" | "orange" | "red"
   created_at: string
+  /** Who counted them, when it was not the check itself. */
+  by: "jyt" | "producer" | "maker" | null
 }
 
 const COLOR: Record<QualityRow["state"], QualityRow["color"]> = {
@@ -39,6 +41,7 @@ export const qualityRows = (q: RunQuality): QualityRow[] => {
       state,
       color: COLOR[state],
       created_at: c.created_at,
+      by: null,
     }
   })
   const fromFailures = q.quality_failures.map((f): QualityRow => {
@@ -51,6 +54,7 @@ export const qualityRows = (q: RunQuality): QualityRow[] => {
       state,
       color: COLOR[state],
       created_at: f.created_at,
+      by: f.reported_by ?? null,
     }
   })
   return [...fromChecks, ...fromFailures].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))
@@ -72,6 +76,12 @@ export const openReworkTaskId = (q: RunQuality): string | null => {
  */
 export const showQuality = (q: RunQuality): boolean => {
   if (q.count > 0 || (q.job?.checks ?? []).some((c) => c.result === "failed")) return true
-  if (q.viewer === "producer") return q.job?.state === "awaiting_check"
+  if (q.viewer === "producer") return q.job?.state === "awaiting_check" || !!q.report?.open
   return !!q.pay_hold && q.job?.state !== "with_maker" && q.job?.state !== "awaiting_payment"
+}
+
+/** A whole number of pieces, never more than are left to report. */
+export const failedCountOk = (value: string, left: number): boolean => {
+  const n = Number(value)
+  return value.trim() !== "" && Number.isInteger(n) && n >= 1 && n <= left
 }

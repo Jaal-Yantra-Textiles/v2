@@ -1263,7 +1263,7 @@ const TaskRow = ({
         </Badge>
       </div>
       <Text size="small" className="mt-1 text-ui-fg-subtle">
-        {task.status}
+        {[task.production_run?.design_name, task.status].filter(Boolean).join(" · ")}
       </Text>
     </Table.Cell>
 

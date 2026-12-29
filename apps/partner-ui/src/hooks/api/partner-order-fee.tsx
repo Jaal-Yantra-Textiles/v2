@@ -60,14 +60,37 @@ export type PartnerOrderFeeDisplay = {
   /** Freight from cancelled waybills, given back. Usually empty. */
   shipping_reversals: PartnerOrderShippingReversal[]
   /** order_total − commission − platform shipping. */
-  net_payout: number
+  net_payout: number | null
+}
+
+/** What JYT pays for the order, from the payout's own calculation. INR. */
+export type OrderPayout = {
+  currency_code: string
+  state: "awaiting_delivery" | "return_window" | "payable" | "seller_collected" | "check_payment" | "cancelled"
+  goods: number
+  maker_pay: number
+  refunded: number
+  fee: number
+  shipping: number
+  store_credit: number
+  amount: number
+  paid: number
+  to_recover: number
+  paid_earlier: boolean
+  releasable_at: string | null
 }
 
 export type PartnerOrderFeeResponse = {
   order_id: string
   fee: unknown | null
   display: PartnerOrderFeeDisplay | null
+  /** Null when the order is not a sale JYT pays out; absent on older servers. */
+  payout?: OrderPayout | null
+  /** Why `payout` is null. Absent on older servers. */
+  no_payout?: "not_store_sale" | "unavailable" | null
 }
+
+export const PARTNER_ORDER_FEE_KEY = "partner-order-fee"
 
 export const usePartnerOrderFee = (
   orderId: string,
@@ -87,7 +110,7 @@ export const usePartnerOrderFee = (
         `/partners/orders/${orderId}/partner-fee`,
         { method: "GET" }
       ),
-    queryKey: ["partner-order-fee", orderId],
+    queryKey: [PARTNER_ORDER_FEE_KEY, orderId],
     ...options,
   })
 }

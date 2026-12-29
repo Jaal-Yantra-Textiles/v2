@@ -1,5 +1,5 @@
 import { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/http"
-import { MedusaError } from "@medusajs/framework/utils"
+import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils"
 
 import { ENCRYPTION_MODULE } from "../../../../modules/encryption"
 import { SOCIALS_MODULE } from "../../../../modules/socials"
@@ -33,5 +33,12 @@ export const POST = async (
 
 export const DELETE = async (req: AuthenticatedMedusaRequest, res: MedusaResponse) => {
   const id = await partnerId(req)
-  res.json(await deletePartnerProvider(req.scope.resolve(SOCIALS_MODULE) as any, id, req.params.id))
+  res.json(
+    await deletePartnerProvider(
+      req.scope.resolve(SOCIALS_MODULE) as any,
+      id,
+      req.params.id,
+      req.scope.resolve(ContainerRegistrationKeys.QUERY)
+    )
+  )
 }

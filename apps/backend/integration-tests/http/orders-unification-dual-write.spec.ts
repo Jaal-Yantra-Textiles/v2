@@ -165,7 +165,7 @@ setupSharedTestSuite(() => {
       // link IS the discriminator now).
       expect(unified.metadata.kind).toBeUndefined()
       expect(unified.metadata.is_sample).toBe(false)
-      expect(unified.metadata.currency_assumed).toBe(true)
+      expect(unified.metadata.currency_assumed).toBe(false)
       expect(unified.metadata.total_quantity).toBe(2.5)
       expect(unified.metadata.to_stock_location_id).toBe(stockLocationId)
       expect(unified.metadata.from_stock_location_id).toBe(fromStockLocationId)
@@ -179,17 +179,10 @@ setupSharedTestSuite(() => {
       expect(unified.customer_id ?? null).toBeNull()
       expect(unified.email ?? null).toBeNull()
 
-      // GAP-2: currency falls back to the store default, flagged as assumed
-      const container = getContainer()
-      const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
-      const { data: stores } = await query.graph({
-        entity: "store",
-        fields: ["supported_currencies.*"],
-      })
-      const storeDefaultCurrency =
-        stores?.[0]?.supported_currencies?.find((c: any) => c?.is_default)
-          ?.currency_code ?? "inr"
-      expect(unified.currency_code).toBe(storeDefaultCurrency)
+      // GAP-2: the copy carries the inventory order's own currency
+      // (work-order-copy-currency.spec.ts covers a house store in euros)
+      expect(unified.currency_code).toBe("inr")
+      const query: any = getContainer().resolve(ContainerRegistrationKeys.QUERY)
 
       // Work-orders live on the internal channel, not a storefront channel
       expect(unified.sales_channel?.name).toBe("Partner Work Orders")

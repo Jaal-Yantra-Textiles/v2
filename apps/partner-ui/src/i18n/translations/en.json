@@ -4114,7 +4114,6 @@
         "sameRateNoFigure": "The new maker takes the pieces still to make at the agreed rate. The maker so far is paid for what they made, and you pay nothing more.",
         "button": "Swap maker",
         "searchPlaceholder": "Search makers by name or craft",
-        "searching": "Looking for makers…",
         "noMakers": "No makers found. Try another word.",
         "reasonPlaceholder": "Why are you moving the job? The makers see this.",
         "pickFirst": "Pick a maker",
@@ -4126,7 +4125,8 @@
       "runPhotos": {
         "button": "Add photos",
         "added_one": "{{count}} photo added",
-        "added_other": "{{count}} photos added"
+        "added_other": "{{count}} photos added",
+        "makerHint": "Show the producer how the work is going."
       },
       "pieces": {
         "heading": "Pieces coming to you",
@@ -4180,7 +4180,9 @@
         "insureLabel": "Insure the pieces on the way",
         "insureHint": "Only Delhivery can insure. While this is on, the maker can't book another courier.",
         "saved": "Delivery saved",
-        "setByProducer": "Set by the producer. Ask them if this needs to change."
+        "setByProducer": "Set by the producer. Ask them if this needs to change.",
+        "unnamedPlace": "Next location",
+        "notMoved": "Nothing has been sent yet. When the pieces leave you, record where they went."
       },
       "quality": {
         "heading": "Quality",
@@ -4225,7 +4227,24 @@
         "closedToast": "Job closed. JYT returns your money.",
         "closeTitle": "Close this job?",
         "closeText": "The maker is not paid and JYT returns your money. This can't be undone.",
-        "closeConfirm": "Close job"
+        "closeConfirm": "Close job",
+        "afterPass": "Reported by the producer on {{date}}, after passing the work",
+        "report": {
+          "button": "Report failed pieces",
+          "hint": "You passed the work. If a piece turns out bad, report it by {{date}}.",
+          "title": "Report failed pieces",
+          "until": "You can report until {{date}}. After that the maker's pay is final.",
+          "count": "How many failed?",
+          "countError": "Enter a whole number from 1 to {{max}}.",
+          "photos": "Photos (optional)",
+          "removePhoto": "Remove {{name}}",
+          "next": "The maker is asked to redo them. JYT is told and settles it if they can't be fixed.",
+          "send": "Send report",
+          "sent": "Report sent to the maker and JYT",
+          "confirmTitle_one": "Report {{count}} failed piece?",
+          "confirmTitle_other": "Report {{count}} failed pieces?",
+          "confirmText": "The maker is asked to redo them. You can't take a report back."
+        }
       },
       "runSteps": {
         "heading": "Steps",
@@ -4237,7 +4256,8 @@
         "yours": "{{name}} (yours)",
         "yoursBadge": "Yours",
         "remove": "Remove {{name}}",
-        "alwaysLast": "Always last, done by JYT"
+        "alwaysLast": "Always last, done by JYT",
+        "done": "Done"
       },
       "askPayment": {
         "upTo": "You can ask for up to {{amount}} now.",
@@ -4251,6 +4271,97 @@
           "all_asked": "You have asked for everything allowed so far. More opens up as goods are received.",
           "settled": "You have already asked for the full amount of this order."
         }
+      },
+      "decline": {
+        "button": "Turn down",
+        "title": "Turn down this job",
+        "textProducer": "The producer is told straight away and gets their money back, or can ask another maker.",
+        "textJyt": "JYT is told straight away and finds another maker.",
+        "reason": "Why can't you take it?",
+        "reasons": {
+          "capacity": "No time or people for it now",
+          "materials_unavailable": "I can't get the material",
+          "scheduling_conflict": "I can't make it by the date",
+          "other": "Something else"
+        },
+        "notes": "Anything to add (optional)",
+        "notesNeeded": "What is the reason?",
+        "final": "You can't take it back. The job leaves your list.",
+        "keep": "Keep the job",
+        "confirm": "Turn down",
+        "confirmTitle": "Turn down this job?",
+        "done": "Job turned down"
+      },
+      "countIn": {
+        "piecesTitle": "Count in the pieces",
+        "piecesText": "The earlier maker sent {{sent}}. Count only pieces you can work on.",
+        "piecesLabel": "Good pieces that arrived",
+        "piecesShort": "{{missing}} will be recorded as lost or damaged on the way. Work on what arrived; JYT sorts out who covers the rest.",
+        "materialTitle": "Count in the material",
+        "materialText": "{{sent}} was sent. Count only what you can use.",
+        "materialLabel": "How much arrived",
+        "materialShort": "{{missing}} did not arrive or can't be used. Only what you count is added to your workshop. Your pay doesn't change. Tell the producer if you need more.",
+        "wholeError": "Enter a whole number from 0 to {{max}}.",
+        "error": "Enter a number from 0 to {{max}}.",
+        "whatHappened": "What happened?",
+        "notes": "Note (optional)",
+        "notesPlaceholder": "e.g. 2 pieces were torn in the parcel",
+        "once": "You can't change the count later.",
+        "confirm": "Count in",
+        "piecesDone": "Pieces counted in",
+        "piecesDoneStart": "Pieces counted in. You can start the job now",
+        "materialDone": "Material counted in"
+      },
+      "stage": {
+        "sendPiecesTitle": "Send the pieces to {{name}}",
+        "nextMaker": "the next maker",
+        "sendPiecesText": "They go to the next maker's workshop. A courier is booked on JYT's account.",
+        "sendPieces": "Send pieces",
+        "weight": "Parcel weight (grams)",
+        "noteNext": "Note for the next maker (optional)",
+        "sendMaterialTitle": "Send material to this maker",
+        "sendMaterialText": "The maker counts it in when it arrives.",
+        "sendMaterial": "Send material",
+        "material": "Material",
+        "quantity": "How much",
+        "courier": "Courier",
+        "leftovers": "Bring back what the maker does not use",
+        "short": "{{missing}} of {{sent}} missing or damaged"
+      },
+      "tracking": {
+        "text": {
+          "waiting": "This moves on its own as the maker works. You step in to check the pieces.",
+          "making": "This moves on its own as the maker works. You step in to check the pieces.",
+          "made": "The maker has done their part.",
+          "stopped": "This maker is no longer on the job."
+        },
+        "made": "Made",
+        "good": "{{good}} good",
+        "goodFailed": "{{good}} good, {{failed}} failed",
+        "whyFailed": "Why they failed",
+        "steps": "Steps ({{done}} of {{total}} done)",
+        "done": "Done",
+        "notDone": "Not done yet",
+        "byJyt": "done by JYT",
+        "photos": "Photos",
+        "photoBy": {
+          "maker": "Photo from the maker",
+          "producer": "Your photo"
+        },
+        "heading": {
+          "waiting": "{{name}} has this job",
+          "making": "{{name}} is making this",
+          "made": "{{name}} made this",
+          "stopped": "{{name}} is not making this"
+        },
+        "aMaker": "A maker"
+      },
+      "waitingJob": {
+        "heading": "Your job",
+        "status": "Waiting for pieces",
+        "text": "This job opens for you once the pieces from the earlier maker have arrived. You can count them in here.",
+        "pieces_one": "{{count}} piece",
+        "pieces_other": "{{count}} pieces"
       }
     },
     "inventoryOrders": {
@@ -5158,7 +5269,8 @@
         },
         "done": {
           "title": "All the work is finished, checked and paid",
-          "description": "Every stage of this design is complete."
+          "description": "Every stage of this design is complete.",
+          "action": "Order again"
         }
       },
       "moreDetails": {
@@ -5212,7 +5324,6 @@
           "label": "Makers ({{count}}/{{max}})",
           "seen": "They see the design and your ask.",
           "chooseTechnique": "Choose the work to see makers.",
-          "looking": "Looking for makers…",
           "notProducer": "Asking makers is part of the producer plan. Ask us to switch it on.",
           "nobody": "Nobody is taking this work right now. Try another kind of work.",
           "asking": "Asking",
@@ -5265,7 +5376,9 @@
         },
         "sent_one": "Asked {{count}} maker for an estimate",
         "sent_other": "Asked {{count}} makers for an estimate",
-        "partlySent": "Stage {{n}} was not sent: {{message}}"
+        "partlySent": "Stage {{n}} was not sent: {{message}}",
+        "headingAgain": "Order again",
+        "againText": "Filled in from your last order, with the same maker. They send a new price; nothing is ordered or paid until you accept it."
       },
       "ownerActions": {
         "yourDesign": "Your design",
@@ -5404,14 +5517,105 @@
       "acceptEstimate": {
         "heading": "Accept {{name}}'s estimate?",
         "aMaker": "this maker",
-        "text": "You pay the deposit now through JYT and the balance after you check the work. The maker gets the job once the deposit is confirmed. Other estimates on this request close.",
+        "text": "You pay the deposit now and the balance after you check the work. Other estimates on this request close.",
         "total": "Total",
         "pieces": "Pieces",
         "time": "Time",
         "days_one": "About {{count}} day",
         "days_other": "About {{count}} days",
         "deposit": "Deposit now",
-        "confirm": "Accept and pay deposit"
+        "confirm": "Accept and pay deposit",
+        "sameSteps": "Same steps as last time. Change them if you need to.",
+        "how": "How paying works",
+        "how1": "You pay JYT, not the maker. The maker gets the job once the deposit is confirmed.",
+        "how2": "When the maker finishes, you check the pieces. If they aren't right, the maker redoes them before you pay anything more.",
+        "how3": "The balance becomes payable when you say the work is right."
+      },
+      "maker": {
+        "see": "See their work and prices",
+        "work": "Their work",
+        "noWork": "They have not added photos of their work yet.",
+        "prices": "Their usual prices",
+        "pieces": "{{range}} pieces",
+        "closed": "This maker is not taking outside work right now, so their card is closed."
+      },
+      "plan": {
+        "heading": "Production plan",
+        "text": "One stage for each maker's work.",
+        "ask": "Ask makers",
+        "addStage": "Add a stage",
+        "empty": "No stages yet. Ask makers to price the first one, for example stitching.",
+        "order": "Order {{n}}",
+        "change": "Change the ask",
+        "next": "Add next stage",
+        "open": "See {{name}}'s estimate and work",
+        "accept": "Accept",
+        "withdraw": "Withdraw",
+        "lowest": "Lowest",
+        "forPieces_one": "for {{count}} piece",
+        "forPieces_other": "for {{count}} pieces",
+        "perPiece": "Price per piece",
+        "setup": "Setup (once)",
+        "firmUntil": "Price holds until",
+        "usual": "Their usual price",
+        "theirNote": "Their note",
+        "payFirst": "The maker gets the job once you pay",
+        "balanceLater": "Balance {{amount}} after your check",
+        "viewJob": "View job",
+        "state": {
+          "awaiting": "Waiting",
+          "firm": "Price sent",
+          "declined": "Can't make it",
+          "expired": "Price ran out",
+          "accepted": "Accepted",
+          "turned_down": "Turned the job down"
+        },
+        "job": {
+          "sent_to_partner": "Waiting for the maker to accept",
+          "approved": "Starts when the earlier pieces arrive",
+          "in_progress": "The maker is working on it",
+          "completed": "The maker has finished",
+          "cancelled": "Cancelled",
+          "awaiting_reassignment": "The maker turned it down"
+        }
+      },
+      "changeAsk": {
+        "heading": "Change what you asked",
+        "text": "You can change it until a maker answers. Each maker is told once.",
+        "fixed": "{{quantity}} × {{work}}. To change the work or the pieces, send a new ask.",
+        "closed": "A maker has already answered, so this ask can't be changed. Send a new one instead.",
+        "save": "Save and tell the makers",
+        "saved_one": "Saved. {{count}} maker was told",
+        "saved_other": "Saved. {{count}} makers were told"
+      },
+      "fabricMaker": {
+        "button": "Choose the maker",
+        "title": "Who gets this fabric?",
+        "text": "JYT sends {{material}} to their workshop.",
+        "another": "Pick another maker",
+        "find": "Find a maker",
+        "once": "You can't change the maker afterwards. Only JYT can move the fabric.",
+        "send": "Send it to {{name}}",
+        "saved": "JYT sends the fabric to {{name}}"
+      },
+      "versions": {
+        "heading": "Versions",
+        "text": "A new version copies this design so you can change it. This one is kept and marked as replaced.",
+        "notYet": "You can make a new version once the design is in development, sampled or approved.",
+        "what": "What changes in the new version?",
+        "placeholder": "e.g. longer sleeves, new border",
+        "make": "Make new version",
+        "made": "New version made",
+        "n": "Version {{n}}",
+        "thisOne": "This one",
+        "replaced": "Replaced",
+        "loadError": "We couldn't load the versions."
+      },
+      "answer": {
+        "words": "What they want",
+        "readAll": "Read it all",
+        "look": "The look",
+        "note": "Note"
       }
     },
     "terms": {
@@ -5644,6 +5848,119 @@
       "deleteOwnServer": "Your store runs on its own server, so we cannot check whether a product there uses it.",
       "deleteAnyway": "Delete anyway",
       "deleted": "File deleted"
+    },
+    "makerStock": {
+      "link": "Stock from makers",
+      "heading": "Stock from makers",
+      "text": "Buy pieces from makers you have an agreement with, for your own stock.",
+      "none": "No agreements yet. JYT sets up which pieces you can buy and at what price.",
+      "orders": "Your stock orders",
+      "each": "{{price}} a piece",
+      "buy": "Buy",
+      "buyTitle": "Buy pieces",
+      "gone": "This piece can't be bought right now.",
+      "pieces": "How many pieces?",
+      "enterPieces": "Enter how many pieces to see the cost.",
+      "sendTo": "Send to",
+      "address": {
+        "name": "Name",
+        "phone": "Phone",
+        "address_1": "Address",
+        "address_2": "Area or landmark (optional)",
+        "city": "City",
+        "state": "State",
+        "pincode": "PIN code"
+      },
+      "cost": {
+        "pieces_one": "{{count}} piece × {{price}}",
+        "pieces_other": "{{count}} pieces × {{price}}",
+        "courier": "Courier (estimate)",
+        "included": "Included in your plan",
+        "total": "Total",
+        "fromBalance": "{{amount}} is set aside from your JYT balance now. You have {{available}}.",
+        "payMaker": "You pay the maker {{amount}} yourself, and they ship after that.",
+        "short": "Your balance is {{amount}} short. The order waits until you add money."
+      },
+      "buyFor": "Buy for {{total}}",
+      "bought": "Ordered. The maker has been told",
+      "boughtWaiting": "Ordered. It goes to the maker once you add money",
+      "addMoney": "Add money",
+      "step": {
+        "needs_money": "Waiting for money",
+        "pay_maker": "Pay the maker",
+        "with_maker": "With the maker",
+        "packed": "Packed",
+        "on_the_way": "On the way",
+        "delivered": "Delivered",
+        "returned": "Came back",
+        "declined": "Maker said no",
+        "cancelled": "Cancelled"
+      },
+      "payMakerHint": "The maker ships once your payment reaches them.",
+      "added": "Added to your stock",
+      "notAdded": "Not added to your stock yet",
+      "cancel": "Cancel",
+      "cancelTitle": "Cancel this order?",
+      "cancelText": "What was set aside goes back to your balance.",
+      "cancelConfirm": "Cancel order",
+      "keep": "Keep it",
+      "cancelled": "Order cancelled",
+      "notCancelled": "It is too late to cancel this order."
+    },
+    "expectedPay": {
+      "agreed": "Agreed pay",
+      "estimate": "Estimated pay",
+      "unset": "Price not set yet",
+      "range": "{{low}} – {{high}}",
+      "from": "From {{amount}}",
+      "upTo": "Up to {{amount}}",
+      "basis": "{{basis}}. The final price is not agreed yet."
+    },
+    "orderPayout": {
+      "total": "You receive",
+      "charges": "Charges on this order",
+      "noTotal": {
+        "notStoreSale": "No total is shown, because JYT does not pay this order out as a sale on your own store.",
+        "unavailable": "The total could not be worked out just now. Please look again later."
+      },
+      "rows": {
+        "goods": "Items, before tax",
+        "maker_pay": "Maker's pay",
+        "refunded": "Refunded to the buyer",
+        "fee": "JYT store fee",
+        "shipping": "Courier cost above what the buyer paid",
+        "store_credit": "Your store credit used"
+      },
+      "note": {
+        "cancelled": "This order was cancelled, so nothing is paid for it.",
+        "own": "The buyer paid you directly, so JYT pays nothing for it.",
+        "recover": "You were already paid {{paid}}. {{recover}} comes off your next payout.",
+        "paid": "This is already on a payout.",
+        "part_paid": "{{paid}} of this is already on a payout.",
+        "awaiting_delivery": "It can be paid out 7 days after delivery.",
+        "return_window": "It can be paid out from {{date}}.",
+        "check_payment": "JYT is checking who received the buyer's money. If JYT did, you are paid this.",
+        "ready": "It is ready to be paid out."
+      }
+    },
+    "workMessages": {
+      "heading": "Messages",
+      "messageMaker": "Message maker",
+      "remind": "Remind",
+      "answer": "Answer",
+      "writeAgain": "Write again",
+      "you": "You",
+      "reminder": "Reminder",
+      "with": "Messages with {{name}}",
+      "seeAll": "See all messages",
+      "seeAllCount_one": "See {{count}} message",
+      "seeAllCount_other": "See all {{count}} messages",
+      "yourMessage": "Your message",
+      "yourReminder": "Your reminder",
+      "yourAnswer": "Your answer",
+      "reminderText": "Could you tell me how this is going, please?",
+      "hint": "No phone numbers, links or payment details.",
+      "send": "Send"
     }
   },
   "layout": {

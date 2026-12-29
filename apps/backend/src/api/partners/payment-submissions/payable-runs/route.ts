@@ -16,6 +16,7 @@ import {
   runBillableRemaining,
   runBillingStatus,
 } from "../../../../workflows/payment_submissions/lib/run-billing"
+import { currencyByRun } from "../../../../lib/work-orders/own-currency"
 import { getPartnerFromAuthContext } from "../../helpers"
 import { runBillableCeiling } from "../../../../workflows/payment_submissions/lib/run-billable-ceiling"
 
@@ -69,6 +70,7 @@ export const GET = async (
       "handed_over_quantity",
       "partner_cost_estimate",
       "cost_type",
+      "cost_currency",
       "completed_at",
       // Read by `isProvenanceRun` — a guard reading a field the query never
       // fetched is dead code that types perfectly (#1606).
@@ -194,6 +196,8 @@ export const GET = async (
   const { billedRuns, designsWithUnrecordedClaims, designsWithOpenSubmission } =
     foldPartnerBilling(priorItems as any[])
 
+  const currencies = await currencyByRun(req.scope, completedRuns as any[])
+
   const payable_runs = completedRuns
     .map((run) => {
       const design = designById.get(String(run.design_id))
@@ -257,6 +261,8 @@ export const GET = async (
          */
         unit_is_derived: offer.unit_is_derived,
         amount: offer.amount,
+        // What a claim for this run is made in: the same rule `create` uses.
+        currency_code: currencies.get(String(run.id)) ?? "inr",
         cost_type: run.cost_type ?? null,
         partner_cost_estimate:
           run.partner_cost_estimate === null ||

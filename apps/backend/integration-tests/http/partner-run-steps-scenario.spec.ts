@@ -472,8 +472,9 @@ setupSharedTestSuite(() => {
     const maker = await login("maker")
     const runs: any = getContainer().resolve("production_runs")
     const tasksSvc: any = getContainer().resolve(TASKS_MODULE)
+    const design = await (getContainer().resolve("design") as any).createDesigns({ name: "Indigo jacket", description: "x" })
     const run = await runs.createProductionRuns({
-      partner_id: maker.id, status: "sent_to_partner", quantity: 1, snapshot: {}, captured_at: new Date(),
+      partner_id: maker.id, status: "sent_to_partner", quantity: 1, snapshot: {}, captured_at: new Date(), design_id: design.id,
       run_type: "production", role: "maker", metadata: { source: "partner.estimate_accepted" },
     })
 
@@ -496,6 +497,20 @@ setupSharedTestSuite(() => {
       task: titles((await api.get(`/partners/assigned-tasks/${parentId}`, maker.headers)).data.task.subtasks),
       subtasks: titles((await api.get(`/partners/assigned-tasks/${parentId}/subtasks`, maker.headers)).data.subtasks),
     })
+    // A maker is never shown the id the run gives its own parent task.
+    const theirs = [
+      ...(await api.get(`/partners/production-runs/${run.id}`, maker.headers)).data.production_run.tasks,
+      ...(await api.get(`/partners/production-runs`, maker.headers)).data.production_runs[0].tasks,
+      ...(await api.get(`/partners/assigned-tasks`, maker.headers)).data.tasks,
+      (await api.get(`/partners/assigned-tasks/${parentId}`, maker.headers)).data.task,
+    ]
+    expect(theirs.length).toBeGreaterThan(5)
+    expect(theirs.filter((x: any) => /prod_run_/.test(x.title))).toEqual([])
+    const listed = (await api.get(`/partners/assigned-tasks`, maker.headers)).data.tasks
+    expect(listed.map((x: any) => x.id)).not.toContain(parentId)
+    expect(listed[0].production_run).toMatchObject({ id: run.id, design_name: "Indigo jacket", quantity: 1 })
+    expect((await api.get(`/partners/assigned-tasks/${parentId}`, maker.headers)).data.task.title).toBe("Indigo jacket · 1 piece")
+    expect(listed[0].production_run).not.toHaveProperty("partner_id")
     const all = (want: string[]) => ({
       admin_run: want, admin_list: want, partner_run: want, partner_list: want, task_list: want, task: want, subtasks: want,
     })

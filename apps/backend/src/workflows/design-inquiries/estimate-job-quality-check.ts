@@ -21,6 +21,7 @@ import { createTaskWorkflow } from "../tasks/create-task"
 import { createTaskAssignmentWorkflow } from "../tasks/create-task-assignment"
 import { sendPartnerText } from "../whatsapp/send-partner-text"
 import { ESTIMATE_RUN_SOURCE } from "./estimate-job-constants"
+import { formatMoney } from "../inventory_orders/lib/order-whatsapp-text"
 
 /**
  * #2753 QC — the producer checks a maker's finished work before paying the balance.
@@ -556,12 +557,13 @@ async function moneyBack(container: any, job: any, openTask: string, checks: any
   const check = result.check as { id: string }
   const reworksUsed = checks.filter((c) => c.outcome === "rework").length
   const designName = await designNameOf(container, job.design_id)
+  const money = (n: number) => formatMoney(n, job.bill.currency_code)
   await alertAdmin(
     container,
     "Maker job failed its last check — refund due",
-    `Job ${job.id} on bill ${job.bill.id} failed after ${MAX_REWORK_TRIES} reworks. ₹${amount} came off the producer's bill; ` +
+    `Job ${job.id} on bill ${job.bill.id} failed after ${MAX_REWORK_TRIES} reworks. ${money(amount)} came off the producer's bill; ` +
       (refundDue > 0
-        ? `₹${refundDue} of what they paid is due back: send it and record it with record_purchase_bill_refund. `
+        ? `${money(refundDue)} of what they paid is due back: send it and record it with record_purchase_bill_refund. `
         : `nothing they paid is due back. `) +
       `${rejected.length ? `Rejected the maker's payout(s) ${rejected.join(", ")}. ` : ""}${describeStockMoves(stockMoves)}`
   )
@@ -570,7 +572,7 @@ async function moneyBack(container: any, job: any, openTask: string, checks: any
     title: refundDue > 0 ? "Your money is coming back" : "You owe nothing for this job",
     description:
       refundDue > 0
-        ? `${designName}: the maker's work failed after two reworks. ₹${refundDue} you paid comes back to you.`
+        ? `${designName}: the maker's work failed after two reworks. ${money(refundDue)} you paid comes back to you.`
         : `${designName}: the maker's work failed after two reworks. The job is off your bill.`,
     url: `/designs/${job.design_id}`,
     resource_type: "design",
@@ -578,7 +580,7 @@ async function moneyBack(container: any, job: any, openTask: string, checks: any
     key: `estimate_job_money_back:${job.id}`,
     whatsapp:
       refundDue > 0
-        ? `the maker's work on "${designName}" failed after two reworks. ₹${refundDue} you paid will be returned to you by JYT.`
+        ? `the maker's work on "${designName}" failed after two reworks. ${money(refundDue)} you paid will be returned to you by JYT.`
         : `the maker's work on "${designName}" failed after two reworks. The job is off your bill; you owe nothing for it.`,
   })
   await notify(container, {

@@ -74,6 +74,26 @@ describe("redirect URI handling", () => {
     )
   })
 
+  it("ignores the port on the person's own computer, and nothing else (RFC 8252)", () => {
+    const local = ["http://localhost/callback", "http://127.0.0.1:4000/callback"]
+    for (const ok of ["http://localhost:3118/callback", "http://127.0.0.1:51763/callback"])
+      expect({ ok, match: redirectUriRegistered(local, ok) }).toEqual({ ok, match: true })
+    for (const bad of [
+      "http://localhost:3118/other",
+      "http://localhost:3118/callback?x=1",
+      "https://localhost:3118/callback",
+      "http://localhost.evil.test:3118/callback",
+      "http://localhost@evil.test/callback",
+      "http://user@localhost:3118/callback",
+      "http://[::1]:3118/callback",
+    ])
+      expect({ bad, match: redirectUriRegistered(local, bad) }).toEqual({ bad, match: false })
+    // A web address never gets a free port.
+    expect(
+      redirectUriRegistered(["https://app.example.test/cb"], "https://app.example.test:8443/cb")
+    ).toBe(false)
+  })
+
   it("rejects an empty candidate against an empty registration", () => {
     expect(redirectUriRegistered([], "")).toBe(false)
     expect(redirectUriRegistered(undefined, "https://claude.ai")).toBe(false)

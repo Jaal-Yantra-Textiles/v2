@@ -1,5 +1,6 @@
 import {
   buildPartnerOrderListParams,
+  parseDateFilter,
   parseOrderParam,
 } from "../list-params"
 
@@ -101,5 +102,26 @@ describe("buildPartnerOrderListParams (#486 partner orders filters)", () => {
     expect(
       buildPartnerOrderListParams({ order: "display_id" }, "retail").order
     ).toEqual({ display_id: "ASC" })
+  })
+})
+
+describe("a date filter sent as text, the way an assistant sends it", () => {
+  const day = (v: unknown) => buildPartnerOrderListParams({ created_at: v }, "retail").baseFilters.created_at
+
+  it("reads JSON operators", () => {
+    expect(day('{"$gte":"2026-12-28","$lt":"2027-01-04"}')).toEqual({ $gte: "2026-12-28", $lt: "2027-01-04" })
+  })
+  it("reads one day as that whole day, not as one instant", () => {
+    expect(day("2026-12-31")).toEqual({ $gte: "2026-12-31T00:00:00.000Z", $lt: "2027-01-01T00:00:00.000Z" })
+  })
+  it("leaves the portal's own operators alone", () => {
+    expect(day({ $gte: "2026-12-28T00:00:00.000Z" })).toEqual({ $gte: "2026-12-28T00:00:00.000Z" })
+  })
+  it.each(["this week", "$gte:2026-12-28", '{"$gte":"soon"}', '{"$ne":"2026-12-28"}', "{}", "[]", "null", "2026-13-45"])(
+    "refuses %s with an example, instead of failing in the database",
+    (v) => expect(() => day(v)).toThrow(/as JSON/)
+  )
+  it("applies to updated_at too", () => {
+    expect(() => parseDateFilter("updated_at", "soon")).toThrow(/^updated_at must be/)
   })
 })

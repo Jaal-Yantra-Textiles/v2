@@ -234,6 +234,15 @@ setupSharedTestSuite(() => {
     const sent = await handover(makerA)
     expect(sent.status).toBe(201)
     expect(sent.data).toMatchObject({ next_stage_run_id: runB.id, handover: { to_location_id: bHome, quantity: 6 } })
+    // The hop names the place it goes to, never only its id.
+    const hops = (await api.get(`/partners/production-runs/${runA.id}/transfers`, makerA.headers)).data.goods_transfers
+    const [place] = await container.resolve(Modules.STOCK_LOCATION).listStockLocations({ id: bHome })
+    expect(place.name).toBeTruthy()
+    expect(hops).toHaveLength(1)
+    expect(hops[0]).toMatchObject({ to_location_id: bHome, to_location_name: place.name })
+    // A waiting maker can read their run before its order is theirs to open.
+    const waitingRun = (await api.get(`/partners/production-runs/${runB.id}`, makerB.headers)).data.production_run
+    expect(waitingRun).toMatchObject({ id: runB.id, status: "approved" })
     // A second live handover would ship the same pieces twice.
     const twice = await handover(makerA)
     expect(twice.status).toBe(400)

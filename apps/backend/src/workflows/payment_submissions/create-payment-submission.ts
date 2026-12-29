@@ -34,12 +34,11 @@ import {
   listPartnerClaims,
 } from "./lib/run-claims"
 import {
-  convertAmount,
   normaliseCurrency,
-  resolveSubmissionCurrency,
-  withConversion,
+  payoutCurrency,
+  type PayoutSource,
 } from "./lib/submission-currency"
-import { fetchExchangeRate } from "../../lib/fx/exchange-rate"
+import { currencyByRun } from "../../lib/work-orders/own-currency"
 import { resolveRunLineAmount } from "./lib/run-line-amount"
 import {
   assertBreakdownMatchesTotal,
@@ -147,13 +146,12 @@ export type CreatePaymentSubmissionInput = {
    */
   production_run_ids?: Record<string, string[]>
   /**
-   * What the payout is denominated in. Absent means the partner's own
-   * `currency_code`, and `inr` if they have none — see
-   * `lib/submission-currency`, which owns that precedence.
+   * What the payout is denominated in. Normally left out: the work it pays
+   * for decides (job, then its design, then INR). Lines that state nothing are
+   * in the partner's own `currency_code`, or `inr`.
    *
-   * ⚠️ This is the currency of the SUBMISSION, not of its sources. A line
-   * priced in another currency is converted into this one at an FX rate that
-   * is recorded on the line, never applied silently.
+   * ⚠️ Stating one that differs from the work's currency is REFUSED, never
+   * converted. See `lib/submission-currency`.
    */
   currency?: string
   /**
@@ -176,7 +174,7 @@ export type CreatePaymentSubmissionInput = {
     order_id?: string
     /** What the line is called on a payout a partner reads. */
     label?: string
-    /** The currency `amount` is stated in, if not the submission's. */
+    /** The currency `amount` is stated in. Must be the runs' own. */
     currency?: string
   }>
   /**
@@ -1254,37 +1252,12 @@ export type ValidatedInventoryLine = {
  * names a commissioning order, every run on the line must actually belong to
  * it, or the line's provenance is decoration.
  */
-/**
- * PURE: the currency a run line's amount is stated in. The caller's word
- * first; else the runs' `cost_currency` (they must agree — one line cannot
- * add AUD and INR runs together); else the submission's own currency.
- * Exported for the unit test.
- */
-export function runLineCurrency(
-  stated: string | null | undefined,
-  runs: Array<{ id?: string; cost_currency?: string | null }>,
-  target: string
-): string {
-  const explicit = normaliseCurrency(stated)
-  if (explicit) return explicit
-  const costed = [...new Set(runs.map((r) => normaliseCurrency(r.cost_currency)).filter(Boolean))]
-  if (costed.length > 1) {
-    throw new MedusaError(
-      MedusaError.Types.INVALID_DATA,
-      `Runs ${runs.map((r) => r.id).join(", ")} are costed in different currencies (${costed.join(", ").toUpperCase()}). Put them on separate lines.`
-    )
-  }
-  return costed[0] || normaliseCurrency(target) || "inr"
-}
-
 const validateRunLinesStep = createStep(
   "validate-run-lines-for-submission",
   async (
     input: {
       partner_id: string
       run_lines: NonNullable<CreatePaymentSubmissionInput["run_lines"]>
-      /** The submission's currency — every line is converted into it. */
-      currency?: string
     },
     { container }
   ) => {
@@ -1320,7 +1293,6 @@ const validateRunLinesStep = createStep(
         "metadata",
         "partner_cost_estimate",
         "cost_type",
-        "cost_currency",
         "order_id",
       ],
       filters: { id: allRunIds },
@@ -1400,7 +1372,6 @@ const validateRunLinesStep = createStep(
       }
     }
 
-    const target = normaliseCurrency(input.currency) || "inr"
     const validated: ValidatedRunLine[] = []
     for (const line of lines) {
       const lineRuns = (line.run_ids || []).map((id) => runById.get(id)!)
@@ -1430,39 +1401,6 @@ const validateRunLinesStep = createStep(
         throw new MedusaError(MedusaError.Types.INVALID_DATA, e.message)
       }
 
-      /*
-       * #3097 — the line's own currency: what the caller stated, else the
-       * runs' `cost_currency`. A run costed in AUD on an INR payout was added
-       * to the rupee total as rupees. It is converted at a rate that is
-       * recorded on the line; with no rate the line is refused, never added
-       * unconverted (see lib/submission-currency).
-       */
-      const source = runLineCurrency(line.currency, lineRuns, target)
-      let amount = resolved.amount
-      let unitAmount = resolved.unit_amount
-      let costBreakdown: Record<string, unknown> = resolved.cost_breakdown
-      if (source !== target) {
-        let rate: number | null = null
-        try {
-          rate = await fetchExchangeRate(source, target)
-        } catch {
-          rate = null
-        }
-        let converted
-        try {
-          converted = convertAmount({ amount, from: source, to: target, rate })
-        } catch (e: any) {
-          throw new MedusaError(
-            MedusaError.Types.INVALID_DATA,
-            `Runs ${line.run_ids.join(", ")} are costed in ${source.toUpperCase()} and this payout is in ${target.toUpperCase()}, and no exchange rate could be found. ` +
-              `State the amount in ${target.toUpperCase()}, or try again when the rate is available.`
-          )
-        }
-        amount = converted.amount
-        unitAmount = unitAmount == null ? null : Math.round(unitAmount * converted.conversion!.rate * 100) / 100
-        costBreakdown = withConversion(costBreakdown, converted.conversion) ?? costBreakdown
-      }
-
       validated.push({
         run_ids: line.run_ids,
         label:
@@ -1470,11 +1408,11 @@ const validateRunLinesStep = createStep(
           (line.order_id
             ? `Production for order ${line.order_id}`
             : `Production runs (${line.run_ids.length})`),
-        amount,
+        amount: resolved.amount,
         quantity: resolved.quantity,
-        unit_amount: unitAmount,
+        unit_amount: resolved.unit_amount,
         order_id: line.order_id ?? null,
-        cost_breakdown: costBreakdown,
+        cost_breakdown: resolved.cost_breakdown,
       })
     }
 
@@ -1775,11 +1713,18 @@ const validateDropshipLinesStep = createStep(
         line.amount != null && Number.isFinite(Number(line.amount))
           ? Math.round(Number(line.amount) * 100) / 100
           : row.payable
+      if (row.collected_by === "unsure") {
+        throw new MedusaError(
+          MedusaError.Types.NOT_ALLOWED,
+          `Drop-ship order #${row.display_id ?? line.order_id} was paid in cash at the seller's pickup point, and nothing says whether the seller or JYT has the money. ` +
+            `Say who holds it first (set_order_cash_holder).`
+        )
+      }
       if (row.collected_by === "seller") {
         throw new MedusaError(
           MedusaError.Types.NOT_ALLOWED,
-          `Drop-ship order #${row.display_id ?? line.order_id} was paid into the seller's own ` +
-            `payment account, so JYT never held the money. The seller pays the maker for it.`
+          `Drop-ship order #${row.display_id ?? line.order_id} was paid to the seller: into the seller's own ` +
+            `payment account, or in cash at their pickup point. JYT never held the money. The seller pays the maker for it.`
         )
       }
       if (!(amount > 0)) {
@@ -1860,7 +1805,14 @@ const validateStoreSaleLinesStep = createStep(
       if (row.status === "seller_collected") {
         throw new MedusaError(
           MedusaError.Types.NOT_ALLOWED,
-          `${name} was paid into the seller's own payment account, so JYT never held the money.`
+          `${name} was paid to the seller: into the seller's own payment account, or in cash at their pickup point. JYT never held the money.`
+        )
+      }
+      if (row.status === "check_payment") {
+        throw new MedusaError(
+          MedusaError.Types.NOT_ALLOWED,
+          `${name} was paid in cash at the seller's pickup point, and nothing says whether the seller or JYT has the money. ` +
+            `Say who holds it first (set_order_cash_holder).`
         )
       }
       if (row.status === "awaiting_delivery") {
@@ -1918,46 +1870,72 @@ const validateStoreSaleLinesStep = createStep(
 )
 
 /**
- * Decide what the payout is denominated in, once, before anything is priced.
- *
- * A step rather than a `transform` because it has to READ the partner, and the
- * precedence (explicit → partner's own → inr) belongs in one place — see
- * `lib/submission-currency`. Scattering it across callers is how two routes
- * come to disagree about what currency a partner is paid in.
- *
- * ⚠️ A partner whose `currency_code` is NULL is real (hrhandloom's is), so the
- * lookup failing to produce one is an expected path, not an error.
+ * Decide what the payout is denominated in, once: from the work it pays for.
+ * Refuses a payout whose lines are in different currencies. The rule itself is
+ * `payoutCurrency` in `lib/submission-currency`.
  */
 const resolveSubmissionCurrencyStep = createStep(
   "resolve-submission-currency",
   async (
-    input: { partner_id: string; currency?: string },
+    input: Pick<
+      CreatePaymentSubmissionInput,
+      | "partner_id"
+      | "currency"
+      | "production_run_ids"
+      | "task_ids"
+      | "run_lines"
+      | "inventory_order_lines"
+      | "dropship_lines"
+      | "store_sale_lines"
+    > & { design_ids?: string[] },
     { container }
   ) => {
-    if (normaliseCurrency(input.currency)) {
-      return new StepResponse(normaliseCurrency(input.currency))
+    const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
+    const read = async (entity: string, fields: string[], ids: string[]) => {
+      if (!ids.length) return []
+      const { data } = await query.graph({ entity, fields, filters: { id: [...new Set(ids)] } })
+      return (data ?? []) as any[]
     }
+    const runLines = input.run_lines ?? []
+    const orderLines = input.inventory_order_lines ?? []
+    const runsOfDesign = (id: string) => (input.production_run_ids?.[id] ?? []).filter(Boolean)
+    const designIds = input.design_ids ?? []
 
-    let partnerCurrency: string | null = null
-    try {
-      const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
-      const { data } = await query.graph({
-        entity: "partner",
-        fields: ["id", "currency_code"],
-        filters: { id: input.partner_id },
-      })
-      partnerCurrency = (data || [])[0]?.currency_code ?? null
-    } catch {
-      // A partner we cannot read is not a reason to refuse the payout; it just
-      // means we fall through to the default below.
-      partnerCurrency = null
-    }
+    const [partner] = await read("partner", ["id", "currency_code"], [input.partner_id])
+    const byRun = await currencyByRun(container, [
+      ...new Set([...runLines.flatMap((l) => l.run_ids ?? []), ...designIds.flatMap(runsOfDesign)]),
+    ])
+    const designs = await read("design", ["id", "cost_currency"], designIds)
+    const tasks = await read("task", ["id", "cost_currency"], input.task_ids ?? [])
+    const orders = await read("inventory_orders", ["id", "currency_code"], orderLines.map((l) => l.inventory_order_id))
+    const orderCurrency = new Map(orders.map((o) => [String(o.id), o.currency_code]))
+
+    const job = (id: string): PayoutSource => ({ label: `job ${id}`, currency: byRun.get(id) ?? "inr" })
+    const stated = (label: string, currency?: string): PayoutSource[] =>
+      normaliseCurrency(currency) ? [{ label, currency: currency as string }] : []
+
+    const sources: PayoutSource[] = [
+      ...runLines.flatMap((l) => [
+        ...(l.run_ids ?? []).map(job),
+        ...stated(`the amount stated for ${(l.run_ids ?? []).join(", ")}`, l.currency),
+      ]),
+      ...designs.flatMap((d) => {
+        const runs = runsOfDesign(String(d.id))
+        // The runs are what the line pays for; the design speaks only without them.
+        return runs.length ? runs.map(job) : [{ label: `design ${d.id}`, currency: normaliseCurrency(d.cost_currency) || "inr" }]
+      }),
+      ...tasks.map((t) => ({ label: `task ${t.id}`, currency: t.cost_currency ?? null })),
+      ...orderLines.flatMap((l) => [
+        { label: `material order ${l.inventory_order_id}`, currency: orderCurrency.get(l.inventory_order_id) ?? null },
+        ...stated(`the amount stated for ${l.inventory_order_id}`, l.currency),
+      ]),
+      // Both are computed in rupees (#2732, seller-store-settlement).
+      ...(input.dropship_lines ?? []).map((l) => ({ label: `drop-ship order ${l.order_id}`, currency: "inr" })),
+      ...(input.store_sale_lines ?? []).map((l) => ({ label: `store sale ${l.order_id}`, currency: "inr" })),
+    ]
 
     return new StepResponse(
-      resolveSubmissionCurrency({
-        explicit: input.currency,
-        partnerCurrency,
-      })
+      payoutCurrency({ explicit: input.currency, partnerCurrency: partner?.currency_code, sources })
     )
   }
 )
@@ -1974,9 +1952,9 @@ const createSubmissionRecordStep = createStep(
       metadata?: Record<string, any>
       status?: "Draft" | "Pending"
       /**
-       * What the payout is denominated in. Resolved by the workflow (explicit
-       * → partner's own → inr) rather than defaulted here, so there is exactly
-       * one place that decides it. See `lib/submission-currency`.
+       * What the payout is denominated in. Resolved by the workflow from the
+       * work it pays for, so there is exactly one place that decides it. See
+       * `lib/submission-currency`.
        */
       currency?: string
       runLines?: ValidatedRunLine[]
@@ -2025,28 +2003,6 @@ const createSubmissionRecordStep = createStep(
       throw new MedusaError(
         MedusaError.Types.INVALID_DATA,
         "At least one design, task, production run, inventory order, drop-ship order or store sale is required"
-      )
-    }
-
-    // Drop-ship pay is computed in rupees (#2732); a payout in another
-    // currency would add rupees to it as if they were that currency.
-    if (
-      (input.dropshipLines || []).length &&
-      (normaliseCurrency(input.currency) || "inr") !== "inr"
-    ) {
-      throw new MedusaError(
-        MedusaError.Types.INVALID_DATA,
-        "Drop-ship orders are paid in INR. Raise them on an INR payout."
-      )
-    }
-    // Store-sale shares are computed in rupees too.
-    if (
-      (input.storeSaleLines || []).length &&
-      (normaliseCurrency(input.currency) || "inr") !== "inr"
-    ) {
-      throw new MedusaError(
-        MedusaError.Types.INVALID_DATA,
-        "Store sales are paid in INR. Raise them on an INR payout."
       )
     }
 
@@ -2490,16 +2446,9 @@ export const createPaymentSubmissionWorkflow = createWorkflow(
       cost_overrides: costOverrides.tasks,
     })
 
-    // Resolved before the lines: a run line is converted into this currency.
-    const currency = resolveSubmissionCurrencyStep({
-      partner_id: input.partner_id,
-      currency: input.currency,
-    })
-
     const validatedRunLines = validateRunLinesStep({
       partner_id: input.partner_id,
       run_lines: input.run_lines || [],
-      currency,
     })
 
     // Held from reading what is already claimed until this claim is written.
@@ -2524,6 +2473,20 @@ export const createPaymentSubmissionWorkflow = createWorkflow(
     const validatedStoreSaleLines = validateStoreSaleLinesStep({
       partner_id: input.partner_id,
       store_sale_lines: input.store_sale_lines || [],
+    })
+
+    // After every line is validated: the work being paid for decides the
+    // currency, and lines in different currencies are refused.
+    const currency = resolveSubmissionCurrencyStep({
+      partner_id: input.partner_id,
+      currency: input.currency,
+      design_ids: input.design_ids,
+      production_run_ids: input.production_run_ids,
+      task_ids: input.task_ids,
+      run_lines: input.run_lines,
+      inventory_order_lines: input.inventory_order_lines,
+      dropship_lines: input.dropship_lines,
+      store_sale_lines: input.store_sale_lines,
     })
 
     const submission = createSubmissionRecordStep({

@@ -50,3 +50,18 @@ export const useSearchMakers = (params: MakerSearchParams, enabled = true) => {
   })
   return { producer: data?.producer, makers: data?.makers ?? [], hasFilter, ...rest }
 }
+
+export type MakerProfile = {
+  maker: { id: string; name: string; handle?: string; country_code: string | null }
+  rates: Omit<MakerRate, "fits_quantity">[]
+  samples: { id: string; title: string; technique: string | null; material: string | null; media: { id: string; url: string }[] }[]
+}
+
+/** One maker's work and prices. 404 when they are not open to outside work. */
+export const usePartnerMaker = (makerId: string) =>
+  useQuery({
+    queryKey: partnerMakersQueryKeys.detail(makerId),
+    enabled: !!makerId,
+    retry: false,
+    queryFn: () => sdk.client.fetch<MakerProfile>(`/partners/makers/${makerId}`, { method: "GET" }),
+  })

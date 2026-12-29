@@ -30,6 +30,26 @@ export type PartnerTextOutcome =
 
 export type PartnerTextLanguage = ReturnType<typeof proseLanguageFor>
 
+/** PURE. One line, single spaces. Meta refuses a variable holding a newline, a tab or four spaces in a row. */
+export const templateVariable = (value: string): string => value.replace(/\s+/g, " ").trim()
+
+/** PURE. An approved template's language: what the partner chose, else what is read where their number is from. */
+export const templateLanguageFor = (languageCode: string | null, phone: string): "en" | "hi" =>
+  languageCode
+    ? proseLanguageFor(languageCode) === "english"
+      ? "en"
+      : "hi"
+    : phone.replace(/\D/g, "").startsWith("91")
+      ? "hi"
+      : "en"
+
+/**
+ * PURE. Meta will not send this template now: it is missing or not approved in
+ * that language (132001), paused (132015) or disabled (132016).
+ */
+export const isTemplateUnavailable = (error: unknown): boolean =>
+  /"code":\s*(132001|132015|132016)\b/.test(String((error as any)?.message ?? error ?? ""))
+
 const WINDOW_MS = 24 * 60 * 60 * 1000
 
 export async function sendPartnerText(
@@ -54,6 +74,8 @@ export async function sendPartnerText(
     template?: {
       name: string
       parameters: (facts: { greet_name: string; template_language: "en" | "hi" }) => string[]
+      /** What fills the template's URL button. */
+      button?: string
     }
     /**
      * A picture to send with the words: as its caption inside the window, and
@@ -62,6 +84,8 @@ export async function sendPartnerText(
      * is refused, the words go without it.
      */
     image?: { url: string; template: string }
+    /** Send only inside the 24-hour window; outside it nothing goes, no template. */
+    only_in_window?: boolean
   }
 ): Promise<PartnerTextOutcome> {
   const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
@@ -121,6 +145,10 @@ export async function sendPartnerText(
   const lastInbound = inbound?.[0]?.created_at ? new Date(inbound[0].created_at).getTime() : 0
   const windowOpen = lastInbound > Date.now() - WINDOW_MS
 
+  if (input.only_in_window && !windowOpen) {
+    return { sent: false, reason: "window_closed" }
+  }
+
   // Same sender the partner already talks to, when the thread has pinned one.
   const socialProvider = container.resolve(SOCIAL_PROVIDER_MODULE) as SocialProviderService
   let whatsapp: any = null
@@ -164,22 +192,27 @@ export async function sendPartnerText(
     waMessageId = r?.messages?.[0]?.id ?? null
   } else {
     via = "template"
-    const templateLanguage = language === "english" ? "en" : "hi"
+    const templateLanguage = input.template
+      ? templateLanguageFor(languageCode, phone)
+      : language === "english" ? "en" : "hi"
     const params = (
       input.template?.parameters({ greet_name: greetName, template_language: templateLanguage }) ?? [text]
     ).map(flattenForTemplate)
     content = input.template ? params.map((f) => f.text).join(" | ") : params[0].text
     truncated = params.some((f) => f.truncated)
     const body = { type: "body", parameters: params.map((f) => ({ type: "text", text: f.text })) }
+    const button = input.template?.button
+      ? [{ type: "button", sub_type: "url", index: 0, parameters: [{ type: "text", text: input.template.button }] }]
+      : []
     let r: any = null
     if (input.image) {
       const header = { type: "header", parameters: [{ type: "image", image: { link: input.image.url } }] }
       r = await whatsapp
-        .sendTemplateMessage(phone, input.image.template, templateLanguage, [header, body])
+        .sendTemplateMessage(phone, input.image.template, templateLanguage, [header, body, ...button])
         .catch(() => null)
       if (r) templateName = input.image.template
     }
-    r ??= await whatsapp.sendTemplateMessage(phone, templateName, templateLanguage, [body])
+    r ??= await whatsapp.sendTemplateMessage(phone, templateName, templateLanguage, [body, ...button])
     waMessageId = r?.messages?.[0]?.id ?? null
   }
 

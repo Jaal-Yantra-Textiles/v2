@@ -22,6 +22,7 @@ import {
   listMakerItems,
   makerOrderStatus,
   placeMakerOrder,
+  previewStockOrder,
   priceMakerLines,
   recordDepositEntry,
   type DepositEntryRow,
@@ -1385,5 +1386,63 @@ describe("maker orders: JYT's own store (house)", () => {
     await setCreditLimit(h.deps, "ptr_sila", { credit_limit: 500 })
     expect(await h.deps.isHouse!("ptr_sila")).toBe(true)
     expect(h.deps.saveHouse).not.toHaveBeenCalled()
+  })
+})
+
+describe("the price shown before a stock order", () => {
+  const buy = (item_id: string, quantity: number, reference_id = "stock_p1") => ({
+    reference_id,
+    purpose: "stock" as const,
+    to: TO,
+    lines: [{ item_id, quantity }],
+  })
+
+  it.each([
+    ["JYT pays the maker", "lmi_quilt", 2],
+    ["the seller pays the maker", "lmi_direct", 3],
+    ["an included light parcel", "lmi_light", 1],
+  ])("%s: the same figures the order is then placed at, and nothing written", async (_n, item, quantity) => {
+    const h = harness()
+    await h.pay(10_000)
+    const shown = await previewStockOrder(h.deps, "ptr_sila", { item_id: item, quantity })
+    expect(h.orders).toHaveLength(0)
+    expect(h.entries).toHaveLength(1)
+    const placed = await placeMakerOrder(h.deps, SILA, buy(item, quantity))
+    expect(placed.orders[0]).toMatchObject({
+      maker_pay: shown.maker_pay,
+      needs: shown.needs,
+      courier_included: shown.courier_included,
+      status: "released",
+    })
+    expect(shown.covered).toBe(true)
+  })
+
+  it("says when the balance does not cover it, exactly at the edge", async () => {
+    const h = harness()
+    await h.pay(4199)
+    const line = { item_id: "lmi_quilt", quantity: 2 }
+    expect(await previewStockOrder(h.deps, "ptr_sila", line)).toMatchObject({ needs: 4200, available: 4199, covered: false })
+    await h.pay(1)
+    expect(await previewStockOrder(h.deps, "ptr_sila", line)).toMatchObject({ covered: true })
+  })
+
+  it("once the month's included parcels are used, the courier is charged", async () => {
+    const h = harness()
+    await h.pay(100_000)
+    let n = 0
+    while ((await previewStockOrder(h.deps, "ptr_sila", { item_id: "lmi_light", quantity: 1 })).courier_included) {
+      if (++n > 200) throw new Error("the included parcels never ran out")
+      await placeMakerOrder(h.deps, SILA, buy("lmi_light", 1, `stock_${n}`))
+    }
+    expect(n).toBeGreaterThan(0)
+    const after = await previewStockOrder(h.deps, "ptr_sila", { item_id: "lmi_light", quantity: 1 })
+    expect(after.courier_estimate).toBeGreaterThan(0)
+    expect(after.needs).toBe(after.courier_estimate)
+  })
+
+  it("never prices another seller's or a paused agreement", async () => {
+    const h = harness()
+    await expect(previewStockOrder(h.deps, "ptr_sila", { item_id: "lmi_theirs", quantity: 1 })).rejects.toThrow()
+    await expect(previewStockOrder(h.deps, "ptr_sila", { item_id: "lmi_paused", quantity: 1 })).rejects.toThrow()
   })
 })

@@ -42,6 +42,7 @@ import {
 } from "./partners/inventory/validators";
 import {
   CreatePartnerProviderSchema,
+  PartnerProviderActionSchema,
   UpdatePartnerProviderSchema,
 } from "./partners/providers/validators";
 import {
@@ -112,6 +113,7 @@ import { MCP_OAUTH_MODULE } from "../modules/mcp_oauth";
 import type McpOauthService from "../modules/mcp_oauth/service";
 import { GET as oauthProtectedResourceDoc } from "./well-known/oauth-protected-resource/route";
 import { GET as oauthAuthorizationServerDoc } from "./well-known/oauth-authorization-server/route";
+import { GET as openaiAppsChallenge } from "./well-known/openai-apps-challenge/route";
 
 // Helper function to wrap Zod schemas for compatibility with validateAndTransformBody.
 // Historically this wrapped with z.preprocess((obj) => obj, schema) — under Zod v3
@@ -398,6 +400,12 @@ import {
 } from "./admin/work-notes/validators";
 import { CreatePartnerCreditSchema } from "./admin/partners/[id]/credits/validators";
 import { GrantPartnerBillingOfferSchema } from "./admin/partners/[id]/billing-offers/validators";
+import { AdminClaudeBudgetSchema } from "./admin/ai/claude/validators"
+import { AdminOrderCashHolderSchema } from "./admin/orders/[id]/cash-holder/validators"
+import {
+  AdminPartnerAiAssistantSchema,
+  AdminPartnerClaudeKeySchema,
+} from "./admin/partners/[id]/ai-assistant/validators"
 import { AdminResetPartnerTwoStepSchema } from "./admin/partners/[id]/two-step/reset/validators";
 import { ApplyPartnerCreditSchema } from "./admin/partners/[id]/credits/[creditId]/apply/validators";
 import { ListPaymentsByPersonQuerySchema } from "./admin/payments/persons/[id]/validators";
@@ -585,6 +593,7 @@ import { AdminGetPaymentProvidersParams } from "@medusajs/medusa/api/admin/payme
 import { listTransformPaymentProvidersQueryConfig } from "@medusajs/medusa/api/admin/payments/query-config";
 import * as storeCollectionQueryConfig from "@medusajs/medusa/api/store/collections/query-config";
 import * as storeCategoryQueryConfig from "@medusajs/medusa/api/store/product-categories/query-config";
+import { WorkMessageReplySchema, WorkMessageSchema } from "./partners/work-messages/validators";
 import { ProductionRunRemindersSchema } from "./admin/production-runs/[id]/reminders/validators";
 import { ProductionRunNotifyCustomerSchema } from "./admin/production-runs/[id]/notify-customer/validators";
 import { ProductionRunSendToSchema } from "./admin/production-runs/[id]/send-to/validators";
@@ -697,7 +706,7 @@ import { PartnerJytNetworkSchema } from "./partners/jyt-network/validators"
 import { LinkStockReceivedSchema } from "./link/stock-orders/validators"
 import { AdminLinkReferralCreateSchema } from "./admin/partners/[id]/link-referrals/validators"
 import { PartnerBalanceTopupSchema } from "./partners/jyt-balance/validators"
-import { PartnerStockOrderSchema } from "./partners/maker-stock-orders/validators"
+import { PartnerStockOrderQuoteSchema, PartnerStockOrderSchema } from "./partners/maker-stock-orders/validators"
 import { AdminLinkCreditLimitSchema, AdminLinkDepositEntrySchema } from "./admin/partners/[id]/link-deposit/validators"
 import {
   AdminMakerAgreementCreateSchema,
@@ -1566,6 +1575,12 @@ export default defineMiddlewares({
       matcher: "/.well-known/oauth-authorization-server/*",
       method: "GET",
       middlewares: [publicCors, oauthAuthorizationServerDoc as any],
+    },
+    {
+      // OpenAI's proof of who owns this host (plugin submission).
+      matcher: "/.well-known/openai-apps-challenge",
+      method: "GET",
+      middlewares: [publicCors, openaiAppsChallenge as any],
     },
 
     // Open CORS on the machine-facing endpoints. None of them read cookies, and
@@ -3390,6 +3405,16 @@ export default defineMiddlewares({
         validateAndTransformBody(wrapSchema(PartnerStockOrderSchema)),
       ],
     },
+    // What it would cost, before buying. Reads only.
+    {
+      matcher: "/partners/maker-stock-orders/quote",
+      method: "GET",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+        validateAndTransformQuery(wrapSchema(PartnerStockOrderQuoteSchema), {}),
+      ],
+    },
     {
       matcher: "/partners/maker-stock-orders/:id/cancel",
       method: "POST",
@@ -3459,6 +3484,24 @@ export default defineMiddlewares({
         createCorsPartnerMiddleware(),
         authenticate("partner", ["session", "bearer"]),
         validateAndTransformBody(wrapSchema(CreatePartnerProviderSchema)),
+      ],
+    },
+    {
+      matcher: "/partners/providers/:id/default",
+      method: "POST",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+        validateAndTransformBody(wrapSchema(PartnerProviderActionSchema)),
+      ],
+    },
+    {
+      matcher: "/partners/providers/:id/test",
+      method: "POST",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+        validateAndTransformBody(wrapSchema(PartnerProviderActionSchema)),
       ],
     },
     {
@@ -5266,6 +5309,22 @@ export default defineMiddlewares({
         validateAndTransformBody(wrapSchema(partnerJytMaterialMakerSchema)),
       ],
     },
+    // A producer and a maker writing to each other about their shared work.
+    {
+      matcher: "/partners/work-messages",
+      method: "GET",
+      middlewares: [createCorsPartnerMiddleware(), authenticate("partner", ["session", "bearer"])],
+    },
+    {
+      matcher: "/partners/work-messages",
+      method: "POST",
+      middlewares: [createCorsPartnerMiddleware(), authenticate("partner", ["session", "bearer"]), validateAndTransformBody(wrapSchema(WorkMessageSchema))],
+    },
+    {
+      matcher: "/partners/work-messages/:id/reply",
+      method: "POST",
+      middlewares: [createCorsPartnerMiddleware(), authenticate("partner", ["session", "bearer"]), validateAndTransformBody(wrapSchema(WorkMessageReplySchema))],
+    },
     {
       // #3041 slice 2 — everything waiting on this partner ("Waiting on you").
       matcher: "/partners/asks",
@@ -7040,6 +7099,28 @@ export default defineMiddlewares({
       method: "POST",
     },
     // Two-step sign-in reset for a team member who lost phone AND recovery codes.
+    // Claude for the partner assistant: JYT's monthly limits, who has it, and a
+    // partner's own key saved by staff.
+    {
+      matcher: "/admin/ai/claude",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(AdminClaudeBudgetSchema))],
+    },
+    {
+      matcher: "/admin/partners/:id/ai-assistant",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(AdminPartnerAiAssistantSchema))],
+    },
+    {
+      matcher: "/admin/orders/:id/cash-holder",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(AdminOrderCashHolderSchema))],
+    },
+    {
+      matcher: "/admin/partners/:id/ai-assistant/key",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(AdminPartnerClaudeKeySchema))],
+    },
     {
       matcher: "/admin/partners/:id/two-step/reset",
       method: "POST",

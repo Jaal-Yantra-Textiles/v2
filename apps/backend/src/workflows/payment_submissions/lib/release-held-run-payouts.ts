@@ -4,6 +4,7 @@ import { PAYMENT_SUBMISSIONS_MODULE } from "../../../modules/payment_submissions
 import { notifyMaker } from "../../production-runs/lib/run-quality-failures"
 import { submitPaymentSubmissionWorkflow } from "../submit-payment-submission"
 import { heldPayoutBlockFor } from "./held-payout-block"
+import { formatMoney } from "../../inventory_orders/lib/order-whatsapp-text"
 
 /**
  * #3095 — release the held part of run payouts whose hold has ended.
@@ -41,14 +42,14 @@ export async function releaseHeldRunPayouts(
         input: { submission_id: String(s.id), notes: "Released automatically: the hold ended with no quality failure open (#3095)." },
       })
       released.push(String(s.id))
-      const amount = Number(s.total_amount)
+      const amount = formatMoney(Number(s.total_amount), s.currency)
       await notifyMaker(container, {
         partner_id: String(s.partner_id),
         run_id: String(s.held_for_run_id),
         title: "Held payment released",
-        description: `The held part of your run payout (₹${amount.toLocaleString("en-IN")}) is released and sent for payment.`,
+        description: `The held part of your run payout (${amount}) is released and sent for payment.`,
         key: `held_payout:${s.id}:released`,
-        whatsapp: `the held part of your run payout (₹${amount.toLocaleString("en-IN")}) is released and sent for payment.`,
+        whatsapp: `the held part of your run payout (${amount}) is released and sent for payment.`,
       })
     } catch {
       failed.push(String(s.id))

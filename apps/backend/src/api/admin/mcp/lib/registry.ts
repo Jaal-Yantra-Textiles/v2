@@ -3404,7 +3404,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
   {
     name: "list_settleable_store_sales",
     description:
-      "Sales on this SELLER partner's own store that JYT's gateway collected, with the seller's share (INR): the items' price after discounts and before tax, less the maker's pay on drop-ship lines, less refunds. JYT keeps nothing extra. Store credit: JYT's network credit never lowers the share (`network_credit`, shown only); the seller's own credit comes off it (`partner_credit`); network credit on a sale the seller collected is owed to the seller (`credit_owed`) and makes that sale payable for that amount. Payable 7 days after the order is fully delivered (`status`: awaiting_delivery | return_window | payable | seller_collected; `releasable_at`). Sales paid into the seller's OWN payment account are `seller_collected` and owe nothing. Pay with create_payment_submission `store_sale_lines: [{ order_id }]`.",
+      "Sales on this SELLER partner's own store that JYT's gateway collected, with the seller's share (INR): the items' price after discounts and before tax, less the maker's pay on drop-ship lines, less refunds. JYT keeps nothing extra. Store credit: JYT's network credit never lowers the share (`network_credit`, shown only); the seller's own credit comes off it (`partner_credit`); network credit on a sale the seller collected is owed to the seller (`credit_owed`) and makes that sale payable for that amount. Payable 7 days after the order is fully delivered (`status`: awaiting_delivery | return_window | payable | seller_collected | check_payment; `releasable_at`). Sales paid into the seller's OWN payment account, or in cash the seller took at their pickup point, are `seller_collected` and owe nothing. `check_payment` = cash at the seller's pickup point and nothing says who has it: always listed, not payable until you say with set_order_cash_holder. Pay with create_payment_submission `store_sale_lines: [{ order_id }]`.",
     method: "GET",
     path: "/admin/payment-submissions/settleable-store-sales",
     queryParams: ["partner_id", "include_pending", "include_paid"],
@@ -3417,6 +3417,27 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
       ["partner_id"]
     ),
     nextSteps: ["create_payment_submission", "get_partner_ledger"],
+  },
+  {
+    name: "set_order_cash_holder",
+    description:
+      "SAY WHO HOLDS THE CASH of an order collected at the SELLER's own pickup point, for a sale that list_settleable_store_sales shows as `check_payment` (or list_payable_dropship as collected_by `unsure`). Sensitive: requires confirm:true, because it decides whether JYT pays the seller. `held_by: 'jyt'` = the money reached JYT (a transfer, a payment link): the sale becomes payable as usual. `held_by: 'seller'` = the seller took it: JYT owes nothing for it. Ask the founder or check the bank; never guess. Refused for any other order, and once a payout names the order.",
+    method: "POST",
+    path: "/admin/orders/:id/cash-holder",
+    pathParams: ["id"],
+    bodyParams: ["held_by"],
+    previewPath: "/admin/orders/:id",
+    write: true,
+    sensitive: true,
+    inputSchema: obj(
+      {
+        id: STR("Order id, e.g. 'order_...'."),
+        held_by: { type: "string", enum: ["jyt", "seller"], description: "Who has the buyer's money now." },
+      },
+      ["id", "held_by"]
+    ),
+    sideEffects: "Records the answer on the order's payment. Changes what the seller and the maker are owed for it.",
+    nextSteps: ["list_settleable_store_sales", "list_payable_dropship"],
   },
   {
     name: "list_payable_dropship",

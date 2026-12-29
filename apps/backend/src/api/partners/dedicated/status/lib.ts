@@ -9,7 +9,7 @@
  */
 import { isSealedSecret } from "../../../../lib/secrets/secret-box"
 import { normalizeS3Prefix } from "../../../../lib/file-storage-config"
-import { isOwnedBy } from "../../../../modules/socials/lib/partner-providers"
+import { isOwnedBy, pickDefaultAccount } from "../../../../modules/socials/lib/partner-providers"
 import { pickPartnerShippingRow } from "../../../../modules/shipping-providers/partner-shipping-account"
 
 export const PAYU_PROVIDER_ID = "pp_payu_payu"
@@ -68,7 +68,10 @@ export async function dedicatedStatus(deps: Deps): Promise<DedicatedStatus> {
   const emailRows = await deps.socials
     .listSocialPlatforms({ category: "email", status: "active" })
     .catch(() => [])
-  const ownEmail = (emailRows || []).find((r: any) => isOwnedBy(r, partnerId))
+  const ownEmail: any = pickDefaultAccount(
+    (emailRows || []).filter((r: any) => isOwnedBy(r, partnerId)),
+    "email"
+  )
   const emailLabel = ownEmail
     ? [ownEmail.name || "Resend", ownEmail.api_config?.from_email]
         .filter((x) => typeof x === "string" && x)

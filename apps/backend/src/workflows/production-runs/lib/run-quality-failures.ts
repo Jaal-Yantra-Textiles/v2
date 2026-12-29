@@ -1,6 +1,8 @@
 import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/framework/utils"
 
 import { createPartnerNotification } from "../../../lib/notifications/create-partner-notification"
+import { currencyOfRun } from "../../../lib/work-orders/own-currency"
+import { formatMoney } from "../../inventory_orders/lib/order-whatsapp-text"
 import { PRODUCTION_RUNS_MODULE } from "../../../modules/production_runs"
 import { TASKS_MODULE } from "../../../modules/tasks"
 import { failurePieceRate } from "../../payment_submissions/lib/run-retention"
@@ -45,10 +47,18 @@ export type RecordFailureInput = {
   actor: { type: "partner" | "admin"; id: string | null }
   /** When a partner records it: they must be the maker on the run. */
   partner_scope?: string | null
+  /**
+   * The PRODUCER who hired the maker, after passing the work
+   * (`lib/producer-failure-report.ts` decides who and until when). A maker's
+   * own "not my fault" report does not use up what they may report.
+   */
+  from_producer?: { max_pieces: number }
 }
 
+/** The same report sent twice (double tap, retry) within this time is one report. */
+const SAME_REPORT_MS = 10 * 60 * 1000
+
 const portal = () => (process.env.PARTNER_PORTAL_URL || "https://partner.jaalyantra.com").replace(/\/$/, "")
-const money = (n: number) => `₹${Number(n).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`
 
 /** Best-effort bell + WhatsApp, deduplicated by `key`. */
 export const notifyMaker = async (
@@ -183,18 +193,37 @@ export async function recordRunQualityFailure(container: any, input: RecordFailu
   if (!Number.isInteger(quantity) || quantity <= 0) {
     throw new MedusaError(MedusaError.Types.INVALID_DATA, "quantity must be a whole number of pieces above 0")
   }
-  const made = madeQuantity(run)
+  const made = input.from_producer ? input.from_producer.max_pieces : madeQuantity(run)
   const rate = failurePieceRate(run) ?? 0
   const amount = Math.round(rate * quantity * 100) / 100
+  const currency = await currencyOfRun(container, run)
 
+  let repeated = false
   const created = await withRunFailureLock(container, run.id, async () => {
-    const already = failedPiecesOutstanding(await listRunQualityFailures(container, run.id), {
-      forStaff: input.actor.type === "admin",
+    const recorded = await listRunQualityFailures(container, run.id)
+    const same = input.from_producer
+      ? recorded.find(
+          (f) =>
+            f.metadata?.reported_by === "producer" &&
+            Number(f.quantity) === quantity &&
+            f.reason === input.reason &&
+            (f.notes ?? null) === (input.notes ?? null) &&
+            Date.now() - new Date(f.created_at).getTime() < SAME_REPORT_MS
+        )
+      : null
+    if (same) {
+      repeated = true
+      return same
+    }
+    const already = failedPiecesOutstanding(recorded, {
+      forStaff: input.actor.type === "admin" || !!input.from_producer,
     })
     if (already + quantity > made) {
       throw new MedusaError(
         MedusaError.Types.INVALID_DATA,
-        `This run was paid for ${made} piece(s) and ${already} are already recorded as failed — ${quantity} more is too many.`
+        input.from_producer
+          ? `You passed ${made} piece(s) and ${already} are already reported as failed: ${quantity} more is too many.`
+          : `This run was paid for ${made} piece(s) and ${already} are already recorded as failed — ${quantity} more is too many.`
       )
     }
     return runs.createRunQualityFailures({
@@ -212,13 +241,22 @@ export async function recordRunQualityFailure(container: any, input: RecordFailu
     rework_tries: 0,
     rate,
     amount,
-    currency_code: String(run.currency_code || run.cost_currency || "inr").toLowerCase(),
+    currency_code: currency,
+    ...(input.from_producer ? { metadata: { reported_by: "producer" } } : {}),
     })
   })
   const failure = Array.isArray(created) ? created[0] : created
+  // Already recorded and with the maker: nothing to do twice. One whose rework
+  // task could not be made is still `open`, so the retry makes it.
+  if (repeated && failure.status !== "open") return failure as any
 
   if (input.fault === "maker") {
-    await startRunRework(container, failure.id)
+    try {
+      await startRunRework(container, failure.id)
+    } catch (e: any) {
+      // The same report sent twice at once: the other one is making the task.
+      if (!input.from_producer || e?.type !== MedusaError.Types.CONFLICT) throw e
+    }
   } else {
     if (input.actor.type === "partner") await alertStaffSelfReportedNotMaker(container, failure, run)
     await notifyMaker(container, {
@@ -470,8 +508,9 @@ export async function waiveRunQualityFailure(container: any, failureId: string, 
   return (await (container.resolve(PRODUCTION_RUNS_MODULE) as any).retrieveRunQualityFailure(failureId)) as any
 }
 
-export const describeDeduction = (input: { quantity: number; from_held: number; to_credit: number }) => {
+export const describeDeduction = (input: { quantity: number; from_held: number; to_credit: number; currency_code?: string | null }) => {
   const parts: string[] = []
+  const money = (n: number) => formatMoney(n, input.currency_code)
   if (input.from_held > 0) parts.push(`${money(input.from_held)} from the part of your payout we held`)
   if (input.to_credit > 0) parts.push(`${money(input.to_credit)} recorded as owed (it can come off a later payout)`)
   return `${input.quantity} piece(s) could not be reworked, so ${parts.join(" and ") || "nothing"} ${parts.length ? "is taken" : ""}`.trim()

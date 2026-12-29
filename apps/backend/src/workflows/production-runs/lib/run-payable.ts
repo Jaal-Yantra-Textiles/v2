@@ -147,7 +147,7 @@ const countOrNull = (value: unknown): number | null => {
  * 5 then 1 failed pays for 4, once.
  */
 export const estimatePieces = (
-  run: (RunForPayout & { produced_quantity?: number | null }) | null | undefined
+  run: (RunForPayout & { produced_quantity?: number | null; rejected_quantity?: number | null }) | null | undefined
 ): { pieces: number; ordered: number | null; basis: "handed_over" | "arrived" | "produced" | "ordered" } | null => {
   if (!run) return null
   // Founder, 2026-12-28: paid for what the maker HANDED OVER. A piece a
@@ -161,7 +161,8 @@ export const estimatePieces = (
   if (handedOver !== null) return { pieces: cap(handedOver), ordered, basis: "handed_over" }
   if (arrived !== null) return { pieces: cap(arrived), ordered, basis: "arrived" }
   const produced = countOrNull(run.produced_quantity)
-  if (produced !== null && produced > 0) return { pieces: cap(produced), ordered, basis: "produced" }
+  // A recorded 0 is a count (none were good), not a blank.
+  if (produced !== null) return { pieces: cap(produced), ordered, basis: "produced" }
   return { pieces: ordered ?? 1, ordered, basis: "ordered" }
 }
 
@@ -171,7 +172,7 @@ export const estimatePieces = (
  * quantity). Used by the payout cap so it agrees with the offer.
  */
 export const estimatePieceShare = (
-  run: (RunForPayout & { produced_quantity?: number | null }) | null | undefined
+  run: (RunForPayout & { produced_quantity?: number | null; rejected_quantity?: number | null }) | null | undefined
 ): number => {
   const p = estimatePieces(run)
   if (!p || !p.ordered) return 1
@@ -209,7 +210,7 @@ export type RunPayableOffer = {
   /** Whether `unit_amount` was computed rather than agreed. */
   unit_is_derived: boolean
   /**
-   * Units billed — produced where recorded, else ordered; never below 1 and
+   * Units billed — produced where recorded (a recorded 0 is 0), else ordered;
    * never above the ordered quantity, which is the ceiling the write guard
    * enforces (#1676).
    */
@@ -238,13 +239,13 @@ export type RunPayableOffer = {
 }
 
 export const runPayableOffer = (
-  run: RunForPayout & { produced_quantity?: number | null }
+  run: RunForPayout & { produced_quantity?: number | null; rejected_quantity?: number | null }
 ): RunPayableOffer => {
-  const produced = Number(run?.produced_quantity)
-  const hasProduced = Number.isFinite(produced) && produced > 0
+  // Only a count never recorded falls back to ordered: 0 good of 10 pays for 0.
+  const produced = countOrNull(run?.produced_quantity)
   const ordered = Number(run?.quantity)
   const hasOrdered = Number.isFinite(ordered) && ordered > 0
-  const offered = hasProduced ? produced : hasOrdered ? ordered : 1
+  const offered = produced ?? (hasOrdered ? ordered : 1)
   /**
    * 🔴 Never more than was ORDERED (#1676).
    *
@@ -264,7 +265,7 @@ export const runPayableOffer = (
   const generalQuantity = hasOrdered ? Math.min(offered, ordered) : offered
   /** Honest about the clamp: a produced figure cut back to ordered IS ordered. */
   const generalBasis: "produced" | "ordered" =
-    hasProduced && generalQuantity === produced ? "produced" : "ordered"
+    produced !== null && generalQuantity === produced ? "produced" : "ordered"
   // An estimate job counts what ARRIVED once it is counted (founder, 2026-12-28).
   const piecesForJob = estimatePieces(run)
   const quantity = piecesForJob ? piecesForJob.pieces : generalQuantity
