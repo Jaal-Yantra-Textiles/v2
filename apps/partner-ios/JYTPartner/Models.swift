@@ -74,6 +74,8 @@ struct PartnerOrder: Codable, Identifiable, Hashable {
   var total: Double?
   /// Present on LIST rows, absent on the detail read.
   var currency_code: String?
+  /// Design work orders: what the job should pay (see `ExpectedPay`).
+  var expected_pay: ExpectedPay?
   var created_at: Date
   /// Design summary attached server-side to design-kind LIST rows.
   var designs: [OrderDesignSummary]?
@@ -335,15 +337,6 @@ enum PartnerError: LocalizedError {
     case .http(let status, _): return status == 401
     default: return false
     }
-  }
-}
-
-/// Currency formatting in the order's own currency — Medusa v2 stores
-/// prices in major units, so the raw value formats directly.
-extension NumberFormatter {
-  func string(_ amount: Double, code: String) -> String {
-    currencyCode = code.uppercased()
-    return string(from: NSNumber(value: amount)) ?? "N/A"
   }
 }
 

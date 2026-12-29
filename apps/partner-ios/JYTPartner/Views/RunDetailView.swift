@@ -82,6 +82,11 @@ struct RunDetailView: View {
             if let qty = detail.production_run.quantityText {
               LabeledContent("Quantity", value: qty)
             }
+            if let pay = detail.production_run.expected_pay, let text = pay.text {
+              PayLine(
+                label: pay.isEstimate ? "Estimated pay · अनुमानित कमाई" : "Agreed pay · तय कमाई",
+                value: text, note: pay.note)
+            }
           }
 
           if RunSendOnwardsSection.shows(for: detail.production_run) {
@@ -100,7 +105,7 @@ struct RunDetailView: View {
                   Spacer()
                   if share.summary.currency_mismatch != true,
                      let owed = share.summary.owed?.value {
-                    Text("\(ProfitShareSheet.currency.string(owed, code: share.summary.currency_code ?? "inr")) owed")
+                    Text("\(recordMoney(owed, share.summary.currency_code)) owed")
                       .font(.footnote)
                       .foregroundStyle(.secondary)
                   }
@@ -323,22 +328,22 @@ struct RunDetailView: View {
 
   /// Your rate, your total and the cost per piece, from the cost summary.
   private func costSection(_ summary: RunCostSummary, run: ProductionRun) -> some View {
-    let code = summary.currency.map { $0.uppercased() } ?? run.costCurrencyCode
+    let code = summary.currency ?? run.moneyCode
     let perPiece = (summary.partner?.cost_type ?? run.cost_type) == "per_unit"
     return Section("Cost") {
       if let estimate = summary.partner?.estimate {
         LabeledContent("Your rate") {
-          Text(CompleteRunSheet.money(estimate, code) + (perPiece ? " / piece" : " total"))
+          Text(recordMoney(estimate, code) + (perPiece ? " / piece" : " total"))
         }
       }
       if let total = summary.partner?.total {
         LabeledContent("Your total") {
-          Text(CompleteRunSheet.money(total, code)).fontWeight(.semibold)
+          Text(recordMoney(total, code)).fontWeight(.semibold)
         }
       }
       if let perUnit = summary.cost_per_unit {
         LabeledContent("Cost per piece") {
-          Text(CompleteRunSheet.money(perUnit, code))
+          Text(recordMoney(perUnit, code))
         }
       }
     }
@@ -505,5 +510,23 @@ private struct ContentErrorView: View {
     }
     .frame(maxWidth: .infinity)
     .padding(.vertical, 40)
+  }
+}
+
+/// "Estimated pay  ₹4,000" with one small line saying where it comes from.
+struct PayLine: View {
+  let label: String
+  let value: String
+  var note: String?
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 4) {
+      LabeledContent(label) {
+        Text(value).font(.body.weight(.semibold)).foregroundStyle(.primary)
+      }
+      if let note {
+        Text(note).font(.caption).foregroundStyle(.secondary)
+      }
+    }
   }
 }

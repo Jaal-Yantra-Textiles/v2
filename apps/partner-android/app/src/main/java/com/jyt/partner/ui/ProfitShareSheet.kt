@@ -46,6 +46,7 @@ import com.jyt.partner.models.ProfitShare
 import com.jyt.partner.models.ProfitShareSale
 import com.jyt.partner.models.ProfitShareSettlement
 import com.jyt.partner.models.RecordSaleBody
+import com.jyt.partner.models.currencyCode
 import com.jyt.partner.models.formatDate
 import com.jyt.partner.models.profitShareReporterLabel
 import com.jyt.partner.models.profitShareStatusLabel
@@ -88,13 +89,12 @@ fun ProfitShareSheet(
             HorizontalDivider()
             PaymentsBlock(profitShare)
             HorizontalDivider()
-            ReportSaleForm(runId = runId, onReported = onUpdated)
+            ReportSaleForm(runId = runId, currency = currencyCode(currencyOf(profitShare)), onReported = onUpdated)
         }
     }
 }
 
-private fun currencyOf(profitShare: ProfitShare): String =
-    profitShare.summary?.currencyCode?.trim()?.takeIf { it.isNotEmpty() }?.uppercase() ?: "INR"
+private fun currencyOf(profitShare: ProfitShare): String? = profitShare.summary?.currencyCode
 
 @Composable
 private fun ProfitShareSummaryBlock(profitShare: ProfitShare) {
@@ -159,8 +159,8 @@ private fun SalesBlock(profitShare: ProfitShare) {
 }
 
 @Composable
-private fun SaleRow(sale: ProfitShareSale, fallbackCurrency: String) {
-    val currency = sale.currencyCode?.uppercase() ?: fallbackCurrency
+private fun SaleRow(sale: ProfitShareSale, fallbackCurrency: String?) {
+    val currency = sale.currencyCode ?: fallbackCurrency
     Column(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -206,8 +206,8 @@ private fun PaymentsBlock(profitShare: ProfitShare) {
 }
 
 @Composable
-private fun SettlementRow(settlement: ProfitShareSettlement, fallbackCurrency: String) {
-    val currency = settlement.currencyCode?.uppercase() ?: fallbackCurrency
+private fun SettlementRow(settlement: ProfitShareSettlement, fallbackCurrency: String?) {
+    val currency = settlement.currencyCode ?: fallbackCurrency
     Column(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -230,7 +230,7 @@ private fun SettlementRow(settlement: ProfitShareSettlement, fallbackCurrency: S
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ReportSaleForm(runId: String, onReported: (ProfitShare) -> Unit) {
+private fun ReportSaleForm(runId: String, currency: String?, onReported: (ProfitShare) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
@@ -276,7 +276,7 @@ private fun ReportSaleForm(runId: String, onReported: (ProfitShare) -> Unit) {
             JytTextField(
                 value = unitPrice,
                 onValueChange = { unitPrice = decimal(it); reported = false },
-                label = { Text("Price per piece") },
+                label = { Text(currency?.let { "Price per piece ($it)" } ?: "Price per piece") },
                 isError = badPrice,
                 supportingText = if (badPrice) {
                     { Text("More than 0") }

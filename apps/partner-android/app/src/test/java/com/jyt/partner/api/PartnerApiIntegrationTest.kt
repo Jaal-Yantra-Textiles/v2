@@ -910,18 +910,18 @@ class PartnerApiIntegrationTest {
     }
 
     @Test
-    fun `finish task sends the optional INR cost`() = runBlocking {
+    fun `finish task sends the optional cost in the currency the form showed`() = runBlocking {
         tokens.value = "jwt"
         enqueueJson("""{"task":{"id":"t1","status":"finished"},"message":"Task completed successfully"}""")
 
-        api.finishTask("t1", actualCost = 2500.0)
+        api.finishTask("t1", actualCost = 2500.0, currency = "AUD")
 
         val request = take()
         assertEquals("/partners/assigned-tasks/t1/finish", request.path)
         assertEquals(
             // explicitNulls=false: unset cost fields are left off entirely,
             // the same shape the web's finish drawer sends.
-            """{"actual_cost":2500.0,"cost_currency":"inr"}""",
+            """{"actual_cost":2500.0,"cost_currency":"aud"}""",
             request.body.readUtf8(),
         )
     }
@@ -931,9 +931,18 @@ class PartnerApiIntegrationTest {
         tokens.value = "jwt"
         enqueueJson("""{"task":{"id":"t1","status":"finished"}}""")
 
-        api.finishTask("t1", actualCost = null)
+        api.finishTask("t1", actualCost = null, currency = "INR")
 
         assertEquals("{}", take().body.readUtf8())
+    }
+
+    @Test
+    fun `a new amount starts in the store's currency, or INR without a store`() = runBlocking {
+        tokens.value = "jwt"
+        enqueueJson("""{"stores":[{"id":"s1","supported_currencies":[{"currency_code":"eur"},{"currency_code":"aud","is_default":true}]}]}""")
+        assertEquals("AUD", api.newAmountCurrency())
+        enqueueJson("""{"stores":[]}""")
+        assertEquals("INR", api.newAmountCurrency())
     }
 
     @Test

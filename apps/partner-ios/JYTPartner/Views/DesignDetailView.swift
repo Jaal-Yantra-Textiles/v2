@@ -139,7 +139,7 @@ struct DesignDetailView: View {
       }
       if let cost = design.estimated_cost?.value {
         LabeledContent("Estimated cost") {
-          Text(Self.currency.string(cost, code: design.cost_currency ?? "inr"))
+          Text(recordMoney(cost, design.cost_currency))
         }
       }
       if let theme = design.concept_theme, !theme.isEmpty {
@@ -377,13 +377,6 @@ struct DesignDetailView: View {
     guard let data = Data(base64Encoded: base64) else { return nil }
     return UIImage(data: data)
   }
-
-  static let currency: NumberFormatter = {
-    let f = NumberFormatter()
-    f.numberStyle = .currency
-    f.currencyCode = "INR"
-    return f
-  }()
 
   static let date: DateFormatter = {
     let f = DateFormatter()

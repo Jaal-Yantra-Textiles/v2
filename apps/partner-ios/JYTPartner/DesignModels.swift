@@ -260,10 +260,14 @@ struct ProductionRun: Codable, Identifiable, Hashable {
   var quantity: Double?
   var produced_quantity: Double?
   /// The partner's stated cost, its basis (`per_unit` | `total`) and the
-  /// currency it is in (lowercased code; null = not stated → INR).
+  /// currency it was stated in.
   var partner_cost_estimate: Double?
   var cost_type: String?
   var cost_currency: String?
+  /// What the job's money is in, as the server resolves it. Absent on older servers.
+  var currency_code: String?
+  /// What an open job should pay (see `ExpectedPay`).
+  var expected_pay: ExpectedPay?
   var design_id: String?
   var accepted_at: Date?
   var started_at: Date?
@@ -372,12 +376,8 @@ extension ProductionRun {
   /// "12" for a whole quantity, "12.5" otherwise.
   var quantityText: String? { quantity.map(CompletionSplit.format) }
 
-  /// The currency the run's cost is in, uppercased — INR when unstated
-  /// (the backend's own fallback when it prices the run).
-  var costCurrencyCode: String {
-    let code = (cost_currency ?? "").trimmingCharacters(in: .whitespaces)
-    return code.isEmpty ? "INR" : code.uppercased()
-  }
+  /// The currency this job's money is in; nil when nobody said.
+  var moneyCode: String? { currencyCode(currency_code) ?? currencyCode(cost_currency) }
 }
 
 /// `GET /partners/production-runs/:id/cost-summary` — the same numbers the

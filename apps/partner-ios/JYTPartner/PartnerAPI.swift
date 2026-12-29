@@ -735,6 +735,13 @@ actor PartnerAPI {
     return r.partner
   }
 
+  /// The currency a partner types a NEW amount in when the record names none:
+  /// their store's, or INR for a partner without a store.
+  func newAmountCurrency() async -> String {
+    let store = try? await partnerStores().first
+    return currencyCode(store?.defaultCurrency) ?? "INR"
+  }
+
   func partnerStores() async throws -> [PartnerStoresResponse.Store] {
     let r: PartnerStoresResponse = try await get(path: "partners/stores")
     return r.stores ?? []
@@ -1109,16 +1116,17 @@ actor PartnerAPI {
   }
 
   /// accepted/in_progress → finished. The cost is optional; when given it
-  /// is what the partner-ui's finish drawer records (INR actual cost).
+  /// is recorded in `currency`, the one the form showed the partner.
   func finishTask(
     taskId: String,
-    actualCost: Double?
+    actualCost: Double?,
+    currency: String
   ) async throws -> PartnerTaskActionResponse {
     let cost = (actualCost ?? 0) > 0 ? actualCost : nil
     let body = FinishTaskBody(
       actual_cost: cost,
       cost_type: nil,
-      cost_currency: cost == nil ? nil : "inr"
+      cost_currency: cost == nil ? nil : currency.lowercased()
     )
     return try await postDecoding(
       path: "partners/assigned-tasks/\(taskId)/finish",
