@@ -17,7 +17,7 @@
  * Run:
  *   pnpm test:integration:http:shared ./integration-tests/http/partner-work-messages-scenario.spec.ts
  */
-import { Modules } from "@medusajs/framework/utils"
+import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
 
 import { createAdminUser, getAuthHeaders } from "../helpers/create-admin-user"
 import { ensureHouseStoreRegion } from "../helpers/ensure-house-store-region"
@@ -110,6 +110,13 @@ setupSharedTestSuite(() => {
       maker = await partner("Maker")
       maker2 = await partner("Second")
       outsider = await partner("Outsider")
+      // A job's pieces travel between the two workshops.
+      for (const p of [producer, maker, maker2]) {
+        const loc = await svc(Modules.STOCK_LOCATION).createStockLocations({ name: `Workshop ${p.id.slice(-6)}` })
+        await svc(ContainerRegistrationKeys.LINK).create([
+          { [PARTNER_MODULE]: { partner_id: p.id }, [Modules.STOCK_LOCATION]: { stock_location_id: loc.id } },
+        ])
+      }
       const plans = svc(PARTNER_PLAN_MODULE)
       for (const p of [producer, outsider]) {
         const plan = await plans.createPartnerPlans({
@@ -200,11 +207,14 @@ setupSharedTestSuite(() => {
 
     it("a job: message, reminder and answer reach the right side, with a record both and staff can read", async () => {
       const [chosen] = await svc(DESIGN_INQUIRY_MODULE).listDesignInquiryResponses({ inquiry_id: request.id, partner_id: maker.id })
-      const took = await api.post(
-        `/partners/designs/${designId}/estimate-requests/${request.id}/accept`,
-        { response_id: chosen.id, payment_mode: "full" },
-        producer.headers
+      const took = await attempt(
+        api.post(
+          `/partners/designs/${designId}/estimate-requests/${request.id}/accept`,
+          { response_id: chosen.id, payment_mode: "full" },
+          producer.headers
+        )
       )
+      expect([took.status, took.data?.message]).toEqual([201, undefined])
       const bills = svc(ORDER_INVENTORY_MODULE)
       const [pending] = await bills.listPurchaseBillPayments({ bill_id: took.data.bill.id, status: "pending" })
       await processPayuLinkWebhook(

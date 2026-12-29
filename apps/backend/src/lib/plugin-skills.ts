@@ -58,7 +58,7 @@ export const PARTNER_PLUGIN_SKILLS: PluginSkill[] = [
     name: "work-with-makers",
     title: "Work with my makers",
     description:
-      "Let a maker know about a job on JYT, move a stuck job to someone else, or buy stock from a maker. Use when a JYT partner wants to tell, notify or replace a maker, or to reorder pieces.",
+      "Message or remind a maker about a job on JYT, move a stuck job to someone else, or buy stock from a maker. Use when a JYT partner wants to message, remind, tell or replace a maker, or to reorder pieces.",
     recipes: ["tell_a_maker_something", "order_stock_from_a_maker"],
   },
   {

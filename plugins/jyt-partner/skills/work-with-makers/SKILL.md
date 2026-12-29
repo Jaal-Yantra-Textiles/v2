@@ -1,6 +1,6 @@
 ---
 name: work-with-makers
-description: "Let a maker know about a job on JYT, move a stuck job to someone else, or buy stock from a maker. Use when a JYT partner wants to tell, notify or replace a maker, or to reorder pieces."
+description: "Message or remind a maker about a job on JYT, move a stuck job to someone else, or buy stock from a maker. Use when a JYT partner wants to message, remind, tell or replace a maker, or to reorder pieces."
 ---
 
 # Work with my makers
