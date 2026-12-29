@@ -159,8 +159,8 @@ const EditForm = ({ partnerId, data, onDone }: { partnerId: string; data: Partne
 
   const onRemove = async () => {
     const confirmed = await prompt({
-      title: "Remove their Claude key?",
-      description: "The saved key is deleted. The assistant then uses JYT's Claude if it is on, or the standard model.",
+      title: "Remove the Claude key you saved?",
+      description: "The key is deleted. A key the partner added stays and is used next, then JYT's Claude if it is on, then the standard model.",
       confirmText: "Remove key",
       cancelText: "Cancel",
     })
@@ -197,13 +197,13 @@ const EditForm = ({ partnerId, data, onDone }: { partnerId: string; data: Partne
             type="password"
             autoComplete="off"
             value={key}
-            placeholder={data.own ? `Saved (${data.own.provider.api_key_hint ?? "…"}). Paste a new one to replace it.` : "sk-ant-..."}
+            placeholder={data.own ? `Saved (${data.own.provider.api_key_hint ?? "…"}). Paste a new one to use instead.` : "sk-ant-..."}
             onChange={(e) => setKey(e.target.value)}
           />
           <Text size="xsmall" className="text-ui-fg-subtle">The partner pays for this one. JYT's limit does not apply.</Text>
-          {data.own ? (
+          {data.staff_key_saved ? (
             <Button type="button" variant="transparent" size="small" className="self-start text-ui-fg-error" onClick={onRemove} isLoading={removeKey.isPending}>
-              Remove their key
+              Remove the key you saved
             </Button>
           ) : null}
         </div>

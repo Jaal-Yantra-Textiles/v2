@@ -216,8 +216,53 @@ setupSharedTestSuite(() => {
       const r = await api.post(path, { api_key: OWN_KEY }, admin)
       expect(r.data.ai_assistant).toMatchObject({ source: "own", own: { provider: { api_key_hint: "…cret" } } })
       expect(JSON.stringify(r.data)).not.toContain(OWN_KEY)
-      expect((await api.delete(path, admin)).data.ai_assistant).toMatchObject({ source: "standard", own: null })
+      expect((await api.delete(path, admin)).data.ai_assistant).toMatchObject({ source: "standard", own: null, staff_key_saved: false })
       expect((await api.post("/admin/partners/partner_nope/ai-assistant", { enabled: true }, admin).catch(status)).status).toBe(404)
+    })
+
+    it("staff paste a new key: it is the one used, the old one is gone, and the partner's own key is kept", async () => {
+      const path = `/admin/partners/${a.id}/ai-assistant/key`
+      const socials = getContainer().resolve("socials") as any
+      const NEXT_KEY = "sk-ant-test-staff-second-9999"
+      const keys = async () => {
+        const rows = (await socials.listSocialPlatforms({ category: "ai" }, { take: null })).filter((r: any) => r.metadata?.partner_id === a.id)
+        const enc = getContainer().resolve("encryption") as any
+        return rows.map((r: any) => enc.decrypt(r.api_config.api_key_encrypted)).sort()
+      }
+      const keyUsed = async () => {
+        script = [...claude.requests.map(() => ({ say: "ok" })), { say: "ok" }]
+        await ask(a)
+        return claude.requests[claude.requests.length - 1].headers["x-api-key"]
+      }
+
+      const PARTNERS = "sk-ant-test-partner-typed-1111"
+      await api.post("/partners/providers", { category: "ai", provider: "anthropic", api_key: PARTNERS }, a.headers)
+      expect(await keyUsed()).toBe(PARTNERS)
+
+      await api.post(path, { api_key: OWN_KEY }, admin)
+      expect(await keyUsed()).toBe(OWN_KEY)
+      const r = await api.post(path, { api_key: NEXT_KEY }, admin)
+      expect(r.data.ai_assistant).toMatchObject({ source: "own", own: { provider: { api_key_hint: "…9999" } }, staff_key_saved: true })
+      expect(await keyUsed()).toBe(NEXT_KEY)
+      expect(await keys()).toEqual([PARTNERS, NEXT_KEY].sort())
+      // The same key again is not a second one.
+      await api.post(path, { api_key: NEXT_KEY }, admin)
+      expect(await keys()).toEqual([PARTNERS, NEXT_KEY].sort())
+
+      // Staff remove what staff set; the partner's stays, however often it is asked.
+      for (let i = 0; i < 2; i++) {
+        expect((await api.delete(path, admin)).data.ai_assistant).toMatchObject({ source: "own", staff_key_saved: false })
+      }
+      expect(await keys()).toEqual([PARTNERS])
+      expect(await keyUsed()).toBe(PARTNERS)
+
+      // Typed over by the partner, it is theirs: the next staff key does not replace it.
+      await api.post(path, { api_key: OWN_KEY }, admin)
+      const listed = (await api.get("/partners/providers", a.headers)).data.providers.find((p: any) => p.is_default)
+      const RETYPED = "sk-ant-test-partner-retyped-2222"
+      await api.post(`/partners/providers/${listed.id}`, { api_key: RETYPED }, a.headers)
+      await api.post(path, { api_key: NEXT_KEY }, admin)
+      expect(await keys()).toEqual([PARTNERS, RETYPED, NEXT_KEY].sort())
     })
 
     it("a dead key: the partner still gets an answer, staff see why, and it is not tried again at once", async () => {
