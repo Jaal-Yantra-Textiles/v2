@@ -449,6 +449,9 @@ setupSharedTestSuite(() => {
     it("outside the WhatsApp window: one line, the maker's language, one per tap, and never claimed when Meta refuses", async () => {
       const id = await freshJob()
       await svc(MESSAGING_MODULE).updateMessagingConversations({ id: maker.conversation_id, metadata: { language: "en" } })
+      // Whatever they wrote to JYT was more than a day ago.
+      const pg: any = getContainer().resolve("__pg_connection__")
+      await pg.raw(`update messaging_message set created_at = now() - interval '25 hours' where conversation_id = ? and direction = 'inbound'`, [maker.conversation_id])
       const body = { ...job(id), text: "Two things:\n\n1. Use blue.\n2. Photo please?", request_key: "tap-wa-000001" }
       const first = await send(producer, body)
       expect(first.data.delivery.whatsapp).toBe("sent")

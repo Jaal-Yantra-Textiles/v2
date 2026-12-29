@@ -84,6 +84,8 @@ export async function sendPartnerText(
      * is refused, the words go without it.
      */
     image?: { url: string; template: string }
+    /** Send only inside the 24-hour window; outside it nothing goes, no template. */
+    only_in_window?: boolean
   }
 ): Promise<PartnerTextOutcome> {
   const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
@@ -142,6 +144,10 @@ export async function sendPartnerText(
   )
   const lastInbound = inbound?.[0]?.created_at ? new Date(inbound[0].created_at).getTime() : 0
   const windowOpen = lastInbound > Date.now() - WINDOW_MS
+
+  if (input.only_in_window && !windowOpen) {
+    return { sent: false, reason: "window_closed" }
+  }
 
   // Same sender the partner already talks to, when the thread has pinned one.
   const socialProvider = container.resolve(SOCIAL_PROVIDER_MODULE) as SocialProviderService

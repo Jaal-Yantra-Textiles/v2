@@ -622,7 +622,7 @@ setupSharedTestSuite(() => {
 
     it("the buyer paid the seller in cash at the seller's own place: JYT does not pay the maker", async () => {
       await api().post(`/partners/products/${seller.productId}/dropship`, { supplier_partner_id: supplier.id }, sellerHeaders)
-      const pickup = await createPickupOption(container(), seller.locationId, `cash ${seller.unique}`)
+      const pickup = await createPickupOption(container(), seller.locationId, `cash ${seller.unique}`, seller.productId)
       const cart = (
         await api().post(
           "/store/carts",

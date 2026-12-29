@@ -55,7 +55,12 @@ setupSharedTestSuite(() => {
       await ensureHouseStoreRegion(container())
       seller = await setupQuoteFixture(api(), container)
       store = { headers: { "x-publishable-api-key": seller.publishableKey } }
-      ownPickup = await createPickupOption(container(), seller.locationId, `own ${seller.unique}`)
+      ownPickup = await createPickupOption(
+        container(),
+        seller.locationId,
+        `own ${seller.unique}`,
+        seller.productId
+      )
 
       // JYT's own pickup point, offered on the partner's store.
       const jyt = await (container().resolve(Modules.STOCK_LOCATION) as any).createStockLocations({
@@ -66,7 +71,7 @@ setupSharedTestSuite(() => {
         [Modules.SALES_CHANNEL]: { sales_channel_id: seller.salesChannelId },
         [Modules.STOCK_LOCATION]: { stock_location_id: jyt.id },
       })
-      jytPickup = await createPickupOption(container(), jyt.id, `jyt ${seller.unique}`)
+      jytPickup = await createPickupOption(container(), jyt.id, `jyt ${seller.unique}`, seller.productId)
     })
 
     afterAll(() => {
@@ -98,7 +103,9 @@ setupSharedTestSuite(() => {
           store
         )
       ).data.cart
-      const added = await api().post(`/store/carts/${cart.id}/shipping-methods`, { option_id: optionId }, store).catch(fail)
+      const added = await api()
+        .post(`/store/carts/${cart.id}/shipping-methods`, { option_id: optionId }, store)
+        .catch(fail)
       expect([added.status, added.data?.message]).toEqual([200, undefined])
       return cart.id as string
     }
@@ -107,7 +114,11 @@ setupSharedTestSuite(() => {
     const placeCash = async (optionId: string) => {
       const cartId = await cartWith(optionId)
       const pc = (await api().post("/store/payment-collections", { cart_id: cartId }, store)).data.payment_collection
-      await api().post(`/store/payment-collections/${pc.id}/payment-sessions`, { provider_id: "pp_system_default" }, store)
+      await api().post(
+        `/store/payment-collections/${pc.id}/payment-sessions`,
+        { provider_id: "pp_system_default" },
+        store
+      )
       const done = await api().post(`/store/carts/${cartId}/complete`, {}, store).catch(fail)
       expect([done.data?.type, done.data?.error?.message]).toEqual(["order", undefined])
       return done.data.order.id as string
@@ -117,7 +128,14 @@ setupSharedTestSuite(() => {
       (
         await query().graph({
           entity: "order",
-          fields: ["id", "metadata", "items.id", "items.quantity", "payment_collections.payments.id", "fulfillments.id"],
+          fields: [
+            "id",
+            "metadata",
+            "items.id",
+            "items.quantity",
+            "payment_collections.payments.id",
+            "fulfillments.id",
+          ],
           filters: { id: orderId },
         })
       ).data[0]
@@ -135,9 +153,13 @@ setupSharedTestSuite(() => {
         .catch(fail)
       expect(made.status).toBe(200)
       const fid = (await read(orderId)).fulfillments[0].id
-      const done = await api().post(`/admin/orders/${orderId}/fulfillments/${fid}/mark-as-delivered`, {}, admin).catch(fail)
+      const done = await api()
+        .post(`/admin/orders/${orderId}/fulfillments/${fid}/mark-as-delivered`, {}, admin)
+        .catch(fail)
       expect(done.status).toBe(200)
-      await knex()("fulfillment").where({ id: fid }).update({ delivered_at: new Date(Date.now() - 8 * 86400000) })
+      await knex()("fulfillment")
+        .where({ id: fid })
+        .update({ delivered_at: new Date(Date.now() - 8 * 86400000) })
     }
 
     const sale = async (orderId: string) =>
@@ -150,7 +172,11 @@ setupSharedTestSuite(() => {
 
     const pay = (orderId: string) =>
       api()
-        .post("/admin/payment-submissions", { partner_id: seller.partnerId, store_sale_lines: [{ order_id: orderId }] }, admin)
+        .post(
+          "/admin/payment-submissions",
+          { partner_id: seller.partnerId, store_sale_lines: [{ order_id: orderId }] },
+          admin
+        )
         .catch(fail)
 
     const feeOf = async (orderId: string) => {

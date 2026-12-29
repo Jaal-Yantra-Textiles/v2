@@ -42,7 +42,6 @@ const ORDER_FIELDS = [
   "payment_collections.payments.captures.created_by",
   "shipping_methods.id",
   "shipping_methods.shipping_option_id",
-  "shipping_methods.detail.*",
   "fulfillments.location_id",
   "fulfillments.canceled_at",
 ]
@@ -63,10 +62,13 @@ export function isHandCash(order: any): boolean {
   )
 }
 
-/** PURE: the shipping options the buyer chose. A return, claim or exchange adds its own later. */
-export function chosenOptionIds(order: any): Array<string | null> {
+/**
+ * PURE: the shipping options the buyer chose. `laterMethodIds` are the methods
+ * a return, claim or exchange added afterwards.
+ */
+export function chosenOptionIds(order: any, laterMethodIds: Set<string>): Array<string | null> {
   return (order?.shipping_methods || [])
-    .filter((m: any) => m && !m.detail?.return_id && !m.detail?.claim_id && !m.detail?.exchange_id)
+    .filter((m: any) => m && !laterMethodIds.has(String(m.id)))
     .map((m: any) => m.shipping_option_id ?? null)
 }
 
@@ -76,10 +78,11 @@ export type PickupOption = { is_pickup: boolean; location_ids: string[] }
 export function isCashAtSellerPickup(
   order: any,
   options: Map<string, PickupOption>,
-  sellerLocations: Set<string>
+  sellerLocations: Set<string>,
+  laterMethodIds: Set<string> = new Set()
 ): boolean {
   if (!isHandCash(order)) return false
-  const chosen = chosenOptionIds(order).map((id) => (id ? options.get(id) : undefined))
+  const chosen = chosenOptionIds(order, laterMethodIds).map((id) => (id ? options.get(id) : undefined))
   if (!chosen.length || !chosen.every((o) => o?.is_pickup)) return false
   // A pickup point removed since has lost its location; the handover itself still names it.
   const handedOverAt = (order.fulfillments || [])
@@ -100,7 +103,16 @@ export async function ordersPaidAtSellerPickup(container: MedusaContainer, order
 
   const { data } = await query.graph({ entity: "order", fields: ORDER_FIELDS, filters: { id: ids } })
   const orders = (data || []).filter((o: any) => o?.sales_channel_id && isHandCash(o))
-  const optionIds = [...new Set(orders.flatMap(chosenOptionIds).filter(Boolean))] as string[]
+  if (!orders.length) return out
+  // Read from the order's own rows: `shipping_methods.detail` comes back without these ids.
+  const rows: any[] = await (container.resolve(Modules.ORDER) as any).listOrderShippings(
+    { order_id: orders.map((o: any) => o.id) },
+    { select: ["id", "shipping_method_id", "return_id", "claim_id", "exchange_id"], take: null }
+  )
+  const later = new Set<string>(
+    rows.filter((r) => r.return_id || r.claim_id || r.exchange_id).map((r) => String(r.shipping_method_id))
+  )
+  const optionIds = [...new Set(orders.flatMap((o: any) => chosenOptionIds(o, later)).filter(Boolean))] as string[]
   if (!optionIds.length) return out
 
   // Removed options too: the order was still collected in person.
@@ -167,7 +179,7 @@ export async function ordersPaidAtSellerPickup(container: MedusaContainer, order
         .map((s: any) => String(s.default_location_id)),
     ])
     for (const id of core) places.delete(id)
-    if (isCashAtSellerPickup(order, options, places)) out.add(String(order.id))
+    if (isCashAtSellerPickup(order, options, places, later)) out.add(String(order.id))
   }
   return out
 }
