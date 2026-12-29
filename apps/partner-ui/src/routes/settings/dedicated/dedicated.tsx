@@ -1,5 +1,5 @@
 import { Badge, Button, Container, Heading, Text, toast } from "@medusajs/ui"
-import { useState, type ReactNode } from "react"
+import { useState } from "react"
 import { useTranslation } from "react-i18next"
 import { Link } from "react-router-dom"
 
@@ -7,56 +7,32 @@ import { ListSkeleton } from "../../../components/common/skeleton"
 import { SingleColumnPage } from "../../../components/layout/pages"
 import {
   DEDICATED_STATUS_QUERY_KEY,
+  SERVER_STATUS_QUERY_KEY,
   useDedicatedStatus,
+  useServerStatus,
   type DedicatedStatus,
   type ProviderMode,
 } from "../../../hooks/api/dedicated"
 import { jytFetch } from "../../../lib/client/client"
 import { connectInstance, useInstanceState } from "../../../lib/client/instance"
 import { queryClient } from "../../../lib/query-client"
+import { ServerChecklist } from "./server-checklist"
+import { ServerRows } from "./server-rows"
+import { StatusRow as Row } from "./status-row"
 
 /**
  * #343 — Settings → Dedicated server. Only for a partner whose shop runs on
  * its own server: the sidebar entry is hidden for everyone else, and this page
  * says so if opened directly.
  *
- * Top: the server (address, plan, whether this session is signed in to it,
- * and a sign-in button that runs the usual JYT sign-on). Below: per provider,
- * the partner's own account or JYT's default, as the instance reports it.
+ * Top: the server as JYT sees it (answering, the version it runs, whether the
+ * shop's address uses it), and whether this session is signed in to it. Then
+ * what is still needed to make things on JYT from it. Then, per provider, the
+ * partner's own account or JYT's default, as the instance reports it. The
+ * server's address is not shown: nobody needs it to run a shop.
  */
 
 type Status = Extract<DedicatedStatus, { dedicated: true }>
-
-const Row = ({
-  testId,
-  label,
-  detail,
-  badge,
-  action,
-}: {
-  testId: string
-  label: string
-  detail?: ReactNode
-  badge?: ReactNode
-  action?: ReactNode
-}) => (
-  <div className="flex items-center justify-between gap-x-4 px-6 py-4" data-testid={testId}>
-    <div className="flex min-w-0 flex-col">
-      <Text size="small" weight="plus" className="text-ui-fg-base">
-        {label}
-      </Text>
-      {detail ? (
-        <Text size="small" className="text-ui-fg-subtle break-all">
-          {detail}
-        </Text>
-      ) : null}
-    </div>
-    <div className="flex shrink-0 items-center gap-x-2">
-      {badge}
-      {action}
-    </div>
-  </div>
-)
 
 const ModeBadge = ({ mode, viaJyt }: { mode: ProviderMode; viaJyt?: boolean }) => {
   const { t } = useTranslation()
@@ -169,16 +145,24 @@ export const SettingsDedicated = () => {
   const instance = useInstanceState()
   const connected = instance.status === "connected"
   const { data, isPending, isError } = useDedicatedStatus({ enabled: connected })
+  const server = useServerStatus()
   const [signingIn, setSigningIn] = useState(false)
 
-  if (instance.status === "none") {
+  // JYT says this shop has no server of its own: one plain sentence, no empty panels.
+  if (instance.status === "none" && (server.isError || server.data?.plan !== "dedicated")) {
     return (
       <SingleColumnPage widgets={{ before: [], after: [] }} hasOutlet={false}>
-        <Container className="px-6 py-4" data-testid="dedicated-none">
-          <Text size="small" className="text-ui-fg-subtle">
-            {t("partner.dedicated.notDedicated")}
-          </Text>
-        </Container>
+        {server.isPending ? (
+          <Container className="p-0">
+            <ListSkeleton rows={1} />
+          </Container>
+        ) : (
+          <Container className="px-6 py-4" data-testid="dedicated-none">
+            <Text size="small" className="text-ui-fg-subtle">
+              {t("partner.dedicated.notDedicated")}
+            </Text>
+          </Container>
+        )}
       </SingleColumnPage>
     )
   }
@@ -188,7 +172,10 @@ export const SettingsDedicated = () => {
     try {
       const next = await connectInstance(jytFetch as any)
       if (next.status === "connected") {
-        await queryClient.invalidateQueries({ queryKey: DEDICATED_STATUS_QUERY_KEY })
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: DEDICATED_STATUS_QUERY_KEY }),
+          queryClient.invalidateQueries({ queryKey: SERVER_STATUS_QUERY_KEY }),
+        ])
       } else {
         toast.error(t("partner.dedicated.server.signInFailed"))
       }
@@ -208,12 +195,22 @@ export const SettingsDedicated = () => {
             {t("partner.dedicated.subHeading")}
           </Text>
         </div>
-        <Row testId="dedicated-address" label={t("partner.dedicated.server.address")} detail={instance.api_url} />
         <Row
           testId="dedicated-plan"
           label={t("partner.dedicated.server.plan")}
           detail={t("partner.dedicated.server.planValue")}
         />
+        {server.isPending ? (
+          <ListSkeleton rows={3} />
+        ) : server.data?.server ? (
+          <ServerRows server={server.data.server} />
+        ) : (
+          <div className="px-6 py-4">
+            <Text size="small" className="text-ui-fg-subtle">
+              {t("partner.dedicated.server.loadFailed")}
+            </Text>
+          </div>
+        )}
         <Row
           testId="dedicated-session"
           label={t("partner.dedicated.server.session")}
@@ -237,6 +234,13 @@ export const SettingsDedicated = () => {
           }
         />
       </Container>
+      {server.isPending ? (
+        <Container className="p-0">
+          <ListSkeleton rows={6} />
+        </Container>
+      ) : server.data?.checklist.length ? (
+        <ServerChecklist items={server.data.checklist} />
+      ) : null}
       <Container className="divide-y p-0" data-testid="dedicated-providers">
         <div className="px-6 py-4">
           <Heading level="h2">{t("partner.dedicated.providers.heading")}</Heading>

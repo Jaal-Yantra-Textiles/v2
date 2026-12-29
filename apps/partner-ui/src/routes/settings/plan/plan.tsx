@@ -14,6 +14,7 @@ import { useSearchParams } from "react-router-dom"
 import { SingleColumnPage } from "../../../components/layout/pages"
 import { Skeleton } from "../../../components/common/skeleton"
 import { MonthlyBills } from "./components/monthly-bills"
+import { ShopServerRow } from "./components/shop-server-row"
 import {
   usePartnerSubscription,
   useSubscribeToPlan,
@@ -295,6 +296,7 @@ export const SettingsPlan = () => {
             </Text>
           )}
         </div>
+        <ShopServerRow />
       </Container>
 
       {/* Plan cards */}

@@ -3034,6 +3034,23 @@
       "updated_at"
     ]
   },
+  "LinkServer (modules/jyt_link/models/link-server.ts)": {
+    "file": "modules/jyt_link/models/link-server.ts",
+    "fields": [
+      "built_at",
+      "commit",
+      "created_at",
+      "deleted_at",
+      "id",
+      "last_calls",
+      "link_version",
+      "maker_products",
+      "partner_id",
+      "reported_at",
+      "sync",
+      "updated_at"
+    ]
+  },
   "LinkShipment (modules/jyt_link/models/link-shipment.ts)": {
     "file": "modules/jyt_link/models/link-shipment.ts",
     "fields": [

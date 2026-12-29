@@ -675,6 +675,8 @@ import { ADMIN_CORE_ORDER_WRITE_ROUTES, refuseWorkOrder } from "../lib/work-orde
 import { middlewaresForThisInstance, storeInstanceRouteGuard } from "../lib/instance-profile"
 import { partnerAdminApiProxy } from "../lib/instance-admin-pass-through"
 import { requireJytLink, requireSignedLinkBody } from "../lib/jyt-link"
+import { noteLinkCall } from "../lib/jyt-link-server"
+import { LinkServerReportSchema } from "./link/server/validators"
 import {
   LinkProductionAcceptSchema,
   LinkProductionCheckSchema,
@@ -1355,7 +1357,7 @@ export default defineMiddlewares({
     // it runs ahead of auth. A no-op on JYT itself.
     { matcher: "/partners*", middlewares: [storeInstanceRouteGuard] },
     { matcher: "/admin*", middlewares: [storeInstanceRouteGuard] },
-    // #3063 experiment: a dedicated instance's partner reaches the admin API here.
+    // #3063: a dedicated instance's partner reaches the admin API here.
     { matcher: "/partners/admin-api*", middlewares: [partnerAdminApiProxy] },
     /**
      * #343 the JYT link: a partner's dedicated instance calls JYT server to
@@ -1363,7 +1365,14 @@ export default defineMiddlewares({
      * nor the admin session applies; the bearer link token is the credential
      * and the partner comes from it, never from the body. 404 on an instance.
      */
-    { matcher: "/link*", middlewares: [requireJytLink] },
+    { matcher: "/link*", middlewares: [requireJytLink, noteLinkCall] },
+    // The version a store says it runs decides what its partner is told, so
+    // the token is bound to the body.
+    {
+      matcher: "/link/server",
+      method: "POST",
+      middlewares: [requireSignedLinkBody, validateAndTransformBody(wrapSchema(LinkServerReportSchema))],
+    },
     {
       matcher: "/link/shipping/rates",
       method: "POST",

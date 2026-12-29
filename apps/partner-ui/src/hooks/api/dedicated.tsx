@@ -47,3 +47,43 @@ export const useDedicatedStatus = (options: { enabled: boolean }) =>
     enabled: options.enabled,
     retry: false,
   })
+
+/**
+ * GET /partners/me/instance/status, answered by JYT (so it works while the
+ * server is down): is it answering, which version runs, does the shop use it,
+ * and what is still needed to make on JYT from it. No address, no key.
+ */
+export type CheckState = "ready" | "needs_you" | "needs_jyt" | "not_checked"
+export type ServerBuild = { commit: string; built_at: string | null }
+export type ServerCheck = {
+  key: string
+  state: CheckState
+  title: string
+  detail: string
+  at: string | null
+  action: { label: string; to: string } | null
+}
+export type ServerStatus =
+  | { plan: "shared"; server: null; checklist: [] }
+  | {
+      plan: "dedicated"
+      server: {
+        answering: boolean
+        checked_at: string
+        shop_on: "jyt" | "dedicated" | "both"
+        version: ServerBuild | null
+        latest: ServerBuild | null
+        update: "up_to_date" | "update_available" | "not_known"
+        last_heard_at: string | null
+      }
+      checklist: ServerCheck[]
+    }
+
+export const SERVER_STATUS_QUERY_KEY = ["partner-server-status"] as const
+
+export const useServerStatus = () =>
+  useQuery({
+    queryKey: SERVER_STATUS_QUERY_KEY,
+    queryFn: () => sdk.client.fetch<ServerStatus>("/partners/me/instance/status", { method: "GET" }),
+    retry: false,
+  })

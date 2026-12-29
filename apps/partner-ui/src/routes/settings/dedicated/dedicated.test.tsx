@@ -1,14 +1,17 @@
 import { renderToStaticMarkup } from "react-dom/server"
 import { TooltipProvider } from "@medusajs/ui"
 import { MemoryRouter } from "react-router-dom"
-import { afterEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import en from "../../../i18n/translations/en.json"
 
 const status = vi.fn()
 const enabledWith = vi.fn()
+const server = vi.fn()
 vi.mock("../../../hooks/api/dedicated", () => ({
   DEDICATED_STATUS_QUERY_KEY: ["partner-dedicated-status"],
+  SERVER_STATUS_QUERY_KEY: ["partner-server-status"],
+  useServerStatus: () => server(),
   useDedicatedStatus: (opts: { enabled: boolean }) => {
     enabledWith(opts.enabled)
     return opts.enabled ? status() : { data: undefined, isPending: true, isError: false }
@@ -58,6 +61,33 @@ const STATUS = {
   },
 }
 
+const SHARED = { plan: "shared", server: null, checklist: [] }
+const SERVER = {
+  answering: true,
+  checked_at: "2026-12-29T10:00:00.000Z",
+  shop_on: "jyt",
+  version: { commit: "abc1234", built_at: "2026-12-20T10:00:00.000Z" },
+  latest: { commit: "def5678", built_at: "2026-12-28T10:00:00.000Z" },
+  update: "update_available",
+  last_heard_at: "2026-12-29T09:55:00.000Z",
+}
+const CHECKS = [
+  { key: "link", state: "ready", title: "Server connected to JYT", detail: "Your server is talking to JYT.", at: "2026-12-29T09:55:00.000Z", action: null },
+  { key: "designs", state: "needs_you", title: "Designs on JYT", detail: "Add the first design you want made.", at: null, action: { label: "Open designs", to: "/designs" } },
+  { key: "couriers", state: "needs_jyt", title: "Couriers through JYT", detail: "The last courier booking did not go through.", at: "2026-12-29T08:00:00.000Z", action: null },
+  { key: "materials", state: "not_checked", title: "Materials", detail: "Agreed in each estimate.", at: null, action: null },
+]
+const answers = (over: Record<string, any> = {}, checklist: any[] = CHECKS) =>
+  server.mockReturnValue({
+    data: { plan: "dedicated", server: { ...SERVER, ...over }, checklist },
+    isPending: false,
+    isError: false,
+  })
+
+beforeEach(() => {
+  answers()
+  status.mockReturnValue({ data: undefined, isPending: false, isError: false })
+})
 afterEach(() => {
   __setInstanceState({ status: "none" })
   status.mockReset()
@@ -74,7 +104,9 @@ describe("Settings → Dedicated server (#343)", () => {
 
   it("without an instance: no server section, and the instance is never asked", () => {
     __setInstanceState({ status: "none" })
+    server.mockReturnValue({ data: SHARED, isPending: false, isError: false })
     const html = render()
+    expect(html).not.toContain('data-testid="dedicated-checklist"')
     expect(html).toContain("This account has no dedicated server")
     expect(html).not.toContain('data-testid="dedicated-server"')
     expect(html).not.toContain("Sign in to your server")
@@ -87,7 +119,8 @@ describe("Settings → Dedicated server (#343)", () => {
     const html = render()
     expect(html).not.toContain("MISSING:")
     expect(html).toContain('data-testid="dedicated-server"')
-    expect(html).toContain("https://sila-api.jaalyantra.com")
+    // The server's address is nobody's business on this screen.
+    expect(html).not.toContain("sila-api.jaalyantra.com")
     expect(html).toContain("Dedicated")
     expect(html).toContain("Signed in")
     expect(html).not.toContain("Sign in to your server")
@@ -149,5 +182,55 @@ describe("Settings → Dedicated server (#343)", () => {
     expect(html).not.toContain("MISSING:")
     expect(html).toContain("Your own Delhivery account. Prices and bookings use it.")
     expect(html).not.toContain("Booked through JYT")
+  })
+
+  it("a server that is there while the shop still opens on JYT reads: ready, not switched on", () => {
+    __setInstanceState({ status: "connected", api_url: "https://shop-api.example" })
+    const html = render()
+    expect(html).not.toContain("MISSING:")
+    expect(html).toContain("Answering")
+    expect(html).toContain("Ready, not switched on")
+    expect(html).not.toContain("On your server")
+    expect(html).toContain("Built Dec 20, 2026")
+    expect(html).toContain("Update available")
+  })
+
+  it("a server that does not answer: no version is guessed, and it is never called ready", () => {
+    __setInstanceState({ status: "unreachable", api_url: "https://shop-api.example" })
+    answers({ answering: false, version: null, update: "not_known" })
+    const html = render()
+    expect(html).not.toContain("MISSING:")
+    expect(html).toContain("Not answering")
+    expect(html).toContain("Not known")
+    expect(html).toContain("Not switched on")
+    expect(html).not.toContain("Ready, not switched on")
+    expect(html).not.toMatch(/Up to date|Update available|Built /)
+  })
+
+  it("the checklist: the four states, one fix link, when it last failed", () => {
+    __setInstanceState({ status: "connected", api_url: "https://shop-api.example" })
+    const html = render()
+    expect(html).toContain("1 of 4 ready")
+    for (const word of ["Ready", "Needs you", "Needs JYT", "Not checked"]) expect(html).toContain(`>${word}<`)
+    expect(html).toContain('href="/designs"')
+    expect(html.match(/Last: /g)).toHaveLength(1)
+  })
+
+  it("while it loads: skeletons, no words", () => {
+    __setInstanceState({ status: "connected", api_url: "https://shop-api.example" })
+    server.mockReturnValue({ data: undefined, isPending: true, isError: false })
+    const html = render()
+    expect(html.match(/data-testid="rows-skeleton"/g)).toHaveLength(2)
+    expect(html).not.toContain('data-testid="dedicated-version"')
+    expect(html).not.toContain('data-testid="dedicated-checklist"')
+    expect(html).not.toContain("Could not read")
+  })
+
+  it("JYT cannot be read: says so, shows no checklist", () => {
+    __setInstanceState({ status: "connected", api_url: "https://shop-api.example" })
+    server.mockReturnValue({ data: undefined, isPending: false, isError: true })
+    const html = render()
+    expect(html).toContain("Could not read your server")
+    expect(html).not.toContain('data-testid="dedicated-checklist"')
   })
 })
