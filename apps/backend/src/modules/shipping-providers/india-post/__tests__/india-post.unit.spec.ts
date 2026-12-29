@@ -24,7 +24,7 @@ import {
   validateArticle,
   volumetricWeightGrams,
 } from "../client"
-import { indiaPostTracking } from "../tracking"
+import { indiaPostPush, indiaPostTracking } from "../tracking"
 import { shipmentStatusFromTracking } from "../../../../workflows/inventory_orders/lib/shipment-tracking"
 import { deriveFulfillmentState } from "../../../../workflows/orders/shiprocket-attach-awb"
 
@@ -460,5 +460,49 @@ describe("tracking words", () => {
     expect(words.map((w) => deriveFulfillmentState(undefined, w))).toEqual([
       "pending", "shipped", "shipped", "shipped", "delivered", "pending",
     ])
+  })
+})
+
+describe("a pushed event", () => {
+  const push = (event_description: string, more = {}) =>
+    indiaPostPush({ article_number: "ET214330016IN", event_description, receiver_name: "Asha Example", tariff: 106.2, ...more })
+  const said = (text: string, more = {}) => push(text, more)!.tracking.current_status
+
+  it.each([
+    ["Item Booked", "Picked up"],
+    ["Bag Close", "In transit"],
+    ["Item Dispatched", "In transit"],
+    ["Out for Delivery", "Out for delivery"],
+    ["Item Returned", "RTO"],
+    ["Pickup Request Raised", "Pickup scheduled"],
+    ["To be delivered", "Update received"],
+    ["", "Update received"],
+  ])("%s", (text, status) => {
+    expect(said(text)).toBe(status)
+    expect(push(text)!.confirm).toBe(false)
+  })
+
+  it("falls back to the code, and only asks for confirmation of a delivery", () => {
+    expect(said("", { event_code: "BAG_CLOSE" })).toBe("In transit")
+    expect(push("Item Delivered(Addressee)")!.confirm).toBe(true)
+    expect(push("Item Delivered", { non_delivery_reason: "Door locked" })).toMatchObject({
+      confirm: false,
+      tracking: { current_status: "Not delivered" },
+    })
+  })
+
+  it("what moves nothing is read as nothing by both syncs", () => {
+    for (const text of [said("To be delivered"), said("Item Delivered", { non_delivery_reason: "x" })]) {
+      expect(shipmentStatusFromTracking({ current_status: text })).toBeNull()
+      expect(deriveFulfillmentState(undefined, text)).toBe("pending")
+    }
+  })
+
+  it("is about an India Post article or about nothing, and names nobody", () => {
+    for (const article_number of [undefined, "", "1234567890", "ET214330016US", "ET214330016IN' or 1=1"]) {
+      expect(indiaPostPush({ article_number })).toBeNull()
+    }
+    expect(indiaPostPush(null)).toBeNull()
+    expect((push("Bag Close")!.tracking as any).raw).toEqual({ article_number: "ET214330016IN", event_description: "Bag Close" })
   })
 })

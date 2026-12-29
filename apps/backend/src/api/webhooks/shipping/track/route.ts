@@ -2,6 +2,8 @@ import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 
 import { normalizeDelhiveryWebhook } from "../../../../modules/shipping-providers/delhivery/client"
+import { indiaPostPush } from "../../../../modules/shipping-providers/india-post/tracking"
+import { pollIndiaPostTracking } from "../../../../lib/india-post/follow-parcels"
 import { normalizeShiprocketWebhook } from "../../../../modules/shipping-providers/shiprocket/client"
 import { syncInventoryShipmentTrackingWorkflow } from "../../../../workflows/inventory_orders/sync-inventory-shipment-tracking"
 import { syncOrderShipmentTrackingWorkflow } from "../../../../workflows/orders/sync-order-shipment-tracking"
@@ -20,6 +22,7 @@ import { describePushBody, pushPayloads } from "./push-body"
  * in the dashboard. Gate: set `SHIPPING_WEBHOOK_SECRET` and configure the
  * header `x-webhook-token: <secret>` (or `x-api-key`, or `?token=` on the URL).
  * When the env is unset the gate is open (dev only) and a warning is logged.
+ * India Post (`?carrier=india_post&token=…`) has its own INDIA_POST_WEBHOOK_TOKEN.
  *
  * Contract with Shiprocket: always answer 200 fast (they retry/flag non-200),
  * so the payload is acked first and processed async. Pushes for AWBs we don't
@@ -29,14 +32,18 @@ import { describePushBody, pushPayloads } from "./push-body"
 export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
   const logger: any = req.scope.resolve(ContainerRegistrationKeys.LOGGER)
 
-  const secret = process.env.SHIPPING_WEBHOOK_SECRET
-  if (secret) {
+  const carrier = String((req.query?.carrier as string) || "shiprocket")
+  // India Post has a token of its own: theirs opens nothing else, and without
+  // one their gate stays shut.
+  const isIndiaPost = carrier === "india_post"
+  const secret = isIndiaPost ? process.env.INDIA_POST_WEBHOOK_TOKEN : process.env.SHIPPING_WEBHOOK_SECRET
+  if (secret || isIndiaPost) {
     const provided =
       (req.query?.token as string) ||
       (req.headers["x-webhook-token"] as string) ||
       (req.headers["x-api-key"] as string) ||
       ""
-    if (provided !== secret) {
+    if (!secret || provided !== secret) {
       logger.warn("[Shipping Webhook] Rejected — bad or missing token")
       return res.status(401).send("Unauthorized")
     }
@@ -44,7 +51,6 @@ export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
     logger.warn("[Shipping Webhook] SHIPPING_WEBHOOK_SECRET not set — gate is open")
   }
 
-  const carrier = String((req.query?.carrier as string) || "shiprocket")
   const contentType = String(req.headers["content-type"] || "")
   // A content type none of Medusa's parsers claim (octet-stream, none at all)
   // leaves the stream unread — read it here, before the ack ends the request.
@@ -106,6 +112,9 @@ async function processTrackingPushes(
 
   // Unknown carriers are logged, not 4xx'd (the ack already went out, and a
   // misconfigured query param shouldn't make the carrier retry-storm us).
+  if (carrier === "india_post") {
+    return processIndiaPostPushes(scope, pushPayloads(body, rawBody))
+  }
   const normalizer = NORMALIZERS[carrier]
   if (!normalizer) {
     logger.warn(`[Shipping Webhook] No normalizer for carrier "${carrier}" — push ignored`)
@@ -133,7 +142,33 @@ async function processTrackingPushes(
   }
 }
 
-async function processTrackingPush(scope: any, tracking: any): Promise<void> {
+/**
+ * India Post. Movement is applied from the push. A delivery is confirmed with
+ * their tracking first, and when that has no answer yet the hourly poll
+ * (`jobs/poll-india-post-tracking`) brings it.
+ */
+async function processIndiaPostPushes(scope: any, payloads: any[]): Promise<void> {
+  const logger: any = scope.resolve(ContainerRegistrationKeys.LOGGER)
+  const pushes = payloads.map(indiaPostPush)
+  // Their payload names the receiver, so an unread one is counted, not quoted.
+  const unread = pushes.length ? pushes.filter((p) => !p).length : 1
+  if (unread) logger.warn(`[Shipping Webhook] india_post: ${unread} push(es) without an article number, ignored`)
+  for (const push of pushes) {
+    if (!push) continue
+    try {
+      if (push.confirm) await pollIndiaPostTracking(scope, { only: push.tracking.awb })
+      else await processTrackingPush(scope, push.tracking, { notify_customer: true })
+    } catch (error) {
+      logger.error(`[Shipping Webhook] Failed to process AWB ${push.tracking.awb}:`, error as Error)
+    }
+  }
+}
+
+async function processTrackingPush(
+  scope: any,
+  tracking: any,
+  options: { notify_customer?: boolean } = {}
+): Promise<void> {
   const logger: any = scope.resolve(ContainerRegistrationKeys.LOGGER)
   const body = tracking.raw
 
@@ -157,7 +192,7 @@ async function processTrackingPush(scope: any, tracking: any): Promise<void> {
   // account-level webhook carries both; core shipments store the AWB on a
   // fulfillment_label (domestic + international alike).
   const { result: orderResult } = await syncOrderShipmentTrackingWorkflow(scope).run({
-    input: { tracking: { ...tracking, raw: body } },
+    input: { tracking: { ...tracking, raw: body }, ...options },
   })
 
   if (!orderResult.matched) {

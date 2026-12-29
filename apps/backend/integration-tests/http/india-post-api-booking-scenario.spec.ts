@@ -11,7 +11,7 @@ import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 import { startCourierBooking } from "../../src/lib/courier-booking/book"
 import { takeIndiaPostNumber } from "../../src/lib/courier-booking/numbers"
 import { forgetIndiaPostQuotes } from "../../src/lib/india-post/quote"
-import { pollIndiaPostTracking } from "../../src/jobs/poll-india-post-tracking"
+import { pollIndiaPostTracking } from "../../src/lib/india-post/follow-parcels"
 import { createAdminUser, getAuthHeaders } from "../helpers/create-admin-user"
 import { startFakeIndiaPostBot } from "../helpers/fake-india-post-bot"
 import { startFakeIndiaPostRelay } from "../helpers/fake-india-post-relay"
@@ -322,5 +322,73 @@ setupSharedTestSuite(() => {
     await poll()
     const last = relay.calls.filter((c) => c.path.includes("tracking")).at(-1)!
     expect(relay.count("tracking") === calls || !last.body.bulk.includes(awb)).toBe(true)
+  })
+
+  it("India Post's own pushes move a parcel, and a delivery only counts once their tracking agrees", async () => {
+    env({ INDIA_POST_WEBHOOK_TOKEN: "ip-token", SHIPPING_WEBHOOK_SECRET: "couriers-token" })
+    const who = await partner("push")
+    const b = await asked(who)
+    await approve(b.id)
+    const awb = (await done(b.shipmentId, "confirmed")).article_number!
+    const shipment = async () =>
+      (await sql(`select status, metadata from inventory_shipment where id = ?`, [b.shipmentId]))[0]
+    const push = (body: any, qs = "carrier=india_post&token=ip-token", headers = {}) =>
+      fail(api.post(`/webhooks/shipping/track?${qs}`, body, { headers }))
+    const event = (event_code: string, event_description: string, more = {}) => ({
+      article_number: awb, article_type: "BUSINESS_PARCEL", event_date: "2027-01-05", event_time: "08:37:52",
+      event_office_name: "EXAMPLE SO", event_code, event_description, non_delivery_reason: "",
+      receiver_name: "Asha Example", tariff: 241, ...more,
+    })
+    const until = async (ok: (s: any) => boolean) => {
+      for (let i = 0; i < 60; i++) {
+        const s = await shipment()
+        if (ok(s)) return s
+        await new Promise((r) => setTimeout(r, 200))
+      }
+      throw new Error(`still ${JSON.stringify(await shipment())}`)
+    }
+    const says = (word: string) => (s: any) => s.metadata?.tracking_events?.at(-1)?.status === word
+
+    // The wrong door: no token, the other couriers' token, and their door with India Post's.
+    for (const qs of ["carrier=india_post", "carrier=india_post&token=couriers-token", "carrier=delhivery&token=ip-token"]) {
+      expect((await push(event("BAG_CLOSE", "Bag Close"), qs)).status).toBe(401)
+    }
+    delete process.env.INDIA_POST_WEBHOOK_TOKEN
+    expect((await push(event("BAG_CLOSE", "Bag Close"), "carrier=india_post&token=")).status).toBe(401)
+    env({ INDIA_POST_WEBHOOK_TOKEN: "ip-token" })
+    expect((await shipment()).status).toBe("created")
+
+    // As JSON, and as text the way another courier once sent it. Nobody's name is kept.
+    expect((await push(event("ITEM_BOOK", "Item Booked"))).status).toBe(200)
+    await until((s) => s.status === "picked_up")
+    await push(JSON.stringify(event("BAG_CLOSE", "Bag Close")), undefined, { "content-type": "text/plain" })
+    const moving = await until((s) => s.status === "in_transit")
+    expect(JSON.stringify(moving.metadata)).not.toContain("Asha")
+
+    // Not a delivery: a failed attempt, and words we don't know.
+    await push(event("ITEM_DELIVERY", "Item Delivered", { non_delivery_reason: "Door locked" }))
+    expect((await until(says("Not delivered"))).status).toBe("in_transit")
+    await push(event("X", "To be delivered"))
+    expect((await until(says("Update received"))).status).toBe("in_transit")
+
+    // "Delivered" while their tracking says otherwise moves nothing.
+    relay.tracking = { [awb]: [{ event: "Item Booked", at: "2027-01-05T10:00:00Z" }] }
+    const asks = relay.count("tracking")
+    await push(event("ITEM_DELIVERY", "Item Delivered"))
+    for (let i = 0; i < 60 && relay.count("tracking") === asks; i++) await new Promise((r) => setTimeout(r, 200))
+    expect(relay.count("tracking")).toBe(asks + 1)
+    expect(relay.calls.filter((c) => c.path.includes("tracking")).at(-1)!.body.bulk).toEqual([awb])
+    await new Promise((r) => setTimeout(r, 1000))
+    expect((await shipment()).status).toBe("in_transit")
+
+    relay.tracking[awb].unshift({ event: "Item Delivered", at: "2027-01-07T10:00:00Z" })
+    await push(event("ITEM_DELIVERY", "Item Delivered"))
+    await until((s) => s.status === "delivered")
+    // A late scan does not bring it back, and an unknown number is simply answered.
+    await push(event("BAG_CLOSE", "Bag Close"))
+    expect((await push(event("BAG_CLOSE", "Bag Close", { article_number: "ZZ999999999IN" }))).status).toBe(200)
+    await until(says("In transit"))
+    expect((await shipment()).status).toBe("delivered")
+    delete process.env.SHIPPING_WEBHOOK_SECRET
   })
 })
