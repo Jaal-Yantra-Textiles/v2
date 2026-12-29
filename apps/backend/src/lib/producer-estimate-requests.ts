@@ -9,7 +9,7 @@ import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 import { DESIGN_INQUIRY_MODULE } from "../modules/design_inquiry"
 import { estimateState } from "../modules/design_inquiry/lib/estimate"
 import { ORDER_INVENTORY_MODULE } from "../modules/inventory_orders"
-import { billPaidSoFar, billWaivedSoFar, nextBillStep } from "../modules/inventory_orders/lib/purchase-bill"
+import { billEffectiveTotal, billPaidSoFar, billWaivedSoFar, nextBillStep } from "../modules/inventory_orders/lib/purchase-bill"
 import { MAX_REWORK_TRIES, balanceHeldForQualityCheck, estimateJobState, reworkCount } from "../modules/inventory_orders/lib/purchase-bill-job"
 
 const n = (v: unknown) => (v === null || v === undefined ? null : Number(v))
@@ -75,6 +75,8 @@ export async function listEstimateRequests(scope: any, designId: string, produce
         /** Where the job stands (#2732): `job_status` stays `sent` after the check passes. */
         job_state: estimateJobState(job),
         total: Number(bill.total),
+        /** The total less what came off (a cancelled purchase, a credit): what is owed in all now. */
+        owed_total: billEffectiveTotal(bill, bill.adjustments ?? []),
         paid: billPaidSoFar(payments),
         waived: billWaivedSoFar(payments),
         payment_mode: bill.payment_mode,

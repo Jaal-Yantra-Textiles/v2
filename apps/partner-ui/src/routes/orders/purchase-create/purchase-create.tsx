@@ -187,7 +187,7 @@ const PurchaseForm = () => {
             <>
               <div className="flex flex-col gap-3 md:flex-row md:items-center">
                 <div className="relative flex-1">
-                  <MagnifyingGlass className="text-ui-fg-muted absolute left-2 top-1/2 -translate-y-1/2" />
+                  <MagnifyingGlass className="text-ui-fg-muted absolute left-2 top-1/2 z-10 -translate-y-1/2" />
                   <Input
                     size="small"
                     className="pl-8"
@@ -217,12 +217,12 @@ const PurchaseForm = () => {
               <JytMaterialsSection />
 
               {supplierId ? (
-                <div className="bg-ui-bg-subtle flex items-center justify-between rounded-lg px-4 py-2">
+                <div className="bg-ui-bg-subtle flex items-center justify-between gap-x-4 rounded-lg px-4 py-2">
                   <Text size="small">
                     Buying from <span className="font-medium">{supplierName}</span>. One seller per purchase:
                     make another purchase for a different seller.
                   </Text>
-                  <Button size="small" variant="transparent" onClick={changeSeller}>
+                  <Button size="small" variant="transparent" className="shrink-0" onClick={changeSeller}>
                     Change seller
                   </Button>
                 </div>
@@ -294,7 +294,7 @@ const PurchaseForm = () => {
               ? `${chosen.length} material${chosen.length > 1 ? "s" : ""} from ${supplierName}. You pay through JYT; the supplier is paid after we check the quality.`
               : "Add materials from one seller."}
           </Text>
-          <div className="flex items-center gap-x-3">
+          <div className="ml-auto flex items-center gap-x-3">
             <Text size="small" weight="plus">{formatMoney(total, "inr")}</Text>
             <RouteFocusModal.Close asChild>
               <Button size="small" variant="secondary">Cancel</Button>
