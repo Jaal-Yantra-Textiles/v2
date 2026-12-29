@@ -273,7 +273,17 @@
         "webStore": "Magazin online",
         "content": "Conținut",
         "theme": "Temă",
-        "analytics": "Analitice"
+        "analytics": "Analitice",
+        "stockAndBuying": "Stoc și achiziții",
+        "buyHandwoven": "Cumpără material țesut manual",
+        "findDropshipMakers": "Găsește meșteri cu livrare directă",
+        "madeByYou": "Făcut de tine",
+        "media": "Media",
+        "allMedia": "Toate fișierele media",
+        "allCustomers": "Toți clienții",
+        "coupons": "Cupoane",
+        "storeCredit": "Credit în magazin",
+        "quotesAndRequests": "Oferte și cereri"
       },
       "settings": {
         "header": "Setări",

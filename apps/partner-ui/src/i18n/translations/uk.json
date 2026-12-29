@@ -273,7 +273,17 @@
         "webStore": "Веб-магазин",
         "content": "Контент",
         "theme": "Тема",
-        "analytics": "Аналітика"
+        "analytics": "Аналітика",
+        "stockAndBuying": "Запаси та закупівлі",
+        "buyHandwoven": "Купити тканину ручної роботи",
+        "findDropshipMakers": "Знайти майстрів із прямою доставкою",
+        "madeByYou": "Зроблено вами",
+        "media": "Медіа",
+        "allMedia": "Усі медіафайли",
+        "allCustomers": "Усі клієнти",
+        "coupons": "Купони",
+        "storeCredit": "Кредит магазину",
+        "quotesAndRequests": "Розрахунки та запити"
       },
       "settings": {
         "header": "Налаштування",

@@ -273,7 +273,17 @@
         "webStore": "웹스토어",
         "content": "콘텐츠",
         "theme": "테마",
-        "analytics": "분석"
+        "analytics": "분석",
+        "stockAndBuying": "재고 및 구매",
+        "buyHandwoven": "수직 원단 구매",
+        "findDropshipMakers": "직배송 제작자 찾기",
+        "madeByYou": "내가 만든 상품",
+        "media": "미디어",
+        "allMedia": "전체 미디어",
+        "allCustomers": "전체 고객",
+        "coupons": "쿠폰",
+        "storeCredit": "스토어 크레딧",
+        "quotesAndRequests": "견적 및 요청"
       },
       "settings": {
         "header": "설정",

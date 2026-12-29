@@ -273,7 +273,17 @@
         "webStore": "Webový obchod",
         "content": "Obsah",
         "theme": "Motiv",
-        "analytics": "Analýzy"
+        "analytics": "Analýzy",
+        "stockAndBuying": "Sklad a nákup",
+        "buyHandwoven": "Koupit ručně tkaný materiál",
+        "findDropshipMakers": "Najít výrobce s přímým odesláním",
+        "madeByYou": "Vyrobeno vámi",
+        "media": "Média",
+        "allMedia": "Všechna média",
+        "allCustomers": "Všichni zákazníci",
+        "coupons": "Kupóny",
+        "storeCredit": "Kredit obchodu",
+        "quotesAndRequests": "Nabídky a poptávky"
       },
       "settings": {
         "header": "Nastavení",

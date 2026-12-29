@@ -41,6 +41,12 @@ describe("which backend answers a partner call (#343)", () => {
       "/partners/me/instance",
       "/partners/notifications",
       "/partners/uploads",
+      // The media library: files, folders, the upload itself, shared folders.
+      "/partners/media",
+      "/partners/media/media_1/attach",
+      "/partners/media-folders/fold_1",
+      "/partners/medias/uploads/initiate",
+      "/partners/shared-folders",
       "/partners/01ABC/payment-methods",
       "/partners/some-new-route",
       "/auth/partner/emailpass",

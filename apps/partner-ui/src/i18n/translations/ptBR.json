@@ -273,7 +273,17 @@
         "webStore": "Loja Virtual",
         "content": "Conteúdo",
         "theme": "Tema",
-        "analytics": "Análises"
+        "analytics": "Análises",
+        "stockAndBuying": "Estoque e compras",
+        "buyHandwoven": "Comprar tecido feito à mão",
+        "findDropshipMakers": "Encontrar artesãos com envio direto",
+        "madeByYou": "Feito por você",
+        "media": "Mídia",
+        "allMedia": "Toda a mídia",
+        "allCustomers": "Todos os clientes",
+        "coupons": "Cupons",
+        "storeCredit": "Crédito da loja",
+        "quotesAndRequests": "Orçamentos e pedidos de compra"
       },
       "settings": {
         "header": "Configurações",

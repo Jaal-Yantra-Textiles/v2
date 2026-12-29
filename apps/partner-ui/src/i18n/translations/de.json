@@ -273,7 +273,17 @@
         "webStore": "WebStore",
         "content": "Inhalt",
         "theme": "Theme",
-        "analytics": "Analysen"
+        "analytics": "Analysen",
+        "stockAndBuying": "Bestand & Einkauf",
+        "buyHandwoven": "Handgewebtes Material kaufen",
+        "findDropshipMakers": "Hersteller mit Direktversand finden",
+        "madeByYou": "Von Ihnen hergestellt",
+        "media": "Medien",
+        "allMedia": "Alle Medien",
+        "allCustomers": "Alle Kunden",
+        "coupons": "Gutscheine",
+        "storeCredit": "Shop-Guthaben",
+        "quotesAndRequests": "Angebote & Anfragen"
       },
       "settings": {
         "header": "Einstellungen",
