@@ -17,7 +17,7 @@ import {
   useTestPartnerEmailTemplate,
   type PartnerEmailDetail,
 } from "../../../../hooks/api/partner-email-templates"
-import { previewDocument } from "./preview-document"
+import { PreviewFrame, type PreviewWidth } from "./preview-frame"
 
 /**
  * One email of the shop, whole: a large preview as buyers see it, beside its
@@ -41,15 +41,13 @@ function useDebounced<T>(value: T, ms = 600): T {
   return v
 }
 
-type Width = "desktop" | "phone"
-
 const Preview = ({ templateKey, subject, html }: { templateKey: string; subject: string; html: string }) => {
   const { mutateAsync } = usePreviewPartnerEmailTemplate(templateKey)
   const draftSubject = useDebounced(subject)
   const draftHtml = useDebounced(html)
   const [shown, setShown] = useState<{ subject: string; html: string } | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
-  const [width, setWidth] = useState<Width>(() =>
+  const [width, setWidth] = useState<PreviewWidth>(() =>
     typeof window !== "undefined" && window.innerWidth < 640 ? "phone" : "desktop"
   )
 
@@ -79,7 +77,7 @@ const Preview = ({ templateKey, subject, html }: { templateKey: string; subject:
         <Text size="small" weight="plus" className="truncate">
           {shown?.subject ?? "Preview"}
         </Text>
-        <Tabs value={width} onValueChange={(v) => setWidth(v as Width)}>
+        <Tabs value={width} onValueChange={(v) => setWidth(v as PreviewWidth)}>
           <Tabs.List aria-label="Preview width">
             <Tabs.Trigger value="desktop">Desktop</Tabs.Trigger>
             <Tabs.Trigger value="phone">Phone</Tabs.Trigger>
@@ -93,14 +91,7 @@ const Preview = ({ templateKey, subject, html }: { templateKey: string; subject:
       ) : null}
       <div className="flex min-h-0 flex-1 overflow-x-auto">
         {shown ? (
-          <iframe
-            title="Email preview"
-            sandbox=""
-            referrerPolicy="no-referrer"
-            srcDoc={previewDocument(shown.html)}
-            className="shadow-elevation-card-rest mx-auto h-full shrink-0 rounded-lg bg-white"
-            style={width === "phone" ? { width: 375, maxWidth: "100%" } : { width: "100%", minWidth: 640 }}
-          />
+          <PreviewFrame html={shown.html} width={width} />
         ) : problem ? null : (
           <Skeleton className="h-full w-full rounded-lg" />
         )}

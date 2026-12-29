@@ -12,6 +12,7 @@ vi.mock("../../../components/layout/pages", () => ({
 }))
 
 import { previewDocument } from "./email-edit/preview-document"
+import { PreviewFrame } from "./email-edit/preview-frame"
 import { SettingsEmails } from "./emails"
 
 const render = () =>
@@ -61,5 +62,22 @@ describe("the preview frame", () => {
       // The first <base> wins, so ours has to be it.
       expect(doc.indexOf('<base target="_blank">')).toBe(doc.indexOf("<base"))
     }
+  })
+
+  it("gives the email no permissions at all", () => {
+    for (const width of ["desktop", "phone"] as const) {
+      const html = renderToStaticMarkup(<PreviewFrame html="<p>Hi</p>" width={width} />)
+      expect(html.match(/ sandbox="[^"]*"/g)).toEqual([' sandbox=""'])
+      expect(html).toMatch(/ referrerPolicy="no-referrer"/i)
+      expect(html).not.toMatch(/ src="/)
+    }
+  })
+
+  it("loads only https pictures and the email's own styles, and tells nobody where it is shown", () => {
+    const doc = previewDocument("<p>Hi</p>")
+    const rules = /Content-Security-Policy" content="([^"]*)"/.exec(doc)![1].split(";").map((r) => r.trim())
+    expect(rules).toEqual(["default-src 'none'", "img-src https: data:", "style-src 'unsafe-inline'", "form-action 'none'"])
+    expect(doc.indexOf('<meta name="referrer" content="no-referrer">')).toBeGreaterThan(-1)
+    expect(doc.indexOf('<meta name="referrer"')).toBeLessThan(doc.indexOf("Hi"))
   })
 })
