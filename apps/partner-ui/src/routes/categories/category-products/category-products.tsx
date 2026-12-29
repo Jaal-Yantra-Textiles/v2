@@ -1,4 +1,5 @@
 import { useParams } from "react-router-dom"
+import { FocusModalSkeleton } from "../../../components/common/skeleton"
 import { RouteFocusModal } from "../../../components/modals"
 import { useProductCategory } from "../../../hooks/api/categories"
 import { EditCategoryProductsForm } from "./components/edit-category-products-form"
@@ -19,6 +20,7 @@ export const CategoryProducts = () => {
 
   return (
     <RouteFocusModal>
+      {(isPending || isFetching) && <FocusModalSkeleton body="table" />}
       {ready && (
         <EditCategoryProductsForm
           categoryId={product_category.id}

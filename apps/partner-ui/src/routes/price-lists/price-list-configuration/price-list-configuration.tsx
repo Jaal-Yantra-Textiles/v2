@@ -1,6 +1,7 @@
 import { Heading } from "@medusajs/ui"
 import { useTranslation } from "react-i18next"
 import { useParams } from "react-router-dom"
+import { FormSkeleton } from "../../../components/common/skeleton"
 import { RouteDrawer } from "../../../components/modals"
 import { useCustomerGroups } from "../../../hooks/api/customer-groups"
 import { usePriceList } from "../../../hooks/api/price-lists"
@@ -57,6 +58,7 @@ export const PriceListConfiguration = () => {
           <Heading>{t("priceLists.configuration.edit.header")}</Heading>
         </RouteDrawer.Title>
       </RouteDrawer.Header>
+      {(isPending || !isCustomerGroupsReady) && <FormSkeleton />}
       {ready && (
         <PriceListConfigurationForm
           priceList={price_list}

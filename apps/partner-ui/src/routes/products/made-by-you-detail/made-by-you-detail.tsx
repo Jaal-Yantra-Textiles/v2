@@ -3,7 +3,10 @@ import { Button, Container, Heading, IconButton, Input, Label, Select, Text, Tex
 import { useEffect, useRef, useState } from "react"
 import { Link, useParams } from "react-router-dom"
 
-import { TwoColumnPageSkeleton } from "../../../components/common/skeleton"
+import {
+  ListSkeleton,
+  TwoColumnPageSkeleton,
+} from "../../../components/common/skeleton"
 import { TwoColumnPage } from "../../../components/layout/pages"
 import { useExtension } from "../../../providers/extension-provider"
 import {
@@ -244,9 +247,7 @@ const PeopleSection = ({ productId }: { productId: string }) => {
         <Text size="small" className="text-ui-fg-subtle">Credit the artisans from your team.</Text>
       </div>
       {isLoading ? (
-        <div className="px-6 py-4">
-          <Text size="small" className="text-ui-fg-subtle">Loading…</Text>
-        </div>
+        <ListSkeleton rows={2} className="px-6 py-3" />
       ) : !people.length ? (
         <div className="px-6 py-4">
           <Text size="small" className="text-ui-fg-muted">Nobody credited yet.</Text>

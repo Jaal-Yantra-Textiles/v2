@@ -1,4 +1,5 @@
 import { useTranslation } from "react-i18next"
+import { FocusModalSkeleton } from "../../../components/common/skeleton"
 import { RouteFocusModal } from "../../../components/modals"
 import { useRegions } from "../../../hooks/api"
 import { usePricePreferences } from "../../../hooks/api/price-preferences"
@@ -77,6 +78,10 @@ export const ProductCreate = () => {
       <RouteFocusModal.Description asChild>
         <span className="sr-only">{t("products.create.description")}</span>
       </RouteFocusModal.Description>
+      {(isStorePending ||
+        isRegionsPending ||
+        isPricePreferencesPending ||
+        (!!store?.default_sales_channel_id && isSalesChannelPending)) && <FocusModalSkeleton />}
       {ready && (
         <ProductCreateForm
           defaultChannel={sales_channel}

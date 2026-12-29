@@ -2,7 +2,7 @@ import { Heading, Text } from "@medusajs/ui"
 import { useTranslation } from "react-i18next"
 import { useLoaderData, useParams, useSearchParams } from "react-router-dom"
 import { RouteDrawer } from "../../../components/modals"
-import { Skeleton } from "../../../components/common/skeleton"
+import { FormSkeleton } from "../../../components/common/skeleton"
 import { useProduct, useProductVariant } from "../../../hooks/api/products"
 import { ProductEditVariantForm } from "./components/product-edit-variant-form"
 import { editProductVariantLoader } from "./loader"
@@ -62,16 +62,7 @@ export const ProductVariantEdit = () => {
           </Text>
         </div>
       )}
-      {!ready && !isError && !isProductError && (
-        <div className="p-6 space-y-4">
-          {Array.from({ length: 5 }).map((_, i) => (
-            <div key={i} className="space-y-1.5">
-              <Skeleton className="h-3 w-20" />
-              <Skeleton className="h-9 w-full rounded-md" />
-            </div>
-          ))}
-        </div>
-      )}
+      {!ready && !isError && !isProductError && <FormSkeleton fields={5} />}
       {ready && <ProductEditVariantForm variant={variant} product={product} />}
     </RouteDrawer>
   )

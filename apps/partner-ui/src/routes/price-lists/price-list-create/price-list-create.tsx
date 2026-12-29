@@ -1,3 +1,4 @@
+import { FocusModalSkeleton } from "../../../components/common/skeleton"
 import { RouteFocusModal } from "../../../components/modals"
 import { usePriceListCurrencyData } from "../common/hooks/use-price-list-currency-data"
 import { PriceListCreateForm } from "./components/price-list-create-form"
@@ -8,6 +9,7 @@ export const PriceListCreate = () => {
 
   return (
     <RouteFocusModal>
+      {!isReady && <FocusModalSkeleton />}
       {isReady && (
         <PriceListCreateForm
           regions={regions}

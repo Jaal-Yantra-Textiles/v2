@@ -1,6 +1,7 @@
 import { Badge, Container, Heading, Text } from "@medusajs/ui"
 import { Link } from "react-router-dom"
 
+import { ListSkeleton } from "../../../components/common/skeleton"
 import { SingleColumnPage } from "../../../components/layout/pages"
 import { useExtension } from "../../../providers/extension-provider"
 import { MakerProduct, useMakerProducts } from "../../../hooks/api/maker-products"
@@ -30,9 +31,7 @@ export const MadeByYouList = () => {
           </Text>
         </div>
         {isPending ? (
-          <div className="px-6 py-4">
-            <Text size="small" className="text-ui-fg-subtle">Loading…</Text>
-          </div>
+          <ListSkeleton rows={4} thumbnail />
         ) : !products.length ? (
           <div className="px-6 py-4">
             <Text size="small" className="text-ui-fg-subtle">No other seller lists your products yet.</Text>

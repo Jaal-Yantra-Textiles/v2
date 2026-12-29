@@ -1,4 +1,5 @@
 import { useParams } from "react-router-dom"
+import { FocusModalSkeleton } from "../../../components/common/skeleton"
 import { RouteFocusModal } from "../../../components/modals"
 import { usePriceList } from "../../../hooks/api/price-lists"
 import { usePriceListCurrencyData } from "../common/hooks/use-price-list-currency-data"
@@ -19,6 +20,7 @@ export const PriceListProductsAdd = () => {
 
   return (
     <RouteFocusModal>
+      {(isPending || !isReady) && <FocusModalSkeleton body="table" />}
       {ready && (
         <PriceListPricesAddForm
           priceList={price_list}
