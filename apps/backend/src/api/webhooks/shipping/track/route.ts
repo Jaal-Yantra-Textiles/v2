@@ -110,11 +110,12 @@ async function processTrackingPushes(
 ): Promise<void> {
   const logger: any = scope.resolve(ContainerRegistrationKeys.LOGGER)
 
-  // Unknown carriers are logged, not 4xx'd (the ack already went out, and a
-  // misconfigured query param shouldn't make the carrier retry-storm us).
   if (carrier === "india_post") {
     return processIndiaPostPushes(scope, pushPayloads(body, rawBody))
   }
+
+  // Unknown carriers are logged, not 4xx'd (the ack already went out, and a
+  // misconfigured query param shouldn't make the carrier retry-storm us).
   const normalizer = NORMALIZERS[carrier]
   if (!normalizer) {
     logger.warn(`[Shipping Webhook] No normalizer for carrier "${carrier}" — push ignored`)
