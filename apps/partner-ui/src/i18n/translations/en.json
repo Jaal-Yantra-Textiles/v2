@@ -5672,7 +5672,7 @@
     },
     "dedicated": {
       "heading": "Dedicated server",
-      "subHeading": "Your shop runs on its own server. You sign in through JYT, as always.",
+      "subHeading": "Your own server, run by JYT. You sign in through JYT, as always.",
       "notDedicated": "Your shop runs on JYT. This account has no dedicated server.",
       "server": {
         "heading": "Server",

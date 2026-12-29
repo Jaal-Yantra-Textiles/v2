@@ -1999,6 +1999,14 @@ export default defineMiddlewares({
       ],
     },
     {
+      matcher: "/partners/me/instance/status",
+      method: "GET",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+      ],
+    },
+    {
       // #343 global sign-on, on a dedicated instance: JYT's pass in, this
       // instance's own token out. Public: the pass is the credential.
       matcher: "/partners/sso/exchange",

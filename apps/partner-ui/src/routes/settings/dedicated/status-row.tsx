@@ -19,7 +19,7 @@ export const StatusRow = ({
     className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-6 py-4 sm:flex-nowrap"
     data-testid={testId}
   >
-    <div className="flex min-w-0 basis-56 grow flex-col">
+    <div className="flex min-w-0 basis-40 grow flex-col">
       <Text size="small" weight="plus" className="text-ui-fg-base">
         {label}
       </Text>
