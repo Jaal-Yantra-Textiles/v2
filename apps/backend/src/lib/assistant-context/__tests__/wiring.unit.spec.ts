@@ -12,6 +12,7 @@ import path from "path"
 import { toolNameToDomain } from "../domains"
 import { formatPriorContext, isFresh, loadAndFormatContext } from "../inject"
 import { resolveContextCache } from "../resolve"
+import { buildSystemPrompt } from "../sops"
 import { extractContextFromTurn } from "../extract"
 import { ASSISTANT_CONTEXT_CACHE_MODULE } from "../../../modules/assistant-context-cache"
 import { ADMIN_MCP_TOOLS } from "../../../api/admin/mcp/lib/registry"
@@ -147,5 +148,19 @@ describe("staleness", () => {
     const block = formatPriorContext([row("orders", 60 * 1000)])!
     expect(block).toContain("POINTER, not a source of truth")
     expect(block).not.toContain("avoid re-fetching the same data")
+  })
+})
+
+describe("what the partner assistant is always told", () => {
+  const prompt = buildSystemPrompt("partner", { domains: [], hasImages: false })
+
+  it("names every tool group it can load, so none is called impossible", () => {
+    const named = prompt.match(/relevant domains \(([^)]+)\)/)?.[1].split(", ")
+    expect([...(named ?? [])].sort()).toEqual(PARTNER_DOMAINS.filter((d) => d !== "core").sort())
+  })
+
+  it("looks for a recipe before a job, ahead of planning one itself", () => {
+    expect(prompt.indexOf("list_recipes")).toBeGreaterThan(-1)
+    expect(prompt.indexOf("list_recipes")).toBeLessThan(prompt.indexOf("run_plan"))
   })
 })

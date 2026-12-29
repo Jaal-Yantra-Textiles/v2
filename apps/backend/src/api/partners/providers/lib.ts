@@ -9,6 +9,7 @@
 import { MedusaError } from "@medusajs/framework/utils"
 
 import {
+  buildAiApiConfig,
   buildEmailApiConfig,
   buildShippingApiConfig,
   canOwnCategory,
@@ -29,7 +30,7 @@ type Socials = {
 }
 type Encryption = { encrypt: (plaintext: string) => any }
 
-const PROVIDER_NAMES: Record<string, string> = { resend: "Resend", delhivery: "Delhivery" }
+const PROVIDER_NAMES: Record<string, string> = { resend: "Resend", delhivery: "Delhivery", anthropic: "Claude" }
 
 type Where = { storeInstance: boolean }
 const here = (): Where => ({ storeInstance: isStoreInstance() })
@@ -50,6 +51,9 @@ function apiConfigFor(
       encryption,
       previous
     )
+  }
+  if (category === "ai") {
+    return buildAiApiConfig({ provider: provider as any, api_key: body.api_key || undefined }, encryption, previous)
   }
   return buildEmailApiConfig(
     {

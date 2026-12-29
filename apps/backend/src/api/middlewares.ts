@@ -398,6 +398,11 @@ import {
 } from "./admin/work-notes/validators";
 import { CreatePartnerCreditSchema } from "./admin/partners/[id]/credits/validators";
 import { GrantPartnerBillingOfferSchema } from "./admin/partners/[id]/billing-offers/validators";
+import { AdminClaudeBudgetSchema } from "./admin/ai/claude/validators"
+import {
+  AdminPartnerAiAssistantSchema,
+  AdminPartnerClaudeKeySchema,
+} from "./admin/partners/[id]/ai-assistant/validators"
 import { AdminResetPartnerTwoStepSchema } from "./admin/partners/[id]/two-step/reset/validators";
 import { ApplyPartnerCreditSchema } from "./admin/partners/[id]/credits/[creditId]/apply/validators";
 import { ListPaymentsByPersonQuerySchema } from "./admin/payments/persons/[id]/validators";
@@ -7050,6 +7055,23 @@ export default defineMiddlewares({
       method: "POST",
     },
     // Two-step sign-in reset for a team member who lost phone AND recovery codes.
+    // Claude for the partner assistant: JYT's monthly limits, who has it, and a
+    // partner's own key saved by staff.
+    {
+      matcher: "/admin/ai/claude",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(AdminClaudeBudgetSchema))],
+    },
+    {
+      matcher: "/admin/partners/:id/ai-assistant",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(AdminPartnerAiAssistantSchema))],
+    },
+    {
+      matcher: "/admin/partners/:id/ai-assistant/key",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(AdminPartnerClaudeKeySchema))],
+    },
     {
       matcher: "/admin/partners/:id/two-step/reset",
       method: "POST",

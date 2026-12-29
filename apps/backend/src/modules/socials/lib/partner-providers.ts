@@ -27,7 +27,7 @@ import type EncryptionService from "../../encryption/service"
  * `shipping` (their own Delhivery account) is used on a dedicated instance
  * only; on JYT it cannot be saved (see `canOwnCategory`).
  */
-export const PARTNER_PROVIDER_CATEGORIES = ["email", "shipping"] as const
+export const PARTNER_PROVIDER_CATEGORIES = ["email", "shipping", "ai"] as const
 export type PartnerProviderCategory = (typeof PARTNER_PROVIDER_CATEGORIES)[number]
 
 /** Every category the Providers screen lists (owned or not yet ownable). */
@@ -47,6 +47,9 @@ export type PartnerEmailProvider = (typeof PARTNER_EMAIL_PROVIDERS)[number]
 /** Courier accounts a partner can bring (on their dedicated instance). */
 export const PARTNER_SHIPPING_PROVIDERS = ["delhivery"] as const
 export type PartnerShippingProvider = (typeof PARTNER_SHIPPING_PROVIDERS)[number]
+
+/** The partner's own key for their assistant (lib/partner-claude). */
+export const PARTNER_AI_PROVIDERS = ["anthropic"] as const
 
 /** Categories that only work on a partner's dedicated instance. */
 export const INSTANCE_ONLY_CATEGORIES = ["shipping"] as const
@@ -192,4 +195,23 @@ export function buildShippingApiConfig(
   }
   out.api_key = null
   return out
+}
+
+/**
+ * The `api_config` for a partner's own Claude key. The model is not theirs to
+ * choose here: the assistant always asks for the one it was measured with.
+ */
+export function buildAiApiConfig(
+  input: { provider: (typeof PARTNER_AI_PROVIDERS)[number]; api_key?: string },
+  encryption: Pick<EncryptionService, "encrypt">,
+  previous?: Record<string, any> | null
+): Record<string, any> {
+  const prev = previous || {}
+  return {
+    provider: input.provider,
+    provider_type: input.provider,
+    api_key_encrypted: input.api_key ? encryption.encrypt(input.api_key) : (prev.api_key_encrypted ?? null),
+    api_key_hint: input.api_key ? maskSecret(input.api_key) : (prev.api_key_hint ?? null),
+    api_key: null,
+  }
 }

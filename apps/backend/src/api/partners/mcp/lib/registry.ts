@@ -22,6 +22,7 @@
  */
 
 import type { McpToolDef } from "../../../../lib/mcp-core"
+import { INVENTORY_ORDER_STATUS } from "../../../../modules/inventory_orders/constants"
 import {
   PHYSICAL_AND_CUSTOMS_BODY_PARAMS,
   physicalAndCustomsSchemaProps,
@@ -602,8 +603,8 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
       kind: STR(
         "Which order family to list: 'retail' (default) | 'design' | 'inventory' | 'all'."
       ),
-      created_at: STR("Date filter (ISO string, optionally with $gt/$lt/$gte/$lte operators)."),
-      updated_at: STR("Date filter (ISO string, optionally with $gt/$lt/$gte/$lte operators)."),
+      created_at: STR('Only orders placed then: one day ("2026-01-31"), or a range as JSON ({"$gte":"2026-01-01","$lt":"2026-02-01"}). `count` in the result is the total.'),
+      updated_at: STR('Only orders last changed then: one day ("2026-01-31"), or a range as JSON ({"$gte":"2026-01-01","$lt":"2026-02-01"}). `count` in the result is the total.'),
       region_id: STR("Filter to orders in a specific region (retail only)."),
       sales_channel_id: STR("Filter to orders in a specific sales channel (retail only)."),
       order: STR("Sort field with optional leading '-' for DESC, e.g. '-created_at' (default) or 'display_id'."),
@@ -3669,7 +3670,11 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
     queryParams: ["limit", "offset", "q", "status"],
     inputSchema: obj({
       ...PAGINATION,
-      status: STR("Optional status filter."),
+      status: {
+        type: "string",
+        enum: [...INVENTORY_ORDER_STATUS],
+        description: "Optional status filter. Exactly one of these.",
+      },
     }),
     transform: (data: any) => {
       const orders = Array.isArray(data?.inventory_orders) ? data.inventory_orders : []

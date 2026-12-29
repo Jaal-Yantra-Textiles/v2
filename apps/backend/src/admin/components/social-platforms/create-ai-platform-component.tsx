@@ -50,6 +50,7 @@ const ProviderTypeEnum = z.enum([
   "fal",
   "groq",
   "bazaarlink",
+  "anthropic",
   "custom",
   // System One — typed judgments for pre-classification (lib/ai/classify.ts).
   "typesafe",
@@ -148,12 +149,16 @@ const PROVIDER_LABELS: Record<z.infer<typeof ProviderTypeEnum>, string> = {
   fal: "FAL (image gen)",
   groq: "Groq",
   bazaarlink: "BazaarLink",
+  anthropic: "Claude (Anthropic)",
   custom: "Custom (OpenAI-compatible)",
   typesafe: "TypeSafe — System One (Jev)",
   codiv: "Codiv — System One (OpenJev)",
   openjev: "OpenJev — self-hosted, no key",
   featherless: "Featherless demo — no key, 2k context, no privacy promise",
 }
+
+/** The cheapest Claude; the partner assistant always asks for this one. */
+const CLAUDE_DEFAULT_MODEL = "claude-haiku-5-5"
 
 const DEFAULT_MODEL_HINTS: Record<z.infer<typeof ProviderTypeEnum>, string> = {
   openrouter: "meta-llama/llama-3.3-70b-instruct:free",
@@ -165,6 +170,7 @@ const DEFAULT_MODEL_HINTS: Record<z.infer<typeof ProviderTypeEnum>, string> = {
   // sane token budget, which reads as "the model returned nothing" (#1813).
   groq: "qwen/qwen3.8-27b (vision)",
   bazaarlink: "qwen/qwen3.7-flash:free (vision, free)",
+  anthropic: CLAUDE_DEFAULT_MODEL,
   fal: "fal-ai/flux/schnell — optional; FAL endpoint is chosen per-call",
   custom: "your-model-id",
   typesafe: "jev-latest",
@@ -307,7 +313,13 @@ export const CreateAiPlatformComponent = () => {
                     <Form.Control>
                       <Select
                         value={field.value}
-                        onValueChange={field.onChange}
+                        onValueChange={(v) => {
+                          field.onChange(v)
+                          if (v !== "anthropic") return
+                          form.setValue("default_model", CLAUDE_DEFAULT_MODEL)
+                          form.setValue("role", "ai_partner_claude")
+                          if (!form.getValues("name")) form.setValue("name", "Claude for partners")
+                        }}
                       >
                         <Select.Trigger>
                           <Select.Value placeholder="Select provider" />

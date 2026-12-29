@@ -338,6 +338,54 @@
       "viewed_at"
     ]
   },
+  "AiBudget (modules/ai_usage/models/ai-budget.ts)": {
+    "file": "modules/ai_usage/models/ai-budget.ts",
+    "fields": [
+      "created_at",
+      "deleted_at",
+      "id",
+      "last_notice",
+      "partner_micros",
+      "reset_day",
+      "total_micros",
+      "updated_at"
+    ]
+  },
+  "AiModelCall (modules/ai_usage/models/ai-model-call.ts)": {
+    "file": "modules/ai_usage/models/ai-model-call.ts",
+    "fields": [
+      "cache_read_tokens",
+      "cache_write_tokens",
+      "cost_micros",
+      "created_at",
+      "deleted_at",
+      "error_code",
+      "feature",
+      "id",
+      "input_tokens",
+      "model",
+      "output_tokens",
+      "paid_by",
+      "partner_id",
+      "platform_id",
+      "requests",
+      "status",
+      "updated_at"
+    ]
+  },
+  "AiPartnerAccess (modules/ai_usage/models/ai-partner-access.ts)": {
+    "file": "modules/ai_usage/models/ai-partner-access.ts",
+    "fields": [
+      "created_at",
+      "deleted_at",
+      "enabled",
+      "id",
+      "last_notice",
+      "limit_micros",
+      "partner_id",
+      "updated_at"
+    ]
+  },
   "AiUsageEvent (modules/ai_usage/models/ai-usage-event.ts)": {
     "file": "modules/ai_usage/models/ai-usage-event.ts",
     "fields": [

@@ -255,6 +255,8 @@ export function toolRouteFamily(def: McpToolDef): string {
  */
 const DOMAIN_KEYWORDS: Record<Exclude<PartnerToolDomain, "core">, string[]> = {
   orders: [
+    // Hinglish.
+    "bhejna", "bhejo", "bhej do", "pahuncha", "parcel", "kab aayega",
     "order", "orders", "fulfil", "fulfill", "fulfilment", "fulfillment",
     "ship", "shipped", "shipping", "shipment", "deliver", "delivered",
     "delivery", "courier", "awb", "waybill", "label", "tracking", "cancel",
@@ -266,6 +268,8 @@ const DOMAIN_KEYWORDS: Record<Exclude<PartnerToolDomain, "core">, string[]> = {
     "deposit", "moq", "bulk order", "wholesale",
   ],
   catalog: [
+    // Hinglish.
+    "daam", "rang",
     "product", "products", "variant", "variants", "sku", "catalog",
     "catalogue", "category", "categories", "collection", "collections",
     "tag", "tags", "product type", "product types", "price", "prices",
@@ -362,6 +366,8 @@ const DOMAIN_KEYWORDS: Record<Exclude<PartnerToolDomain, "core">, string[]> = {
     "work order", "work orders",
   ],
   inventory: [
+    // Hinglish.
+    "kapda", "kapde", "kapada", "dhaga", "maal",
     "inventory", "stock", "stocks", "raw material", "raw materials",
     "material", "materials", "fabric", "yarn", "warehouse", "location",
     "restock", "purchase order", "reservation", "reservations",
@@ -380,6 +386,8 @@ const DOMAIN_KEYWORDS: Record<Exclude<PartnerToolDomain, "core">, string[]> = {
    * domain would have been both wrong and unreachable.
    */
   people: [
+    // Hinglish.
+    "karigar", "kaarigar", "bunkar", "julaha",
     "id card", "id cards", "identity card", "identity document", "identity documents",
     "aadhaar", "aadhar", "pan card", "voter id", "voter card", "driving licence",
     "driving license", "passport",
@@ -392,6 +400,8 @@ const DOMAIN_KEYWORDS: Record<Exclude<PartnerToolDomain, "core">, string[]> = {
     "photos of", "photographs of", "scan", "scanned",
   ],
   money: [
+    // Hinglish.
+    "paisa", "paise", "bhugtan", "hisab", "hisaab", "udhaar", "baki",
     "payment", "payments", "payout", "payouts", "invoice", "invoices",
     "revenue", "settle", "settlement", "money", "paid", "unpaid", "balance",
     "submission", "payment submission", "payment provider", "payment providers",
