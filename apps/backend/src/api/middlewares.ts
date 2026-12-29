@@ -304,6 +304,8 @@ import { pinDesignGroupSchema, updateDesignGroupSchema } from "./admin/designs/[
 import { SendBlogSubscriptionSchema } from "./admin/websites/[id]/pages/[pageId]/subs/route";
 import { subscriptionSchema } from "./web/website/[domain]/validators";
 import { signupRateLimitMiddleware, websiteSignupSchema } from "../lib/website-signups";
+import { docsAskRateLimitMiddleware } from "../lib/docs-ask/limits";
+import { docsAskSchema } from "../lib/docs-ask/pure";
 import { websiteThemeSchema } from "./partners/storefront/website/theme/validators";
 // `null` in a theme PUT = remove that key (RFC 7386); stripped for validation, restored in the route.
 import { stripThemeNulls } from "./partners/storefront/website/theme/merge-theme";
@@ -7931,6 +7933,17 @@ export default defineMiddlewares({
       matcher: "/web/health",
       method: "GET",
       middlewares: [createCorsMiddleware()],
+    },
+    {
+      // Public "ask the guides" box on jaalyantra.com/docs. Paid model calls:
+      // limited per visitor before anything else runs.
+      matcher: "/web/docs/ask",
+      method: "POST",
+      bodyParser: { sizeLimit: "4kb" },
+      middlewares: [
+        docsAskRateLimitMiddleware,
+        validateAndTransformBody(wrapSchema(docsAskSchema)),
+      ],
     },
     {
       matcher: "/web/website/:domain",
