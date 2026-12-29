@@ -155,6 +155,30 @@ describe("Settings → Providers", () => {
     expect(html).toMatch(/PayU · Test, Stripe isn(&#x27;|')t finished/)
   })
 
+  it("social sign-in: Google and Facebook side by side, each with its own account in use", () => {
+    const social = (id: string, provider: string, over: any = {}) =>
+      account(id, { category: "social_login", provider, name: provider === "google" ? "Google" : "Facebook", from_email: null, ...over })
+    const row = (over: any) => cat("social_login", { can_own: true, ...over })
+    const app = (provider: string, status: string, provider_id: string | null = null) => ({ provider, status, provider_id, jyt_default: true })
+
+    expect(render([row({ status: "not_set_up", apps: [app("google", "not_set_up"), app("facebook", "not_set_up")] })])).toContain("a code sent by email")
+    expect(render([row({ apps: [app("google", "default"), app("facebook", "not_set_up")] })])).toContain(">Google through JYT<")
+
+    const html = render(
+      [row({ mode: "own", status: "own", provider_id: "g", apps: [app("google", "own", "g"), app("facebook", "own", "f")] })],
+      [
+        social("g", "google", { is_default: true, client_id: "123456789012-abcdefghijklmnop.apps.googleusercontent.com" }),
+        social("f", "facebook", { is_default: true, client_id: "100000000000001" }),
+        social("g2", "google"),
+      ]
+    )
+    expect(html).toContain("Google on your account · Facebook on your account")
+    expect(html).toContain("Google · 1234567890…klmnop · …1234")
+    expect(html.match(/In use/g)).toHaveLength(2)
+    expect(html.match(/\[Make default\]/g)).toHaveLength(1)
+    expect(html).toContain("[Add account social_login/add]")
+  })
+
   it("a dedicated server with no courier says so", () => {
     expect(render([cat("shipping", { status: "not_set_up", jyt_default: false })])).toContain("Not set up")
   })
@@ -179,6 +203,9 @@ describe("what removing says", () => {
     expect(say(account("a"), {})).toContain("through JYT again")
     expect(say(ship, {})).toContain("JYT's account again")
     expect(say(ship, { jytDefault: false })).toContain("can't price or book")
+    const fb = account("f", { category: "social_login", provider: "facebook", name: "Facebook", from_email: null })
+    expect(say(fb, {})).toContain("with Facebook through JYT")
+    expect(say(fb, { jytDefault: false })).toContain("Facebook button goes away")
     expect(accountLine(ship, t)).toBe("Delhivery · Live · …1234")
   })
 })

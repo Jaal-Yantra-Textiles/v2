@@ -15,23 +15,26 @@ import {
   buildAiApiConfig,
   buildEmailApiConfig,
   buildShippingApiConfig,
+  buildSocialApiConfig,
   canOwnCategory,
   isOwnedBy,
   isRetiredAccount,
   isStaffClaudeRow,
+  kindOf,
   MAX_ACCOUNTS_PER_CATEGORY,
   PARTNER_PROVIDER_CATEGORIES,
   pickDefaultAccount,
   presentPartnerProvider,
   presentPartnerProviders,
   providerCategorySummary,
+  SOCIAL_LOGIN_CATEGORY,
   type ProviderDefaults,
 } from "../../../modules/socials/lib/partner-providers"
 import { partnerAccountIdOf } from "../../../modules/shipping-providers/partner-shipping-account"
 import { invalidatePartnerEmailSenderCache } from "../../../lib/partner-email-sender"
 import { checkProviderAccount, type CheckResult } from "../../../lib/partner-provider-check"
 import { isStoreInstance } from "../../../lib/instance-profile"
-import { claudeApiKey, type CreatePartnerProvider, type UpdatePartnerProvider } from "./validators"
+import { claudeApiKey, SOCIAL_CLIENT_ID, type CreatePartnerProvider, type UpdatePartnerProvider } from "./validators"
 
 type Socials = {
   listSocialPlatforms: (filters: any, config?: any) => Promise<any[]>
@@ -41,7 +44,7 @@ type Socials = {
 }
 type Encryption = { encrypt: (plaintext: string) => any; decrypt: (data: any) => string }
 
-const PROVIDER_NAMES: Record<string, string> = { resend: "Resend", delhivery: "Delhivery", anthropic: "Claude" }
+const PROVIDER_NAMES: Record<string, string> = { resend: "Resend", delhivery: "Delhivery", anthropic: "Claude", google: "Google", facebook: "Facebook" }
 
 /** What JYT gives here when the partner has no account of their own. */
 export function jytDefaults(env: Record<string, string | undefined> = process.env): ProviderDefaults {
@@ -66,6 +69,13 @@ function apiConfigFor(
   }
   if (category === "ai") {
     return buildAiApiConfig({ provider: provider as any, api_key: body.api_key || undefined }, encryption, previous)
+  }
+  if (category === SOCIAL_LOGIN_CATEGORY) {
+    return buildSocialApiConfig(
+      { provider: provider as any, client_id: body.client_id, api_key: body.api_key || undefined },
+      encryption,
+      previous
+    )
   }
   return buildEmailApiConfig(
     {
@@ -107,7 +117,8 @@ export async function getOwnRow(socials: Socials, partnerId: string, id: string)
 /** One account as the partner sees it, with whether it is the one in use. */
 async function present(socials: Socials, partnerId: string, id: string) {
   const row = await getOwnRow(socials, partnerId, id)
-  const inUse = pickDefaultAccount(await listOwnRows(socials, partnerId), row.category)
+  const sameKind = (await listOwnRows(socials, partnerId)).filter((r) => kindOf(r) === kindOf(row))
+  const inUse = pickDefaultAccount(sameKind, row.category)
   return presentPartnerProvider(row, inUse?.id === row.id)
 }
 
@@ -117,11 +128,28 @@ const sameAccount = (row: any, body: CreatePartnerProvider, encryption: Encrypti
   if (body.category === "email" && String(cfg.from_email ?? "").toLowerCase() !== body.from_email.toLowerCase()) {
     return false
   }
+  if (body.category === "social_login") return cfg.client_id === body.client_id
   try {
     return encryption.decrypt(cfg.api_key_encrypted) === body.api_key
   } catch {
     return false
   }
+}
+
+const requireClientId = (provider: string, clientId: string | undefined) => {
+  const rule = SOCIAL_CLIENT_ID[provider as keyof typeof SOCIAL_CLIENT_ID]
+  if (rule && clientId !== undefined && !rule.test(clientId)) {
+    throw new MedusaError(MedusaError.Types.INVALID_DATA, rule.message)
+  }
+}
+
+/**
+ * A shop shows no Google or Facebook button until the keys were seen to work,
+ * so they are checked as they are saved. The account is kept either way: the
+ * list says what is wrong, and "Test" asks again.
+ */
+const checkSocialNow = async (socials: Socials, encryption: Encryption, partnerId: string, row: any) => {
+  if (row.category === SOCIAL_LOGIN_CATEGORY) await checkPartnerProvider(socials, encryption, partnerId, row.id)
 }
 
 /**
@@ -137,7 +165,9 @@ export async function savePartnerProvider(
   if (!canOwnCategory(body.category)) {
     throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "This provider can't be your own yet.")
   }
-  const own = (await listOwnRows(socials, partnerId)).filter((r) => r.category === body.category)
+  if (body.category === "social_login") requireClientId(body.provider, body.client_id)
+  const kind = kindOf({ category: body.category, api_config: { provider: body.provider } })
+  const own = (await listOwnRows(socials, partnerId)).filter((r) => kindOf(r) === kind)
   if (own.some((r) => sameAccount(r, body, encryption))) {
     throw new MedusaError(MedusaError.Types.DUPLICATE_ERROR, "This account is already added.")
   }
@@ -161,7 +191,9 @@ export async function savePartnerProvider(
     },
   })
   invalidatePartnerEmailSenderCache()
-  return { provider: await present(socials, partnerId, (Array.isArray(created) ? created[0] : created).id) }
+  const row = Array.isArray(created) ? created[0] : created
+  await checkSocialNow(socials, encryption, partnerId, row)
+  return { provider: await present(socials, partnerId, row.id) }
 }
 
 export async function updatePartnerProvider(
@@ -178,17 +210,19 @@ export async function updatePartnerProvider(
     const key = claudeApiKey.safeParse(body.api_key)
     if (!key.success) throw new MedusaError(MedusaError.Types.INVALID_DATA, key.error.issues[0].message)
   }
+  if (row.category === SOCIAL_LOGIN_CATEGORY) requireClientId(prev.provider, body.client_id)
   await socials.updateSocialPlatforms({
     id,
     api_config: apiConfigFor(row.category, prev.provider, body, encryption, prev),
     ...(body.status ? { status: body.status } : {}),
     // Changed details have not been checked yet. A key the partner typed over
     // the one staff set is theirs from then on.
-    ...(body.api_key || body.from_email || body.mode
+    ...(body.api_key || body.from_email || body.mode || body.client_id
       ? { metadata: { last_check: null, ...(body.api_key ? { added_by: null } : {}) } }
       : {}),
   })
   invalidatePartnerEmailSenderCache()
+  if (body.api_key || body.client_id) await checkSocialNow(socials, encryption, partnerId, row)
   return present(socials, partnerId, id)
 }
 
@@ -200,7 +234,7 @@ export async function updatePartnerProvider(
 export async function makeDefaultPartnerProvider(socials: Socials, partnerId: string, id: string) {
   const row = await getOwnRow(socials, partnerId, id)
   const latest = (await listOwnRows(socials, partnerId))
-    .filter((r) => r.category === row.category)
+    .filter((r) => kindOf(r) === kindOf(row))
     .map((r) => Date.parse(r.metadata?.default_at ?? "") || 0)
   const at = new Date(Math.max(Date.now(), ...latest.map((t) => t + 1))).toISOString()
   await socials.updateSocialPlatforms({ id, status: "active", metadata: { default_at: at } })
@@ -254,7 +288,8 @@ export async function checkPartnerProvider(
   // key replaced while we asked is not the key this answer is about.
   const now = await getOwnRow(socials, partnerId, id)
   const sameKey =
-    JSON.stringify(now.api_config?.api_key_encrypted) === JSON.stringify(row.api_config?.api_key_encrypted)
+    JSON.stringify(now.api_config?.api_key_encrypted) === JSON.stringify(row.api_config?.api_key_encrypted) &&
+    now.api_config?.client_id === row.api_config?.client_id
   if (!result.unreachable && sameKey) {
     await socials.updateSocialPlatforms({ id, metadata: { last_check } })
   }

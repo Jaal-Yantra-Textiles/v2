@@ -20,6 +20,9 @@ AUTH_CORS=https://$host
 # from partner.jaalyantra.com (#343 sign-on). Without it every shop screen is
 # refused by CORS. Add the partner's own portal host here if they get one.
 PARTNER_CORS=https://partner.jaalyantra.com,https://$host
+# The shop's own addresses, comma separated (shop.example,www.shop.example):
+# where buyers may come back to after Google or Facebook sign-in. Empty = none.
+STOREFRONT_HOSTS=
 # Placeholders so the prod config boots. Uploads and Stripe do not work until
 # the tenant's own keys replace these (then: tenant.sh update $slug).
 STRIPE_API_KEY=sk_test_placeholder_tenant_$slug

@@ -2,6 +2,8 @@ import type { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/frame
 
 import { PARTNER_MODULE } from "../../../modules/partner"
 import { grantRowsOfProvenEmail, remainingByAccount, verifiedEmailOf, viewOfGrant } from "../../../lib/store-credit/grants"
+import { sessionStoreScope } from "../../../lib/social-sign-in/session-scope"
+import { partnerIdOfStore } from "../../../lib/social-sign-in/shop-address"
 import { round2 } from "../../../lib/store-credit/rules"
 
 /**
@@ -29,7 +31,12 @@ export const GET = async (req: AuthenticatedMedusaRequest, res: MedusaResponse) 
     req.auth_context.auth_identity_id ?? null,
     req.auth_context.actor_id
   )
-  const rows = await grantRowsOfProvenEmail(req.scope, provenEmail)
+  // Signed in with Google or Facebook: only what works in this store.
+  const scope = sessionStoreScope(req)
+  const here = scope ? (await partnerIdOfStore(req.scope, scope.store_id)).partnerId : null
+  const rows = (await grantRowsOfProvenEmail(req.scope, provenEmail)).filter(
+    (r) => !scope || !r.partner_id || r.partner_id === here
+  )
   const remaining = await remainingByAccount(req.scope, rows.map((r) => r.account_id))
 
   const partnerIds = [...new Set(rows.map((r) => r.partner_id).filter(Boolean))]

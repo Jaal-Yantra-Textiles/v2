@@ -5098,6 +5098,18 @@
       "updated_at"
     ]
   },
+  "SocialDataDeletion (modules/social_sign_in/models/social-data-deletion.ts)": {
+    "file": "modules/social_sign_in/models/social-data-deletion.ts",
+    "fields": [
+      "confirmation_code",
+      "created_at",
+      "deleted_at",
+      "id",
+      "provider",
+      "removed",
+      "updated_at"
+    ]
+  },
   "SocialPlatform (modules/socials/models/SocialPlatform.ts)": {
     "file": "modules/socials/models/SocialPlatform.ts",
     "fields": [
@@ -5159,6 +5171,34 @@
       "related_item_type",
       "scheduled_at",
       "status",
+      "updated_at"
+    ]
+  },
+  "SocialSignInAttempt (modules/social_sign_in/models/social-sign-in-attempt.ts)": {
+    "file": "modules/social_sign_in/models/social-sign-in-attempt.ts",
+    "fields": [
+      "browser_hash",
+      "client_id",
+      "code_hash",
+      "code_verifier",
+      "created_at",
+      "deleted_at",
+      "email",
+      "email_proven",
+      "expires_at",
+      "first_name",
+      "id",
+      "last_name",
+      "nonce",
+      "partner_id",
+      "platform_id",
+      "provider",
+      "return_to",
+      "return_url",
+      "state_hash",
+      "step",
+      "store_id",
+      "subject",
       "updated_at"
     ]
   },

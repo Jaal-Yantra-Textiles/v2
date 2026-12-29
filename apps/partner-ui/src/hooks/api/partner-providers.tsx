@@ -24,6 +24,8 @@ export type PartnerProvider = {
   last_check?: { ok: boolean; message: string; at: string | null } | null
   /** Shipping rows only: Delhivery's test (staging) or live host. */
   mode?: "test" | "live" | null
+  /** Social sign-in rows only: the app's public ID. */
+  client_id?: string | null
   created_at: string | null
   updated_at: string | null
 }
@@ -46,6 +48,13 @@ export type PartnerProviderCategory = {
   methods?: PartnerPaymentMethod[]
   /** payment only: the partner's own accounts, all an older server sends. */
   accounts?: { provider: string; name: string; ready: boolean; mode: "test" | "live" | null }[]
+  /** social_login only: Google and Facebook work side by side, each with its own account in use. */
+  apps?: {
+    provider: SocialSignInProvider
+    status: PartnerProviderStatus
+    provider_id: string | null
+    jyt_default: boolean
+  }[]
 }
 
 export type PartnerPaymentMethod = {
@@ -57,6 +66,8 @@ export type PartnerPaymentMethod = {
   mode: "test" | "live" | null
   reason: "test" | "unfinished" | "not_at_checkout" | "no_answer" | null
 }
+
+export type SocialSignInProvider = "google" | "facebook"
 
 /** Which model answers in the assistant. `provided` is JYT's to set, read only here. */
 export type PartnerAiAssistant = {
@@ -72,6 +83,8 @@ export type PartnerProvidersResponse = {
   ai_assistant?: PartnerAiAssistant
   providers: PartnerProvider[]
   categories: PartnerProviderCategory[]
+  /** The address to paste into the partner's own Google or Facebook app. */
+  social_callback_url?: string
 }
 
 export type SaveEmailProviderPayload = {
@@ -100,16 +113,27 @@ export type SaveAiProviderPayload = {
   make_default?: boolean
 }
 
+/** The partner's own Google or Facebook app, for buyers signing in. */
+export type SaveSocialProviderPayload = {
+  category: "social_login"
+  provider: SocialSignInProvider
+  client_id: string
+  api_key: string
+  make_default?: boolean
+}
+
 export type SavePartnerProviderPayload =
   | SaveEmailProviderPayload
   | SaveShippingProviderPayload
   | SaveAiProviderPayload
+  | SaveSocialProviderPayload
 
 export type UpdateEmailProviderPayload = {
   api_key?: string
   from_email?: string
   from_name?: string | null
   mode?: "test" | "live"
+  client_id?: string
   status?: "active" | "inactive"
 }
 
