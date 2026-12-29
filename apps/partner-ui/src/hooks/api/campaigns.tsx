@@ -7,7 +7,7 @@ import {
   useMutation,
   useQuery,
 } from "@tanstack/react-query"
-import { sdk } from "../../lib/client"
+import { partnerCampaign } from "../../lib/client/partner-campaign"
 import { queryClient } from "../../lib/query-client"
 import { queryKeysFactory } from "../../lib/query-key-factory"
 import { promotionsQueryKeys } from "./promotions"
@@ -30,7 +30,7 @@ export const useCampaign = (
 ) => {
   const { data, ...rest } = useQuery({
     queryKey: campaignsQueryKeys.detail(id),
-    queryFn: async () => sdk.admin.campaign.retrieve(id, query),
+    queryFn: async () => partnerCampaign.retrieve(id, query),
     ...options,
   })
 
@@ -50,7 +50,7 @@ export const useCampaigns = (
   >
 ) => {
   const { data, ...rest } = useQuery({
-    queryFn: () => sdk.admin.campaign.list(query),
+    queryFn: () => partnerCampaign.list(query),
     queryKey: campaignsQueryKeys.list(query),
     ...options,
   })
@@ -67,7 +67,7 @@ export const useCreateCampaign = (
 ) => {
   return useMutation({
     ...options,
-    mutationFn: (payload) => sdk.admin.campaign.create(payload),
+    mutationFn: (payload) => partnerCampaign.create(payload),
     onSuccess: (data, variables, onMutateResult, context) => {
       queryClient.invalidateQueries({ queryKey: campaignsQueryKeys.lists() })
       options?.onSuccess?.(data, variables, onMutateResult, context)
@@ -85,7 +85,7 @@ export const useUpdateCampaign = (
 ) => {
   return useMutation({
     ...options,
-    mutationFn: (payload) => sdk.admin.campaign.update(id, payload),
+    mutationFn: (payload) => partnerCampaign.update(id, payload),
     onSuccess: (data, variables, onMutateResult, context) => {
       queryClient.invalidateQueries({ queryKey: campaignsQueryKeys.lists() })
       queryClient.invalidateQueries({ queryKey: campaignsQueryKeys.details() })
@@ -107,7 +107,7 @@ export const useDeleteCampaign = (
 ) => {
   return useMutation({
     ...options,
-    mutationFn: () => sdk.admin.campaign.delete(id),
+    mutationFn: () => partnerCampaign.delete(id),
     onSuccess: (data, variables, onMutateResult, context) => {
       queryClient.invalidateQueries({ queryKey: campaignsQueryKeys.lists() })
       queryClient.invalidateQueries({ queryKey: campaignsQueryKeys.details() })
@@ -127,7 +127,7 @@ export const useAddOrRemoveCampaignPromotions = (
 ) => {
   return useMutation({
     ...options,
-    mutationFn: (payload) => sdk.admin.campaign.batchPromotions(id, payload),
+    mutationFn: (payload) => partnerCampaign.batchPromotions(id, payload),
     onSuccess: (data, variables, onMutateResult, context) => {
       queryClient.invalidateQueries({ queryKey: campaignsQueryKeys.details() })
       queryClient.invalidateQueries({ queryKey: promotionsQueryKeys.lists() })

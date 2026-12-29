@@ -56,6 +56,7 @@ export const STORE_WIDGET_IDS = [
   "/customers",
   // What you give the customers of your own store.
   "/promotions",
+  "/campaigns",
   "/store-credits",
   "/content",
   "/categories",

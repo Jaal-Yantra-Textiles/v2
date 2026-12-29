@@ -1,7 +1,7 @@
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 import { getSharedTestEnv, setupSharedTestSuite } from "./shared-test-setup"
 import { createAdminUser, getAuthHeaders } from "../helpers/create-admin-user"
-import { makeSeller, Seller, settle } from "./partner-api-parity/_seller"
+import { actionId, makeSeller, Seller, settle } from "./partner-api-parity/_seller"
 
 jest.setTimeout(240 * 1000)
 
@@ -28,8 +28,7 @@ setupSharedTestSuite(() => {
     const post = (path: string, body: any = {}, who = me) => settle(api.post(path, body, who.auth))
     const del = (path: string, body?: any, who = me) => settle(api.delete(path, body ? { ...who.auth, data: body } : who.auth))
     const get = (path: string, who = me) => settle(api.get(path, who.auth))
-    const action = (r: any, type: string) =>
-      (r.data.order_preview ?? r.data.draft_order_preview).order_change.actions.find((a: any) => a.action === type).id
+    const action = (r: any, type: string) => actionId(r.data.order_preview ?? r.data.draft_order_preview, type)
     const methodsOf = async (id: string) =>
       (await api.get(`/admin/orders/${id}?fields=*shipping_methods`, admin)).data.order.shipping_methods
     const totalOf = async (id: string) => Number((await api.get(`/admin/orders/${id}?fields=total`, admin)).data.order.total)

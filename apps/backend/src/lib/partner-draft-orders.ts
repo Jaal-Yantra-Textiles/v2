@@ -370,6 +370,12 @@ export const DRAFT_ORDER_FIELDS = [
   "items.quantity",
   "items.unit_price",
   "items.total",
+  "shipping_methods.id",
+  "shipping_methods.name",
+  "shipping_methods.amount",
+  "shipping_methods.shipping_option_id",
+  "promotions.id",
+  "promotions.code",
 ]
 
 /**

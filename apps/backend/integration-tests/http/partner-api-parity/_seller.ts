@@ -10,6 +10,17 @@ export const settle = (p: Promise<any>): Promise<any> => p.catch((e: any) => {
   return e.response
 })
 
+/** Every staged action of a preview. Medusa hangs them on the lines and shipping methods they touch. */
+export const stagedActions = (preview: any): any[] =>
+  [...(preview.items ?? []), ...(preview.shipping_methods ?? [])].flatMap((x: any) => x.actions ?? [])
+
+/** The id of the one staged action of a kind; fails loudly when it is not there. */
+export const actionId = (preview: any, type: string): string => {
+  const hit = stagedActions(preview).find((a: any) => a.action === type)
+  if (!hit) throw new Error(`no ${type} in ${JSON.stringify(stagedActions(preview).map((a: any) => a.action))}`)
+  return hit.id
+}
+
 export async function makeSeller(api: any, adminHeaders: Record<string, any>, tag: string) {
   const unique = `${tag}${Date.now()}${Math.random().toString(36).slice(2, 6)}`
   const email = `seller-${unique}@medusa-test.com`

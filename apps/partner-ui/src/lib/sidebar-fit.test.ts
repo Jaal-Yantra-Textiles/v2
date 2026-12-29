@@ -23,6 +23,7 @@ describe("contextual sidebar preset (#2808)", () => {
     })
     expect(hiddenIds(contextualSidebarPreset(signals))).toEqual(
       [
+        "/campaigns",
         "/categories",
         "/collections",
         "/content",

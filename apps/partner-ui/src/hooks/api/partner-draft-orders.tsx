@@ -45,6 +45,14 @@ export type PartnerDraftOrder = {
   } | null
   shipping_address?: Record<string, any> | null
   items?: DraftOrderLine[]
+  discount_total?: number | null
+  shipping_methods?: {
+    id: string
+    name: string
+    amount: number
+    shipping_option_id?: string | null
+  }[]
+  promotions?: { id: string; code: string }[]
 }
 
 export type DraftCustomerInput = {
@@ -128,6 +136,42 @@ export const useEditPartnerDraftItems = (id: string) =>
   useMutation<{ draft_order: PartnerDraftOrder }, FetchError, EditDraftItemsBody>({
     mutationFn: (body) =>
       sdk.client.fetch(`/partners/draft-orders/${id}/items`, { method: "POST", body }),
+    onSuccess: () => invalidateDrafts(id),
+  })
+
+/** One change made inside a draft's edit: the path under `/edit`, and what to send. */
+export type DraftEditChange = {
+  path: string
+  method?: "POST" | "DELETE"
+  body?: Record<string, unknown>
+}
+
+/**
+ * Medusa changes a draft in three steps: open an edit, change it, confirm it.
+ * Here they are one press. An edit left open somewhere else is thrown away
+ * first, and a change that is refused takes its own edit with it, so the draft
+ * is never left locked.
+ */
+export const applyDraftChange = async (id: string, change: DraftEditChange) => {
+  const edit = `/partners/draft-orders/${id}/edit`
+  const discard = () => sdk.client.fetch(edit, { method: "DELETE" }).catch(() => undefined)
+  await discard()
+  await sdk.client.fetch(edit, { method: "POST" })
+  try {
+    await sdk.client.fetch(`${edit}${change.path}`, {
+      method: change.method ?? "POST",
+      ...(change.body ? { body: change.body } : {}),
+    })
+    await sdk.client.fetch(`${edit}/confirm`, { method: "POST" })
+  } catch (e) {
+    await discard()
+    throw e
+  }
+}
+
+export const useChangePartnerDraft = (id: string) =>
+  useMutation<void, FetchError, DraftEditChange>({
+    mutationFn: (change) => applyDraftChange(id, change),
     onSuccess: () => invalidateDrafts(id),
   })
 

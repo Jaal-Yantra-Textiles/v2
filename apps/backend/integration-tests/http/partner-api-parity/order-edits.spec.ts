@@ -1,7 +1,7 @@
 import { getSharedTestEnv, setupSharedTestSuite } from "../shared-test-setup"
 import { createAdminUser, getAuthHeaders } from "../../helpers/create-admin-user"
 import { assertEnvelopeShape, assertResourceShape } from "./_helpers"
-import { makeSeller, Seller, settle } from "./_seller"
+import { actionId, makeSeller, Seller, settle, stagedActions } from "./_seller"
 
 jest.setTimeout(180 * 1000)
 
@@ -27,9 +27,8 @@ setupSharedTestSuite(() => {
       assertEnvelopeShape(a.data, p.data)
       assertResourceShape(a.data[key], p.data[key])
       expect(Number(p.data[key].total)).toBeCloseTo(Number(a.data[key].total), 2)
-      expect(p.data[key].order_change?.actions?.map((x: any) => x.action).sort()).toEqual(
-        a.data[key].order_change?.actions?.map((x: any) => x.action).sort()
-      )
+      const staged = (o: any) => stagedActions(o).map((x: any) => x.action).sort()
+      expect(staged(p.data[key])).toEqual(staged(a.data[key]))
     }
 
     it("a draft edit, step by step", async () => {
@@ -46,13 +45,12 @@ setupSharedTestSuite(() => {
 
       await both("")
       const [ia, ip] = await both("/items", { items: [{ title: "Gift wrap", quantity: 1, unit_price: 50 }] })
-      const act = (o: any, type: string) => o.order_change.actions.find((x: any) => x.action === type).id
-      await both(`/items/${act(ia, "ITEM_ADD")}`, { quantity: 2 }, undefined, `/items/${act(ip, "ITEM_ADD")}`)
+      await both(`/items/${actionId(ia, "ITEM_ADD")}`, { quantity: 2 }, undefined, `/items/${actionId(ip, "ITEM_ADD")}`)
       await both(`/items/item/${da.items[0].id}`, { quantity: 3 }, undefined, `/items/item/${dp.items[0].id}`)
       await both("/promotions", { promo_codes: [coupon.code] })
       const [sa, sp] = await both("/shipping-methods", { shipping_option_id: seller.optionId })
       const ship = { shipping_option_id: seller.optionId, custom_amount: 90 }
-      await both(`/shipping-methods/${act(sa, "SHIPPING_ADD")}`, ship, ship, `/shipping-methods/${act(sp, "SHIPPING_ADD")}`)
+      await both(`/shipping-methods/${actionId(sa, "SHIPPING_ADD")}`, ship, ship, `/shipping-methods/${actionId(sp, "SHIPPING_ADD")}`)
       await both("/request")
       const [, done] = await both("/confirm")
       expect(done.shipping_methods.map((m: any) => Number(m.amount))).toEqual([90])
@@ -92,7 +90,7 @@ setupSharedTestSuite(() => {
       const sa = await api.post(`${A}/shipping-method`, { shipping_option_id: seller.optionId }, admin)
       const sp = await api.post(`${P}/shipping-method`, { shipping_option_id: seller.optionId }, seller.auth)
       same(sa, sp, "order_preview")
-      const act = (r: any) => r.data.order_preview.order_change.actions.find((x: any) => x.action === "SHIPPING_ADD").id
+      const act = (r: any) => actionId(r.data.order_preview, "SHIPPING_ADD")
       same(
         await api.post(`${A}/shipping-method/${act(sa)}`, { custom_amount: 75 }, admin),
         await api.post(`${P}/shipping-method/${act(sp)}`, { custom_amount: 75 }, seller.auth),

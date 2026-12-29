@@ -355,6 +355,8 @@ const customersNavItem = (t: TFunction): CoreRoute => ({
   items: [
     // Coupons for the partner's own store (server-fenced to it).
     { label: t("app.nav.main.coupons"), to: "/promotions" },
+    // One budget and one set of dates for several of those coupons.
+    { label: t("campaigns.domain"), to: "/campaigns" },
     // Store credit the partner gives for their own store (they pay for it).
     { label: t("app.nav.main.storeCredit"), to: "/store-credits" },
   ],

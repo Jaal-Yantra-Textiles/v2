@@ -1040,7 +1040,7 @@ export function getPartnerRouteMap(): RouteObject[] {
               ],
             },
             // Coupons — the partner's own, limited by the server to their own
-            // store. Campaigns are not open to partners, so no add-to-campaign.
+            // store — and the campaigns that give several of them one budget.
             {
               path: "/promotions",
               errorElement: <ErrorBoundary />,
@@ -1083,9 +1083,76 @@ export function getPartnerRouteMap(): RouteObject[] {
                         ),
                     },
                     {
+                      path: "add-to-campaign",
+                      lazy: () =>
+                        import(
+                          "../../routes/promotions/promotion-add-campaign"
+                        ),
+                    },
+                    {
                       path: ":ruleType/edit",
                       lazy: () =>
                         import("../../routes/promotions/common/edit-rules"),
+                    },
+                  ],
+                },
+              ],
+            },
+            {
+              path: "/campaigns",
+              errorElement: <ErrorBoundary />,
+              handle: {
+                breadcrumb: () => "Campaigns",
+              },
+              children: [
+                {
+                  path: "",
+                  lazy: () => import("../../routes/campaigns/campaign-list"),
+                  children: [],
+                },
+                {
+                  path: "create",
+                  lazy: () => import("../../routes/campaigns/campaign-create"),
+                },
+                {
+                  path: ":id",
+                  lazy: async () => {
+                    const { Component, Breadcrumb, loader } = await import(
+                      "../../routes/campaigns/campaign-detail"
+                    )
+
+                    return {
+                      Component,
+                      loader,
+                      handle: {
+                        breadcrumb: (
+                          match: UIMatch<HttpTypes.AdminCampaignResponse>
+                        ) => <Breadcrumb {...match} />,
+                      },
+                    }
+                  },
+                  children: [
+                    {
+                      path: "edit",
+                      lazy: () =>
+                        import("../../routes/campaigns/campaign-edit"),
+                    },
+                    {
+                      path: "configuration",
+                      lazy: () =>
+                        import("../../routes/campaigns/campaign-configuration"),
+                    },
+                    {
+                      path: "edit-budget",
+                      lazy: () =>
+                        import("../../routes/campaigns/campaign-budget-edit"),
+                    },
+                    {
+                      path: "add-promotions",
+                      lazy: () =>
+                        import(
+                          "../../routes/campaigns/add-campaign-promotions"
+                        ),
                     },
                   ],
                 },

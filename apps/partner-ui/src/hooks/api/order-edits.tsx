@@ -180,7 +180,7 @@ export const useUpdateOrderEditOriginalItem = (
       itemId,
       ...payload
     }: HttpTypes.AdminUpdateOrderEditItem & { itemId: string }) => {
-      return sdk.client.fetch<any>(`/partners/order-edits/${id}/items/${itemId}`, { method: "POST", body: payload })
+      return sdk.client.fetch<any>(`/partners/order-edits/${id}/items/item/${itemId}`, { method: "POST", body: payload })
     },
     onSuccess: (data: any, variables: any, onMutateResult: any, context: any) => {
       queryClient.invalidateQueries({
@@ -243,3 +243,48 @@ export const useRemoveOrderEditItem = (
     },
   })
 }
+
+type OrderEditPreview = HttpTypes.AdminOrderEditPreviewResponse
+
+const invalidatePreview = (id: string) =>
+  queryClient.invalidateQueries({ queryKey: ordersQueryKeys.preview(id) })
+
+/** Add a shipping method to the open edit, from the store's own options. */
+export const useAddOrderEditShipping = (id: string) =>
+  useMutation<
+    OrderEditPreview,
+    FetchError,
+    { shipping_option_id: string; custom_amount?: number }
+  >({
+    mutationFn: (body) =>
+      sdk.client.fetch(`/partners/order-edits/${id}/shipping-method`, {
+        method: "POST",
+        body,
+      }),
+    onSuccess: () => invalidatePreview(id),
+  })
+
+/** Change the charge of a shipping method added in this edit. */
+export const useUpdateOrderEditShipping = (id: string) =>
+  useMutation<
+    OrderEditPreview,
+    FetchError,
+    { actionId: string; custom_amount: number }
+  >({
+    mutationFn: ({ actionId, ...body }) =>
+      sdk.client.fetch(
+        `/partners/order-edits/${id}/shipping-method/${actionId}`,
+        { method: "POST", body }
+      ),
+    onSuccess: () => invalidatePreview(id),
+  })
+
+export const useRemoveOrderEditShipping = (id: string) =>
+  useMutation<OrderEditPreview, FetchError, string>({
+    mutationFn: (actionId) =>
+      sdk.client.fetch(
+        `/partners/order-edits/${id}/shipping-method/${actionId}`,
+        { method: "DELETE" }
+      ),
+    onSuccess: () => invalidatePreview(id),
+  })
