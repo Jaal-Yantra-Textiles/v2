@@ -129,6 +129,12 @@ describe("the checklist", () => {
     expect(makeChecklist(good({ agreements: 0 })).map((i) => i.key)).not.toContain("products")
   })
 
+  it("without JYT's key for it, an earlier word from the server does not count", () => {
+    const item = line(good({ link_key: false }), "link")
+    expect(item.detail).toContain("has not connected your server")
+    expect(line(good({ link_key: false }), "partner").state).toBe("not_checked")
+  })
+
   it("a failed try that was followed by a good one is Ready again", () => {
     expect(line(good({ calls: { couriers: { ok: true, at: ago(1) }, updates: { ok: true, at: ago(5) } } }), "couriers").state).toBe("ready")
   })
