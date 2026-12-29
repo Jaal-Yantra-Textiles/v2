@@ -12,6 +12,7 @@ import {
   useEnquiryPaymentLink,
   useQuoteEnquiry,
 } from "../../../hooks/api/quote-enquiries"
+import { DepositCard, RequestPieces } from "../lib/shop-request"
 import { QuoteExtrasList } from "../lib/quote-extras-list"
 import { ENQUIRY_STATUS, QUOTE_STATUS, SUPPLIER_STATUS, money, quoteGstLine } from "../lib/status"
 import { EditEnquiryDrawer, EditSuppliersDrawer } from "./enquiry-drawers"
@@ -63,6 +64,9 @@ const EnquiryPage = () => {
   }
   const e = data.enquiry
   const st = ENQUIRY_STATUS[e.status]
+  const fromShop = e.from_shop === true
+  // Nothing can be changed before the deposit arrives; the server refuses it too.
+  const unpaid = e.status === "awaiting_deposit"
 
   return (
     <>
@@ -74,23 +78,29 @@ const EnquiryPage = () => {
                 <div className="flex items-center gap-x-2">
                   <Heading>{e.title}</Heading>
                   <StatusBadge color={st?.color ?? "grey"}>{st?.label ?? e.status}</StatusBadge>
+                  {e.wants_jyt_help ? <StatusBadge color="purple">Wants our help</StatusBadge> : null}
                 </div>
                 <Text size="small" className="text-ui-fg-subtle">
-                  For {e.buyer_partner?.name ?? e.buyer_partner_id} · posted by {e.created_by_type === "partner" ? "the producer" : "us"} on{" "}
+                  {fromShop
+                    ? "Sent by a buyer from a partner's shop on "
+                    : `For ${e.buyer_partner?.name ?? e.buyer_partner_id} · posted by ${e.created_by_type === "partner" ? "the producer" : "us"} on `}
                   {new Date(e.created_at).toLocaleDateString()}
                 </Text>
               </div>
-              <ActionMenu
+              {unpaid ? null : <ActionMenu
                 groups={[{ actions: [{ icon: <PencilSquare />, label: "Edit", onClick: () => setDrawer("edit") }] }]}
-              />
+              />}
             </div>
-            <Row label="Producer" value={e.buyer_partner?.name ?? e.buyer_partner_id} />
+            {fromShop ? null : <Row label="Producer" value={e.buyer_partner?.name ?? e.buyer_partner_id} />}
             <Row label="Quantity" value={e.quantity != null ? String(e.quantity) : null} />
-            <Row label="For their customer" value={e.for_customer_name} />
+            <Row label={fromShop ? "Buyer" : "For their customer"} value={e.for_customer_name} />
             <Row
-              label="Customer contact"
+              label={fromShop ? "Buyer contact" : "Customer contact"}
               value={[e.for_customer_email, e.for_customer_phone].filter(Boolean).join(" · ") || null}
             />
+            {e.for_customer_company || e.for_customer_tax_id ? (
+              <Row label="Company" value={[e.for_customer_company, e.for_customer_tax_id].filter(Boolean).join(" · ")} />
+            ) : null}
             <Row
               label="Quotes go to"
               value={
@@ -102,7 +112,7 @@ const EnquiryPage = () => {
             <Row
               label="Ships to"
               value={
-                [e.ship_to_address_1, e.ship_to_city, e.ship_to_postal_code, e.destination_country_code?.toUpperCase()]
+                [e.ship_to_address_1, e.ship_to_address_2, e.ship_to_city, e.ship_to_province, e.ship_to_postal_code, e.destination_country_code?.toUpperCase()]
                   .filter(Boolean)
                   .join(", ") || null
               }
@@ -110,10 +120,16 @@ const EnquiryPage = () => {
             <Row label="Details" value={e.details} />
           </Container>
 
+          <RequestPieces enquiry={e} />
+
           <Container className="divide-y p-0">
             <SectionHeader
               title="Quotes"
-              subtitle="What the suppliers sent. The producer accepts one in their app. If that supplier has a shop, checkout opens there; if not, you send the producer a payment link from here."
+              subtitle={
+                fromShop
+                  ? "What the suppliers sent. The buyer accepts and pays from the link in their email; the deposit comes off."
+                  : "What the suppliers sent. The producer accepts one in their app. If that supplier has a shop, checkout opens there; if not, you send the producer a payment link from here."
+              }
             />
             {e.quotes?.length ? (
               e.quotes.map((q) => <QuoteCard key={q.id} enquiryId={e.id} quote={q} />)
@@ -128,7 +144,8 @@ const EnquiryPage = () => {
         </TwoColumnPage.Main>
 
         <TwoColumnPage.Sidebar>
-          <SuppliersCard enquiry={e} onEdit={() => setDrawer("suppliers")} />
+          <DepositCard enquiry={e} />
+          <SuppliersCard enquiry={e} locked={unpaid} onEdit={() => setDrawer("suppliers")} />
         </TwoColumnPage.Sidebar>
       </TwoColumnPage>
 
@@ -138,12 +155,16 @@ const EnquiryPage = () => {
   )
 }
 
-const SuppliersCard = ({ enquiry: e, onEdit }: { enquiry: AdminEnquiry; onEdit: () => void }) => (
+const SuppliersCard = ({ enquiry: e, locked, onEdit }: { enquiry: AdminEnquiry; locked: boolean; onEdit: () => void }) => (
   <Container className="divide-y p-0">
     <SectionHeader
       title="Suppliers"
       subtitle="Who was invited, and what they did"
-      menu={<ActionMenu groups={[{ actions: [{ icon: <Users />, label: "Edit suppliers", onClick: onEdit }] }]} />}
+      menu={
+        locked ? null : (
+          <ActionMenu groups={[{ actions: [{ icon: <Users />, label: "Edit suppliers", onClick: onEdit }] }]} />
+        )
+      }
     />
     {e.suppliers.length ? (
       e.suppliers.map((s) => {
@@ -167,7 +188,7 @@ const SuppliersCard = ({ enquiry: e, onEdit }: { enquiry: AdminEnquiry; onEdit: 
     ) : (
       <div className="px-6 py-4">
         <Text size="small" className="text-ui-fg-subtle">
-          Nobody invited.
+          {locked ? "The shop is asked once the buyer has paid the deposit." : "Nobody invited."}
         </Text>
       </div>
     )}
