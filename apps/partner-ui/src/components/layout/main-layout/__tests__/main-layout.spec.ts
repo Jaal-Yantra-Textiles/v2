@@ -21,7 +21,7 @@ describe("buildCoreRoutes — Orders › Quotes & requests (#2948)", () => {
       const orders = ordersEntry(workspaceType)
       expect(orders).toBeDefined()
       expect(orders?.items?.map((i) => [i.label, i.to])).toEqual([
-        ["Quotes & requests", "/orders/quotes"],
+        ["app.nav.main.quotesAndRequests", "/orders/quotes"],
       ])
     }
   )

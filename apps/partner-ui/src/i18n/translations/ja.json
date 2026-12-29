@@ -273,7 +273,17 @@
         "webStore": "WebStore",
         "content": "コンテンツ",
         "theme": "テーマ",
-        "analytics": "アナリティクス"
+        "analytics": "アナリティクス",
+        "stockAndBuying": "在庫と仕入れ",
+        "buyHandwoven": "手織り素材を購入",
+        "findDropshipMakers": "直送できる作り手を探す",
+        "madeByYou": "あなたの製作品",
+        "media": "メディア",
+        "allMedia": "すべてのメディア",
+        "allCustomers": "すべての顧客",
+        "coupons": "クーポン",
+        "storeCredit": "ストアクレジット",
+        "quotesAndRequests": "見積もりと依頼"
       },
       "settings": {
         "header": "設定",

@@ -273,7 +273,17 @@
         "webStore": "متجر الويب",
         "content": "المحتوى",
         "theme": "السمة",
-        "analytics": "التحليلات"
+        "analytics": "التحليلات",
+        "stockAndBuying": "المخزون والشراء",
+        "buyHandwoven": "شراء أقمشة منسوجة يدويًا",
+        "findDropshipMakers": "ابحث عن صنّاع يشحنون مباشرة",
+        "madeByYou": "من صنعك",
+        "media": "الوسائط",
+        "allMedia": "كل الوسائط",
+        "allCustomers": "كل العملاء",
+        "coupons": "القسائم",
+        "storeCredit": "رصيد المتجر",
+        "quotesAndRequests": "عروض الأسعار والطلبات"
       },
       "settings": {
         "header": "الإعدادات",

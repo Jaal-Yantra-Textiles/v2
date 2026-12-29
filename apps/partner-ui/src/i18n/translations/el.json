@@ -273,7 +273,17 @@
         "webStore": "WebStore",
         "content": "Περιεχόμενο",
         "theme": "Θέμα",
-        "analytics": "Αναλυτικά"
+        "analytics": "Αναλυτικά",
+        "stockAndBuying": "Απόθεμα & αγορές",
+        "buyHandwoven": "Αγορά χειροποίητου υφάσματος",
+        "findDropshipMakers": "Εύρεση κατασκευαστών με απευθείας αποστολή",
+        "madeByYou": "Φτιαγμένα από εσάς",
+        "media": "Πολυμέσα",
+        "allMedia": "Όλα τα πολυμέσα",
+        "allCustomers": "Όλοι οι πελάτες",
+        "coupons": "Κουπόνια",
+        "storeCredit": "Πίστωση καταστήματος",
+        "quotesAndRequests": "Προσφορές & αιτήματα"
       },
       "settings": {
         "header": "Ρυθμίσεις",

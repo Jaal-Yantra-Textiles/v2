@@ -174,6 +174,38 @@ export function getPartnerRouteMap(): RouteObject[] {
               ],
             },
             {
+              // The partner's own files; the folders JYT shares are their own page.
+              path: "/media",
+              errorElement: <ErrorBoundary />,
+              handle: {
+                breadcrumb: () => "Media",
+              },
+              children: [
+                {
+                  path: "",
+                  lazy: () => import("../../routes/media/media-library"),
+                  children: [
+                    {
+                      path: "upload",
+                      lazy: () => import("../../routes/media/media-upload"),
+                    },
+                    {
+                      path: "folders/create",
+                      lazy: () => import("../../routes/media/media-folder-form"),
+                    },
+                    {
+                      path: "folders/:folderId/edit",
+                      lazy: () => import("../../routes/media/media-folder-form"),
+                    },
+                    {
+                      path: ":id",
+                      lazy: () => import("../../routes/media/media-detail"),
+                    },
+                  ],
+                },
+              ],
+            },
+            {
               path: "/shared-folders",
               errorElement: <ErrorBoundary />,
               handle: {
@@ -346,7 +378,7 @@ export function getPartnerRouteMap(): RouteObject[] {
                 {
                   path: "dropship-makers",
                   lazy: () => import("../../routes/products/dropship-makers"),
-                  handle: { breadcrumb: () => "Find drop-ship makers" },
+                  handle: { breadcrumb: () => "Find drop-ship makers", breadcrumbRoot: true },
                 },
                 {
                   path: "made-by-you",
@@ -374,6 +406,7 @@ export function getPartnerRouteMap(): RouteObject[] {
                   errorElement: <ErrorBoundary />,
                   handle: {
                     breadcrumb: () => "Stock",
+                    breadcrumbRoot: true,
                   },
                   children: [
                     {
@@ -754,7 +787,7 @@ export function getPartnerRouteMap(): RouteObject[] {
                 {
                   path: "purchases",
                   lazy: () => import("../../routes/orders/purchase-list"),
-                  handle: { breadcrumb: () => "Buy handwoven material" },
+                  handle: { breadcrumb: () => "Buy handwoven material", breadcrumbRoot: true },
                   children: [
                     {
                       path: "create",

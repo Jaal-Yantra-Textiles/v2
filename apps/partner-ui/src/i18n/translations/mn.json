@@ -273,7 +273,17 @@
         "webStore": "Веб-дэлгүүр",
         "content": "Агуулга",
         "theme": "Дизайн",
-        "analytics": "Шинжилгээ"
+        "analytics": "Шинжилгээ",
+        "stockAndBuying": "Нөөц ба худалдан авалт",
+        "buyHandwoven": "Гар нэхмэл материал авах",
+        "findDropshipMakers": "Шууд илгээдэг үйлдвэрлэгч хайх",
+        "madeByYou": "Таны хийсэн",
+        "media": "Медиа",
+        "allMedia": "Бүх медиа",
+        "allCustomers": "Бүх харилцагч",
+        "coupons": "Купон",
+        "storeCredit": "Дэлгүүрийн кредит",
+        "quotesAndRequests": "Үнийн санал ба хүсэлт"
       },
       "settings": {
         "header": "Тохиргоо",

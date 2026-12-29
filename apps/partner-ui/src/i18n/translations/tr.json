@@ -273,7 +273,17 @@
         "webStore": "Web Mağazası",
         "content": "İçerik",
         "theme": "Tema",
-        "analytics": "Analizler"
+        "analytics": "Analizler",
+        "stockAndBuying": "Stok ve satın alma",
+        "buyHandwoven": "El dokuması kumaş satın al",
+        "findDropshipMakers": "Doğrudan gönderen üreticileri bul",
+        "madeByYou": "Sizin yaptıklarınız",
+        "media": "Medya",
+        "allMedia": "Tüm medya",
+        "allCustomers": "Tüm müşteriler",
+        "coupons": "Kuponlar",
+        "storeCredit": "Mağaza kredisi",
+        "quotesAndRequests": "Teklifler ve talepler"
       },
       "settings": {
         "header": "Ayarlar",

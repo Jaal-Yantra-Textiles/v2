@@ -273,7 +273,17 @@
         "webStore": "网店",
         "content": "内容",
         "theme": "主题",
-        "analytics": "数据分析"
+        "analytics": "数据分析",
+        "stockAndBuying": "库存与采购",
+        "buyHandwoven": "购买手工织物",
+        "findDropshipMakers": "寻找直发制作者",
+        "madeByYou": "由你制作",
+        "media": "媒体",
+        "allMedia": "全部媒体",
+        "allCustomers": "全部客户",
+        "coupons": "优惠券",
+        "storeCredit": "商店积分",
+        "quotesAndRequests": "报价与请求"
       },
       "settings": {
         "header": "设置",

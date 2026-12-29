@@ -273,7 +273,17 @@
         "webStore": "Cửa hàng trực tuyến",
         "content": "Nội dung",
         "theme": "Giao diện",
-        "analytics": "Phân tích"
+        "analytics": "Phân tích",
+        "stockAndBuying": "Tồn kho & mua hàng",
+        "buyHandwoven": "Mua vải dệt tay",
+        "findDropshipMakers": "Tìm thợ giao hàng trực tiếp",
+        "madeByYou": "Do bạn làm",
+        "media": "Tệp phương tiện",
+        "allMedia": "Tất cả tệp",
+        "allCustomers": "Tất cả khách hàng",
+        "coupons": "Phiếu giảm giá",
+        "storeCredit": "Tín dụng cửa hàng",
+        "quotesAndRequests": "Báo giá & yêu cầu"
       },
       "settings": {
         "header": "Cài đặt",

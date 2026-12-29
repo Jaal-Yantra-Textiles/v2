@@ -262,6 +262,16 @@
         "extensions": "Rozszerzenia"
       },
       "main": {
+        "stockAndBuying": "Magazyn i zakupy",
+        "buyHandwoven": "Kup ręcznie tkany materiał",
+        "findDropshipMakers": "Znajdź wytwórców z wysyłką bezpośrednią",
+        "madeByYou": "Twoje wyroby",
+        "media": "Multimedia",
+        "allMedia": "Wszystkie multimedia",
+        "allCustomers": "Wszyscy klienci",
+        "coupons": "Kupony",
+        "storeCredit": "Środki w sklepie",
+        "quotesAndRequests": "Wyceny i zapytania",
         "store": "Sklep",
         "storeSettings": "Ustawienia sklepu",
         "home": "Strona główna",

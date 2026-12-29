@@ -273,7 +273,17 @@
         "webStore": "Веб-магазин",
         "content": "Содржина",
         "theme": "Тема",
-        "analytics": "Аналитика"
+        "analytics": "Аналитика",
+        "stockAndBuying": "Залихи и купување",
+        "buyHandwoven": "Купи рачно ткаен материјал",
+        "findDropshipMakers": "Најди изработувачи со директна испорака",
+        "madeByYou": "Изработено од вас",
+        "media": "Медиуми",
+        "allMedia": "Сите медиуми",
+        "allCustomers": "Сите клиенти",
+        "coupons": "Купони",
+        "storeCredit": "Кредит за продавницата",
+        "quotesAndRequests": "Понуди и барања"
       },
       "settings": {
         "header": "Поставки",

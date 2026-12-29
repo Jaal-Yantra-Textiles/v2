@@ -1,13 +1,13 @@
 /**
  * @route GET    /partners/media-folders/:folderId — a folder with its files and sub-folders
- * @route POST   /partners/media-folders/:folderId — rename / describe
+ * @route POST   /partners/media-folders/:folderId — rename, describe, or move into another folder (`parent_folder_id`; null = top level)
  * @route DELETE /partners/media-folders/:folderId — only when empty (no files, no sub-folders)
  * @scope partner — another partner's or JYT's folder answers 404
  */
 import { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import { MedusaError } from "@medusajs/framework/utils"
 import { MEDIA_MODULE } from "../../../../modules/media"
-import { requireMediaPartner, retrieveOwnFolder } from "../../../../lib/partner-media"
+import { planFolderChange, requireMediaPartner, retrieveOwnFolder } from "../../../../lib/partner-media"
 import { PartnerMediaFolderUpdate } from "../../media/validators"
 
 export const GET = async (req: AuthenticatedMedusaRequest, res: MedusaResponse) => {
@@ -26,8 +26,16 @@ export const POST = async (req: AuthenticatedMedusaRequest, res: MedusaResponse)
   const folder = await retrieveOwnFolder(req.scope, partner.id, req.params.folderId)
   const body = PartnerMediaFolderUpdate.parse((req as any).validatedBody ?? req.body)
   const svc: any = req.scope.resolve(MEDIA_MODULE)
-  const updated = await svc.updateFolders({ id: folder.id, ...body })
-  res.json({ folder: updated })
+  const { name, parent_folder_id, ...rest } = body
+  if (name !== undefined || parent_folder_id !== undefined) {
+    const tree = await svc.listFolders({ partner_id: partner.id }, { take: null })
+    const [own, ...inside] = planFolderChange(tree, folder.id, { name, parent_folder_id })
+    // One call: the folder and the paths of what is inside it change together.
+    await svc.updateFolders([{ ...own, ...rest }, ...inside])
+  } else if (Object.keys(rest).length) {
+    await svc.updateFolders({ id: folder.id, ...rest })
+  }
+  res.json({ folder: await retrieveOwnFolder(req.scope, partner.id, folder.id) })
 }
 
 export const DELETE = async (req: AuthenticatedMedusaRequest, res: MedusaResponse) => {

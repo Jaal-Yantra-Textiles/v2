@@ -274,7 +274,17 @@
         "webStore": "WebStore",
         "content": "Contenuti",
         "theme": "Tema",
-        "analytics": "Analisi"
+        "analytics": "Analisi",
+        "stockAndBuying": "Magazzino e acquisti",
+        "buyHandwoven": "Acquista tessuti fatti a mano",
+        "findDropshipMakers": "Trova artigiani con spedizione diretta",
+        "madeByYou": "Fatto da te",
+        "media": "Media",
+        "allMedia": "Tutti i media",
+        "allCustomers": "Tutti i clienti",
+        "coupons": "Coupon",
+        "storeCredit": "Credito negozio",
+        "quotesAndRequests": "Preventivi e richieste"
       },
       "settings": {
         "header": "Impostazioni",

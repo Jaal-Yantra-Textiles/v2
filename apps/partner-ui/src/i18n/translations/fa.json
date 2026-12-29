@@ -273,7 +273,17 @@
         "webStore": "فروشگاه وب",
         "content": "محتوا",
         "theme": "قالب",
-        "analytics": "تحلیل‌ها"
+        "analytics": "تحلیل‌ها",
+        "stockAndBuying": "موجودی و خرید",
+        "buyHandwoven": "خرید پارچهٔ دست‌بافت",
+        "findDropshipMakers": "یافتن سازندگان با ارسال مستقیم",
+        "madeByYou": "ساختهٔ شما",
+        "media": "رسانه",
+        "allMedia": "همهٔ رسانه‌ها",
+        "allCustomers": "همهٔ مشتریان",
+        "coupons": "کوپن‌ها",
+        "storeCredit": "اعتبار فروشگاه",
+        "quotesAndRequests": "پیش‌فاکتورها و درخواست‌ها"
       },
       "settings": {
         "header": "تنظیمات",
