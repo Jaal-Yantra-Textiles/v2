@@ -1,0 +1,20 @@
+{
+  "name": "jyt-partner",
+  "displayName": "JYT Partner",
+  "version": "1.0.0",
+  "description": "Run a workshop or a shop on JYT from a conversation: designs, makers, jobs, orders, couriers, stock and your shop page. Needs a JYT partner account.",
+  "author": {
+    "name": "Jaal Yantra Textiles",
+    "url": "https://www.jaalyantra.com"
+  },
+  "homepage": "https://www.jaalyantra.com",
+  "license": "MIT",
+  "keywords": [
+    "textiles",
+    "production",
+    "orders",
+    "shipping",
+    "makers",
+    "shop"
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "jyt-store": {
+      "type": "http",
+      "url": "https://v3.jaalyantra.com/mcp"
+    }
+  }
+}

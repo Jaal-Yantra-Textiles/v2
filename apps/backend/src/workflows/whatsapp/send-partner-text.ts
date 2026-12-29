@@ -46,6 +46,8 @@ export async function sendPartnerText(
      * approved template goes as before, so the text must still carry the link.
      */
     buttons?: Array<{ id: string; title: string }>
+    /** Send only inside the 24-hour window; outside it nothing goes, no template. */
+    only_in_window?: boolean
   }
 ): Promise<PartnerTextOutcome> {
   const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
@@ -105,6 +107,10 @@ export async function sendPartnerText(
   )
   const lastInbound = inbound?.[0]?.created_at ? new Date(inbound[0].created_at).getTime() : 0
   const windowOpen = lastInbound > Date.now() - WINDOW_MS
+
+  if (input.only_in_window && !windowOpen) {
+    return { sent: false, reason: "window_closed" }
+  }
 
   // Same sender the partner already talks to, when the thread has pinned one.
   const socialProvider = container.resolve(SOCIAL_PROVIDER_MODULE) as SocialProviderService

@@ -4202,6 +4202,25 @@
       "zone"
     ]
   },
+  "PartnerWorkMessage (modules/messaging/models/work-message.ts)": {
+    "file": "modules/messaging/models/work-message.ts",
+    "fields": [
+      "about_id",
+      "about_label",
+      "about_type",
+      "body",
+      "created_at",
+      "deleted_at",
+      "delivery",
+      "from_partner_id",
+      "id",
+      "kind",
+      "reply_to_id",
+      "request_key",
+      "to_partner_id",
+      "updated_at"
+    ]
+  },
   "PaymentAllocation (modules/internal_payments/models/payment_allocation.ts)": {
     "file": "modules/internal_payments/models/payment_allocation.ts",
     "fields": [

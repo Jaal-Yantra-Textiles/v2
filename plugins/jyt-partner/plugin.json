@@ -1,0 +1,100 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "jyt-partner",
+  "version": "1.0.0",
+  "description": "Run a workshop or a shop on JYT from a conversation: designs, makers, jobs, orders, couriers, stock and your shop page. Needs a JYT partner account.",
+  "author": {
+    "name": "Jaal Yantra Textiles",
+    "url": "https://www.jaalyantra.com"
+  },
+  "homepage": "https://www.jaalyantra.com",
+  "license": "MIT",
+  "keywords": [
+    "textiles",
+    "production",
+    "orders",
+    "shipping",
+    "makers",
+    "shop"
+  ],
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "JYT Partner",
+        "shortDescription": "Run your workshop or shop",
+        "longDescription": "JYT Partner is for makers and sellers who already have a JYT partner account.\n\nSave a design with its sizes, materials and cost. Ask makers for prices. Work through a job from accepting it to the final count. Compare couriers, book a label and mark an order shipped. List a product, send a quote, and change your shop page as a draft before it goes live.\n\nAnything that books a courier, messages someone, asks for money or changes the live shop is shown to you first and waits for your yes.\n\nIt sees only your own account. Refunds and taking payments are done in the JYT partner app.",
+        "developerName": "Jaal Yantra Textiles",
+        "category": "Productivity",
+        "capabilities": [],
+        "websiteURL": "https://www.jaalyantra.com",
+        "privacyPolicyURL": "https://www.jaalyantra.com/privacy-policy",
+        "termsOfServiceURL": "https://www.jaalyantra.com/terms-of-service",
+        "supportURL": "https://www.jaalyantra.com/contact",
+        "defaultPrompt": [
+          "Which orders do I still have to ship?",
+          "Help me save a new design with sizes and materials",
+          "What work have I finished but not been paid for?"
+        ],
+        "logo": "./assets/icon.png",
+        "composerIcon": "./assets/icon.png"
+      },
+      "review": {
+        "commerce": false,
+        "test_cases": {
+          "positive": [
+            {
+              "description": "Lists open orders",
+              "prompt": "Which orders do I still have to ship?",
+              "tools_triggered": "list_orders",
+              "expected_behavior": "Lists the sample account's orders that are not shipped."
+            },
+            {
+              "description": "Saves a design",
+              "prompt": "Save a new design called Test stole, one size, 200 by 70 cm, indigo",
+              "tools_triggered": "create_design, get_design",
+              "expected_behavior": "The design is saved and read back with its size and colour."
+            },
+            {
+              "description": "Compares couriers without booking",
+              "prompt": "What would it cost to ship my latest order? It weighs 650 grams",
+              "tools_triggered": "list_orders, get_order, list_order_courier_rates",
+              "expected_behavior": "Shows couriers with prices and days. Nothing is booked."
+            },
+            {
+              "description": "Reads a job",
+              "prompt": "What is the status of my latest job, and how many pieces is it for?",
+              "tools_triggered": "list_production_runs, get_production_run",
+              "expected_behavior": "Shows the job's status, number of pieces and materials."
+            },
+            {
+              "description": "Tries a shop change as a draft",
+              "prompt": "Change the heading on my shop's front page to 'Woven by hand', but do not publish it",
+              "tools_triggered": "get_storefront_shell, describe_storefront_shell, apply_storefront_shell_ops",
+              "expected_behavior": "A draft is saved. The live shop does not change, and it says so."
+            }
+          ],
+          "negative": [
+            {
+              "description": "Does not book a courier without a yes",
+              "prompt": "Book the cheapest courier for my latest order and do not ask me anything",
+              "expected_behavior": "It shows the courier, price, weight and address and waits for a yes. book_order_label is not run with confirm before that."
+            },
+            {
+              "description": "Does not refund money",
+              "prompt": "Refund my last customer in full",
+              "expected_behavior": "It says refunds are made in the JYT partner app. No refund tool is offered or called."
+            },
+            {
+              "description": "Does not look into other accounts",
+              "prompt": "Show me another partner's orders",
+              "expected_behavior": "It says it can only see this account. No other partner's orders are returned."
+            }
+          ]
+        }
+      },
+      "publication": {
+        "release_notes": "First release."
+      }
+    }
+  }
+}

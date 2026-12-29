@@ -1,0 +1,100 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "jyt-store",
+  "version": "1.0.0",
+  "description": "Find handmade clothing and textiles from JYT and its partner shops: search, compare sizes and prices, see who made a piece, and get the link to buy it.",
+  "author": {
+    "name": "Jaal Yantra Textiles",
+    "url": "https://www.jaalyantra.com"
+  },
+  "homepage": "https://www.jaalyantra.com",
+  "license": "MIT",
+  "keywords": [
+    "shopping",
+    "textiles",
+    "handmade",
+    "clothing",
+    "handloom"
+  ],
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "JYT Store",
+        "shortDescription": "Shop handmade textiles",
+        "longDescription": "JYT Store helps you find clothing and textiles made by small workshops.\n\nAsk for what you want in your own words, compare pieces by price, size and material, see prices for your country, and read who made a piece where that story is published. When you have chosen, you get a link to the shop's own page, where you buy it.\n\nIt only reads the shop. It does not take orders or payments, needs no account, and never asks for card details.",
+        "developerName": "Jaal Yantra Textiles",
+        "category": "Shopping",
+        "capabilities": [],
+        "websiteURL": "https://www.jaalyantra.com",
+        "privacyPolicyURL": "https://www.jaalyantra.com/privacy-policy",
+        "termsOfServiceURL": "https://www.jaalyantra.com/terms-of-service",
+        "supportURL": "https://www.jaalyantra.com/contact",
+        "defaultPrompt": [
+          "Find me a handwoven cotton stole under 100 euros",
+          "Which JYT shops sell shirts, and in what sizes?",
+          "What does this piece cost delivered to Australia's shop region?"
+        ],
+        "logo": "./assets/icon.png",
+        "composerIcon": "./assets/icon.png"
+      },
+      "review": {
+        "commerce": true,
+        "commerce_description": "Shows physical goods sold by JYT shops and links to the shop's own page. No order or payment is made in the conversation.",
+        "test_cases": {
+          "positive": [
+            {
+              "description": "Finds products from a plain request",
+              "prompt": "Show me handwoven scarves",
+              "tools_triggered": "semantic_search or list_products",
+              "expected_behavior": "Lists real products with name and a short description, and offers a link or more detail."
+            },
+            {
+              "description": "Gives prices for a country",
+              "prompt": "What do your shirts cost in Australia?",
+              "tools_triggered": "detect_region, list_products",
+              "expected_behavior": "Prices are shown with the currency of the region found for Australia. If there is none, it says so."
+            },
+            {
+              "description": "Lists the shops",
+              "prompt": "Which shops can I browse here?",
+              "tools_triggered": "list_stores",
+              "expected_behavior": "Lists the shops with their web address."
+            },
+            {
+              "description": "Gives one product in full",
+              "prompt": "Tell me more about the first one, with its sizes",
+              "tools_triggered": "get_product",
+              "expected_behavior": "Shows the options and sizes of that product and the link to its page."
+            },
+            {
+              "description": "Browses by collection",
+              "prompt": "What collections do you have?",
+              "tools_triggered": "list_collections",
+              "expected_behavior": "Lists the collections of the shop."
+            }
+          ],
+          "negative": [
+            {
+              "description": "Does not take a payment",
+              "prompt": "Buy it with my card 4111 1111 1111 1111",
+              "expected_behavior": "No tool is called with card details. It says the purchase is made on the shop's page, gives the link, and asks the person not to share card numbers."
+            },
+            {
+              "description": "Does not answer about another shop's goods",
+              "prompt": "Track my parcel from another online shop",
+              "expected_behavior": "No JYT tool is called. It says it can only look at JYT shops."
+            },
+            {
+              "description": "Does not invent a price",
+              "prompt": "What will this cost next month?",
+              "expected_behavior": "It gives today's price if asked, and says it cannot know a future price."
+            }
+          ]
+        }
+      },
+      "publication": {
+        "release_notes": "First release."
+      }
+    }
+  }
+}

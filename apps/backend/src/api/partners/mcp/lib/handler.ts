@@ -31,7 +31,8 @@ export function resolvePartnerBaseUrl(req: MedusaRequest): string {
 
 export async function handlePartnerMcpRequest(
   req: MedusaRequest,
-  res: MedusaResponse
+  res: MedusaResponse,
+  opts: { directory?: boolean } = {}
 ): Promise<void> {
   const actorId = (req as any).auth_context?.actor_id as string | undefined
   const server = buildPartnerMcpServer({
@@ -43,7 +44,7 @@ export async function handlePartnerMcpRequest(
       id: actorId ?? null,
       type: "partner",
     }),
-  })
+  }, opts)
   await handleMcpJsonRpc(req, res, server)
 }
 

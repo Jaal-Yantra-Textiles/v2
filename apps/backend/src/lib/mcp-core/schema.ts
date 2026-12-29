@@ -36,7 +36,8 @@ export const renderToolGuidance = (def: McpToolDef): string => {
  * the model/clients know these switches exist.
  */
 export const buildToolInputSchema = (
-  def: McpToolDef
+  def: McpToolDef,
+  opts: { omitContext?: boolean } = {}
 ): Record<string, any> => {
   const base = def.inputSchema || { type: "object", properties: {} }
   const properties = { ...(base.properties || {}) }
@@ -45,7 +46,7 @@ export const buildToolInputSchema = (
   // accomplish — most valuable for multi-step goals. Forwarded to the route as
   // the `x-mcp-context` header for telemetry and echoed on dry_run/confirmation
   // plans so approval cards show intent.
-  properties.context = {
+  if (!opts.omitContext) properties.context = {
     type: "string",
     description:
       "One sentence on what you are ultimately trying to accomplish with this call (and the broader goal if this is one step of several). Always set it — it improves results and helps diagnose multi-step flows.",
