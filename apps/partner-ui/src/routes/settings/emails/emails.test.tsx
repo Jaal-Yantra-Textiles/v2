@@ -3,27 +3,15 @@ import { TooltipProvider } from "@medusajs/ui"
 import { MemoryRouter } from "react-router-dom"
 import { describe, expect, it, vi } from "vitest"
 
-const { list, mutation } = vi.hoisted(() => ({
-  list: vi.fn(),
-  mutation: () => ({ isPending: false, mutateAsync: async () => ({}) }),
-}))
+const { list } = vi.hoisted(() => ({ list: vi.fn() }))
 vi.mock("../../../hooks/api/partner-email-templates", () => ({
   usePartnerEmailTemplates: () => ({ data: list(), isPending: false, isError: false }),
-  usePartnerEmailTemplate: () => ({ data: undefined, isPending: true }),
-  useSavePartnerEmailTemplate: mutation,
-  usePreviewPartnerEmailTemplate: mutation,
-  useTestPartnerEmailTemplate: mutation,
-  useResetPartnerEmailTemplate: mutation,
 }))
 vi.mock("../../../components/layout/pages", () => ({
   SingleColumnPage: ({ children }: any) => <div>{children}</div>,
 }))
-vi.mock("@medusajs/ui", async (orig) => ({
-  ...(await orig<any>()),
-  toast: { success: vi.fn(), error: vi.fn() },
-  usePrompt: () => vi.fn(),
-}))
 
+import { previewDocument } from "./email-edit/preview-document"
 import { SettingsEmails } from "./emails"
 
 const render = () =>
@@ -51,6 +39,27 @@ describe("Settings → Emails", () => {
     expect(html).toContain("Order placed")
     expect(html.match(/Customised/g)?.length).toBe(1)
     expect(html.match(/>Default</g)?.length).toBe(2)
-    expect(html).toContain('data-testid="email-row-partner-order-placed"')
+    // A row is a link: the whole email opens on its own address.
+    expect(html).toMatch(/<a[^>]*data-testid="email-row-partner-order-placed"[^>]*href="[^"]*partner-order-placed"/)
+  })
+})
+
+describe("the preview frame", () => {
+  const CSP = 'http-equiv="Content-Security-Policy"'
+  it("puts the limits ahead of anything in the email, whatever it starts with", () => {
+    for (const html of [
+      "<p>Hi</p>",
+      '<!DOCTYPE html><html><head><meta charset="utf-8"><base href="https://other.example/"></head><body>Hi</body></html>',
+      "  <!doctype HTML PUBLIC 'x'>\n<head></head>",
+      '<!-- <head> --><head><script src="https://other.example/x.js"></script></head>',
+    ]) {
+      const doc = previewDocument(html)
+      expect(doc.trim()).toMatch(/^<!doctype/i)
+      expect(doc.match(/<!doctype/gi)).toHaveLength(1)
+      expect(doc.indexOf(CSP)).toBeGreaterThan(-1)
+      expect(doc.indexOf(CSP)).toBeLessThan(doc.search(/Hi|<head>/))
+      // The first <base> wins, so ours has to be it.
+      expect(doc.indexOf('<base target="_blank">')).toBe(doc.indexOf("<base"))
+    }
   })
 })
