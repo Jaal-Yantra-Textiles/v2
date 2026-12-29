@@ -2,7 +2,7 @@ import { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils"
 
 import { PRODUCTION_RUNS_MODULE } from "../../../../../modules/production_runs"
-import { checkCompletionOutput } from "../../../../../workflows/production-runs/complete-production-run"
+import { checkCompletionOutput, failedCountForCompletion } from "../../../../../workflows/production-runs/complete-production-run"
 import { resolvePartnerLocation } from "../../../../../workflows/production-runs/lib/partner-location"
 import {
   parseOutputParam,
@@ -46,7 +46,13 @@ export const GET = async (req: MedusaRequest, res: MedusaResponse) => {
 
   const num = (v?: string) => (v == null || v === "" ? undefined : Number(v))
   const produced = num(q.produced_quantity) ?? run.produced_quantity ?? undefined
-  const rejected = num(q.rejected_quantity) ?? run.rejected_quantity ?? undefined
+  const rejected =
+    failedCountForCompletion({
+      reported: num(q.rejected_quantity),
+      stored: run.rejected_quantity,
+      assigned: run.quantity,
+      produced,
+    }) ?? undefined
   const confirmed = q.produced_output ? parseOutputParam(q.produced_output) : undefined
 
   const notes: string[] = []

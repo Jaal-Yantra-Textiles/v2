@@ -39,6 +39,13 @@ setupSharedTestSuite(() => {
     throw new Error("never happened")
   }
 
+  /** What the completion told the rest of the platform, from the run's activity log. */
+  const completedEvent = (j: { makerRunId: string }) =>
+    until(
+      async () => (await runs().listProductionRunActivities({ production_run_id: j.makerRunId })) as any[],
+      (rows) => rows.some((r) => r.kind === "completed")
+    ).then((rows) => rows.find((r) => r.kind === "completed")!.payload)
+
   /** A paid job of 6 at 800 each, with the maker. */
   const job = async () => {
     await createAdminUser(getContainer())
@@ -142,6 +149,35 @@ setupSharedTestSuite(() => {
       const res = await caught(api.post(`/partners/production-runs/${j.makerRunId}/complete`, { produced_quantity: 4 }, j.maker.headers))
       expect(res.status).toBe(200)
       expect(await runs().retrieveProductionRun(j.makerRunId)).toMatchObject({ produced_quantity: 4, rejected_quantity: 2 })
+      expect(await completedEvent(j)).toMatchObject({ produced_quantity: 4, rejected_quantity: 2 })
+    })
+
+    it("finished again after rework: the earlier failed count no longer covers for missing pieces", async () => {
+      const j = await job()
+      const step = (name: string, body: any = {}) =>
+        caught(api.post(`/partners/production-runs/${j.makerRunId}/${name}`, body, j.maker.headers))
+      for (const name of ["accept", "start", "finish"]) expect((await step(name)).status).toBe(200)
+      await runs().updateProductionRuns({ id: j.makerRunId, rejected_quantity: 2 })
+      expect((await step("finish")).status).toBe(200)
+      expect((await runs().retrieveProductionRun(j.makerRunId)).rejected_quantity).toBeNull()
+
+      const short = await step("complete", { produced_quantity: 4 })
+      expect(short.status).toBe(400)
+      expect(short.data.message).toContain("accounts for 4 of 6")
+      expect((await step("complete", { produced_quantity: 5, rejected_quantity: 1 })).status).toBe(200)
+      expect(await runs().retrieveProductionRun(j.makerRunId)).toMatchObject({ produced_quantity: 5, rejected_quantity: 1 })
+      expect(await completedEvent(j)).toMatchObject({ produced_quantity: 5, rejected_quantity: 1 })
+    })
+
+    it("all 6 good after rework: the run and the event both say none failed", async () => {
+      const j = await job()
+      for (const step of ["accept", "start", "finish"]) {
+        await api.post(`/partners/production-runs/${j.makerRunId}/${step}`, {}, j.maker.headers)
+      }
+      await runs().updateProductionRuns({ id: j.makerRunId, rejected_quantity: 2 })
+      expect((await caught(api.post(`/partners/production-runs/${j.makerRunId}/complete`, { produced_quantity: 6 }, j.maker.headers))).status).toBe(200)
+      expect(await runs().retrieveProductionRun(j.makerRunId)).toMatchObject({ produced_quantity: 6, rejected_quantity: 0 })
+      expect(await completedEvent(j)).toMatchObject({ produced_quantity: 6, rejected_quantity: 0 })
     })
   })
 
