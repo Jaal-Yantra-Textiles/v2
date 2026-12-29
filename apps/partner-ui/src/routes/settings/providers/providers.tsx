@@ -8,6 +8,7 @@ import { ListSkeleton } from "../../../components/common/skeleton"
 import { SingleColumnPage } from "../../../components/layout/pages"
 import {
   usePartnerProviders,
+  type PartnerPaymentMethod,
   type PartnerProvider,
   type PartnerProviderCategory,
   type PartnerProviderStatus,
@@ -78,6 +79,41 @@ const Status = ({ status }: { status: PartnerProviderStatus }) => {
   )
 }
 
+/** One way buyers pay: whose account it is, and why it isn't taking real money. */
+const PaymentMethodRow = ({ method, coveredByJyt }: { method: PartnerPaymentMethod; coveredByJyt: boolean }) => {
+  const { t } = useTranslation()
+  const own = method.owner === "own"
+  const name = [method.name, method.mode === "test" ? t("partner.providers.shipping.modeTest", "Test") : null].filter(Boolean).join(" · ")
+  const note = {
+    test: t("partner.providers.payment.test", "No real money is taken."),
+    unfinished: coveredByJyt
+      ? t("partner.providers.payment.unfinishedCovered", "Not finished. Buyers pay through JYT's.")
+      : t("partner.providers.payment.unfinished", "Not finished. Buyers can't use it."),
+    not_at_checkout: t("partner.providers.payment.notAtCheckout", "Not switched on at your checkout."),
+    no_answer: t("partner.providers.payment.noAnswer", "JYT isn't answering right now."),
+  }[method.reason ?? "none"]
+  return (
+    <div className="flex items-center justify-between gap-x-4 py-3 pl-6 pr-6 md:pl-10" data-testid={`payment-method-${method.provider}-${method.owner}`}>
+      <div className="flex min-w-0 flex-col">
+        <Text size="small" className="text-ui-fg-base break-words">
+          {name}
+        </Text>
+        {note ? (
+          <Text size="xsmall" className="text-ui-fg-subtle">
+            {note}
+          </Text>
+        ) : null}
+      </div>
+      <div className="flex shrink-0 items-center gap-x-2">
+        <StatusBadge color={method.reason ? "orange" : own ? "green" : "grey"} className="whitespace-nowrap">
+          {own ? t("partner.providers.status.own", "Your own") : t("partner.providers.payment.jyt", "JYT")}
+        </StatusBadge>
+        <div className="w-7" aria-hidden />
+      </div>
+    </div>
+  )
+}
+
 const CategoryRow = ({ row, accounts }: { row: PartnerProviderCategory; accounts: PartnerProvider[] }) => {
   const { t } = useTranslation()
   const defaultLine = useDefaultLine()
@@ -95,7 +131,14 @@ const CategoryRow = ({ row, accounts }: { row: PartnerProviderCategory; accounts
     })
 
   const paymentAccounts = row.category === "payment" ? (row.accounts ?? []) : []
-  const line = paymentAccounts.length
+  const methods = row.category === "payment" ? (row.methods ?? []) : []
+  const line = methods.length
+    ? methods.some((m) => m.ready && m.mode !== "test")
+      ? t("partner.providers.line.paymentMethods", "How your buyers pay.")
+      : methods.some((m) => m.ready)
+        ? t("partner.providers.line.paymentTestOnly", "Test only. No real money is taken yet.")
+        : t("partner.providers.line.paymentNone", "Your shop can't take payments yet.")
+    : paymentAccounts.length
     ? paymentAccounts
         .map((a) =>
           a.ready
@@ -147,11 +190,23 @@ const CategoryRow = ({ row, accounts }: { row: PartnerProviderCategory; accounts
           ) : null}
         </div>
         <div className="flex shrink-0 items-center gap-x-2">
-          <Status status={status} />
+          {/* Each way to pay says whose it is, below. */}
+          {methods.length ? null : <Status status={status} />}
           {/* Keeps the badges in one line where a row has no menu. */}
           {groups.length ? <ActionMenu groups={groups} /> : <div className="w-7" aria-hidden />}
         </div>
       </div>
+      {methods.length ? (
+        <div className="bg-ui-bg-subtle divide-y border-t">
+          {methods.map((m) => (
+            <PaymentMethodRow
+              key={[m.provider, m.owner, m.mode, m.reason].join()}
+              method={m}
+              coveredByJyt={methods.some((o) => o.provider === m.provider && o.owner === "jyt" && o.ready)}
+            />
+          ))}
+        </div>
+      ) : null}
       {several ? (
         <div className="bg-ui-bg-subtle divide-y border-t">
           {accounts.map((account) => (
