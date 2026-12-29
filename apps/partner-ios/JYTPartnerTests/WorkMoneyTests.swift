@@ -45,6 +45,19 @@ final class WorkMoneyTests: XCTestCase {
     XCTAssertEqual(o.moneyLine.rowValue, "₹4,000")
   }
 
+  func testWhatJobsLikeItPaidAndTheTopOfARateCard() throws {
+    let others = try order(#","total":0,"expected_pay":{"kind":"estimate","basis":"platform_jobs","amount":1800,"amount_max":2200,"amount_is_max":false,"currency_code":"inr","basis_text":"Jobs like this usually paid ₹180 to ₹220 a piece"}"#).moneyLine
+    XCTAssertEqual(others.value, "₹1,800 – ₹2,200")
+    XCTAssertEqual(others.rowValue, "From ₹1,800")
+    XCTAssertEqual(others.note, "Jobs like this usually paid ₹180 to ₹220 a piece. The final price is not agreed yet.")
+    let card = try order(#","total":0,"expected_pay":{"kind":"estimate","basis":"own_rate","amount":4000,"amount_max":null,"amount_is_max":true,"currency_code":"inr"}"#).moneyLine
+    XCTAssertEqual(card.value, "Up to ₹4,000")
+    XCTAssertEqual(card.rowValue, "Up to ₹4,000")
+    // An odd value for the flag never hides the figure.
+    let odd = try order(#","total":0,"expected_pay":{"kind":"estimate","amount":4000,"amount_is_max":"yes","currency_code":"inr"}"#).moneyLine
+    XCTAssertEqual(odd.value, "₹4,000")
+  }
+
   func testTheAgreedOrFinalPriceReplacesTheEstimate() throws {
     let agreed = try order(#","total":0,"expected_pay":{"kind":"agreed","amount":5200,"currency_code":"inr","basis_text":"The agreed price for the job"}"#)
     XCTAssertEqual(agreed.moneyLine.label, "Agreed pay")

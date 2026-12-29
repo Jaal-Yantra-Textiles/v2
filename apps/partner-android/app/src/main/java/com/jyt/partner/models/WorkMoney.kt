@@ -3,6 +3,7 @@ package com.jyt.partner.models
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
 import java.text.NumberFormat
@@ -25,7 +26,7 @@ fun currencyCode(raw: String?): String? =
 
 /**
  * What a maker can expect for an open job: the agreed price, or an estimate
- * from their own past work or rate. Absent on older servers. Read leniently,
+ * from past work or a rate card. Absent on older servers. Read leniently,
  * so an odd shape means "no estimate", never "couldn't load this run".
  */
 data class ExpectedPay(
@@ -33,17 +34,21 @@ data class ExpectedPay(
     val amount: Double,
     /** Set when the estimate is a range. */
     val amountMax: Double?,
+    /** [amount] is the most it could be (a rate card), not what to expect. */
+    val amountIsMax: Boolean,
     val currency: String,
     val basis: String?,
 ) {
-    /** "₹4,000", or "₹4,000 – ₹5,000" for a range. */
+    /** "₹4,000", "₹4,000 – ₹5,000" for a range, "Up to ₹4,000" for a rate card. */
     val text: String
-        get() = recordMoney(amount, currency) +
-            (amountMax?.takeIf { it > amount }?.let { " – ${recordMoney(it, currency)}" } ?: "")
+        get() = recordMoney(amount, currency).let { low ->
+            if (amountIsMax) "Up to $low"
+            else low + (amountMax?.takeIf { it > amount }?.let { " – ${recordMoney(it, currency)}" } ?: "")
+        }
 
     /** For a narrow row, where a range would be cut off: "From ₹4,000". */
     val shortText: String
-        get() = recordMoney(amount, currency).let { if (text == it) it else "From $it" }
+        get() = recordMoney(amount, currency).let { if (amountIsMax || text == it) text else "From $it" }
 
     /** The small line under it. An estimate always says it is not the final price. */
     val note: String?
@@ -64,6 +69,7 @@ data class ExpectedPay(
                 isEstimate = text("kind") != "agreed",
                 amount = number("amount")?.takeIf { it > 0 } ?: return null,
                 amountMax = number("amount_max"),
+                amountIsMax = (o["amount_is_max"] as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull == true,
                 currency = currencyCode(text("currency_code")) ?: return null,
                 basis = text("basis_text"),
             )

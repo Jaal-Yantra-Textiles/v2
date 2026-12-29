@@ -21,7 +21,7 @@ func currencyCode(_ raw: String?) -> String? {
 }
 
 /// What a maker can expect for an open job: the agreed price, or an estimate
-/// from their own past work or rate. Absent on older servers. Reads leniently,
+/// from past work or a rate card. Absent on older servers. Reads leniently,
 /// so an odd shape means "no estimate", never "couldn't load this run".
 struct ExpectedPay: Codable, Hashable {
   /// "agreed" | "estimate"
@@ -29,34 +29,39 @@ struct ExpectedPay: Codable, Hashable {
   var amount: Double?
   /// Set when the estimate is a range.
   var amount_max: Double?
+  /// `amount` is the most it could be (a rate card), not what to expect.
+  var amount_is_max: Bool?
   var currency_code: String?
   var basis_text: String?
 
-  init(kind: String?, amount: Double?, amount_max: Double? = nil, currency_code: String?, basis_text: String? = nil) {
+  init(kind: String?, amount: Double?, amount_max: Double? = nil, amount_is_max: Bool? = nil, currency_code: String?, basis_text: String? = nil) {
     self.kind = kind
     self.amount = amount
     self.amount_max = amount_max
+    self.amount_is_max = amount_is_max
     self.currency_code = currency_code
     self.basis_text = basis_text
   }
 
-  private enum CodingKeys: String, CodingKey { case kind, amount, amount_max, currency_code, basis_text }
+  private enum CodingKeys: String, CodingKey { case kind, amount, amount_max, amount_is_max, currency_code, basis_text }
 
   init(from decoder: Decoder) throws {
     let c = try? decoder.container(keyedBy: CodingKeys.self)
     kind = try? c?.decodeIfPresent(String.self, forKey: .kind)
     amount = try? c?.decodeIfPresent(Double.self, forKey: .amount)
     amount_max = try? c?.decodeIfPresent(Double.self, forKey: .amount_max)
+    amount_is_max = try? c?.decodeIfPresent(Bool.self, forKey: .amount_is_max)
     currency_code = try? c?.decodeIfPresent(String.self, forKey: .currency_code)
     basis_text = try? c?.decodeIfPresent(String.self, forKey: .basis_text)
   }
 
   var isEstimate: Bool { kind != "agreed" }
 
-  /// "₹4,000", or "₹4,000 – ₹5,000" for a range. nil when it says nothing.
+  /// "₹4,000", "₹4,000 – ₹5,000" for a range, "Up to ₹4,000" for a rate card. nil when it says nothing.
   var text: String? {
     guard let amount, amount > 0, currencyCode(currency_code) != nil else { return nil }
     let low = recordMoney(amount, currency_code)
+    if amount_is_max == true { return "Up to \(low)" }
     guard let amount_max, amount_max > amount else { return low }
     return "\(low) – \(recordMoney(amount_max, currency_code))"
   }
@@ -64,6 +69,7 @@ struct ExpectedPay: Codable, Hashable {
   /// For a narrow row, where a range would be cut off: "From ₹4,000".
   var shortText: String? {
     guard let text, let amount else { return nil }
+    if amount_is_max == true { return text }
     let low = recordMoney(amount, currency_code)
     return text == low ? low : "From \(low)"
   }

@@ -45,6 +45,19 @@ class WorkMoneyTest {
         assertEquals("From A$4,000", range.rowValue)
     }
 
+    @Test fun `what jobs like it paid, and the top of a rate card`() {
+        val others = order(""","total":0,"expected_pay":{"kind":"estimate","basis":"platform_jobs","amount":1800,"amount_max":2200,"amount_is_max":false,"currency_code":"inr","basis_text":"Jobs like this usually paid ₹180 to ₹220 a piece"}""").moneyLine
+        assertEquals("₹1,800 – ₹2,200", others.value)
+        assertEquals("From ₹1,800", others.rowValue)
+        assertEquals("Jobs like this usually paid ₹180 to ₹220 a piece. The final price is not agreed yet.", others.note)
+        val card = order(""","total":0,"expected_pay":{"kind":"estimate","basis":"own_rate","amount":4000,"amount_max":null,"amount_is_max":true,"currency_code":"inr"}""").moneyLine
+        assertEquals("Up to ₹4,000", card.value)
+        assertEquals("Up to ₹4,000", card.rowValue)
+        // An odd value for the flag never hides the figure.
+        val odd = order(""","total":0,"expected_pay":{"kind":"estimate","amount":4000,"amount_is_max":"yes","currency_code":"inr"}""").moneyLine
+        assertEquals("₹4,000", odd.value)
+    }
+
     @Test fun `the agreed or final price replaces the estimate`() {
         val agreed = order(""","total":0,"expected_pay":{"kind":"agreed","amount":5200,"currency_code":"inr","basis_text":"The agreed price for the job"}""").moneyLine
         assertEquals("Agreed pay", agreed.label)
