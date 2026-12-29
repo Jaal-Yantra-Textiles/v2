@@ -10440,7 +10440,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     path: "/admin/quote-briefs/:id",
     pathParams: ["id"],
     inputSchema: obj({ id: STR("Brief id.") }, ["id"]),
-    nextSteps: ["add_quote_brief_partner", "add_quote_brief_step", "update_quote_brief_step", "update_quote_brief_choice", "update_quote_brief"],
+    nextSteps: ["add_quote_brief_partner", "add_quote_brief_step", "add_quote_brief_question", "update_quote_brief_question", "update_quote_brief_step", "update_quote_brief_choice", "update_quote_brief"],
   },
   {
     name: "create_quote_brief",
@@ -10520,8 +10520,9 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
               key: STR("lower_snake_case."),
               label: STR("Question text."),
               help: STR("Help text."),
-              kind: { type: "string", enum: ["text", "long_text", "number", "choice", "multi_choice", "date", "boolean", "link", "file"] },
-              options: { type: "array", items: { type: "string" }, description: "For choice / multi_choice." },
+              kind: { type: "string", enum: ["text", "long_text", "number", "choice", "multi_choice", "colours", "date", "boolean", "link", "file"], description: "colours = she adds one or more colours, each with a picker, a typed name or reference, and a number of pieces." },
+              options: { type: "array", items: { type: "string" }, description: "choice / multi_choice: the choices. colours: optional presets, each 'Deep maroon #6b1f2a', '#6b1f2a' or 'Undyed'." },
+              allow_custom: BOOL("choice / multi_choice: she may add a note to each pick, and an 'Other' of her own. Default false."),
               required: BOOL("Must be answered to send the brief."),
             },
             ["key", "label", "kind"]
@@ -10734,25 +10735,55 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
   {
     name: "update_quote_brief_question",
     description:
-      "Reword ONE question of an existing brief: its label, the help line under it, its choices (choice / multi_choice only), whether it must be answered, or which styles ask it (option_ids; a ready made style can ask only quantity). The key and kind never change; her answer stays. Same link; sends nothing. Refused once the brief is quoted/closed. Question ids (qbq_...) from get_quote_brief. Sensitive: requires confirm:true.",
+      "Change ONE question of an existing brief: its label, the help line under it, its kind, its choices or preset colours, allow_custom (a note per pick and an 'Other'), whether it must be answered, or which styles ask it (option_ids; a ready made style can ask only quantity). The key never changes; her answer stays, and a change her answer would not fit is REFUSED (add a new question with add_quote_brief_question instead). A new kind drops the old kind's options unless you send new ones. Same link; sends nothing. Refused once the brief is quoted/closed. Question ids (qbq_...) from get_quote_brief. Sensitive: requires confirm:true.",
     method: "POST",
     path: "/admin/quote-briefs/:id/questions/:questionId",
     pathParams: ["id", "questionId"],
     write: true,
     sensitive: true,
-    bodyParams: ["label", "help", "options", "required", "option_ids"],
+    bodyParams: ["label", "help", "kind", "options", "allow_custom", "required", "option_ids"],
     inputSchema: obj(
       {
         id: STR("Brief id."),
         questionId: STR("Question id (qbq_...) from get_quote_brief."),
         label: STR("New question text."),
         help: STR("Help line under the question; null clears."),
-        options: { type: "array", items: { type: "string" }, description: "New choices, for choice / multi_choice questions only." },
+        kind: { type: "string", enum: ["text", "long_text", "number", "choice", "multi_choice", "colours", "date", "boolean", "link", "file"], description: "colours = she adds one or more colours, each with a picker, a typed name or reference, and a number of pieces." },
+        options: { type: "array", items: { type: "string" }, description: "The FULL new list. choice / multi_choice: the choices. colours: optional presets, each 'Deep maroon #6b1f2a', '#6b1f2a' or 'Undyed'." },
+        allow_custom: BOOL("choice / multi_choice only: she may add a note to each pick, and an 'Other' of her own."),
         required: BOOL("Must be answered before she can send the brief."),
         option_ids: { type: ["array", "null"], items: { type: "string" }, description: "Only these styles (qbopt_... ids) show the question; null = every style. A hidden question is never required." },
       },
       ["id", "questionId"]
     ),
+    nextSteps: ["get_quote_brief"],
+  },
+  {
+    name: "add_quote_brief_question",
+    description:
+      "Add a QUESTION to an existing brief, e.g. a colours question or one about sizes the buyer has not been asked yet. Same link; her other answers and picks stay; sends nothing. Refused once the brief is quoted/closed, or when the key is already used on this brief. To change an existing question use update_quote_brief_question. Sensitive: requires confirm:true.",
+    method: "POST",
+    path: "/admin/quote-briefs/:id/questions",
+    pathParams: ["id"],
+    write: true,
+    sensitive: true,
+    bodyParams: ["key", "label", "help", "kind", "options", "allow_custom", "required", "option_ids", "position"],
+    inputSchema: obj(
+      {
+        id: STR("Brief id."),
+        key: STR("lower_snake_case, unique within the brief, e.g. 'size_split'. Cannot be changed later."),
+        label: STR("Question text."),
+        help: STR("Help line under the question."),
+        kind: { type: "string", enum: ["text", "long_text", "number", "choice", "multi_choice", "colours", "date", "boolean", "link", "file"], description: "colours = she adds one or more colours, each with a picker, a typed name or reference, and a number of pieces." },
+        options: { type: "array", items: { type: "string" }, description: "choice / multi_choice: the choices (required). colours: optional presets, each 'Deep maroon #6b1f2a', '#6b1f2a' or 'Undyed'." },
+        allow_custom: BOOL("choice / multi_choice only: she may add a note to each pick, and an 'Other' of her own. Default false."),
+        required: BOOL("Must be answered before she can send the brief. Default false."),
+        option_ids: { type: ["array", "null"], items: { type: "string" }, description: "Only these styles (qbopt_... ids) show the question; omit = every style." },
+        position: INT("0-based slot among the questions. Omit = last."),
+      },
+      ["id", "key", "label", "kind"]
+    ),
+    sideEffects: "The buyer sees the new question on her next view. Sends nothing.",
     nextSteps: ["get_quote_brief"],
   },
   {

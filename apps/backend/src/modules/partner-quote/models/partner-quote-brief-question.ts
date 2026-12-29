@@ -15,10 +15,12 @@ const PartnerQuoteBriefQuestion = model.define("partner_quote_brief_question", {
   label: model.text(),
   help: model.text().nullable(),
   kind: model
-    .enum(["text", "long_text", "number", "choice", "multi_choice", "date", "boolean", "link", "file"])
+    .enum(["text", "long_text", "number", "choice", "multi_choice", "colours", "date", "boolean", "link", "file"])
     .default("text"),
-  /** For choice / multi_choice: the allowed values. */
+  /** choice / multi_choice: the allowed values. colours: presets, "Deep maroon #6b1f2a". */
   options: model.json().nullable(),
+  /** choice / multi_choice: she may add a note to each pick, and an "Other" of her own. */
+  allow_custom: model.boolean().default(false),
   required: model.boolean().default(false),
   /**
    * The styles (option ids) this question is for. Null = every style. A ready

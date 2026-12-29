@@ -570,6 +570,7 @@ export const buildBriefView = async (
       help: q.help ?? null,
       kind: q.kind,
       options: Array.isArray(q.options) ? q.options : null,
+      allow_custom: !!q.allow_custom,
       required: !!q.required,
       option_ids: scopeOf(q),
       answer: q.answer ?? null,

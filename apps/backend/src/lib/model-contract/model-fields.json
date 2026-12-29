@@ -4115,6 +4115,7 @@
   "PartnerQuoteBriefQuestion (modules/partner-quote/models/partner-quote-brief-question.ts)": {
     "file": "modules/partner-quote/models/partner-quote-brief-question.ts",
     "fields": [
+      "allow_custom",
       "answer",
       "answered_at",
       "brief",

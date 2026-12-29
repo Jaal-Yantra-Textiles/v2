@@ -1,5 +1,6 @@
 import { z } from "@medusajs/framework/zod"
 
+import { BRIEF_QUESTION_KINDS } from "../../../modules/partner-quote/lib/brief-answers"
 import { TECHNIQUE_SLUGS } from "../../../modules/partner_capability/lib/techniques"
 
 const ChoiceSchema = z.object({
@@ -38,25 +39,15 @@ const OptionSchema = z.object({
   steps: z.array(StepSchema).min(1),
 })
 
-export const BRIEF_QUESTION_KINDS = [
-  "text",
-  "long_text",
-  "number",
-  "choice",
-  "multi_choice",
-  "date",
-  "boolean",
-  "link",
-  "file",
-] as const
-
 const QuestionSchema = z.object({
   key: z.string().min(1).regex(/^[a-z0-9_]+$/, "lower_snake_case"),
   label: z.string().min(1),
   help: z.string().optional().nullable(),
   kind: z.enum(BRIEF_QUESTION_KINDS),
-  options: z.array(z.string().min(1)).optional().nullable(),
+  options: z.array(z.string().min(1).max(200)).max(100).optional().nullable(),
   required: z.boolean().optional(),
+  /** choice / multi_choice: a note on each pick, and an "Other" of her own. */
+  allow_custom: z.boolean().optional(),
 })
 
 export const AdminCreateQuoteBriefReq = z.object({
@@ -146,18 +137,29 @@ export const AdminUpdateQuoteBriefStepReq = z
   })
 export type AdminUpdateQuoteBriefStepReqType = z.infer<typeof AdminUpdateQuoteBriefStepReq>
 
-/** Reword one question of a live brief. The key and kind stay; her answer stays. */
+/** Add a question to an existing brief. Same link, same answers. */
+export const AdminAddQuoteBriefQuestionReq = QuestionSchema.extend({
+  /** Only these styles ask it; null = every style. */
+  option_ids: z.array(z.string().min(1)).min(1).nullable().optional(),
+  /** 0-based slot among the questions; omit = last. */
+  position: z.number().int().min(0).optional(),
+})
+export type AdminAddQuoteBriefQuestionReqType = z.infer<typeof AdminAddQuoteBriefQuestionReq>
+
+/** Change one question of a live brief. The key stays; her answer stays, or the change is refused. */
 export const AdminUpdateQuoteBriefQuestionReq = z
   .object({
     label: z.string().min(1).optional(),
     help: z.string().nullable().optional(),
-    options: z.array(z.string().min(1)).min(1).nullable().optional(),
+    kind: z.enum(BRIEF_QUESTION_KINDS).optional(),
+    options: z.array(z.string().min(1).max(200)).min(1).max(100).nullable().optional(),
+    allow_custom: z.boolean().optional(),
     required: z.boolean().optional(),
     /** Only these styles ask it; null = every style. */
     option_ids: z.array(z.string().min(1)).min(1).nullable().optional(),
   })
   .refine((b) => Object.values(b).some((v) => v !== undefined), {
-    message: "Send at least one of label, help, options, required, option_ids",
+    message: "Send at least one of label, help, kind, options, allow_custom, required, option_ids",
   })
 export type AdminUpdateQuoteBriefQuestionReqType = z.infer<typeof AdminUpdateQuoteBriefQuestionReq>
 

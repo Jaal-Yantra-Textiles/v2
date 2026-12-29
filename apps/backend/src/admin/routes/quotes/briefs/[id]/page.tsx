@@ -18,6 +18,7 @@ import { ActionMenu } from "../../../../components/common/action-menu"
 import { TwoColumnPage } from "../../../../components/pages/two-column-pages"
 import { TwoColumnPageSkeleton } from "../../../../components/table/skeleton"
 import { AdminBrief, useQuoteBrief, useUpdateBriefOption } from "../../../../hooks/api/quote-briefs"
+import { BriefColour, briefAnswerText, colourText } from "../../../../../lib/brief-answer-text"
 import { BRIEF_STATUS } from "../page"
 import {
   AddWorkshopDrawer,
@@ -30,6 +31,7 @@ import {
   StyleDrawer,
   StyleTarget,
 } from "./brief-drawers"
+import { QuestionDrawer, QuestionTarget } from "./question-drawer"
 
 /**
  * One brief (#2608), laid out like the quote draft page: a read-only record
@@ -69,6 +71,7 @@ const BriefPage = () => {
   const [rateTarget, setRateTarget] = useState<ChoiceTarget | null>(null)
   const [addTarget, setAddTarget] = useState<AddWorkshopTarget | null>(null)
   const [styleTarget, setStyleTarget] = useState<StyleTarget | null>(null)
+  const [question, setQuestion] = useState<QuestionTarget | null>(null)
   const [link, setLink] = useState<string | null>(null)
 
   if (isLoading) return <TwoColumnPageSkeleton mainSections={3} sidebarSections={2} />
@@ -145,25 +148,50 @@ const BriefPage = () => {
 
           {/* ---- her answers ---- */}
           <Container className="divide-y p-0">
-            <SectionHeader title="Her answers" />
+            <SectionHeader
+              title="Questions and answers"
+              menu={
+                <ActionMenu
+                  groups={[
+                    {
+                      actions: [
+                        {
+                          icon: <Plus />,
+                          label: "Add a question",
+                          disabled: ratesLocked,
+                          disabledTooltip: "This brief is quoted or closed; its questions no longer change.",
+                          onClick: () => setQuestion("new"),
+                        },
+                      ],
+                    },
+                  ]}
+                />
+              }
+            />
             {b.questions.map((q: any) => (
-              <Row
-                key={q.id}
-                label={q.label}
-                value={
-                  q.answer == null
-                    ? null
-                    : q.kind === "file"
-                      ? (q.answer as any[]).map((f) => (
-                          <a key={f.url} href={f.url} target="_blank" rel="noreferrer" className="text-ui-fg-interactive mr-2 underline">
-                            {f.name}
-                          </a>
-                        ))
-                      : Array.isArray(q.answer)
-                        ? q.answer.join(", ")
-                        : String(q.answer)
-                }
-              />
+              <div key={q.id} className="flex items-start gap-x-3 px-6 py-4">
+                <div className="grid min-w-0 flex-1 grid-cols-1 gap-x-4 gap-y-1 md:grid-cols-2">
+                  <Text size="small" weight="plus" className="text-ui-fg-subtle">
+                    {q.label}
+                  </Text>
+                  <Answer question={q} />
+                </div>
+                <ActionMenu
+                  groups={[
+                    {
+                      actions: [
+                        {
+                          icon: <PencilSquare />,
+                          label: "Change question",
+                          disabled: ratesLocked,
+                          disabledTooltip: "This brief is quoted or closed; its questions no longer change.",
+                          onClick: () => setQuestion(q),
+                        },
+                      ],
+                    },
+                  ]}
+                />
+              </div>
             ))}
           </Container>
         </TwoColumnPage.Main>
@@ -209,8 +237,51 @@ const BriefPage = () => {
       <StyleDrawer briefId={b.id} target={styleTarget} onClose={() => setStyleTarget(null)} />
       <IssueLinkDrawer brief={b} open={drawer === "link"} onClose={() => setDrawer(null)} onIssued={setLink} />
       <StatusDrawer brief={b} open={drawer === "status"} onClose={() => setDrawer(null)} />
+      <QuestionDrawer
+        briefId={b.id}
+        target={question}
+        takenKeys={b.questions.map((q: any) => q.key)}
+        onClose={() => setQuestion(null)}
+      />
       <PostUpdateDrawer briefId={b.id} open={drawer === "update"} onClose={() => setDrawer(null)} />
     </>
+  )
+}
+
+const Answer = ({ question: q }: { question: any }) => {
+  if (q.kind === "file" && Array.isArray(q.answer) && q.answer.length) {
+    return (
+      <Text size="small" as="div" className="break-words">
+        {(q.answer as any[]).map((f) => (
+          <a key={f.url} href={f.url} target="_blank" rel="noreferrer" className="text-ui-fg-interactive mr-2 underline">
+            {f.name}
+          </a>
+        ))}
+      </Text>
+    )
+  }
+  if (q.kind === "colours" && Array.isArray(q.answer) && q.answer.length) {
+    return (
+      <ul className="flex flex-col gap-y-1">
+        {(q.answer as BriefColour[]).map((c, i) => (
+          <li key={i} className="flex items-center gap-x-2">
+            <span
+              aria-hidden
+              className={`border-ui-border-base size-5 shrink-0 rounded border ${c.hex ? "" : "border-dashed"}`}
+              style={c.hex ? { backgroundColor: c.hex } : undefined}
+            />
+            <Text size="small" className="min-w-0 break-words">
+              {colourText(c)}
+            </Text>
+          </li>
+        ))}
+      </ul>
+    )
+  }
+  return (
+    <Text size="small" className="min-w-0 break-words">
+      {briefAnswerText(q) ?? "-"}
+    </Text>
   )
 }
 

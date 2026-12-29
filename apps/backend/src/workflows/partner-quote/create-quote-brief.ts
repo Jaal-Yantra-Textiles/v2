@@ -8,7 +8,7 @@ import {
 
 import type { AdminCreateQuoteBriefReqType } from "../../api/admin/quote-briefs/validators"
 import { PARTNER_QUOTE_MODULE } from "../../modules/partner-quote"
-import { DEFAULT_BRIEF_QUESTIONS } from "../../modules/partner-quote/lib/brief-answers"
+import { DEFAULT_BRIEF_QUESTIONS, questionProblem, type BriefQuestionLike } from "../../modules/partner-quote/lib/brief-answers"
 import { assertBriefChoiceOwnership } from "../../modules/partner-quote/lib/brief-choice-ownership"
 import { assertFibreMaterials } from "../../modules/partner-quote/lib/brief-fibre"
 
@@ -121,6 +121,10 @@ const createQuoteBriefStep = createStep(
       if (new Set(keys).size !== keys.length) {
         throw new MedusaError(MedusaError.Types.INVALID_DATA, "Question keys must be unique within a brief")
       }
+      for (const q of questions as BriefQuestionLike[]) {
+        const problem = questionProblem(q)
+        if (problem) throw new MedusaError(MedusaError.Types.INVALID_DATA, `Question "${q.key}": ${problem}`)
+      }
       await service.createPartnerQuoteBriefQuestions(
         questions.map((q: any, qi: number) => ({
           brief_id: brief.id,
@@ -128,7 +132,8 @@ const createQuoteBriefStep = createStep(
           label: q.label,
           help: q.help ?? null,
           kind: q.kind,
-          options: q.options ?? null,
+          options: q.options?.length ? q.options : null,
+          allow_custom: !!q.allow_custom,
           required: !!q.required,
           position: qi,
         }))

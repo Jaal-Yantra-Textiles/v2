@@ -4,12 +4,31 @@
  * refused with the question named, never coerced into something she didn't say.
  */
 
+import { isDeepStrictEqual } from "util"
+
+import { BRIEF_HEX, parseColourPreset, type BriefColour, type BriefPick } from "../../../lib/brief-answer-text"
+
+export const BRIEF_QUESTION_KINDS = [
+  "text",
+  "long_text",
+  "number",
+  "choice",
+  "multi_choice",
+  "colours",
+  "date",
+  "boolean",
+  "link",
+  "file",
+] as const
+
 export type BriefQuestionLike = {
   key: string
   label: string
   kind: string
   options?: string[] | null
   required?: boolean
+  /** choice / multi_choice: a note per pick, and an "Other" of her own. */
+  allow_custom?: boolean | null
 }
 
 /** Asked when a brief is created without its own list. */
@@ -34,13 +53,74 @@ export const BRIEF_FILE_MAX_BYTES = 10 * 1024 * 1024
 export const BRIEF_FILE_MAX_COUNT = 10
 export const BRIEF_FILE_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif", "image/svg+xml", "application/pdf"]
 
+export const BRIEF_COLOUR_MAX_COUNT = 20
+export const BRIEF_COLOUR_NAME_MAX = 120
+export const BRIEF_NOTE_MAX = 300
+export const BRIEF_COLOUR_QUANTITY_MAX = 100_000
+
+/**
+ * Her own words beside a pick or a colour: one line, no control characters
+ * (a NUL cannot be stored at all), no markup.
+ */
+const ownWords = (raw: unknown, max: number, what: string, refuse: (why: string) => never): string | null => {
+  if (raw === null || raw === undefined) return null
+  if (typeof raw !== "string") return refuse(`${what} should be text`)
+  // eslint-disable-next-line no-control-regex
+  const s = raw.replace(/[\u0000-\u001f\u007f]+/g, " ").trim()
+  if (/[<>]/.test(s)) return refuse(`${what} can't contain < or >`)
+  if (s.length > max) return refuse(`${what} is too long (up to ${max} characters)`)
+  return s || null
+}
+
+const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v)
+
+/** One pick: an option, an option with a note, or her own "Other". Null = nothing said. */
+const readPick = (q: BriefQuestionLike, raw: unknown, refuse: (why: string) => never): BriefPick | null => {
+  const options = q.options ?? []
+  const known = (v: string) => (options.includes(v) ? v : refuse(`pick one of: ${options.join(", ")}`))
+  if (!isObject(raw)) return known(String(raw))
+  if (!q.allow_custom) return refuse("pick from the list; this question takes no extra text")
+  if ("other" in raw) {
+    const other = ownWords(raw.other, BRIEF_NOTE_MAX, "your own answer", refuse)
+    return other ? { other } : null
+  }
+  if (typeof raw.value !== "string") return refuse(`pick one of: ${options.join(", ")}`)
+  const value = known(raw.value)
+  const note = ownWords(raw.note, BRIEF_NOTE_MAX, `the note on ${value}`, refuse)
+  // No note = the plain string every older answer already is.
+  return note ? { value, note } : value
+}
+
+const pickKey = (p: BriefPick) => (typeof p === "string" ? `v:${p}` : "other" in p ? "other" : `v:${p.value}`)
+
+const readColour = (raw: unknown, refuse: (why: string) => never): BriefColour | null => {
+  if (!isObject(raw)) return refuse("add each colour with the picker, or type its name")
+  const blank = (v: unknown) => v === null || v === undefined || v === ""
+  let hex: string | null = null
+  if (!blank(raw.hex)) {
+    if (typeof raw.hex !== "string" || !BRIEF_HEX.test(raw.hex)) return refuse("a colour code looks like #6b1f2a")
+    hex = raw.hex.toLowerCase()
+  }
+  const name = ownWords(raw.name, BRIEF_COLOUR_NAME_MAX, "a colour name", refuse)
+  let quantity: number | null = null
+  if (!blank(raw.quantity)) {
+    const n = raw.quantity
+    if (typeof n !== "number" || !Number.isInteger(n) || n < 1 || n > BRIEF_COLOUR_QUANTITY_MAX) {
+      return refuse("the pieces for a colour should be a whole number, 1 or more")
+    }
+    quantity = n
+  }
+  if (!hex && !name) return quantity ? refuse("pick or name the colour for each number of pieces") : null
+  return { hex, name, quantity }
+}
+
 /**
  * `current` is what is stored now. For a `file` question the buyer may only
  * REMOVE files (send back a subset of the stored URLs): adding goes through the
  * upload route, so a URL she types can never become "her artwork".
  */
 export const validateBriefAnswer = (q: BriefQuestionLike, raw: unknown, current?: unknown): unknown => {
-  const refuse = (why: string): never => {
+  const refuse: (why: string) => never = (why) => {
     throw new BriefAnswerError(`"${q.label}": ${why}`)
   }
   if (raw === null || raw === undefined || raw === "") return null
@@ -77,17 +157,24 @@ export const validateBriefAnswer = (q: BriefQuestionLike, raw: unknown, current?
       if (url!.protocol !== "https:" && url!.protocol !== "http:") refuse("expected a web link")
       return s
     }
-    case "choice": {
-      const s = String(raw)
-      if (!(q.options ?? []).includes(s)) refuse(`pick one of: ${(q.options ?? []).join(", ")}`)
-      return s
-    }
+    case "choice":
+      if (Array.isArray(raw)) return refuse("pick only one")
+      return readPick(q, raw, refuse)
     case "multi_choice": {
-      if (!Array.isArray(raw)) refuse("expected a list")
-      const picked = [...new Set((raw as unknown[]).map(String))]
-      const bad = picked.filter((v) => !(q.options ?? []).includes(v))
-      if (bad.length) refuse(`not an option: ${bad.join(", ")}`)
-      return picked.length ? picked : null
+      if (!Array.isArray(raw)) return refuse("expected a list")
+      // The same option twice is one pick; the last one said wins.
+      const picked = new Map<string, BriefPick>()
+      for (const x of raw) {
+        const p = readPick(q, x, refuse)
+        if (p) picked.set(pickKey(p), p)
+      }
+      return picked.size ? [...picked.values()] : null
+    }
+    case "colours": {
+      if (!Array.isArray(raw)) return refuse("expected a list of colours")
+      if (raw.length > BRIEF_COLOUR_MAX_COUNT) return refuse(`up to ${BRIEF_COLOUR_MAX_COUNT} colours`)
+      const colours = raw.map((x) => readColour(x, refuse)).filter((c): c is BriefColour => !!c)
+      return colours.length ? colours : null
     }
     case "file": {
       const stored = (Array.isArray(current) ? current : []) as BriefFileAnswer[]
@@ -101,7 +188,55 @@ export const validateBriefAnswer = (q: BriefQuestionLike, raw: unknown, current?
   }
 }
 
-/** Required questions still unanswered, by label. */
+const CHOICE_KINDS = ["choice", "multi_choice"]
+
+/** Answers other code reads by key, and the kinds it can read them as. */
+const KEY_KINDS: Record<string, string[]> = {
+  quantity: ["number"],
+  email: ["text"],
+  deadline: ["date", "text"],
+}
+
+/**
+ * Whether a question makes sense as set up by the admin. Returns the problem
+ * in words, or null.
+ */
+export const questionProblem = (q: BriefQuestionLike): string | null => {
+  const needs = KEY_KINDS[q.key]
+  if (needs && !needs.includes(q.kind)) {
+    return `"${q.key}" is read elsewhere (the estimate, the timeline or the CRM), so its kind must be ${needs.join(" or ")}.`
+  }
+  const isChoice = CHOICE_KINDS.includes(q.kind)
+  if (isChoice && !q.options?.length) return `A "${q.kind}" question needs options.`
+  if (q.options?.length && !isChoice && q.kind !== "colours") {
+    return `Only a choice or colours question has options; this one is "${q.kind}".`
+  }
+  if (q.allow_custom && !isChoice) return `allow_custom is for choice and multi_choice questions; this one is "${q.kind}".`
+  if (q.kind === "colours") {
+    if ((q.options?.length ?? 0) > 40) return "Up to 40 preset colours."
+    const bad = (q.options ?? []).find((o) => {
+      const { hex, name } = parseColourPreset(o)
+      return (!hex && !name) || /[#<>]/.test(name ?? "") || (name?.length ?? 0) > BRIEF_COLOUR_NAME_MAX
+    })
+    if (bad !== undefined) return `Preset colour "${bad}" should look like "Deep maroon #6b1f2a", "#6b1f2a" or "Undyed".`
+  }
+  return null
+}
+
+/**
+ * Whether what she already answered still means the same on the changed
+ * question. Anything that would have to be altered or dropped does not fit.
+ */
+export const answerFits = (q: BriefQuestionLike, answer: unknown): boolean => {
+  if (answer === null || answer === undefined || (Array.isArray(answer) && !answer.length)) return true
+  try {
+    return isDeepStrictEqual(validateBriefAnswer(q, answer, answer), answer)
+  } catch (e) {
+    if (e instanceof BriefAnswerError) return false
+    throw e
+  }
+}
+
 /**
  * A question limited to some styles applies only when she picked one of them.
  * No list = every style. No picks yet = every question (nothing to narrow by).
@@ -115,6 +250,7 @@ export const questionApplies = (
   return only.some((id) => selectedOptionIds.includes(id))
 }
 
+/** Required questions still unanswered, by label. */
 export const missingRequired = (
   questions: Array<BriefQuestionLike & { answer?: unknown; option_ids?: unknown }>,
   selectedOptionIds?: string[] | null

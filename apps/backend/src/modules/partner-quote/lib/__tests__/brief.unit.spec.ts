@@ -214,3 +214,139 @@ describe("countedSteps (brief extras)", () => {
     expect(estimateOption(countedSteps([step("Stole", 5000), unpriced]), "inr", null).pending_steps).toEqual([])
   })
 })
+
+import { briefAnswerText } from "../../../../lib/brief-answer-text"
+import { answerFits, questionProblem } from "../brief-answers"
+
+describe("colours answers (#2608)", () => {
+  const q = { key: "colours", label: "Colours", kind: "colours" }
+  const one = (c: any) => validateBriefAnswer(q, [c])
+
+  it("keeps a shade, a typed name, or both, with pieces", () => {
+    expect(
+      validateBriefAnswer(q, [
+        { hex: "#6B1F2A", name: "  deep maroon ", quantity: 8 },
+        { name: "Pantone 19-1557" },
+        { hex: "#ffffff" },
+      ])
+    ).toEqual([
+      { hex: "#6b1f2a", name: "deep maroon", quantity: 8 },
+      { hex: null, name: "Pantone 19-1557", quantity: null },
+      { hex: "#ffffff", name: null, quantity: null },
+    ])
+  })
+  it("drops rows left blank, and an all-blank list is no answer", () => {
+    expect(validateBriefAnswer(q, [{ hex: "", name: " ", quantity: "" }, { name: "Ink" }])).toHaveLength(1)
+    expect(validateBriefAnswer(q, [{ hex: null, name: "" }])).toBeNull()
+    expect(missingRequired([{ ...q, required: true, answer: validateBriefAnswer(q, []) }])).toEqual(["Colours"])
+  })
+  it.each<[string, unknown, RegExp]>([
+    ["a short hex", { hex: "#abc" }, /colour code/],
+    ["CSS smuggled in the hex", { hex: "#6b1f2a;background:url(x)" }, /colour code/],
+    ["a trailing newline in the hex", { hex: "#6b1f2a\n" }, /colour code/],
+    ["a hex that is an object", { hex: { toString: "#6b1f2a" } }, /colour code/],
+    ["markup in the name", { name: "<img src=x onerror=alert(1)>" }, /< or >/],
+    ["a very long name", { name: "x".repeat(121) }, /too long/],
+    ["a name that is an object", { name: { a: 1 } }, /text/],
+    ["pieces with no colour", { quantity: 3 }, /pick or name/],
+    ["zero pieces", { name: "Ink", quantity: 0 }, /whole number/],
+    ["part of a piece", { name: "Ink", quantity: 1.5 }, /whole number/],
+    ["endless pieces", { name: "Ink", quantity: 1e9 }, /whole number/],
+    ["pieces as text", { name: "Ink", quantity: "3" }, /whole number/],
+    ["a bare string", "maroon", /picker/],
+    ["a nested list", ["#6b1f2a"], /picker/],
+  ])("refuses %s", (_name, colour, why) => {
+    expect(() => one(colour)).toThrow(why)
+  })
+  it("refuses more than 20 colours, and an answer that is no list", () => {
+    expect(() => validateBriefAnswer(q, Array(21).fill({ name: "Ink" }))).toThrow(/20/)
+    expect(() => validateBriefAnswer(q, { hex: "#6b1f2a" })).toThrow(/list/)
+  })
+  it("stores nothing but the three known fields, without control characters", () => {
+    expect(one({ name: "In\u0000k\nblue", admin: true })).toEqual([{ hex: null, name: "In k blue", quantity: null }])
+  })
+})
+
+describe("her own words on a choice (#2608)", () => {
+  const multi = { key: "spots", label: "Spots", kind: "multi_choice", options: ["Front", "Back"], allow_custom: true }
+  const single = { ...multi, kind: "choice" }
+
+  it("takes a note per pick and one Other, and stays plain without a note", () => {
+    expect(validateBriefAnswer(multi, ["Front", { value: "Back", note: "small, low" }, { other: "Inside hem" }])).toEqual([
+      "Front",
+      { value: "Back", note: "small, low" },
+      { other: "Inside hem" },
+    ])
+    expect(validateBriefAnswer(multi, [{ value: "Front", note: "  " }, { other: "" }])).toEqual(["Front"])
+    expect(validateBriefAnswer(single, { value: "Back", note: "low" })).toEqual({ value: "Back", note: "low" })
+    expect(validateBriefAnswer(single, { other: " " })).toBeNull()
+  })
+  it("one option is one pick, however often it is sent", () => {
+    expect(validateBriefAnswer(multi, ["Front", { value: "Front", note: "a" }, { other: "x" }, { other: "y" }])).toEqual([
+      { value: "Front", note: "a" },
+      { other: "y" },
+    ])
+  })
+  it("refuses extra text when the question does not ask for it", () => {
+    for (const x of [{ value: "Front", note: "a" }, { other: "x" }]) {
+      expect(() => validateBriefAnswer({ ...multi, allow_custom: false }, [x])).toThrow(/no extra text/)
+      expect(() => validateBriefAnswer({ ...single, allow_custom: undefined }, x)).toThrow(/no extra text/)
+    }
+  })
+  it("refuses an unknown option, markup, long text and wrong shapes", () => {
+    expect(() => validateBriefAnswer(multi, [{ value: "Roof", note: "a" }])).toThrow(/pick one/)
+    expect(() => validateBriefAnswer(multi, [{ value: "Front", note: "<b>x</b>" }])).toThrow(/< or >/)
+    expect(() => validateBriefAnswer(multi, [{ other: "x".repeat(301) }])).toThrow(/too long/)
+    expect(() => validateBriefAnswer(multi, [{ note: "x" }])).toThrow(/pick one/)
+    expect(() => validateBriefAnswer(single, ["Front", "Back"])).toThrow(/only one/)
+  })
+})
+
+describe("briefAnswerText (#2608)", () => {
+  it.each<[string, unknown, string | null]>([
+    ["text", "Round", "Round"],
+    ["number", 0, "0"],
+    ["boolean", false, "No"],
+    ["multi_choice", ["Front", "Back"], "Front, Back"],
+    ["multi_choice", [{ value: "Front", note: "small" }, { other: "Hem" }], "Front (small), Other: Hem"],
+    ["choice", { value: "Leather", note: "soft" }, "Leather (soft)"],
+    ["colours", [{ hex: "#6b1f2a", name: "Maroon", quantity: 8 }, { hex: null, name: "Ink", quantity: null }], "Maroon (#6b1f2a) × 8, Ink"],
+    ["file", [{ name: "a.png", url: "u" }], "a.png"],
+    ["multi_choice", [], null],
+    ["text", null, null],
+  ])("%s: %j reads as words", (kind, answer, text) => {
+    expect(briefAnswerText({ kind, answer })).toBe(text)
+  })
+
+  it("never shows an object as [object Object], whatever is stored", () => {
+    for (const kind of ["text", "choice", "multi_choice", "colours", "date", "later_kind"]) {
+      for (const answer of [{ a: "x" }, [{ a: { b: 1 } }], [{}], { value: 3 }, { value: "x", note: { y: 1 } }, [{ hex: {}, name: {} }], [[{ x: 1 }]]]) {
+        const inNote = summariseBrief({ title: "T", questions: [{ label: "Q", kind, answer }] })
+        expect(`${briefAnswerText({ kind, answer })} ${inNote}`).not.toContain("[object")
+      }
+    }
+  })
+})
+
+describe("changing a question that has an answer (#2608)", () => {
+  const q = (over: any) => ({ key: "k", label: "Q", kind: "text", ...over })
+  it("fits only when the stored answer stays exactly as it is", () => {
+    expect(answerFits(q({ kind: "long_text" }), "maroon")).toBe(true)
+    expect(answerFits(q({ kind: "colours" }), "maroon")).toBe(false)
+    expect(answerFits(q({ kind: "colours" }), null)).toBe(true)
+    expect(answerFits(q({ kind: "colours" }), [])).toBe(true)
+    expect(answerFits(q({ kind: "text" }), 7)).toBe(false)
+    expect(answerFits(q({ kind: "file" }), ["Front"])).toBe(false)
+    expect(answerFits(q({ kind: "multi_choice", options: ["Front"] }), ["Front", "Back"])).toBe(false)
+    expect(answerFits(q({ kind: "multi_choice", options: ["Front"] }), [{ value: "Front", note: "a" }])).toBe(false)
+    expect(answerFits(q({ kind: "multi_choice", options: ["Front"], allow_custom: true }), ["Front"])).toBe(true)
+  })
+  it("keeps the answers other code reads by key in a kind it can read", () => {
+    expect(questionProblem(q({ key: "quantity", kind: "colours" }))).toMatch(/number/)
+    expect(questionProblem(q({ key: "email", kind: "long_text" }))).toMatch(/text/)
+    expect(questionProblem(q({ kind: "choice", options: [] }))).toMatch(/options/)
+    expect(questionProblem(q({ allow_custom: true }))).toMatch(/allow_custom/)
+    expect(questionProblem(q({ kind: "colours", options: ["Maroon #6b1"] }))).toMatch(/Preset/)
+    expect(questionProblem(q({ kind: "colours", options: ["Maroon #6b1f2a", "Undyed", "#ffffff"] }))).toBeNull()
+  })
+})

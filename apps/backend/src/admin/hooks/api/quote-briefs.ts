@@ -154,6 +154,16 @@ export const useUpdateBriefChoice = (briefId: string) => {
   })
 }
 
+/** Change a question (questionId set) or add one. Same link, same answers. */
+export const useSaveBriefQuestion = (briefId: string) => {
+  const qc = useQueryClient()
+  return useMutation<{ brief: AdminBrief }, FetchError, { questionId?: string; body: Record<string, unknown> }>({
+    mutationFn: ({ questionId, body }) =>
+      sdk.client.fetch(`/admin/quote-briefs/${briefId}/questions${questionId ? `/${questionId}` : ""}`, { method: "POST", body }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: briefQueryKeys.detail(briefId) }),
+  })
+}
+
 /** Add a partner to one step of an existing brief: same link, same answers. */
 export const useAddBriefChoice = (briefId: string) => {
   const qc = useQueryClient()
