@@ -2,6 +2,7 @@ import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/util
 import { createStep, createWorkflow, StepResponse, transform, WorkflowResponse } from "@medusajs/framework/workflows-sdk"
 
 import { createPartnerNotification } from "../../lib/notifications/create-partner-notification"
+import { declineReasonForProducer } from "../../lib/decline-run"
 import { alertAdmin } from "../../lib/payments/purchase-bill-payu"
 import { DESIGN_INQUIRY_MODULE } from "../../modules/design_inquiry"
 import { ORDER_INVENTORY_MODULE } from "../../modules/inventory_orders"
@@ -36,6 +37,10 @@ export async function releaseDeclinedEstimateRun(container: any, runId: string) 
     return { released: false as const, reason: "not_an_estimate_run" }
   }
 
+  // Read before the cancel below writes over it.
+  const why = declineReasonForProducer(run.cancelled_reason)
+  const whyText = why ? ` Their reason: ${why.replace(/[.!?\s]+$/, "")}.` : ""
+
   // A maker who took over a swapped job (founder 2026-12-28) declined it: the
   // job is NOT released — the first maker may still hold pieces of it, and the
   // producer already paid for the rest at the agreed rate. Nothing moves; the
@@ -46,7 +51,7 @@ export async function releaseDeclinedEstimateRun(container: any, runId: string) 
         partner_id: meta.producer_partner_id,
         title: "The new maker turned the job down",
         description:
-          "The maker you moved the job to declined it. Nothing changed on your bill — pick another maker for the remaining pieces (you can swap again straight away).",
+          `The maker you moved the job to declined it.${whyText} Nothing changed on your bill — pick another maker for the remaining pieces (you can swap again straight away).`,
         url: `/production-runs/${run.id}`,
         resource_type: "production_run",
         resource_id: run.id,
@@ -74,6 +79,7 @@ export async function releaseDeclinedEstimateRun(container: any, runId: string) 
       cascade_run_id: run.parent_run_id ?? run.id,
       response_id: response.id,
       response_metadata: response.metadata ?? {},
+      decline_reason: why,
       accepted_at: response.accepted_at ?? null,
       inquiry_id: meta.design_inquiry_id,
       job_id: meta.purchase_bill_job_id ?? null,
@@ -97,7 +103,7 @@ export async function releaseDeclinedEstimateRun(container: any, runId: string) 
         partner_id: meta.producer_partner_id,
         title: "A maker declined the job",
         description:
-          "The maker turned down the job from your accepted estimate. Your request is open again — accept another estimate or ask more makers." +
+          `The maker turned down the job from your accepted estimate.${whyText} Your request is open again — accept another estimate or ask more makers.` +
           (refund > 0 ? ` JYT will send back the ${refundText} you paid.` : ""),
         url: `/designs/${run.design_id}`,
         resource_type: "design_inquiry",
@@ -128,6 +134,8 @@ type ReleaseInput = {
   cascade_run_id: string
   response_id: string
   response_metadata: Record<string, unknown>
+  /** Why, as the producer reads it on the estimate. */
+  decline_reason?: string | null
   /** The acceptance time, put back exactly if a later step fails. */
   accepted_at: string | Date | null
   inquiry_id: string
@@ -143,7 +151,7 @@ export const releaseAcceptanceStep = createStep(
   "release-declined-estimate-acceptance",
   async (input: ReleaseInput, { container }) => {
     const pg: any = container.resolve(ContainerRegistrationKeys.PG_CONNECTION)
-    const metadata = { ...(input.response_metadata ?? {}), declined_run_id: input.run_id, declined_at: new Date().toISOString() }
+    const metadata = { ...(input.response_metadata ?? {}), declined_run_id: input.run_id, declined_at: new Date().toISOString(), declined_reason: input.decline_reason ?? null }
     const won = await pg.raw(
       `update design_inquiry_response set accepted_at = null, production_run_id = null, metadata = ?::jsonb, updated_at = now()
         where id = ? and production_run_id = ? and deleted_at is null returning id`,

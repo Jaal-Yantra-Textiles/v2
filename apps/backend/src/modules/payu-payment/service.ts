@@ -257,6 +257,8 @@ class PayUPaymentProviderService extends AbstractPaymentProvider<PayUOptions> {
         payment_url: this.getPaymentUrl(opts),
         currency: currency_code?.toUpperCase() || "INR",
         status: "pending",
+        // Whose account the money goes into: payouts read this (lib/payments/collected-by).
+        collected_by: isPartnerCreds ? "seller" : "jyt",
         // Store partner credentials reference in session for subsequent operations
         ...(isPartnerCreds
           ? {

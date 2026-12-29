@@ -26,6 +26,7 @@ import { AbstractFulfillmentProviderService, MedusaError } from "@medusajs/frame
 
 import { linkRequest } from "../../lib/jyt-link"
 import { parcelFromMetadata } from "../../lib/shipment-preflight"
+import { COD_CARRIER, LINK_VIA } from "../shipping-providers/cod-carrier"
 import { codCollectable, isCodOrder } from "../shipping-providers/shiprocket/payment-mode"
 
 type Options = {
@@ -176,7 +177,8 @@ class JytLinkFulfillmentService extends AbstractFulfillmentProviderService {
 
     const out = await this.request<{ shipment: any; reused: boolean }>("/link/shipping/book", {
       body: {
-        carrier: String((data as any)?.carrier || this.options_.carrier || "shiprocket"),
+        // Cash always goes on JYT's Delhivery, whatever courier this option names.
+        carrier: cod ? COD_CARRIER : String((data as any)?.carrier || this.options_.carrier || "shiprocket"),
         reference_id: referenceId,
         to: shipToFromOrderAddress(o.shipping_address || {}),
         items: lines,
@@ -196,7 +198,7 @@ class JytLinkFulfillmentService extends AbstractFulfillmentProviderService {
         tracking_url: s.tracking_url ?? null,
         label_url: s.label_url ?? null,
         jyt_link_shipment_id: s.id,
-        via: "jyt-link",
+        via: LINK_VIA,
       },
       labels: s.awb
         ? [{ tracking_number: s.awb, tracking_url: s.tracking_url || "", label_url: s.label_url || "" }]

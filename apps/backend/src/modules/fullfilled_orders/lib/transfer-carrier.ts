@@ -41,7 +41,7 @@ export type TransferLike = {
  * Whether a carrier was booked for this hop — and, crucially, whether we can
  * still see it.
  *
- * 🔴 Three states, not two. `not_booked` and `unresolved` both present as "no
+ * 🔴 Not two states. `not_booked` and `unresolved` both present as "no
  * carrier facts to show", and collapsing them is how a screen tells an operator
  * *nobody booked this* when the truth is *a waybill exists and I cannot find
  * it*. That is #1621's shape, and here it would send someone to re-book a hop
@@ -50,10 +50,12 @@ export type TransferLike = {
  * - `not_booked`  — `shipment_id` is null. A van run between two of our own
  *                   locations is a real transfer with no AWB, and this is the
  *                   correct, final answer for it.
+ * - `waiting_confirm` — an India Post parcel JYT still has to confirm. Never
+ *                   call it booked: it has no waybill yet.
  * - `booked`      — the shipment row was found. Its facts are attached.
  * - `unresolved`  — `shipment_id` names a row we could not read. Say so.
  */
-export type TransferCarrierState = "not_booked" | "booked" | "unresolved"
+export type TransferCarrierState = "not_booked" | "waiting_confirm" | "booked" | "unresolved"
 
 export type TransferCarrier = {
   shipment_id: string
@@ -69,7 +71,7 @@ export type TransferCarrier = {
 
 export type HydratedTransfer = TransferLike & {
   carrier_state: TransferCarrierState
-  /** Null unless `carrier_state` is `booked`. Never a partially-filled shell. */
+  /** Null when `carrier_state` is `not_booked` or `unresolved`. Never a partially-filled shell. */
   shipment: TransferCarrier | null
 }
 
@@ -99,7 +101,7 @@ export const attachCarrierToTransfers = (
 
     return {
       ...transfer,
-      carrier_state: "booked",
+      carrier_state: shipment.status === "booking_pending" ? "waiting_confirm" : "booked",
       shipment: {
         shipment_id: shipment.id,
         carrier: shipment.carrier ?? null,

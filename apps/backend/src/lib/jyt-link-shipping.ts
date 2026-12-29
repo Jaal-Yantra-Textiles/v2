@@ -25,6 +25,7 @@ import type { LinkCaller } from "./jyt-link"
 import { pickPartnerShipFromLocation } from "../api/partners/lib/ship-from-location"
 import { JYT_LINK_MODULE } from "../modules/jyt_link"
 import { ensureCarrierPickup } from "../modules/shipping-providers/carrier-pickups"
+import { DELHIVERY_WAREHOUSE_METADATA_KEY } from "../modules/shipping-providers/delhivery-warehouses"
 import { resolveOriginAddress } from "../modules/shipping-providers/origin-address"
 import type {
   CreateShipmentInput,
@@ -33,9 +34,12 @@ import type {
   ShipmentAddress,
   ShipmentItem,
   ShippingProviderClient,
+  TrackingResult,
 } from "../modules/shipping-providers/provider-interface"
+import { COD_CARRIER } from "../modules/shipping-providers/cod-carrier"
 import { isSupportedCarrier, resolveShippingProvider } from "../modules/shipping-providers/resolver"
 import { b2bRoutingEnabled, laneForShipment } from "../modules/shipping-providers/shipment-lane"
+import { deriveFulfillmentState } from "../workflows/orders/shiprocket-attach-awb"
 
 type Env = Record<string, string | undefined>
 
@@ -64,6 +68,10 @@ export type LinkShipmentRow = {
   status: "booked" | "canceled"
   last_tracking_status?: string | null
   canceled_at?: Date | string | null
+  /** Cash the courier collects for this parcel, on JYT's account. */
+  cod_amount?: number | null
+  delivered_at?: Date | string | null
+  metadata?: Record<string, any> | null
 }
 
 export type LinkShippingDeps = {
@@ -273,6 +281,9 @@ export async function linkBook(deps: LinkShippingDeps, caller: LinkCaller, input
       label_url: result.label_url ?? null,
       provider_refs: result.provider_refs ?? null,
       status: "booked",
+      cod_amount: input.payment_mode === "cod" ? input.cod_amount! : null,
+      // The collection is asked for by this name later.
+      metadata: { pickup_location_name: pickupName },
     })
     return { shipment, reused: false }
   } catch (e: any) {
@@ -292,18 +303,104 @@ async function ownShipment(deps: LinkShippingDeps, caller: LinkCaller, awb: stri
   return row
 }
 
+/** PURE — the carrier says the parcel is going back to the sender ("RTO In Transit", "Returned to origin"). */
+export const isReturningToSender = (status: unknown) =>
+  /\brto\b|return(ed|ing)?\s+to\s+(origin|sender|shipper)/i.test(String(status || ""))
+
 const stripRaw = <T extends { raw?: unknown }>(o: T): Omit<T, "raw"> => {
   const { raw: _raw, ...rest } = o
   return rest
+}
+
+/**
+ * Write down what the carrier said about a parcel. `delivered_at` is set once,
+ * and only for a parcel handed to the buyer: one coming back collected no cash.
+ */
+export async function noteLinkTracking(
+  deps: Pick<LinkShippingDeps, "shipments">,
+  row: LinkShipmentRow,
+  tracking: TrackingResult | null | undefined
+): Promise<{ delivered: boolean }> {
+  const status = tracking?.current_status
+  if (!status) return { delivered: !!row.delivered_at }
+  const code = Number(tracking.current_status_code)
+  const delivered =
+    !row.delivered_at &&
+    row.status === "booked" &&
+    !isReturningToSender(status) &&
+    deriveFulfillmentState(Number.isFinite(code) ? code : undefined, status) === "delivered"
+  const patch: Partial<LinkShipmentRow> = {
+    ...(status !== row.last_tracking_status ? { last_tracking_status: status } : {}),
+    ...(delivered ? { delivered_at: new Date() } : {}),
+  }
+  if (Object.keys(patch).length) await deps.shipments.update(row.id, patch)
+  return { delivered: delivered || !!row.delivered_at }
+}
+
+/**
+ * May this seller take cash on delivery, and (with a PIN) at that PIN? JYT's
+ * own Delhivery answers. `ready` false = there is no address to send from yet,
+ * or one the courier would refuse to collect from (no phone, never registered).
+ */
+export async function linkCodCheck(deps: LinkShippingDeps, caller: LinkCaller, pincode?: string) {
+  const from = await deps.shipFrom(caller.partner_id)
+  if (!from || !(from.address.phone || from.metadata?.[DELHIVERY_WAREHOUSE_METADATA_KEY])) {
+    return { ready: false, serviceable: false, cod: false }
+  }
+  const provider: any = await deps.provider(COD_CARRIER)
+  if (!pincode) return { ready: true, serviceable: null, cod: null }
+  const pin = await provider.checkPinCode(pincode)
+  return { ready: true, serviceable: pin?.serviceable === true, cod: pin?.cod === true }
+}
+
+export type LinkPickupInput = {
+  awb: string
+  pickup_date: string
+  pickup_time: string
+  expected_package_count?: number
+}
+
+/** Ask the courier to collect one of this partner's parcels, from the place it was booked from. */
+export async function linkPickup(deps: LinkShippingDeps, caller: LinkCaller, input: LinkPickupInput) {
+  const row = await ownShipment(deps, caller, input.awb)
+  if (row.status === "canceled") {
+    throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "This parcel's label was cancelled.")
+  }
+  const provider = await deps.provider(row.carrier)
+  if (!provider.schedulePickup) {
+    throw new MedusaError(MedusaError.Types.NOT_ALLOWED, `Pickup scheduling is not supported by ${row.carrier}`)
+  }
+  const from = await deps.shipFrom(caller.partner_id)
+  const result = await provider.schedulePickup({
+    // Recorded at booking: the parcel waits at THAT place, wherever they send from now.
+    pickup_location_name:
+      row.metadata?.pickup_location_name ||
+      (await deps.ensurePickup(row.carrier, row.from_location_id, {
+        metadata: from?.location_id === row.from_location_id ? from.metadata : null,
+        name: from?.name ?? null,
+        lane: row.lane === "b2b" ? "b2b" : "b2c",
+      })),
+    pickup_date: input.pickup_date,
+    pickup_time: input.pickup_time,
+    expected_package_count: input.expected_package_count || 1,
+    ref: { awb: row.awb!, provider_refs: row.provider_refs ?? undefined },
+    ...(from?.location_id === row.from_location_id ? { from: from.address } : {}),
+  })
+  const raw = (result.raw as Record<string, any>) || {}
+  return {
+    pickup: {
+      pickup_id: raw.pickup_id || result.token || null,
+      scheduled_date: result.scheduled_date ?? input.pickup_date,
+      incoming_center_name: raw.incoming_center_name ?? null,
+    },
+  }
 }
 
 export async function linkTrack(deps: LinkShippingDeps, caller: LinkCaller, awb: string) {
   const row = await ownShipment(deps, caller, awb)
   const provider = await deps.provider(row.carrier)
   const tracking = await provider.track({ awb: row.awb!, provider_refs: row.provider_refs ?? undefined })
-  if (tracking?.current_status && tracking.current_status !== row.last_tracking_status) {
-    await deps.shipments.update(row.id, { last_tracking_status: tracking.current_status })
-  }
+  await noteLinkTracking(deps, row, tracking)
   return { tracking: stripRaw(tracking), shipment_status: row.status }
 }
 
@@ -325,6 +422,10 @@ export async function linkLabel(deps: LinkShippingDeps, caller: LinkCaller, awb:
 export async function linkCancel(deps: LinkShippingDeps, caller: LinkCaller, awb: string) {
   const row = await ownShipment(deps, caller, awb)
   if (row.status === "canceled") return { canceled: true, already: true }
+  if (row.delivered_at) {
+    // Cancelled, a delivered COD parcel's cash would vanish from what JYT owes.
+    throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "This parcel was already delivered.")
+  }
   const provider = await deps.provider(row.carrier)
   const out = await provider.cancelShipment({ awb: row.awb!, provider_refs: row.provider_refs ?? undefined })
   if (!out?.success) {
@@ -384,6 +485,43 @@ export async function resolveLinkShipFrom(
   if (!address) return null
   const loc = locations.find((l) => l.id === picked.id)
   return { location_id: picked.id, name: loc?.name ?? null, metadata: loc?.metadata ?? null, address }
+}
+
+const MAX_COD_TRACKED_PER_RUN = 1000
+/** A parcel that came back, or was lost, never delivers: stop asking after this. */
+const COD_TRACKED_DAYS = 60
+
+/**
+ * JYT asks the courier itself about every open cash-on-delivery parcel booked
+ * over the link: JYT owes the seller that cash, so it must learn of the
+ * delivery even when the seller's server has stopped asking.
+ */
+export async function syncLinkCodTracking(container: MedusaContainer) {
+  const logger: any = container.resolve(ContainerRegistrationKeys.LOGGER)
+  const deps = containerLinkShippingDeps(container)
+  const svc: any = container.resolve(JYT_LINK_MODULE)
+  const open: LinkShipmentRow[] = await svc.listLinkShipments(
+    {
+      status: "booked",
+      delivered_at: null,
+      cod_amount: { $gt: 0 },
+      created_at: { $gte: new Date(Date.now() - COD_TRACKED_DAYS * 86_400_000) },
+    },
+    { take: MAX_COD_TRACKED_PER_RUN, order: { created_at: "ASC" } }
+  )
+  let delivered = 0
+  for (const row of open) {
+    if (!row.awb) continue
+    try {
+      const provider = await deps.provider(row.carrier)
+      const tracking = await provider.track({ awb: row.awb, provider_refs: row.provider_refs ?? undefined })
+      if ((await noteLinkTracking(deps, row, tracking)).delivered) delivered++
+    } catch (e: any) {
+      logger.warn(`[jyt-link-cod] AWB ${row.awb} failed: ${e?.message || e}`)
+    }
+  }
+  if (open.length) logger.info(`[jyt-link-cod] checked=${open.length} delivered=${delivered}`)
+  return { checked: open.length, delivered }
 }
 
 export function containerLinkShippingDeps(container: MedusaContainer): LinkShippingDeps {

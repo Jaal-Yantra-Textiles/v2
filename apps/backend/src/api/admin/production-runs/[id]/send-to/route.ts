@@ -42,6 +42,8 @@ export const GET = async (req: MedusaRequest, res: MedusaResponse) => {
     send_to_kind: run.send_to_kind ?? null,
     send_to_location_id: run.send_to_location_id ?? null,
     send_to_order_id: run.send_to_order_id ?? null,
+    /** Null: nothing set, or set before this was recorded. */
+    send_to_set_by: run.send_to_set_by ?? null,
     send_to: await resolveRunSendTo(req.scope, run),
     // #2949: business / individual buyer (customer leg only), and the lane.
     buyer: await resolveRunSendToBuyer(req.scope, run).catch(() => null),
@@ -61,15 +63,19 @@ export const POST = async (
   }
 
   const body = req.validatedBody
-  const columns = planSendToWrite(
+  const place = planSendToWrite(
     { ...body, kind: body.kind === "none" ? null : body.kind },
     run
   )
+  // Set here, it is JYT's: the producer can no longer change it, even when it
+  // is the place they had chosen themselves.
+  const columns = { ...place, send_to_set_by: place.send_to_kind ? ("jyt" as const) : null }
   await assertSendToWritable(req.scope, columns)
 
   const before = runSendToTarget(run)
   const after = runSendToTarget(columns)
-  const changed = JSON.stringify(before) !== JSON.stringify(after)
+  const changed =
+    JSON.stringify(before) !== JSON.stringify(after) || (run.send_to_set_by ?? null) !== columns.send_to_set_by
 
   if (changed) {
     await service.updateProductionRuns({ id: run.id, ...columns } as any)

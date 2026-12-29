@@ -30,8 +30,11 @@ import type EncryptionService from "../../encryption/service"
  *    pickup, tracking and cancelling (lib/partner-courier-account.ts on shared
  *    JYT, partner-shipping-account.ts on a dedicated server).
  *  - ai: the partner's assistant (lib/partner-claude).
+ *  - social_login: Google and Facebook sign-in in their shop
+ *    (lib/social-sign-in). Two kinds side by side, each with its own default.
  */
-export const PARTNER_PROVIDER_CATEGORIES = ["email", "shipping", "ai"] as const
+export const SOCIAL_LOGIN_CATEGORY = "social_login"
+export const PARTNER_PROVIDER_CATEGORIES = ["email", "shipping", "ai", SOCIAL_LOGIN_CATEGORY] as const
 export type PartnerProviderCategory = (typeof PARTNER_PROVIDER_CATEGORIES)[number]
 
 /** Every category the Providers screen lists (owned or not yet ownable). */
@@ -54,6 +57,16 @@ export type PartnerShippingProvider = (typeof PARTNER_SHIPPING_PROVIDERS)[number
 
 /** The partner\'s own key for their assistant (lib/partner-claude). */
 export const PARTNER_AI_PROVIDERS = ["anthropic"] as const
+
+/** The partner's own Google or Facebook app for shoppers signing in. */
+export const PARTNER_SOCIAL_PROVIDERS = ["google", "facebook"] as const
+
+/**
+ * What an account is an alternative to. One account per kind is in use, and
+ * Google and Facebook are used side by side, so each is a kind of its own.
+ */
+export const kindOf = (row: any): string =>
+  row?.category === SOCIAL_LOGIN_CATEGORY ? `${row.category}:${row?.api_config?.provider}` : String(row?.category)
 
 /** How many accounts of one kind a partner may keep. */
 export const MAX_ACCOUNTS_PER_CATEGORY = 5
@@ -112,7 +125,10 @@ export function isRetiredAccount(row: any): boolean {
 export const isStaffClaudeRow = (row: any): boolean =>
   row?.category === "ai" && row?.api_config?.provider === "anthropic" && row?.metadata?.added_by === "staff"
 
-/** The one account of a category in use, or null (JYT's is used). */
+/**
+ * The one account of a category in use, or null (JYT's is used). For
+ * social_login pass the rows of one provider: each has its own.
+ */
 export function pickDefaultAccount<T extends Record<string, any>>(
   rows: T[] | null | undefined,
   category: string
@@ -133,8 +149,12 @@ export function maskSecret(value: string): string {
 
 const hasKey = (row: any) => Boolean(row?.api_config?.api_key_encrypted || row?.api_config?.api_key)
 
-/** The account cannot be relied on: no key, or its last check failed. */
+/**
+ * The account cannot be relied on: no key, or its last check failed. A Google
+ * or Facebook app shows no button until a check passed, so not checked counts.
+ */
 export function accountNeedsAttention(row: any): boolean {
+  if (row?.category === SOCIAL_LOGIN_CATEGORY && row?.metadata?.last_check?.ok !== true) return true
   return !hasKey(row) || row?.metadata?.last_check?.ok === false
 }
 
@@ -156,6 +176,8 @@ export function presentPartnerProvider(platform: any, isDefault = false) {
         : null,
     from_email: cfg.from_email ?? null,
     from_name: cfg.from_name ?? null,
+    // Social rows: the app's public id. Shoppers' browsers see it too.
+    client_id: platform.category === SOCIAL_LOGIN_CATEGORY ? (cfg.client_id ?? null) : null,
     api_key_hint: cfg.api_key_hint ?? null,
     api_key_present: hasKey(platform),
     // Shipping rows: Delhivery's test (staging) or live host.
@@ -169,9 +191,9 @@ export function presentPartnerProvider(platform: any, isDefault = false) {
 export function presentPartnerProviders(ownRows: any[]) {
   const live = (ownRows || []).filter((r) => !isRetiredAccount(r))
   return PARTNER_PROVIDER_CATEGORIES.flatMap((category) => {
-    const inUse = pickDefaultAccount(live, category)
-    return orderAccounts(live.filter((r) => r.category === category)).map((r) =>
-      presentPartnerProvider(r, r.id === inUse?.id)
+    const rows = orderAccounts(live.filter((r) => r.category === category))
+    return rows.map((r) =>
+      presentPartnerProvider(r, r.id === pickDefaultAccount(rows.filter((x) => kindOf(x) === kindOf(r)), category)?.id)
     )
   })
 }
@@ -186,11 +208,50 @@ export function presentPartnerProviders(ownRows: any[]) {
 export type ProviderStatus = "own" | "default" | "needs_attention" | "not_set_up" | "not_available"
 
 /** What JYT gives where the partner brought nothing. */
-export type ProviderDefaults = { shipping?: "default" | "not_set_up" }
+export type ProviderDefaults = {
+  shipping?: "default" | "not_set_up"
+  /** The sign-in buttons JYT's own apps give this shop. */
+  social?: readonly string[]
+}
+
+/** Google and Facebook, each: whose app the shop's button uses, if any. */
+export function socialLoginApps(ownRows: any[], jyt: readonly string[] = []) {
+  return PARTNER_SOCIAL_PROVIDERS.map((provider) => {
+    const own = pickDefaultAccount(
+      (ownRows || []).filter((r) => r?.api_config?.provider === provider),
+      SOCIAL_LOGIN_CATEGORY
+    )
+    const status: ProviderStatus = own
+      ? accountNeedsAttention(own)
+        ? "needs_attention"
+        : "own"
+      : jyt.includes(provider)
+        ? "default"
+        : "not_set_up"
+    return { provider, status, provider_id: own?.id ?? null, jyt_default: jyt.includes(provider) }
+  })
+}
+
+function socialLoginSummary(ownRows: any[], jyt: readonly string[] = []) {
+  const apps = socialLoginApps(ownRows, jyt)
+  const has = (s: ProviderStatus) => apps.some((a) => a.status === s)
+  const own = apps.find((a) => a.status === "needs_attention") ?? apps.find((a) => a.status === "own")
+  return {
+    category: SOCIAL_LOGIN_CATEGORY,
+    mode: own ? ("own" as const) : ("default" as const),
+    status: (own?.status ?? (has("default") ? "default" : "not_set_up")) as ProviderStatus,
+    provider: own?.provider ?? null,
+    provider_id: own?.provider_id ?? null,
+    can_own: true,
+    jyt_default: jyt.length > 0,
+    apps,
+  }
+}
 
 /** One line per screen category: what is really in use. */
 export function providerCategorySummary(ownRows: any[], defaults: ProviderDefaults = {}) {
   return PROVIDER_SCREEN_CATEGORIES.map((category) => {
+    if (category === SOCIAL_LOGIN_CATEGORY) return socialLoginSummary(ownRows, defaults.social)
     const canOwn = canOwnCategory(category)
     const own = canOwn ? pickDefaultAccount(ownRows, category) : null
     const status: ProviderStatus = own
@@ -199,9 +260,7 @@ export function providerCategorySummary(ownRows: any[], defaults: ProviderDefaul
         : "own"
       : category === "shipping"
         ? (defaults.shipping ?? "default")
-        : category === "social_login"
-          ? "not_available"
-          : "default"
+        : "default"
     return {
       category,
       mode: own ? ("own" as const) : ("default" as const),
@@ -210,7 +269,7 @@ export function providerCategorySummary(ownRows: any[], defaults: ProviderDefaul
       provider_id: own ? own.id : null,
       can_own: canOwn,
       /** Without an account of their own, does JYT's answer here? */
-      jyt_default: category === "social_login" ? false : category !== "shipping" || (defaults.shipping ?? "default") === "default",
+      jyt_default: category !== "shipping" || (defaults.shipping ?? "default") === "default",
     }
   })
 }
@@ -296,6 +355,22 @@ export function buildAiApiConfig(
   return {
     provider: input.provider,
     provider_type: input.provider,
+    api_key_encrypted: input.api_key ? encryption.encrypt(input.api_key) : (prev.api_key_encrypted ?? null),
+    api_key_hint: input.api_key ? maskSecret(input.api_key) : (prev.api_key_hint ?? null),
+    api_key: null,
+  }
+}
+
+/** The `api_config` for a partner's own Google or Facebook app: a public id and an encrypted secret. */
+export function buildSocialApiConfig(
+  input: { provider: (typeof PARTNER_SOCIAL_PROVIDERS)[number]; client_id?: string; api_key?: string },
+  encryption: Pick<EncryptionService, "encrypt">,
+  previous?: Record<string, any> | null
+): Record<string, any> {
+  const prev = previous || {}
+  return {
+    provider: input.provider,
+    client_id: input.client_id ?? prev.client_id ?? null,
     api_key_encrypted: input.api_key ? encryption.encrypt(input.api_key) : (prev.api_key_encrypted ?? null),
     api_key_hint: input.api_key ? maskSecret(input.api_key) : (prev.api_key_hint ?? null),
     api_key: null,

@@ -81,6 +81,11 @@ export const RunQualitySection = ({ runId }: { runId: string }) => {
       ) : null}
 
       {data.pay_hold ? <PayHold hold={data.pay_hold} /> : null}
+      {data.maker_pay_waits ? (
+        <Text size="small" className="text-ui-fg-subtle" data-testid="maker-pay-waits">
+          {t("partner.workOrders.quality.makerPayWaits")}
+        </Text>
+      ) : null}
 
       {rows.length ? (
         <div className="flex flex-col gap-y-3">

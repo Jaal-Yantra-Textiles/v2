@@ -72,6 +72,7 @@ export const DESIGNER_COMMERCE_ROUTE_IDS = [
   CUSTOMERS_GROUP_ID,
   "/customers",
   "/promotions",
+  "/campaigns",
   "/store-credits",
   "/content",
 ] as const
@@ -102,6 +103,7 @@ export const SIDEBAR_PERSONA_PRESETS: Record<string, SidebarPreset> = {
     // Coupons and Store credit sit under Customers now; without these two the
     // group would show with nothing but them.
     "/promotions": { hidden: true },
+    "/campaigns": { hidden: true },
     "/store-credits": { hidden: true },
     "/content": { hidden: true },
   },

@@ -1,9 +1,11 @@
 import { loadEnv, defineConfig, Modules } from "@medusajs/framework/utils";
 import path from "path";
+import { withoutOffModules, withoutOffPlugins } from "./src/lib/instance-modules"
 import { parseFlatFallbackAmounts } from "./src/modules/shipping-providers/shiprocket/flat-fallback"
 import { SOCIALS_MODULE } from "./src/modules/socials"
 import { ENCRYPTION_MODULE } from "./src/modules/encryption"
 import { authModuleConfig } from "./src/lib/auth/auth-module-config"
+import { indiaPostStoreProviderOptions } from "./src/lib/india-post/store-parcel"
 
 loadEnv(process.env.NODE_ENV || 'development', process.cwd())
 
@@ -128,7 +130,7 @@ module.exports = defineConfig({
      view_configrations: true,
   },
 
-  plugins: [
+  plugins: withoutOffPlugins([
     {
       resolve: "@medusajs/draft-order",
       options: {},
@@ -160,9 +162,10 @@ module.exports = defineConfig({
           "http://localhost:9000/app/settings/oauth/faire/callback",
       },
     },
-  ],
+  ]),
 
-  modules: [
+  // #3063: a store instance leaves the maker-side modules out (src/lib/instance-modules.ts).
+  modules: withoutOffModules([
     // Auth: emailpass + phone-pin (#2320) + email-otp (#2543). Re-declares emailpass — see the helper.
     authModuleConfig(),
     // Custom app modules
@@ -298,6 +301,9 @@ module.exports = defineConfig({
     },
     {
       resolve: "./src/modules/ai_usage",
+    },
+    {
+      resolve: "./src/modules/social_sign_in",
     },
     {
       resolve: "./src/modules/mcp_access",
@@ -716,6 +722,15 @@ module.exports = defineConfig({
                       },
                     ]
                   : []),
+                ...(indiaPostStoreProviderOptions()
+                  ? [
+                      {
+                        resolve: "./src/modules/shipping-providers/india-post",
+                        id: "india-post",
+                        options: {},
+                      },
+                    ]
+                  : []),
                 ...(process.env.PACKLINK_ENABLED === "true"
                   ? [
                       {
@@ -1059,5 +1074,5 @@ module.exports = defineConfig({
   {
     resolve: "./src/modules/stats",
   },
-],
+]),
 });

@@ -1,3 +1,4 @@
+import type { StaffCourierBooking } from "../../components/courier-bookings/courier-booking-panel"
 import { FetchError } from "@medusajs/js-sdk"
 import {
   QueryKey,
@@ -50,12 +51,14 @@ export type AdminGoodsTransfer = {
   shipment_id: string | null
   /**
    * Whether a carrier was booked for this hop — and whether we can still see it
-   * (#1553). THREE values, not two: `unresolved` means `shipment_id` names a
+   * (#1553). `waiting_confirm` has no waybill yet; `unresolved` means `shipment_id` names a
    * shipment the server could not read, which must never render as "no carrier
    * booked" — that is how someone re-books goods already collected.
    */
-  carrier_state?: "not_booked" | "booked" | "unresolved"
-  /** The waybill facts. Null unless `carrier_state` is `booked`. */
+  carrier_state?: "not_booked" | "waiting_confirm" | "booked" | "unresolved"
+  /** An India Post parcel through JYT; staff confirm or cancel it. */
+  courier_booking?: StaffCourierBooking | null
+  /** The waybill facts, when there is a shipment. */
   shipment?: {
     shipment_id: string
     carrier: string | null

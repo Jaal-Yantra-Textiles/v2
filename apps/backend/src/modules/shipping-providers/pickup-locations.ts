@@ -18,6 +18,7 @@
 import { MedusaContainer } from "@medusajs/framework/types"
 import { MedusaError, Modules } from "@medusajs/framework/utils"
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
+import { pickupRevisionSuffix } from "./delhivery/warehouse-name"
 import { PickupLocation } from "./provider-interface"
 import { resolveShippingProvider } from "./resolver"
 import { resolvePlatformTaxIdForCountry } from "./seller-tax-id"
@@ -31,8 +32,11 @@ export const SHIPROCKET_PICKUP_METADATA_KEY = "shiprocket_pickup_location"
  * that already carries a Delhivery warehouse maps to a matching Shiprocket
  * nickname.
  */
-export function pickupNicknameForLocation(locationId: string): string {
-  return `warehouse-${locationId.slice(-8)}`
+export function pickupNicknameForLocation(
+  locationId: string,
+  metadata?: Record<string, any> | null
+): string {
+  return `warehouse-${locationId.slice(-8)}${pickupRevisionSuffix(metadata)}`
 }
 
 /**
@@ -115,7 +119,7 @@ export async function registerShiprocketPickup(
   const existingNickname = (loc.metadata as any)?.[
     SHIPROCKET_PICKUP_METADATA_KEY
   ] as string | undefined
-  const nickname = existingNickname || pickupNicknameForLocation(locationId)
+  const nickname = existingNickname || pickupNicknameForLocation(locationId, loc.metadata)
 
   const provider = await resolveShippingProvider(container, "shiprocket")
   if (!provider.registerPickupLocation) {

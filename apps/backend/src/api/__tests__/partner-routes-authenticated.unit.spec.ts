@@ -1,6 +1,17 @@
 import fs from "node:fs"
 import path from "node:path"
 
+// Tag what authenticate() returns, so a rule built in code shows who it admits.
+jest.mock("@medusajs/framework/http", () => {
+  const real = jest.requireActual("@medusajs/framework/http")
+  return {
+    ...real,
+    authenticate: (actor: string, ...rest: any[]) => Object.assign(real.authenticate(actor, ...rest), { actor }),
+  }
+})
+
+import { partnerAdminParityRoutes } from "../partners/admin-parity-middlewares"
+
 /**
  * Every partner route that reads the signed-in partner must have a
  * middlewares.ts matcher running authenticate("partner"). Without one,
@@ -10,7 +21,9 @@ import path from "node:path"
  * Shipped twice: #2618 (shipment label + pickup) and the shipment-carriers
  * list from #2694 (signed a partner out while opening "Create shipment").
  *
- * The check reads middlewares.ts as text: it is a guard, not a router.
+ * The check reads middlewares.ts as text: it is a guard, not a router. The
+ * rules middlewares.ts spreads in from admin-parity-middlewares.ts are built in
+ * code, so those are called and inspected instead.
  */
 
 const API = path.join(__dirname, "..")
@@ -23,6 +36,23 @@ const NO_SESSION_ROUTES = new Set([
 ])
 
 type Entry = { re: RegExp; methods: string[] | null; partnerAuth: boolean }
+
+const globToRegExp = (glob: string) =>
+  new RegExp(
+    "^" +
+      glob
+        .replace(/[.+?^${}()|[\]\\]/g, "\\$&")
+        .replace(/\*/g, ".*")
+        .replace(/:[A-Za-z_]+/g, "[^/]+") +
+      "/?$"
+  )
+
+const parityEntries = (): Entry[] =>
+  partnerAdminParityRoutes(() => () => undefined).map((r) => ({
+    re: globToRegExp(r.matcher),
+    methods: [r.method],
+    partnerAuth: r.middlewares.some((m: any) => m?.actor === "partner"),
+  }))
 
 function middlewareEntries(): Entry[] {
   const src = fs.readFileSync(path.join(API, "middlewares.ts"), "utf8")
@@ -39,15 +69,7 @@ function middlewareEntries(): Entry[] {
       const mm = raw.match(/^\/(.*)\/([a-z]*)$/)!
       rx = new RegExp(mm[1], mm[2])
     } else {
-      const glob = raw.slice(1, -1)
-      rx = new RegExp(
-        "^" +
-          glob
-            .replace(/[.+?^${}()|[\]\\]/g, "\\$&")
-            .replace(/\*/g, ".*")
-            .replace(/:[A-Za-z_]+/g, "[^/]+") +
-          "/?$"
-      )
+      rx = globToRegExp(raw.slice(1, -1))
     }
     const methodM = body.match(/method:\s*(\[[^\]]*\]|"[A-Z]+"|'[A-Z]+')/)
     out.push({
@@ -81,7 +103,9 @@ function partnerRoutes(): Array<{ method: string; url: string }> {
 
 describe("partner routes run authenticate('partner')", () => {
   it("every partner route that reads the signed-in partner has a matcher", () => {
-    const entries = middlewareEntries()
+    // Only counted while middlewares.ts really spreads them in.
+    const spread = fs.readFileSync(path.join(API, "middlewares.ts"), "utf8").includes("...partnerAdminParityRoutes(")
+    const entries = [...middlewareEntries(), ...(spread ? parityEntries() : [])]
     const routes = partnerRoutes()
     expect(routes.length).toBeGreaterThan(50) // the walk found the tree
 

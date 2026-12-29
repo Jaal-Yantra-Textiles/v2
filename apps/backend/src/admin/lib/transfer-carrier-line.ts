@@ -30,7 +30,7 @@ const prettyDate = (value: string | null | undefined): string | null => {
 /**
  * What to say about the carrier on one transfer row.
  *
- * 🔴 The three `carrier_state` values stay three. `not_booked` and
+ * 🔴 The `carrier_state` values stay separate. `not_booked` and
  * `unresolved` both have no facts to show, and rendering them the same way
  * tells an operator *nobody booked this* when the truth is *a waybill exists
  * and the server could not read it* — which is how someone re-books goods the
@@ -50,6 +50,15 @@ export const describeTransferCarrier = (transfer: any): TransferCarrierLine => {
   }
 
   const shipment = transfer?.shipment
+  if (state === "waiting_confirm") {
+    return {
+      text: `${shipment?.carrier === "india_post" ? "India Post" : "Courier"}: waiting for JYT to confirm`,
+      muted: false,
+      awb: null,
+      trackingUrl: null,
+      labelUrl: null,
+    }
+  }
   if (state !== "booked" || !shipment) {
     return {
       text: "No carrier booked",

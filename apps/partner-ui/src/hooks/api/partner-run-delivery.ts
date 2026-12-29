@@ -14,6 +14,8 @@ export type RunSendTo = {
   production_run_id: string
   send_to_kind: "location" | "customer" | null
   send_to_location_id: string | null
+  /** "jyt": only JYT can change it. */
+  set_by?: "jyt" | "producer" | null
   your_location_ids: string[]
   your_locations?: Array<{ id: string; name: string | null; city: string | null }>
 }

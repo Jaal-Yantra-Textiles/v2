@@ -4,6 +4,7 @@ import { Link } from "react-router-dom"
 import { SectionSkeleton } from "../../../components/common/skeleton"
 import { SingleColumnPage } from "../../../components/layout/pages"
 import { usePartnerEmailTemplates, type PartnerEmailSummary } from "../../../hooks/api/partner-email-templates"
+import { isServerNeedsUpdate } from "../../../lib/client/needs-update"
 
 /**
  * Settings → Emails. The emails the shop sends, in two short lists, each
@@ -60,7 +61,7 @@ const Section = ({
 )
 
 export const SettingsEmails = () => {
-  const { data, isPending, isError } = usePartnerEmailTemplates()
+  const { data, isPending, isError, error } = usePartnerEmailTemplates()
   const emails = data?.email_templates ?? []
 
   return (
@@ -76,7 +77,7 @@ export const SettingsEmails = () => {
           <SectionSkeleton rows={6} />
           <SectionSkeleton rows={3} />
         </>
-      ) : isError ? (
+      ) : isServerNeedsUpdate(error) ? null : isError ? (
         <Container className="px-6 py-4">
           <Text size="small" className="text-ui-fg-error">
             Couldn't load your emails. Please try again.

@@ -3990,9 +3990,35 @@
       "bookingRequested": "Booking requested",
       "bookingRequestedOn": "Requested {{date}}",
       "bookingPendingNote": "We're booking this with {{carrier}}. The AWB and label will appear here.",
-      "bookingStageBookingNote": "Booking with India Post. This takes about a minute.",
-      "bookingStageAwaitingLabelNote": "Booked with India Post. The AWB and label will appear here soon.",
-      "indiaPostDropOffHint": "Print the label and drop the parcel at your post office. India Post doesn't pick up.",
+      "indiaPost": {
+        "waiting": "Waiting for JYT to confirm",
+        "beingBooked": "Being booked",
+        "beingBookedNote": "JYT books this parcel with India Post. The tracking number shows here once it is booked. Keep the parcel packed.",
+        "waitingNote": "It isn't booked yet, so please wait. We'll message you when it's time to print and pack.",
+        "pickupDate": "Pickup date",
+        "pickupHint": "The postman collects it from you between {{window}}.",
+        "pickupPlain": "The postman collects it from you.",
+        "price": "India Post: {{amount}}",
+        "priceByHand": "India Post: {{amount}}. JYT's team books this one by hand.",
+        "priceUnknown": "We couldn't get the price just now. You can still send it to JYT.",
+        "cost": "If it's your own parcel, the cost comes off your JYT balance when JYT confirms it.",
+        "weight": "Weight (grams)",
+        "length": "Length (cm)",
+        "breadth": "Breadth (cm)",
+        "height": "Height (cm)",
+        "measure": "India Post needs the weight and all three box sizes.",
+        "whatNext": "What happens next",
+        "step1": "We put your parcel in JYT's India Post account.",
+        "step2": "JYT checks it and confirms. Nothing is booked before that.",
+        "step3": "You get a message with the tracking number and label. Print the label and pack the parcel.",
+        "step4": "Keep the parcel ready for the postman on the day you chose.",
+        "limits": "JYT books parcels above ₹1,000, or above ₹3,000 in one day, by hand. That can take a little longer.",
+        "send": "Send to JYT",
+        "sent": "Sent. Waiting for JYT to confirm.",
+        "ready": "Print the label, pack the parcel and keep it ready for the postman on {{date}}.",
+        "readyByHand": "Print the label, pack the parcel and hand it to India Post.",
+        "charged": "{{amount}} came off your JYT balance."
+      },
       "payments": "Payments",
       "noPayments": "No payments submitted yet.",
       "delivered": "Delivered",
@@ -4109,6 +4135,7 @@
       },
       "makerSwap": {
         "stalled": "No progress from the maker for {{days}} days. You can move this job to another maker.",
+        "declinedReason": "Their reason: {{reason}}",
         "declined": "The new maker turned the job down. Pick another maker and it goes to them straight away.",
         "sameRate": "The new maker takes the pieces still to make at the agreed {{rate}} a piece. The maker so far is paid for what they made, and you pay nothing more.",
         "sameRateNoFigure": "The new maker takes the pieces still to make at the agreed rate. The maker so far is paid for what they made, and you pay nothing more.",
@@ -4180,6 +4207,7 @@
         "insureLabel": "Insure the pieces on the way",
         "insureHint": "Only Delhivery can insure. While this is on, the maker can't book another courier.",
         "saved": "Delivery saved",
+        "setByJyt": "Set by JYT. Ask JYT to change it.",
         "setByProducer": "Set by the producer. Ask them if this needs to change.",
         "unnamedPlace": "Next location",
         "notMoved": "Nothing has been sent yet. When the pieces leave you, record where they went."
@@ -4199,9 +4227,11 @@
           "awaiting_quality_check": "It is released after the producer checks the work and pays the balance.",
           "bill_not_paid": "The work passed. It is released when the producer pays the balance.",
           "job_cancelled": "The job was cancelled, or the work did not pass its last check.",
+          "failure_report_open": "The producer reported failed pieces. It is released once you finish the rework, or JYT settles it.",
           "quality_failure_open": "Some pieces did not pass. It is released once they are redone and settled.",
           "held_until_not_reached": "It is held until {{date}} in case a quality problem shows up."
         },
+        "makerPayWaits": "The maker's pay waits until the rework is done, or JYT settles your report.",
         "piecesFailed_one": "{{count}} piece did not pass",
         "piecesFailed_other": "{{count}} pieces did not pass",
         "checkFailed": "Did not pass on {{date}}",
@@ -4238,7 +4268,7 @@
           "countError": "Enter a whole number from 1 to {{max}}.",
           "photos": "Photos (optional)",
           "removePhoto": "Remove {{name}}",
-          "next": "The maker is asked to redo them. JYT is told and settles it if they can't be fixed.",
+          "next": "The maker is asked to redo them, and their pay waits if they are not paid yet. JYT settles it if they can't be fixed.",
           "send": "Send report",
           "sent": "Report sent to the maker and JYT",
           "confirmTitle_one": "Report {{count}} failed piece?",
@@ -4514,6 +4544,14 @@
       "providerStripe": "Stripe (International)",
       "cancelSubscription": "Cancel Subscription",
       "noSubscription": "No active subscription. Choose a plan below to get started.",
+      "server": {
+        "label": "Where your shop runs",
+        "shared": "Shared",
+        "sharedDetail": "Your shop runs on JYT's own servers.",
+        "dedicated": "Dedicated",
+        "dedicatedDetail": "You have your own server.",
+        "open": "Open"
+      },
       "chooseHeading": "Choose Your Plan",
       "chooseDescription": "All plans include unlimited products, staff accounts, and live shipping. No limits on selling.",
       "badges": {
@@ -5542,6 +5580,7 @@
       "plan": {
         "heading": "Production plan",
         "text": "One stage for each maker's work.",
+        "turnedDownReason": "Turned the job down: {{reason}}",
         "ask": "Ask makers",
         "addStage": "Add a stage",
         "empty": "No stages yet. Ask makers to price the first one, for example stitching.",
@@ -5664,19 +5703,101 @@
     },
     "dedicated": {
       "heading": "Dedicated server",
-      "subHeading": "Your shop runs on its own server. You sign in through JYT, as always.",
+      "subHeading": "Your own server, run by JYT. You sign in through JYT, as always.",
       "notDedicated": "Your shop runs on JYT. This account has no dedicated server.",
+      "needsUpdate": "Your server needs an update for this page",
+      "deliveryAddress": {
+        "title": "Delivery address",
+        "which": "Place",
+        "pin": "PIN code",
+        "phone": "Mobile number",
+        "saved": "Delivery address saved",
+        "loadFailed": "Could not load your delivery address. Please try again.",
+        "locked": {
+          "pieces_on_the_way": "Pieces are on the way to or from this address. You can change it once they arrive.",
+          "job_with_maker": "A maker already has a job that goes to this address. You can change it once that job is done.",
+          "pieces_to_send": "A maker has finished pieces that are still to be sent to this address. You can change it once they arrive."
+        },
+        "errors": {
+          "street": "Enter the street address.",
+          "city": "Enter the city.",
+          "state": "Enter the state.",
+          "pin": "Enter a 6-digit PIN code.",
+          "phone": "Enter a 10-digit Indian mobile number."
+        }
+      },
       "server": {
         "heading": "Server",
-        "address": "Address",
         "plan": "Plan",
         "planValue": "Dedicated",
+        "status": "Server",
+        "answering": "Answering",
+        "shop": "Your shop",
+        "shopOn": {
+          "jyt": "Your shop's address still opens on JYT. Your server is there, but not in use yet.",
+          "dedicated": "Your shop's address opens on your server.",
+          "both": "Some of your shop's addresses open on your server, the others still on JYT."
+        },
+        "shopBadge": {
+          "jyt": "Ready, not switched on",
+          "jytDown": "Not switched on",
+          "dedicated": "On your server",
+          "both": "Partly switched on"
+        },
+        "version": "Version",
+        "versionValue": "Built {{date}}",
+        "versionNoDate": "Build {{commit}}",
+        "versionUnknown": "Not known",
+        "update": {
+          "up_to_date": "Up to date",
+          "update_available": "Update available",
+          "not_known": "Not known"
+        },
+        "details": "Details",
+        "loadFailed": "Could not read your server's status. Please try again.",
         "session": "This session",
         "signedIn": "Signed in",
         "notSignedIn": "Not signed in",
+        "lastUpdate": "Last update",
+        "updatedLastNight": "Updated last night.",
+        "updatedOn": "Updated on {{date}}.",
+        "updateFailed": {
+          "went_back": "Update failed on {{date}}, still on the previous version. JYT has been told.",
+          "stopped": "Update did not start on {{date}}, still on the previous version. JYT has been told.",
+          "down": "Update failed on {{date}} and your shop may not be working. JYT has been told.",
+          "unclear": "The update on {{date}} did not end properly. JYT has been told."
+        },
+        "updateBadge": {
+          "updated": "Updated",
+          "failed": "Update failed"
+        },
         "notAnswering": "Not answering",
         "signIn": "Sign in to your server",
         "signInFailed": "Could not sign in to your server. Please try again in a minute."
+      },
+      "details": {
+        "heading": "Server version",
+        "running": "Running now",
+        "latest": "Newest for dedicated servers",
+        "lastHeard": "Last heard from",
+        "never": "Never",
+        "build": "{{date}} · {{commit}}",
+        "note": {
+          "up_to_date": "Your server runs the newest version that JYT has checked for dedicated servers.",
+          "update_available": "A newer version is checked and ready for your server.",
+          "not_known": "Your server or the newest version could not be read, so JYT does not guess."
+        }
+      },
+      "checklist": {
+        "heading": "Make on JYT from your server",
+        "summary": "{{ready}} of {{total}} ready",
+        "state": {
+          "ready": "Ready",
+          "needs_you": "Needs you",
+          "needs_jyt": "Needs JYT",
+          "not_checked": "Not checked"
+        },
+        "when": "Last: {{date}}"
       },
       "providers": {
         "heading": "Providers",

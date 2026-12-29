@@ -92,7 +92,7 @@ export const CreateCampaignForm = () => {
             <VisuallyHidden>{t("campaigns.create.description")}</VisuallyHidden>
           </RouteFocusModal.Description>
         </RouteFocusModal.Header>
-        <RouteFocusModal.Body className="flex size-full flex-col items-center overflow-auto py-16">
+        <RouteFocusModal.Body className="flex size-full flex-col items-center overflow-auto px-4 py-16">
           <CreateCampaignFormFields form={form} />
         </RouteFocusModal.Body>
         <RouteFocusModal.Footer>

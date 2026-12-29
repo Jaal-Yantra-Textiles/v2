@@ -2,6 +2,7 @@ import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/frame
 import { createShippingOptionsWorkflow } from "@medusajs/medusa/core-flows"
 import { z } from "@medusajs/framework/zod"
 
+import { INDIA_POST_STORE_PROVIDER, indiaPostStoreOption } from "../../../../lib/india-post/store-parcel"
 import { makeShippingProfileForLocation } from "../../../../lib/partner-shipping-profile"
 import type { MaintenanceChange, MaintenanceJob, MaintenanceJobResult } from "./registry"
 
@@ -106,6 +107,8 @@ const backfillParamsSchema = z.object({
   partner_id: z.string().min(1).optional(),
   /** Max partner stores to scan in one call. */
   limit: z.number().int().positive().max(MAX_SHIPPING_BACKFILL_SCAN).optional().default(1000),
+  /** Also add the India Post checkout option. Off: how store orders are booked is not settled. */
+  india_post: z.boolean().optional().default(false),
 })
 
 type TieredPrice = { currency_code: string; amount: number; rules?: any[] }
@@ -218,11 +221,73 @@ export function buildShippingSpecs(args: {
   }
 }
 
+/** Null when there is nothing to do: the store is off, sells nowhere in India, or has it already. */
+async function addIndiaPostOption(
+  container: any,
+  input: { store: any; dry_run: boolean; profileFor: (locationId: string) => Promise<string | undefined> }
+): Promise<MaintenanceChange | null> {
+  const { default_location_id: locationId, default_sales_channel_id: channelId } = input.store
+  if (!locationId || !channelId) return null
+  const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
+  const [{ data: channels }, { data: locations }] = await Promise.all([
+    query.graph({ entity: "sales_channel", fields: ["id", "is_disabled"], filters: { id: channelId } }),
+    query.graph({
+      entity: "stock_locations",
+      fields: [
+        "id",
+        "fulfillment_sets.type",
+        "fulfillment_sets.service_zones.id",
+        "fulfillment_sets.service_zones.geo_zones.country_code",
+        "fulfillment_sets.service_zones.shipping_options.provider_id",
+        "fulfillment_providers.id",
+      ],
+      filters: { id: locationId },
+    }),
+  ])
+  if (!channels[0] || channels[0].is_disabled) return null
+  const zones = (locations[0]?.fulfillment_sets || [])
+    .filter((s: any) => s?.type === "shipping")
+    .flatMap((s: any) => s.service_zones || [])
+    .filter((z: any) => z.geo_zones?.some((g: any) => g.country_code === INDIA_CC))
+  if (!zones.length) return null
+  const has = (z: any) => z.shipping_options?.some((o: any) => o?.provider_id === INDIA_POST_STORE_PROVIDER)
+  if (zones.some(has)) return null
+
+  const option = indiaPostStoreOption(locationSuffix(locationId))
+  const change = {
+    entity: "shipping_option",
+    id: locationId,
+    field: INDIA_POST_STORE_PROVIDER,
+    before: "none",
+    after: option.name,
+  }
+  if (input.dry_run) return change
+  if (!locations[0].fulfillment_providers?.some((p: any) => p?.id === INDIA_POST_STORE_PROVIDER)) {
+    await container.resolve(ContainerRegistrationKeys.LINK).create({
+      [Modules.STOCK_LOCATION]: { stock_location_id: locationId },
+      [Modules.FULFILLMENT]: { fulfillment_provider_id: INDIA_POST_STORE_PROVIDER },
+    })
+  }
+  // The zone that is India alone, when there is one.
+  const zone = zones.find((z: any) => z.geo_zones.length === 1) ?? zones[0]
+  await createShippingOptionsWorkflow(container).run({
+    input: [
+      {
+        ...option,
+        service_zone_id: zone.id,
+        shipping_profile_id: await input.profileFor(locationId),
+        rules: [enabledRule, notReturnRule],
+      },
+    ] as any,
+  })
+  return change
+}
+
 export const backfillPartnerShippingOptionsJob: MaintenanceJob = {
   id: "backfill-partner-shipping-options",
   label: "Backfill partner storefront shipping (domestic + international)",
   description:
-    `Provision two shipping zones on every partner store location so overseas buyers can check out: Domestic (India) = manual flat (tiered, free over ₹2999) + Delhivery live rates; International = manual flat per-currency (tiered) + DHL live rates. Carrier tiers only apply when the carrier is enabled (Delhivery/DHL); the manual tier always runs. Names and shipping_option_type codes are suffixed with the location id so they never collide globally across locations. Idempotent — dedups options by provider per zone, reuses the India geo zone. Dry-run previews every set/zone/option without persisting. Optionally scope to one partner_id; scans up to 'limit' stores (default 1000, max ${MAX_SHIPPING_BACKFILL_SCAN}).`,
+    `Provision two shipping zones on every partner store location so overseas buyers can check out: Domestic (India) = manual flat (tiered, free over ₹2999) + Delhivery live rates; International = manual flat per-currency (tiered) + DHL live rates. Carrier tiers only apply when the carrier is enabled (Delhivery/DHL); the manual tier always runs. Names and shipping_option_type codes are suffixed with the location id so they never collide globally across locations. Idempotent — dedups options by provider per zone, reuses the India geo zone. Dry-run previews every set/zone/option without persisting. India Post is left out unless 'india_post' is true: then every store that is on, ours included, gets it in its India zone. Optionally scope to one partner_id; scans up to 'limit' stores (default 1000, max ${MAX_SHIPPING_BACKFILL_SCAN}).`,
   params: [
     {
       name: "partner_id",
@@ -236,6 +301,12 @@ export const backfillPartnerShippingOptionsJob: MaintenanceJob = {
       required: false,
       description: `Max partner stores to scan in one call (default 1000, max ${MAX_SHIPPING_BACKFILL_SCAN})`,
     },
+    {
+      name: "india_post",
+      type: "boolean",
+      required: false,
+      description: "Also add the India Post checkout option to stores that are on (default false)",
+    },
   ],
   run: async (container, { dry_run, params }): Promise<MaintenanceJobResult> => {
     const parsed = backfillParamsSchema.safeParse(params)
@@ -245,7 +316,7 @@ export const backfillPartnerShippingOptionsJob: MaintenanceJob = {
         parsed.error.issues.map((i) => i.message).join("; ")
       )
     }
-    const { partner_id, limit } = parsed.data
+    const { partner_id, limit, india_post } = parsed.data
 
     const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
     const remoteLink: any = container.resolve(ContainerRegistrationKeys.LINK)
@@ -270,6 +341,12 @@ export const backfillPartnerShippingOptionsJob: MaintenanceJob = {
     }
     const dhlEnabled = enabled.has(DHL_PROVIDER)
     const delhiveryEnabled = enabled.has(DELHIVERY_PROVIDER)
+    if (india_post && !enabled.has(INDIA_POST_STORE_PROVIDER)) {
+      throw new MedusaError(
+        MedusaError.Types.NOT_ALLOWED,
+        "India Post is not set up on this server (INDIA_POST_API_URL and INDIA_POST_API_KEY)."
+      )
+    }
 
     // 2. Shipping profile, per location (#1983). Partner locations go on the
     //    partner profile, our own on the house one — never `take: 1`, which
@@ -296,7 +373,14 @@ export const backfillPartnerShippingOptionsJob: MaintenanceJob = {
     // 4. Partner stores (optionally scoped).
     const partnerGraphArgs: Record<string, unknown> = {
       entity: "partners",
-      fields: ["id", "name", "stores.id", "stores.name", "stores.default_location_id"],
+      fields: [
+        "id",
+        "name",
+        "stores.id",
+        "stores.name",
+        "stores.default_location_id",
+        "stores.default_sales_channel_id",
+      ],
       pagination: { take: limit },
     }
     if (partner_id) partnerGraphArgs.filters = { id: partner_id }
@@ -479,8 +563,35 @@ export const backfillPartnerShippingOptionsJob: MaintenanceJob = {
       }
     }
 
+    // 5. India Post, only when asked for: on stores that are on, ours included.
+    if (india_post) {
+      const partnerStores = ((partners || []) as any[]).flatMap((p) => p.stores || []).filter(Boolean)
+      let ours: any[] = []
+      if (!partner_id) {
+        const [{ data: stores }, { data: everyPartner }] = await Promise.all([
+          query.graph({
+            entity: "store",
+            fields: ["id", "name", "default_location_id", "default_sales_channel_id"],
+          }),
+          query.graph({ entity: "partners", fields: ["id", "stores.id"] }),
+        ])
+        const theirs = new Set((everyPartner as any[]).flatMap((p) => p.stores || []).map((s: any) => s?.id))
+        ours = (stores as any[]).filter((s) => !theirs.has(s.id))
+      }
+      for (const store of [...partnerStores, ...ours]) {
+        try {
+          const added = await addIndiaPostOption(container, { store, dry_run, profileFor })
+          if (!added) continue
+          changes.push(added)
+          if (!dry_run) optsCreated++
+        } catch (err: any) {
+          errors.push({ id: String(store.default_location_id), message: `${store.name}: ${err?.message ?? String(err)}` })
+        }
+      }
+    }
+
     const verb = dry_run ? "Would create" : "Created"
-    const carrierNote = `carriers → delhivery:${delhiveryEnabled ? "on" : "off"} dhl:${dhlEnabled ? "on" : "off"}`
+    const carrierNote = `carriers → delhivery:${delhiveryEnabled ? "on" : "off"} dhl:${dhlEnabled ? "on" : "off"} india-post:${india_post ? "on" : "off"}`
     const summary =
       `${verb} ${setsCreated} set(s), ${zonesCreated} zone(s), ${optsCreated} option(s) across partner locations ` +
       `(${skipped} skipped, ${carrierNote}${errors.length ? `, ${errors.length} error(s)` : ""}).`

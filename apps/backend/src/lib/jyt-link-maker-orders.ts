@@ -303,7 +303,8 @@ export function monthKeyIST(at: Date | string | null | undefined): string {
 /** PURE — light enough to be an included parcel. Unknown weight counts as light, as on the monthly bill. */
 export const isLightParcel = (weightGrams: number | null | undefined) =>
   weightGrams == null || weightGrams <= INCLUDED_SHIPMENT_MAX_KG * 1000
-const lockKey = (partnerId: string) => `jyt-link-deposit:${partnerId}`
+/** Everything that moves a partner's JYT balance runs under this lock. */
+export const lockKey = (partnerId: string) => `jyt-link-deposit:${partnerId}`
 const now = (deps: MakerOrderDeps) => (deps.now ? deps.now() : new Date())
 
 const invalid = (message: string) => new MedusaError(MedusaError.Types.INVALID_DATA, message)

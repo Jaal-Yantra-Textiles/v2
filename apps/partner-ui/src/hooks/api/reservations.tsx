@@ -114,7 +114,7 @@ export const useCreateReservationItem = (
   options?: UseMutationOptions<
     { reservation: any },
     FetchError,
-    { inventory_item_id: string; location_id: string; quantity: number; description?: string }
+    { inventory_item_id: string; location_id: string; line_item_id?: string; quantity: number; description?: string }
   >
 ) => {
   return useMutation({

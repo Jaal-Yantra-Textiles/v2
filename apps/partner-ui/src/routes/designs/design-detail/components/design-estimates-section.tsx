@@ -296,6 +296,11 @@ const StageBlock = ({
                     .join(" · ")}
                 </Text>
               ) : null}
+              {e.state === "turned_down" && e.turned_down_reason ? (
+                <Text size="small" className="text-ui-fg-subtle mt-1 break-words">
+                  {t("partner.designs.plan.turnedDownReason", { reason: e.turned_down_reason })}
+                </Text>
+              ) : null}
             </button>
             <EstimateAction request={r} estimate={e} canAccept={canAccept(e)} actions={actions} />
           </div>

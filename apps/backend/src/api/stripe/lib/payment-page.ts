@@ -73,9 +73,11 @@ export type StripePageParams = {
   amountLabel?: string
   /** Absolute URL Stripe redirects back to after redirect-based methods. */
   returnUrl?: string
+  /** Where "Pay with PayU" posts. Alone, or below the card form. */
+  payuAction?: string | null
   /** Shown as the page heading. */
   title?: string
-  /** Optional message rendered for paid/unavailable states. */
+  /** Optional message rendered for paid/unavailable states, or above the ways to pay. */
   message?: string
 }
 
@@ -105,6 +107,27 @@ export function buildStripePaymentPageHtml(p: StripePageParams): string {
     )
   }
 
+  const note = p.message ? `<p class="note" role="status">${escapeHtml(p.message)}</p>` : ""
+  const payuForm = p.payuAction
+    ? `<form method="post" action="${escapeHtml(p.payuAction)}">
+        <button class="payu" type="submit">Pay${amount ? ` ${amount}` : ""} with PayU</button>
+        <p class="muted">UPI, cards and net banking</p>
+      </form>`
+    : ""
+
+  // PayU only: nothing of Stripe's is loaded.
+  if (!p.publishableKey || !p.clientSecret) {
+    return baseDoc(
+      title,
+      `<div class="card">
+      <h1>${title}</h1>
+      ${amount ? `<p class="amount">${amount}</p>` : ""}
+      ${note}${payuForm}
+    </div>`,
+      ""
+    )
+  }
+
   const pk = JSON.stringify(p.publishableKey || "")
   // Only a well-formed account id is embedded in the page script.
   const acct =
@@ -117,11 +140,11 @@ export function buildStripePaymentPageHtml(p: StripePageParams): string {
   const bodyHtml = `<div class="card">
       <h1>${title}</h1>
       ${amount ? `<p class="amount">${amount}</p>` : ""}
-      <form id="payment-form">
+      ${note}<form id="payment-form">
         <div id="payment-element"></div>
         <button id="submit" type="submit"><span id="btn-text">Pay${amount ? ` ${amount}` : ""}</span></button>
         <div id="message" class="message" role="alert"></div>
-      </form>
+      </form>${payuForm ? `<div class="or">or</div>${payuForm}` : ""}
     </div>`
 
   const script = `
@@ -213,6 +236,10 @@ ${script ? '<script src="https://js.stripe.com/v3/"></script>' : ""}
   button { width: 100%; padding: 12px 16px; border: 0; border-radius: 8px; background: #635bff; color: #fff;
     font-size: 15px; font-weight: 600; cursor: pointer; }
   button:disabled { opacity: .6; cursor: default; }
+  button.payu { background: #1c1c1c; }
+  @media (prefers-color-scheme: dark) { button.payu { background: #f4f4f5; color: #1c1c1c; } }
+  .or { text-align: center; color: #6b7280; font-size: 14px; margin: 8px 0 16px; }
+  .note { font-size: 14px; margin: 0 0 16px; padding: 12px; border-radius: 8px; background: rgba(180,68,31,.1); }
   .message { margin-top: 14px; font-size: 14px; min-height: 18px; }
   .message.warn, .status.warn { color: #b4441f; }
   .message.ok, .status.ok { color: #1a7f37; }

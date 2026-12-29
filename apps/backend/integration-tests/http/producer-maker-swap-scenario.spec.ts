@@ -243,13 +243,17 @@ setupSharedTestSuite(() => {
     // Maker 3 turns the swapped job down: the job is NOT released — no credit, no
     // cancelled parent, the producer is told to pick another maker and may do so at once.
     const run3Id = staff.data.swap.new_run_id as string
-    expect((await fail(api.post(`/partners/production-runs/${run3Id}/decline`, { reason: "capacity" }, maker3.headers))).status).toBe(200)
+    // A place JYT set follows the job to the next maker, and stays JYT's to change.
+    expect((await runs.retrieveProductionRun(run3Id)).send_to_kind).toBeNull()
+    expect((await fail(api.post(`/admin/production-runs/${run3Id}/send-to`, { kind: "location", location_id: home }, adminHeaders))).status).toBe(200)
+    expect((await fail(api.post(`/partners/production-runs/${run3Id}/decline`, { reason: "other", notes: "My mother is ill" }, maker3.headers))).status).toBe(200)
     let told: any[] = []
     for (let i = 0; i < 20 && !told.length; i++) {
       await new Promise((r) => setTimeout(r, 500))
       told = await n.listNotifications({ receiver_id: producer.id, channel: "feed", trigger_type: "estimate_swapped_run_declined" }, { take: 5 })
     }
     expect(told.length).toBe(1)
+    expect(told[0].data.description).toContain("Their reason: My mother is ill. Nothing changed")
     const jobAfterDecline = await bills.retrievePurchaseBillJob(job.id)
     expect(jobAfterDecline).toMatchObject({ status: "sent", production_run_id: run3Id })
     expect((await runs.retrieveProductionRun(oldRun.parent_run_id)).status).not.toBe("cancelled")
@@ -257,11 +261,18 @@ setupSharedTestSuite(() => {
 
     const p3 = await page()
     expect(p3.maker_run.id).toBe(run3Id)
-    expect(p3.swap).toMatchObject({ declined: true, can_swap: true })
+    expect(p3.swap).toMatchObject({ declined: true, can_swap: true, declined_reason: "My mother is ill" })
 
     const again = await swap(producer, run3Id, maker2.id)
     expect(again.status).toBe(200)
     expect(again.data.swap).toMatchObject({ made: 0, remaining: 4 })
+    expect(await runs.retrieveProductionRun(again.data.swap.new_run_id)).toMatchObject({
+      send_to_kind: "location",
+      send_to_location_id: home,
+      send_to_set_by: "jyt",
+    })
+    const move = await fail(api.post(`/partners/production-runs/${again.data.swap.new_run_id}/send-to`, { location_id: null }, producer.headers))
+    expect([move.status, move.data.message]).toEqual([400, "JYT set where these pieces go. Ask JYT to change it."])
     expect((await bills.retrievePurchaseBillJob(job.id)).production_run_id).toBe(again.data.swap.new_run_id)
     expect((await bills.listPurchaseBillAdjustments({ bill_id: took.data.bill.id })).length).toBe(adjBefore)
   })

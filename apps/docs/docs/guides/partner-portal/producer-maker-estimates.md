@@ -125,6 +125,22 @@ request. What the producer paid is credited back on their bill (shown as owed ba
 and JYT staff get a notice to send the refund. This path is covered by the automated
 tests. It was not part of the recorded run, because it needs a second real payment.
 
+The maker always says why: no time or people, can't get the material, can't make the
+date, or something else in their own words. On WhatsApp they pick from the same list.
+The producer reads the reason in the notice and on the estimate.
+
+## Where the finished pieces go
+
+The producer picks one of their own warehouses under **Delivery** on the job. If JYT
+has set the place, the page says *JYT set where these pieces go*, and only JYT can
+change it.
+
+## If pieces turn out bad after the check
+
+For 7 days after passing the work, the producer can **report failed pieces**. The maker
+is asked to redo them. If the maker is not paid yet, their pay waits until they finish
+the rework, or JYT settles the report. A payment already made is not taken back.
+
 ## Money, in one place
 
 | Who | What |

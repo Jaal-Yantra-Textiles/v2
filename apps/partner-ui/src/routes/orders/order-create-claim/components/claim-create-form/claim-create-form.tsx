@@ -2,7 +2,6 @@ import { zodResolver } from "@hookform/resolvers/zod"
 import { InformationCircleSolid, PencilSquare } from "@medusajs/icons"
 import {
   AdminClaim,
-  AdminInventoryLevel,
   AdminOrder,
   AdminOrderPreview,
 } from "@medusajs/types"
@@ -51,14 +50,14 @@ import {
   useUpdateClaimInboundShipping,
   useUpdateClaimOutboundShipping,
 } from "../../../../../hooks/api/claims"
+import { useVariantStockLevels } from "../../../../../hooks/api/product-variants"
 import { useUpdateOrderChange } from "../../../../../hooks/api/orders"
 import { useUpdateReturn } from "../../../../../hooks/api/returns"
-import { sdk } from "../../../../../lib/client"
 import { currencies } from "../../../../../lib/data/currencies"
 import { ReturnShippingPlaceholder } from "../../../common/placeholders"
+import { moneyOutcome, returnedValue } from "../../../common/rma-money"
 import { ClaimOutboundSection } from "./claim-outbound-section"
 import { ItemPlaceholder } from "./item-placeholder"
-import { ExtendedVariant } from "../../../../product-variants/product-variant-detail/constants.ts"
 
 type ReturnCreateFormProps = {
   order: AdminOrder
@@ -101,9 +100,6 @@ export const ClaimCreateForm = ({
       float: 0,
     })
 
-  const [inventoryMap, setInventoryMap] = useState<
-    Record<string, AdminInventoryLevel[]>
-  >({})
 
   /**
    * MUTATIONS
@@ -247,7 +243,6 @@ export const ClaimCreateForm = ({
           ? outboundShippingMethod.shipping_option_id
           : "",
         location_id: orderReturn?.location_id,
-        send_notification: false,
         carry_over_promotions:
           preview?.order_change?.carry_over_promotions ?? false,
       })
@@ -396,12 +391,22 @@ export const ClaimCreateForm = ({
   const inboundShippingOptionId = form.watch("inbound_option_id")
   const outboundShippingOptionId = form.watch("outbound_option_id")
 
+  /**
+   * For estimated difference show pending difference and subtract the total of inbound items (assume all items will be returned correctly)
+   * We don't include inbound total in the pending difference because it will be considered returned when the receive flow is completed
+   */
+  const estimatedDifference =
+    preview.summary.pending_difference - returnedValue(inboundPreviewItems)
+
   const prompt = usePrompt()
 
-  const handleSubmit = form.handleSubmit(async (data) => {
+  const handleSubmit = form.handleSubmit(async () => {
     const res = await prompt({
       title: t("general.areYouSure"),
-      description: t("orders.claims.confirmText"),
+      description: `${t("orders.claims.confirmText")} ${moneyOutcome(
+        estimatedDifference,
+        (amount) => getStylizedAmount(amount, order.currency_code)
+      )}`,
       confirmText: t("actions.continue"),
       cancelText: t("actions.cancel"),
       variant: "confirmation",
@@ -412,7 +417,7 @@ export const ClaimCreateForm = ({
     }
 
     await confirmClaimRequest(
-      { no_notification: !data.send_notification },
+      { no_notification: true },
       {
         onSuccess: () => {
           toast.success(t("orders.claims.toast.confirmedSuccessfully"))
@@ -512,6 +517,10 @@ export const ClaimCreateForm = ({
     }
   }, [isShippingOutboundPriceEdit])
 
+  const inventoryMap = useVariantStockLevels(
+    inboundItems.map((item) => item?.variant_id)
+  )
+
   const showLevelsWarning = useMemo(() => {
     if (!locationId) {
       return false
@@ -538,42 +547,6 @@ export const ClaimCreateForm = ({
   }, [inboundItems, inventoryMap, locationId])
 
   useEffect(() => {
-    const getInventoryMap = async () => {
-      const ret: Record<string, AdminInventoryLevel[]> = {}
-
-      if (!inboundItems.length) {
-        return ret
-      }
-
-      const variantIds = inboundItems
-        .map((item) => item?.variant_id)
-        .filter(Boolean) as string[]
-
-      const variants = (
-        await sdk.client.fetch<any>("/partners/product-variants", {
-          method: "GET",
-          query: {
-            id: variantIds,
-            fields: "*inventory.location_levels",
-          },
-        })
-      ).variants
-
-      variants.forEach((variant) => {
-        // TODO: fix this for inventory kits
-        ret[variant.id] =
-          (variant as ExtendedVariant).inventory?.[0]?.location_levels || []
-      })
-
-      return ret
-    }
-
-    getInventoryMap().then((map) => {
-      setInventoryMap(map)
-    })
-  }, [inboundItems])
-
-  useEffect(() => {
     /**
      * Unmount hook
      */
@@ -593,16 +566,6 @@ export const ClaimCreateForm = ({
       }
     }
   }, [])
-
-  /**
-   * For estimated difference show pending difference and subtract the total of inbound items (assume all items will be returned correctly)
-   * We don't include inbound total in the pending difference because it will be considered returned when the receive flow is completed
-   */
-  const estimatedDifference =
-    preview.summary.pending_difference -
-    inboundPreviewItems.reduce((acc, item) => {
-      return acc + item.total
-    }, 0)
 
   const inboundShippingTotal = useMemo(() => {
     const method = preview.shipping_methods.find(
@@ -1105,40 +1068,6 @@ export const ClaimCreateForm = ({
                 />
               </div>
             )}
-
-            {/* SEND NOTIFICATION*/}
-            <div className="bg-ui-bg-field mt-8 rounded-lg border py-2 pl-2 pr-4">
-              <Form.Field
-                control={form.control}
-                name="send_notification"
-                render={({ field: { onChange, value, ...field } }) => {
-                  return (
-                    <Form.Item>
-                      <div className="flex items-center">
-                        <Form.Control className="mr-4 self-start">
-                          <Switch
-                            dir="ltr"
-                            className="mt-[2px] rtl:rotate-180"
-                            checked={!!value}
-                            onCheckedChange={onChange}
-                            {...field}
-                          />
-                        </Form.Control>
-                        <div className="block">
-                          <Form.Label>
-                            {t("orders.returns.sendNotification")}
-                          </Form.Label>
-                          <Form.Hint className="!mt-1">
-                            {t("orders.returns.sendNotificationHint")}
-                          </Form.Hint>
-                        </div>
-                      </div>
-                      <Form.ErrorMessage />
-                    </Form.Item>
-                  )
-                }}
-              />
-            </div>
 
             <div className="p-8" />
           </div>

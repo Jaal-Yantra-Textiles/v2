@@ -130,6 +130,12 @@ export async function cancelDraftRunTransfer(
   if (transfer.status === "cancelled") {
     return { goods_transfer: transfer, message: "Already cancelled" }
   }
+  if (transfer.status === "draft" && transfer.shipment_id) {
+    throw new MedusaError(
+      MedusaError.Types.NOT_ALLOWED,
+      "This India Post parcel is with JYT, so only JYT can cancel it. Ask JYT."
+    )
+  }
   if (transfer.status !== "draft") {
     throw new MedusaError(
       MedusaError.Types.NOT_ALLOWED,
@@ -138,7 +144,7 @@ export async function cancelDraftRunTransfer(
   }
   const pg: any = container.resolve(ContainerRegistrationKeys.PG_CONNECTION)
   const won = await pg.raw(
-    `update goods_transfer set status = 'cancelled', updated_at = now() where id = ? and status = 'draft' returning id`,
+    `update goods_transfer set status = 'cancelled', updated_at = now() where id = ? and status = 'draft' and shipment_id is null returning id`,
     [args.transferId]
   )
   if (!(won?.rows ?? []).length) {

@@ -44,17 +44,17 @@
  * proof the region is configured, which is the common case for an order edit:
  * the deposit went through the same region minutes or weeks earlier.
  */
-import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
+import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
 import { createPaymentSessionsWorkflow } from "@medusajs/core-flows"
 
 import {
   resolvePartnerConnect,
   connectContext,
-  resolvePartnerConnectedByRegion,
   CONNECT_CHECKOUT_PROVIDER_ID,
 } from "../../modules/stripe-connect-payment/lib/resolve-connect"
 import { resolveSalesChannelForCollection } from "../../modules/payu-payment/lib/resolve-partner-creds"
 import { resolveCollectionPaymentContext } from "./resolve-collection-customer"
+import { isPayuProviderId } from "./is-payu-provider"
 import { STRIPE_AU_PROVIDER_ID } from "./stripe-accounts"
 
 /** The Medusa Stripe provider id. */
@@ -118,6 +118,7 @@ export const COLLECTION_PAGE_FIELDS = [
   "payment_sessions.status",
   "payment_sessions.amount",
   "payment_sessions.data",
+  "payment_sessions.created_at",
   "payments.id",
   "payments.amount",
   "payments.captured_at",
@@ -320,13 +321,20 @@ export async function resolveCollectionOrderRouting(
  */
 export async function ensureStripeSessionForCollection(
   scope: any,
-  collectionId: string
+  collectionId: string,
+  /** `optional`: the shop has another way to pay, so having no Stripe is not a fault. */
+  { optional = false }: { optional?: boolean } = {}
 ): Promise<{ collection: any | null; session: any | null; created: boolean }> {
   const logger: any = scope.resolve(ContainerRegistrationKeys.LOGGER)
 
   let collection = await readCollectionForPage(scope, collectionId)
   if (!collection) {
     return { collection: null, session: null, created: false }
+  }
+
+  // A replaced link takes no more money (see order-link-refresh).
+  if (collection.status === "canceled") {
+    return { collection, session: null, created: false }
   }
 
   const existing = pickStripeSession(collection)
@@ -365,22 +373,14 @@ export async function ensureStripeSessionForCollection(
     Number(process.env.STRIPE_CONNECT_DEFAULT_FEE_PERCENT) || 0
   ).catch(() => null)
 
-  /**
-   * Whether to prefer the Connect provider. `resolvePartnerConnect` answers it
-   * for a sales channel; an order edit may have neither cart nor channel, so
-   * the region's own partner link is the fallback — the same signal
-   * `/store/payment-providers` uses to decide what the buyer is offered.
-   */
-  const connected =
-    !!connect ||
-    (await resolvePartnerConnectedByRegion(scope, routing.regionId).catch(
-      () => false
-    ))
-
+  // The shop that sold it decides, as in `/store/payment-providers`. No shop
+  // known means JYT's own Stripe: a region is shared by many partners and says
+  // nothing about whose sale this is.
   const candidates = stripeProviderCandidates(
     routing.regionProviderIds,
-    connected
+    !!connect
   )
+  if (!candidates.length && optional) return { collection, session: null, created: false }
   if (!candidates.length) {
     logger?.error?.(
       `[pay-collection] no Stripe provider enabled for collection=${collectionId} ` +
@@ -411,18 +411,37 @@ export async function ensureStripeSessionForCollection(
    * other Stripe provider is worth far more than being right about which one
    * "should" have worked.
    */
+  /**
+   * 🔴 The workflow deletes the collection's other sessions. A PayU one may
+   * still be paid (PayU cannot cancel) and must stay, so then the payment
+   * module makes the Stripe session by itself.
+   */
+  const keepOthers = ((collection.payment_sessions ?? []) as any[]).some((s) => isPayuProviderId(s?.provider_id))
+  const payments: any = keepOthers ? scope.resolve(Modules.PAYMENT) : null
+  if (keepOthers && existing) await payments.deletePaymentSession(existing.id).catch(() => null)
+
   let minted = false
   let lastError: string | null = null
   for (const providerId of candidates) {
     try {
-      await createPaymentSessionsWorkflow(scope).run({
-        input: {
-          payment_collection_id: collectionId,
+      if (keepOthers) {
+        await payments.createPaymentSession(collectionId, {
           provider_id: providerId,
-          ...(customer_id ? { customer_id } : {}),
-          ...(Object.keys(context).length ? { context } : {}),
-        },
-      })
+          amount: collection.amount,
+          currency_code: collection.currency_code,
+          data: {},
+          context,
+        })
+      } else {
+        await createPaymentSessionsWorkflow(scope).run({
+          input: {
+            payment_collection_id: collectionId,
+            provider_id: providerId,
+            ...(customer_id ? { customer_id } : {}),
+            ...(Object.keys(context).length ? { context } : {}),
+          },
+        })
+      }
       minted = true
       break
     } catch (e: any) {

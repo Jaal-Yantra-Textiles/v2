@@ -38,6 +38,7 @@ export type PartnerProductionRun = Record<string, any> & {
   tasks?: Array<Record<string, any>>
   /** Where JYT said the finished goods go. Null/absent = not said yet. */
   send_to?: PartnerRunSendTo | null
+  send_to_set_by?: "jyt" | "producer" | null
 }
 
 export type PartnerRunSendTo = {

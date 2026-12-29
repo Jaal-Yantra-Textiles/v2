@@ -1,37 +1,4 @@
-import { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/http"
-import { updateRequestItemReturnWorkflow, removeItemReturnActionWorkflow } from "@medusajs/medusa/core-flows"
-import { validatePartnerOrderEntityOwnership } from "../../../../helpers"
+import { returnSteps } from "../../../../lib/order-rma"
 
-export const POST = async (
-  req: AuthenticatedMedusaRequest,
-  res: MedusaResponse
-) => {
-  await validatePartnerOrderEntityOwnership(req.auth_context, "return", req.params.id, req.scope)
-
-  const body = req.body as any
-  const { result } = await updateRequestItemReturnWorkflow(req.scope).run({
-    input: {
-      return_id: req.params.id,
-      action_id: req.params.actionId,
-      data: body,
-    },
-  })
-
-  res.json({ order_preview: result })
-}
-
-export const DELETE = async (
-  req: AuthenticatedMedusaRequest,
-  res: MedusaResponse
-) => {
-  await validatePartnerOrderEntityOwnership(req.auth_context, "return", req.params.id, req.scope)
-
-  const { result } = await removeItemReturnActionWorkflow(req.scope).run({
-    input: {
-      return_id: req.params.id,
-      action_id: req.params.actionId,
-    },
-  })
-
-  res.json({ order_preview: result })
-}
+export const POST = returnSteps.changeItem
+export const DELETE = returnSteps.removeItem

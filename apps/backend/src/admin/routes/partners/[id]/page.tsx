@@ -11,6 +11,7 @@ import { PartnerBillingSection } from "../../../components/partners/partner-bill
 import { PartnerTasksSection } from "../../../components/partners/partner-tasks-section"
 import { PartnerFeedbacksSection } from "../../../components/partners/partner-feedbacks-section"
 import { PartnerStorefrontSection } from "../../../components/partners/partner-storefront-section"
+import { PartnerDedicatedServerSection } from "../../../components/partners/partner-dedicated-server-section"
 import { PartnerStoreSwitchSection } from "../../../components/partners/partner-store-switch-section"
 import { PartnerInspectionSection } from "../../../components/partners/partner-inspection-section"
 import { PartnerSubscriptionSection } from "../../../components/partners/partner-subscription-section"
@@ -76,6 +77,7 @@ const PartnerDetailPage = () => {
           <PartnerInspectionSection partnerId={partner.id} />
           <PartnerTasksSection partnerId={partner.id} />
           <PartnerStoreSwitchSection partnerId={partner.id} />
+          <PartnerDedicatedServerSection partnerId={partner.id} />
           <PartnerStorefrontSection partnerId={partner.id} />
         </TwoColumnPage.Main>
         <TwoColumnPage.Sidebar>

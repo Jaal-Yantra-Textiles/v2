@@ -4,6 +4,8 @@ import GoodsTransfer from "./models/goods_transfer";
 import InventoryDispatch from "./models/inventory_dispatch";
 import InventoryShortfall from "./models/inventory_shortfall";
 import TransitLoss from "./models/transit_loss";
+import CourierBooking from "./models/courier_booking";
+import IndiaPostNumber from "./models/india_post_number";
 import { MedusaService } from "@medusajs/framework/utils";
 
 class Fullfilled_ordersService extends MedusaService({
@@ -13,6 +15,8 @@ class Fullfilled_ordersService extends MedusaService({
   InventoryDispatch,
   InventoryShortfall,
   TransitLoss,
+  CourierBooking,
+  IndiaPostNumber,
 }) {
   constructor() {
     super(...arguments)

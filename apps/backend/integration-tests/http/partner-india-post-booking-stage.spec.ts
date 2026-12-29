@@ -164,7 +164,7 @@ setupSharedTestSuite(() => {
 
       const view2 = await api.get(`/partners/inventory-orders/${inventoryOrderId}`, { headers: ownerHeaders })
       const row2 = view2.data.inventoryOrder.shipments.find((s: any) => s.id === shipmentId)
-      expect(row2.booking_stage).toBe("awaiting_label")
+      expect(row2.booking_stage).toBe("waiting_confirm")
       expect(row2.status).toBe("booking_pending")
       expect(row2.awb).toBeNull()
       expect(row2.metadata?.auto_booking).toBeUndefined()

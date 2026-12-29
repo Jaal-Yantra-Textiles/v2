@@ -17,12 +17,16 @@ import {
   normalizeTariff,
   normalizeTracking,
   normalizeWebhookEvent,
+  pickupScheduleDate,
   redact,
   summariseBooking,
   tariffRequest,
   validateArticle,
   volumetricWeightGrams,
 } from "../client"
+import { indiaPostTracking } from "../tracking"
+import { shipmentStatusFromTracking } from "../../../../workflows/inventory_orders/lib/shipment-tracking"
+import { deriveFulfillmentState } from "../../../../workflows/orders/shiprocket-attach-awb"
 
 describe("S10 barcodes", () => {
   it("reproduces India Post's own sample label barcode EY000027272IN", () => {
@@ -156,7 +160,7 @@ describe("booking payload", () => {
       pickup_dropoff_office_id: 18840004,
       physical_weight: 750,
       drop_off_pincode: "176215",
-      pickup_address_flag: "",
+      pickup_address_flag: "FALSE",
       otp: "FALSE",
       length: "30",
     })
@@ -203,7 +207,7 @@ describe("booking payload", () => {
     ).toContain("Pickup schedule slot must be one of 10:00-13:00, 13:00-16:00")
     expect(
       validateArticle({ ...ARTICLE, article_type: "SP_INLAND_DOC", height_cm: 5 })
-    ).toContain("Speed Post under 500 g must be 1–42 × 1–29 × 1–2 cm")
+    ).toContain("Height must be 1 to 2 cm")
   })
 
   it("does not trust top-level success: the doc's mixed answer is NOT all booked", () => {
@@ -364,5 +368,97 @@ describe("client", () => {
         customer_id: 1, barcode_no: "x", destination_pin: "110001", booking_datetime: "x",
       })
     ).rejects.toThrow(/bad label/)
+  })
+})
+
+describe("production's formats (doc of 14.10.2026)", () => {
+  it("reads production tracking times as India time, whatever the Z says", () => {
+    const [row] = normalizeTracking({
+      data: [
+        {
+          booking_details: { article_number: "ZZ000000014IN" },
+          tracking_details: [
+            { date: "2026-09-05T23:24:16.038Z", time: "23:24:16", event: "Item Booked" },
+            { date: "2026-09-05T11:46:07.883Z", event: "Pickup Request Raised" },
+            { date: "nonsense", time: "10:00:00", event: "x" },
+          ],
+        },
+      ],
+    })
+    expect(row.events.map((e) => e.occurred_at)).toEqual(["2026-09-05T17:54:16.000Z", "2026-09-05T06:16:07.000Z", null])
+  })
+
+  it("writes the pickup time the only way booking takes it", () => {
+    expect(pickupScheduleDate("2026-12-30", "10:00-13:00")).toBe("12/30/2026 10:00:00 AM")
+    expect(pickupScheduleDate("2026-12-30", "13:00-16:00")).toBe("12/30/2026 01:00:00 PM")
+  })
+
+  it("refuses a parcel without its measurements, or outside its type's limits", () => {
+    expect(validateArticle({ ...ARTICLE, height_cm: undefined })).toEqual(["Height must be 1 to 150 cm"])
+    expect(validateArticle({ ...ARTICLE, length_cm: 13, breadth_cm: 151 })).toEqual([
+      "Length must be 14 to 150 cm",
+      "Breadth must be 9 to 150 cm",
+    ])
+  })
+
+  it("reads both shapes of the pincode answer", async () => {
+    const office = { office_id: "10000002" }
+    for (const body of [[office], { success: true, data: [office] }]) {
+      const client = new IndiaPostClient({
+        relayKey: "k",
+        fetchImpl: async () => ({ ok: true, status: 200, text: async () => JSON.stringify(body), arrayBuffer: async () => new ArrayBuffer(0) }),
+      })
+      expect(await client.pincodeSearch("176215")).toEqual([office])
+    }
+  })
+
+  it("through our relay: no sign-in, no retry on 401, and the key in no log or error", async () => {
+    const records: any[] = []
+    const fetchImpl = jest.fn(async (_url: string, _init?: any) => ({
+      ok: false,
+      status: 401,
+      text: async () => JSON.stringify({ relay: true, sent: false, message: "bad key" }),
+      arrayBuffer: async () => new ArrayBuffer(0),
+    }))
+    const client = new IndiaPostClient({ relayKey: "s3cret", baseUrl: "https://relay.test/api", fetchImpl, onCall: (r) => records.push(r) })
+    const error: any = await client.trackBulk(["ZZ000000014IN"]).catch((e) => e)
+    expect(error).toMatchObject({ message: "bad key", status: 401, notSent: true })
+    expect(fetchImpl).toHaveBeenCalledTimes(1)
+    expect(fetchImpl.mock.calls[0][1].headers).not.toHaveProperty("Authorization")
+    expect(JSON.stringify([records, error, error.raw])).not.toContain("s3cret")
+  })
+})
+
+describe("tracking words", () => {
+  const rows = (...events: [string, string, boolean?][]) => [
+    {
+      data: [
+        {
+          booking_details: { article_number: "ZZ000000014IN" },
+          tracking_details: events.map(([time, event, rts]) => ({ date: "2026-09-07", time, event, rts })),
+        },
+      ],
+    },
+  ]
+  const latest = (...events: [string, string, boolean?][]) => indiaPostTracking(rows(...events))[0]?.current_status
+  it("takes the newest event, in any order, and skips what says nothing", () => {
+    expect(latest(["08:00:00", "Item Booked"], ["15:00:00", "Item Delivered"], ["12:00:00", "Taken out for delivery"])).toBe("Delivered")
+    expect(latest(["08:00:00", "Pickup Request Raised"])).toBe("Pickup scheduled")
+    expect(latest(["08:00:00", "Taken out for delivery"], ["09:00:00", "Item Not Delivered"])).toBe("Out for delivery")
+    expect(latest(["08:00:00", "Item Kept on Hold"])).toBe("In transit")
+    expect(latest(["08:00:00", "Something new"])).toBeUndefined()
+  })
+  it("a parcel going back is never 'delivered'", () => {
+    expect(latest(["08:00:00", "Item Delivered", true])).toBe("RTO")
+    expect(latest(["08:00:00", "Item Returned to sender"])).toBe("RTO")
+  })
+  it("our syncs read these words as meant", () => {
+    const words = ["Pickup scheduled", "Picked up", "In transit", "Out for delivery", "Delivered", "RTO"]
+    expect(words.map((current_status) => shipmentStatusFromTracking({ current_status }))).toEqual([
+      "pickup_scheduled", "picked_up", "in_transit", "out_for_delivery", "delivered", "rto",
+    ])
+    expect(words.map((w) => deriveFulfillmentState(undefined, w))).toEqual([
+      "pending", "shipped", "shipped", "shipped", "delivered", "pending",
+    ])
   })
 })

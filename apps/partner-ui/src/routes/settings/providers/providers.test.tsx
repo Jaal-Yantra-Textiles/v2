@@ -105,6 +105,42 @@ describe("Settings → Providers", () => {
     expect(html).toContain("Resend refused this key.")
   })
 
+  const method = (over: any) => ({ provider: "payu", name: "PayU", owner: "own", ready: true, mode: "live", reason: null, ...over })
+  const stripe = method({ provider: "stripe", name: "Stripe", owner: "jyt" })
+  const payments = (...methods: any[]) => render([cat("payment", { status: "own", methods, accounts: [] })])
+  /** What one method's line says, without tags. */
+  const said = (html: string, id: string) =>
+    (html.split(`data-testid="payment-method-${id}"`)[1] ?? "").split("data-testid")[0].replace(/<[^>]*>/g, "|").replace(/&#x27;/g, "'")
+
+  it("each way to pay has its own line and owner, never one JYT default badge", () => {
+    const html = payments(method({ mode: "test", reason: "test" }), stripe)
+    expect(said(html, "payu-own")).toMatch(/PayU · Test\|.*No real money is taken\..*Your own/)
+    expect(said(html, "stripe-jyt")).toMatch(/\|Stripe\|.*\|JYT\|/)
+    expect(html).toContain("How your buyers pay.")
+    expect(html).not.toContain("JYT default")
+    expect(html).toContain("[Manage payment accounts /settings/payment-providers]")
+  })
+
+  it("test only, unfinished and switched off are never read as taking money", () => {
+    expect(payments(method({ mode: "test", reason: "test" }))).toContain("Test only. No real money is taken yet.")
+    const half = method({ provider: "stripe", name: "Stripe", ready: false, reason: "unfinished" })
+    expect(said(payments(half, stripe), "stripe-own")).toContain("Buyers pay through JYT's.")
+    const alone = payments(half)
+    expect(said(alone, "stripe-own")).toContain("Buyers can't use it.")
+    expect(alone.replace(/&#x27;/g, "'")).toContain("Your shop can't take payments yet.")
+    expect(said(payments(method({ ready: false, reason: "not_at_checkout" }), stripe), "payu-own")).toContain("Not switched on")
+    expect(said(payments(method({ owner: "jyt", ready: false, mode: null, reason: "no_answer" })), "payu-jyt")).toContain("isn't answering")
+  })
+
+  it("an older server that sends no list: the row still works", () => {
+    const { accounts: _a, status: _s, ...bare } = cat("payment", { accounts: [] })
+    for (const row of [cat("payment"), cat("payment", { methods: null }), bare]) {
+      const html = render([row])
+      expect(html).toContain("JYT default")
+      expect(html).not.toContain("payment-method-")
+    }
+  })
+
   it("payments show the real accounts, and which one is not finished", () => {
     const html = render([
       cat("payment", {
@@ -117,6 +153,30 @@ describe("Settings → Providers", () => {
     ])
     // React puts nothing between the parts of one string.
     expect(html).toMatch(/PayU · Test, Stripe isn(&#x27;|')t finished/)
+  })
+
+  it("social sign-in: Google and Facebook side by side, each with its own account in use", () => {
+    const social = (id: string, provider: string, over: any = {}) =>
+      account(id, { category: "social_login", provider, name: provider === "google" ? "Google" : "Facebook", from_email: null, ...over })
+    const row = (over: any) => cat("social_login", { can_own: true, ...over })
+    const app = (provider: string, status: string, provider_id: string | null = null) => ({ provider, status, provider_id, jyt_default: true })
+
+    expect(render([row({ status: "not_set_up", apps: [app("google", "not_set_up"), app("facebook", "not_set_up")] })])).toContain("a code sent by email")
+    expect(render([row({ apps: [app("google", "default"), app("facebook", "not_set_up")] })])).toContain(">Google through JYT<")
+
+    const html = render(
+      [row({ mode: "own", status: "own", provider_id: "g", apps: [app("google", "own", "g"), app("facebook", "own", "f")] })],
+      [
+        social("g", "google", { is_default: true, client_id: "123456789012-abcdefghijklmnop.apps.googleusercontent.com" }),
+        social("f", "facebook", { is_default: true, client_id: "100000000000001" }),
+        social("g2", "google"),
+      ]
+    )
+    expect(html).toContain("Google on your account · Facebook on your account")
+    expect(html).toContain("Google · 1234567890…klmnop · …1234")
+    expect(html.match(/In use/g)).toHaveLength(2)
+    expect(html.match(/\[Make default\]/g)).toHaveLength(1)
+    expect(html).toContain("[Add account social_login/add]")
   })
 
   it("a dedicated server with no courier says so", () => {
@@ -143,6 +203,9 @@ describe("what removing says", () => {
     expect(say(account("a"), {})).toContain("through JYT again")
     expect(say(ship, {})).toContain("JYT's account again")
     expect(say(ship, { jytDefault: false })).toContain("can't price or book")
+    const fb = account("f", { category: "social_login", provider: "facebook", name: "Facebook", from_email: null })
+    expect(say(fb, {})).toContain("with Facebook through JYT")
+    expect(say(fb, { jytDefault: false })).toContain("Facebook button goes away")
     expect(accountLine(ship, t)).toBe("Delhivery · Live · …1234")
   })
 })

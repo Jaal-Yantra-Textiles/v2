@@ -445,7 +445,7 @@ export default class WhatsAppService {
               {
                 id: `decline_other_${runId}`,
                 title: "Other",
-                description: "Admin will follow up",
+                description: "Type the reason next",
               },
             ],
           },

@@ -15,11 +15,26 @@
  * a location registered with both carriers carries the same nickname on each.
  */
 export function delhiveryWarehouseNameForLocation(
-  locationId?: string | null
+  locationId?: string | null,
+  metadata?: Record<string, any> | null
 ): string | undefined {
   const id = String(locationId || "").trim()
   if (!id) return undefined
-  return `warehouse-${id.slice(-8)}`
+  return `warehouse-${id.slice(-8)}${pickupRevisionSuffix(metadata)}`
+}
+
+/**
+ * `stock_location.metadata` key counting address changes, set when a location's
+ * address changes. A courier's registered pickup keeps the address it was
+ * registered with, and registering the same name again answers "already exists",
+ * so a moved location needs a new name or parcels are collected at the old place.
+ */
+export const PICKUP_REVISION_METADATA_KEY = "pickup_revision"
+
+/** "" for a location that never moved, so every existing name is unchanged. */
+export function pickupRevisionSuffix(metadata?: Record<string, any> | null): string {
+  const n = Number(metadata?.[PICKUP_REVISION_METADATA_KEY])
+  return Number.isInteger(n) && n > 1 ? `-${n}` : ""
 }
 
 /** Metadata key recording the Delhivery warehouse name for a stock location. */

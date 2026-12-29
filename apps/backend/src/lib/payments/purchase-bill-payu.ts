@@ -8,6 +8,7 @@ import { startBillJobs } from "../../workflows/design-inquiries/start-estimate-j
 import { activateBillMaterials, billsWithWaitingJobs } from "../jyt-materials"
 import { sendInventoryOrderToPartnerWorkflow } from "../../workflows/inventory_orders/send-to-partner"
 import { verifyBalanceLinkViaOneApi } from "./payu-balance"
+import { alertUnmatchedPayuPayment } from "./payu-payment-issues"
 
 /**
  * #2732 S1b — a producer pays a purchase bill over PayU.
@@ -228,19 +229,16 @@ export async function settlePurchaseBillPayment(
   // The txnid that is recorded: only one PayU tied to THIS payment.
   let paidTxnid: string | null = null
   let paid = false
+  let answer: VerifyResult | null = null
   try {
     const v = await verify(txnid, expected, ref)
+    answer = v
     if (v?.paid && verifiedTxnIsFor(v, ref)) {
       paid = true
       paidTxnid = txnid || null
     } else if (v?.paid) {
       // 🔴 A real payment — but PayU says it was for something else (or did not say).
       logger?.warn?.(`[purchase-bill] txn ${txnid} is paid but not for payment=${paymentId}; not counting it`)
-      await alertAdmin(
-        container,
-        "PayU payment refused: paid for something else",
-        `A PayU webhook named payment ${paymentId} on bill ${billId} with txn ${txnid}, but PayU's record of that txn is not for this payment. Nothing was recorded. If this keeps happening, someone may be replaying payments.`
-      )
     }
   } catch (e: any) {
     logger?.warn?.(`[purchase-bill] PayU verify error for txn ${txnid}: ${e?.message ?? e}`)
@@ -256,6 +254,7 @@ export async function settlePurchaseBillPayment(
     }
   }
   if (!paid) {
+    await alertUnmatchedPayuPayment(container, { claimed: ref, txnid, verified: answer })
     return { settled: false, payment_id: paymentId, bill_id: billId, reason: "not_verified", sent_order_ids: [] }
   }
 

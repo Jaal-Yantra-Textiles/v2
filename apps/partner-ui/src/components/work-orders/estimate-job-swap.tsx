@@ -17,6 +17,7 @@ export type ProducerJobSwap = {
   swapped_in: boolean
   waiting_for_accept: boolean
   declined: boolean
+  declined_reason?: string | null
   quantity: number
   unit_rate: number | null
 }
@@ -125,6 +126,11 @@ export const EstimateJobSwap = ({ producerRunId, makerRunId, makerName, currency
           ? t("partner.workOrders.makerSwap.declined")
           : t("partner.workOrders.makerSwap.stalled", { days: swap.stall_days })}
       </Text>
+      {swap.declined && swap.declined_reason ? (
+        <Text size="small" className="text-ui-fg-subtle break-words">
+          {t("partner.workOrders.makerSwap.declinedReason", { reason: swap.declined_reason })}
+        </Text>
+      ) : null}
       <Text size="small" className="text-ui-fg-subtle">
         {rate
           ? t("partner.workOrders.makerSwap.sameRate", { rate })

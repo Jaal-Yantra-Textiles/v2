@@ -10,6 +10,7 @@ import {
   StepResponse,
   transform,
   when,
+  type WorkflowData,
   WorkflowResponse,
 } from "@medusajs/framework/workflows-sdk"
 import {
@@ -198,61 +199,79 @@ export const adoptGuestStudioDesignsStep = createStep(
   }
 )
 
+type ProvenIdentity = {
+  auth_identity_id: string
+  email: string
+  customer_id: string | null
+  /** Used only when the account is new. */
+  first_name?: string | null
+  last_name?: string | null
+}
+
+/**
+ * The part every sign-in with a PROVEN email shares (an emailed code, or
+ * Google vouching for its own address): attach the account for that email, or
+ * make one, and adopt the buyer's guest studio designs. Called inside a
+ * workflow. The caller answers for the email being proven.
+ */
+export const attachProvenEmail = (identity: WorkflowData<ProvenIdentity>) => {
+  const account = findAccountCustomerStep(
+    transform({ identity }, ({ identity }) => ({
+      email: identity.email,
+      customer_id: identity.customer_id,
+    }))
+  )
+
+  // An account already exists for the verified email: sign this identity in
+  // to it (passwordless login to an existing account).
+  when({ identity, account }, ({ identity, account }) =>
+    !identity.customer_id && !!account.customer_id
+  ).then(() => {
+    setAuthAppMetadataStep(
+      transform({ identity, account }, ({ identity, account }) => ({
+        authIdentityId: identity.auth_identity_id,
+        actorType: "customer",
+        value: account.customer_id as string,
+      }))
+    ).config({ name: "attach-otp-identity-to-customer" })
+  })
+
+  // First time for this email: Medusa's own account flow (customer row with
+  // has_account, app_metadata.customer_id, customer.created).
+  const created = when({ account }, ({ account }) => !account.customer_id).then(() =>
+    createCustomerAccountWorkflow.runAsStep({
+      input: transform({ identity }, ({ identity }) => ({
+        authIdentityId: identity.auth_identity_id,
+        customerData: {
+          email: identity.email,
+          ...(identity.first_name ? { first_name: identity.first_name } : {}),
+          ...(identity.last_name ? { last_name: identity.last_name } : {}),
+        },
+      })),
+    })
+  )
+
+  const customer = transform({ account, created, identity }, (d) => ({
+    customer_id: (d.account.customer_id ?? (d.created as any)?.id) as string,
+    email: d.identity.email,
+    created_customer: !d.account.customer_id,
+  }))
+
+  const adopted = adoptGuestStudioDesignsStep(
+    transform({ customer }, ({ customer }) => ({
+      customer_id: customer.customer_id,
+      email: customer.email,
+    }))
+  )
+
+  return transform({ customer, adopted }, (d): CompleteEmailOtpSignInResult => ({
+    ...d.customer,
+    adopted_design_ids: d.adopted.adopted_design_ids,
+  }))
+}
+
 export const completeEmailOtpSignInWorkflow = createWorkflow(
   "complete-email-otp-sign-in",
-  (input: CompleteEmailOtpSignInInput) => {
-    const identity = resolveVerifiedOtpIdentityStep(input)
-
-    const account = findAccountCustomerStep(
-      transform({ identity }, ({ identity }) => ({
-        email: identity.email,
-        customer_id: identity.customer_id,
-      }))
-    )
-
-    // An account already exists for the verified email: sign this identity in
-    // to it (passwordless login to an existing account).
-    when({ identity, account }, ({ identity, account }) =>
-      !identity.customer_id && !!account.customer_id
-    ).then(() => {
-      setAuthAppMetadataStep(
-        transform({ identity, account }, ({ identity, account }) => ({
-          authIdentityId: identity.auth_identity_id,
-          actorType: "customer",
-          value: account.customer_id as string,
-        }))
-      ).config({ name: "attach-otp-identity-to-customer" })
-    })
-
-    // First time for this email: Medusa's own account flow (customer row with
-    // has_account, app_metadata.customer_id, customer.created).
-    const created = when({ account }, ({ account }) => !account.customer_id).then(() =>
-      createCustomerAccountWorkflow.runAsStep({
-        input: transform({ identity }, ({ identity }) => ({
-          authIdentityId: identity.auth_identity_id,
-          customerData: { email: identity.email },
-        })),
-      })
-    )
-
-    const customer = transform({ account, created, identity }, (d) => ({
-      customer_id: (d.account.customer_id ?? (d.created as any)?.id) as string,
-      email: d.identity.email,
-      created_customer: !d.account.customer_id,
-    }))
-
-    const adopted = adoptGuestStudioDesignsStep(
-      transform({ customer }, ({ customer }) => ({
-        customer_id: customer.customer_id,
-        email: customer.email,
-      }))
-    )
-
-    const result = transform({ customer, adopted }, (d): CompleteEmailOtpSignInResult => ({
-      ...d.customer,
-      adopted_design_ids: d.adopted.adopted_design_ids,
-    }))
-
-    return new WorkflowResponse(result)
-  }
+  (input: CompleteEmailOtpSignInInput) =>
+    new WorkflowResponse(attachProvenEmail(resolveVerifiedOtpIdentityStep(input) as any))
 )

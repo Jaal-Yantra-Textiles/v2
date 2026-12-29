@@ -35,13 +35,15 @@ const HandoverSchema = z.object({
     })
     .optional(),
   notes: z.string().max(2000).optional(),
+  /** India Post only: the day the postman comes. Omitted: the first possible. */
+  pickup_date: z.string().optional(),
 })
 
 /** Statuses a run's pieces can be handed on from: being made, or made. */
 const HANDOVER_FROM = new Set(["in_progress", "completed"])
 
 export const POST = async (req: AuthenticatedMedusaRequest & { params: { id: string } }, res: MedusaResponse) => {
-  const { run } = await loadStageRunForPartner(req, req.params.id)
+  const { run, partnerId } = await loadStageRunForPartner(req, req.params.id)
 
   const parsed = HandoverSchema.safeParse((req as any).validatedBody || req.body || {})
   if (!parsed.success) {
@@ -103,6 +105,8 @@ export const POST = async (req: AuthenticatedMedusaRequest & { params: { id: str
     weightGrams: body.weight_grams,
     dimensionsCm: body.dimensions_cm as any,
     notes: body.notes,
+    pickupDate: body.pickup_date,
+    partnerId,
     audience: "partner",
     metadata: { [HANDOVER_TO_RUN_KEY]: target.id },
   })

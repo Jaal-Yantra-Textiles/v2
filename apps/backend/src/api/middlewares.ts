@@ -45,6 +45,8 @@ import {
   PartnerProviderActionSchema,
   UpdatePartnerProviderSchema,
 } from "./partners/providers/validators";
+import { SocialSignInCodeSchema, StartSocialSignInSchema } from "./store/custom/auth/social/validators";
+import { keepSocialSessionInItsStore } from "../lib/social-sign-in/session-scope";
 import {
   PreviewPartnerEmailTemplateSchema,
   ResetPartnerEmailTemplateSchema,
@@ -331,6 +333,7 @@ import {
   analyzeRateLimitMiddleware,
   chatRateLimitMiddleware,
   emailOtpSendRateLimitMiddleware,
+  socialStartRateLimitMiddleware,
   referencesRateLimitMiddleware,
 } from "../lib/design-access/rate-limits";
 import { BulkHsCodesSchema } from "./admin/customs/hs-codes/validators";
@@ -503,6 +506,8 @@ import {
 import { AdminDecidePartnerPriceReq } from "./admin/inventory-items/[id]/rawmaterials/validators";
 import { ListInventoryCatalogQuerySchema } from "./admin/inventory-items/catalog/validators";
 import { BulkImportSchema } from "./admin/inventory-items/bulk-import/validators";
+import { partnerAdminParityRoutes } from "./partners/admin-parity-middlewares";
+import { refreshLinkAfterCancelRoutes } from "../lib/payments/refresh-link-after-cancel";
 import { PartnerCreateStoreReq } from "./partners/stores/validators";
 import { CreatePartnerWarehouseReq } from "./partners/warehouses/validators";
 import { PartnerCreateProductReq, PartnerArtisanProductDetailReq, PartnerProductSpecReq, PartnerStoreCreateProductReq, PartnerQuickCreateProductReq } from "./partners/products/validators";
@@ -673,8 +678,13 @@ import { VerifyWeaverSchema } from "./web/census/verify/validators";
 import { dropshipShippingOptionsFilter } from "../lib/dropship-checkout-options";
 import { adminFulfilCarrierGuard } from "../lib/admin-fulfil-carrier-guard";
 import { ADMIN_CORE_ORDER_WRITE_ROUTES, refuseWorkOrder } from "../lib/work-orders/admin-work-order-guard";
-import { storeInstanceRouteGuard } from "../lib/instance-profile"
+import { middlewaresForThisInstance, storeInstanceRouteGuard } from "../lib/instance-profile"
+import { DeliveryAddressSchema } from "../lib/partner-delivery-address"
+import { partnerAdminApiProxy } from "../lib/instance-admin-pass-through"
 import { requireJytLink, requireSignedLinkBody } from "../lib/jyt-link"
+import { noteLinkCall } from "../lib/jyt-link-server"
+import { LinkServerReportSchema } from "./link/server/validators"
+import { LinkServerUpdateSchema } from "../lib/dedicated-server-update"
 import {
   LinkProductionAcceptSchema,
   LinkProductionCheckSchema,
@@ -712,7 +722,7 @@ import {
   AdminMakerAgreementCreateSchema,
   AdminMakerAgreementUpdateSchema,
 } from "./admin/partners/[id]/link-maker-items/validators"
-import { LinkBookSchema, LinkCancelSchema, LinkRatesSchema } from "./link/shipping/validators"
+import { LinkBookSchema, LinkCancelSchema, LinkPickupSchema, LinkRatesSchema } from "./link/shipping/validators"
 import { LinkPayuRefundSchema, LinkPayuSessionSchema, LinkPayuVerifySchema } from "./link/payu/validators"
 
 /**
@@ -1348,20 +1358,34 @@ const refuseOauthTokenOnAuthRoutes = (
 const publicCors = cors({ origin: "*", credentials: false });
 
 export default defineMiddlewares({
-  routes: [
+  routes: middlewaresForThisInstance([
     // #343: on a partner's store instance (JYT_INSTANCE_PROFILE=store), the
     // JYT network's routes (designs, runs, makers, quotes, JYT billing…)
     // answer 404 "not part of this store". Global (no method) and first, so
     // it runs ahead of auth. A no-op on JYT itself.
     { matcher: "/partners*", middlewares: [storeInstanceRouteGuard] },
     { matcher: "/admin*", middlewares: [storeInstanceRouteGuard] },
+    // #3063: a dedicated instance's partner reaches the admin API here.
+    { matcher: "/partners/admin-api*", middlewares: [partnerAdminApiProxy] },
     /**
      * #343 the JYT link: a partner's dedicated instance calls JYT server to
      * server. Its own root, so neither the partner chain (CORS + partner auth)
      * nor the admin session applies; the bearer link token is the credential
      * and the partner comes from it, never from the body. 404 on an instance.
      */
-    { matcher: "/link*", middlewares: [requireJytLink] },
+    { matcher: "/link*", middlewares: [requireJytLink, noteLinkCall] },
+    // The version a store says it runs decides what its partner is told, so
+    // the token is bound to the body.
+    {
+      matcher: "/link/server",
+      method: "POST",
+      middlewares: [requireSignedLinkBody, validateAndTransformBody(wrapSchema(LinkServerReportSchema))],
+    },
+    {
+      matcher: "/link/server/update",
+      method: "POST",
+      middlewares: [requireSignedLinkBody, validateAndTransformBody(wrapSchema(LinkServerUpdateSchema))],
+    },
     {
       matcher: "/link/shipping/rates",
       method: "POST",
@@ -1376,6 +1400,11 @@ export default defineMiddlewares({
       matcher: "/link/shipping/cancel",
       method: "POST",
       middlewares: [validateAndTransformBody(wrapSchema(LinkCancelSchema))],
+    },
+    {
+      matcher: "/link/shipping/pickup",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(LinkPickupSchema))],
     },
     {
       matcher: "/link/payu/session",
@@ -1981,6 +2010,40 @@ export default defineMiddlewares({
     {
       // #343 global sign-on: where this partner's shop lives, plus a pass.
       matcher: "/partners/me/instance",
+      method: "GET",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+      ],
+    },
+    {
+      matcher: "/partners/me/delivery-address",
+      method: "GET",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+      ],
+    },
+    {
+      matcher: "/partners/me/delivery-address",
+      method: "POST",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+        validateAndTransformBody(wrapSchema(DeliveryAddressSchema)),
+      ],
+    },
+    {
+      matcher: "/partners/me/delivery-address/:id",
+      method: "POST",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+        validateAndTransformBody(wrapSchema(DeliveryAddressSchema)),
+      ],
+    },
+    {
+      matcher: "/partners/me/instance/status",
       method: "GET",
       middlewares: [
         createCorsPartnerMiddleware(),
@@ -4211,6 +4274,41 @@ export default defineMiddlewares({
       method: "DELETE",
       middlewares: [authenticate("customer", ["session", "bearer"])],
     },
+    // Google and Facebook sign-in in stores (lib/social-sign-in). The first
+    // entry has no method on purpose: it then runs ahead of every /store
+    // route, and keeps such a session in the store it was opened in.
+    {
+      matcher: "/store/*",
+      middlewares: [keepSocialSessionInItsStore],
+    },
+    {
+      matcher: "/store/custom/auth/social/start",
+      method: "POST",
+      middlewares: [
+        socialStartRateLimitMiddleware,
+        validateAndTransformBody(wrapSchema(StartSocialSignInSchema)),
+      ],
+    },
+    {
+      matcher: "/store/custom/auth/social/exchange",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(SocialSignInCodeSchema))],
+    },
+    {
+      matcher: "/store/custom/auth/social/confirm",
+      method: "POST",
+      middlewares: [
+        authenticate("customer", ["session", "bearer"], { allowUnregistered: true }),
+        validateAndTransformBody(wrapSchema(SocialSignInCodeSchema)),
+      ],
+    },
+    {
+      // Meta posts a form; keep the raw body in case it is not parsed.
+      matcher: "/social-sign-in/facebook/data-deletion",
+      method: "POST",
+      middlewares: [],
+      bodyParser: { preserveRawBody: true, sizeLimit: "32kb" },
+    },
     {
       // Attach/create the customer for the verified email + adopt guest
       // studio designs. Takes the actorless token a first sign-in returns.
@@ -5478,6 +5576,22 @@ export default defineMiddlewares({
       ],
     },
     {
+      matcher: "/partners/inventory-orders/:orderId/india-post-price",
+      method: "GET",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+      ],
+    },
+    {
+      matcher: "/partners/production-runs/:id/india-post-price",
+      method: "GET",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+      ],
+    },
+    {
       // The courier list on "Create shipment" (#2694) shipped without a
       // matcher: authenticate("partner") never ran, the route answered 401,
       // and the mobile apps signed the partner out (same defect as #2618).
@@ -5906,6 +6020,11 @@ export default defineMiddlewares({
     },
 
     // ── Manual-carrier booking (India Post): admin uploads the label PDF ────
+    {
+      matcher: "/admin/courier-bookings/:id/confirm",
+      method: "POST",
+      middlewares: [maybeMulterArray("files")],
+    },
     {
       matcher: "/admin/inventory-orders/:id/shipments/:shipmentId/manual-booking",
       method: "POST",
@@ -10194,369 +10313,11 @@ export default defineMiddlewares({
         authenticate("partner", ["session", "bearer"]),
       ],
     },
-    // Partner Return endpoints
-    {
-      matcher: "/partners/returns",
-      method: ["GET", "POST"],
-      middlewares: [
-        createCorsPartnerMiddleware(),
-        authenticate("partner", ["session", "bearer"]),
-      ],
-    },
-    {
-      matcher: "/partners/returns/:id",
-      method: "GET",
-      middlewares: [
-        createCorsPartnerMiddleware(),
-        authenticate("partner", ["session", "bearer"]),
-      ],
-    },
-    {
-      matcher: "/partners/returns/:id/cancel",
-      method: "POST",
-      middlewares: [
-        createCorsPartnerMiddleware(),
-        authenticate("partner", ["session", "bearer"]),
-      ],
-    },
-    {
-      matcher: "/partners/returns/:id/confirm",
-      method: "POST",
-      middlewares: [
-        createCorsPartnerMiddleware(),
-        authenticate("partner", ["session", "bearer"]),
-      ],
-    },
-    {
-      matcher: "/partners/returns/:id/request",
-      method: "POST",
-      middlewares: [
-        createCorsPartnerMiddleware(),
-        authenticate("partner", ["session", "bearer"]),
-      ],
-    },
-    {
-      matcher: "/partners/returns/:id/request/cancel",
-      method: "POST",
-      middlewares: [
-        createCorsPartnerMiddleware(),
-        authenticate("partner", ["session", "bearer"]),
-      ],
-    },
-    {
-      matcher: "/partners/returns/:id/items",
-      method: "POST",
-      middlewares: [
-        createCorsPartnerMiddleware(),
-        authenticate("partner", ["session", "bearer"]),
-      ],
-    },
-    {
-      matcher: "/partners/returns/:id/items/:actionId",
-      method: ["POST", "DELETE"],
-      middlewares: [
-        createCorsPartnerMiddleware(),
-        authenticate("partner", ["session", "bearer"]),
-      ],
-    },
-    {
-      matcher: "/partners/returns/:id/shipping",
-      method: "POST",
-      middlewares: [
-        createCorsPartnerMiddleware(),
-        authenticate("partner", ["session", "bearer"]),
-      ],
-    },
-    {
-      matcher: "/partners/returns/:id/shipping/:actionId",
-      method: ["POST", "DELETE"],
-      middlewares: [
-        createCorsPartnerMiddleware(),
-        authenticate("partner", ["session", "bearer"]),
-      ],
-    },
-    {
-      matcher: "/partners/returns/:id/receive",
-      method: "POST",
-      middlewares: [
-        createCorsPartnerMiddleware(),
-        authenticate("partner", ["session", "bearer"]),
-      ],
-    },
-    {
-      matcher: "/partners/returns/:id/receive/confirm",
-      method: "POST",
-      middlewares: [
-        createCorsPartnerMiddleware(),
-        authenticate("partner", ["session", "bearer"]),
-      ],
-    },
-    {
-      matcher: "/partners/returns/:id/receive/cancel",
-      method: "POST",
-      middlewares: [
-        createCorsPartnerMiddleware(),
-        authenticate("partner", ["session", "bearer"]),
-      ],
-    },
-    {
-      matcher: "/partners/returns/:id/receive-items",
-      method: "POST",
-      middlewares: [
-        createCorsPartnerMiddleware(),
-        authenticate("partner", ["session", "bearer"]),
-      ],
-    },
-    {
-      matcher: "/partners/returns/:id/receive-items/:actionId",
-      method: ["POST", "DELETE"],
-      middlewares: [
-        createCorsPartnerMiddleware(),
-        authenticate("partner", ["session", "bearer"]),
-      ],
-    },
-    {
-      matcher: "/partners/returns/:id/dismiss-items",
-      method: "POST",
-      middlewares: [
-        createCorsPartnerMiddleware(),
-        authenticate("partner", ["session", "bearer"]),
-      ],
-    },
-    {
-      matcher: "/partners/returns/:id/dismiss-items/:actionId",
-      method: ["POST", "DELETE"],
-      middlewares: [
-        createCorsPartnerMiddleware(),
-        authenticate("partner", ["session", "bearer"]),
-      ],
-    },
-    // Partner Exchange endpoints
-    {
-      matcher: "/partners/exchanges",
-      method: ["GET", "POST"],
-      middlewares: [
-        createCorsPartnerMiddleware(),
-        authenticate("partner", ["session", "bearer"]),
-      ],
-    },
-    {
-      matcher: "/partners/exchanges/:id",
-      method: "GET",
-      middlewares: [
-        createCorsPartnerMiddleware(),
-        authenticate("partner", ["session", "bearer"]),
-      ],
-    },
-    {
-      matcher: "/partners/exchanges/:id/cancel",
-      method: "POST",
-      middlewares: [
-        createCorsPartnerMiddleware(),
-        authenticate("partner", ["session", "bearer"]),
-      ],
-    },
-    {
-      matcher: "/partners/exchanges/:id/inbound-items",
-      method: "POST",
-      middlewares: [
-        createCorsPartnerMiddleware(),
-        authenticate("partner", ["session", "bearer"]),
-      ],
-    },
-    {
-      matcher: "/partners/exchanges/:id/inbound-items/:actionId",
-      method: ["POST", "DELETE"],
-      middlewares: [
-        createCorsPartnerMiddleware(),
-        authenticate("partner", ["session", "bearer"]),
-      ],
-    },
-    {
-      matcher: "/partners/exchanges/:id/inbound-shipping",
-      method: "POST",
-      middlewares: [
-        createCorsPartnerMiddleware(),
-        authenticate("partner", ["session", "bearer"]),
-      ],
-    },
-    {
-      matcher: "/partners/exchanges/:id/inbound-shipping/:actionId",
-      method: ["POST", "DELETE"],
-      middlewares: [
-        createCorsPartnerMiddleware(),
-        authenticate("partner", ["session", "bearer"]),
-      ],
-    },
-    {
-      matcher: "/partners/exchanges/:id/outbound-items",
-      method: "POST",
-      middlewares: [
-        createCorsPartnerMiddleware(),
-        authenticate("partner", ["session", "bearer"]),
-      ],
-    },
-    {
-      matcher: "/partners/exchanges/:id/outbound-items/:actionId",
-      method: ["POST", "DELETE"],
-      middlewares: [
-        createCorsPartnerMiddleware(),
-        authenticate("partner", ["session", "bearer"]),
-      ],
-    },
-    {
-      matcher: "/partners/exchanges/:id/outbound-shipping",
-      method: "POST",
-      middlewares: [
-        createCorsPartnerMiddleware(),
-        authenticate("partner", ["session", "bearer"]),
-      ],
-    },
-    {
-      matcher: "/partners/exchanges/:id/outbound-shipping/:actionId",
-      method: ["POST", "DELETE"],
-      middlewares: [
-        createCorsPartnerMiddleware(),
-        authenticate("partner", ["session", "bearer"]),
-      ],
-    },
-    {
-      matcher: "/partners/exchanges/:id/request",
-      method: "POST",
-      middlewares: [
-        createCorsPartnerMiddleware(),
-        authenticate("partner", ["session", "bearer"]),
-      ],
-    },
-    {
-      matcher: "/partners/exchanges/:id/request/cancel",
-      method: "POST",
-      middlewares: [
-        createCorsPartnerMiddleware(),
-        authenticate("partner", ["session", "bearer"]),
-      ],
-    },
-    // Partner Claim endpoints
-    {
-      matcher: "/partners/claims",
-      method: ["GET", "POST"],
-      middlewares: [
-        createCorsPartnerMiddleware(),
-        authenticate("partner", ["session", "bearer"]),
-      ],
-    },
-    {
-      matcher: "/partners/claims/:id",
-      method: "GET",
-      middlewares: [
-        createCorsPartnerMiddleware(),
-        authenticate("partner", ["session", "bearer"]),
-      ],
-    },
-    {
-      matcher: "/partners/claims/:id/cancel",
-      method: "POST",
-      middlewares: [
-        createCorsPartnerMiddleware(),
-        authenticate("partner", ["session", "bearer"]),
-      ],
-    },
-    {
-      matcher: "/partners/claims/:id/claim-items",
-      method: "POST",
-      middlewares: [
-        createCorsPartnerMiddleware(),
-        authenticate("partner", ["session", "bearer"]),
-      ],
-    },
-    {
-      matcher: "/partners/claims/:id/claim-items/:actionId",
-      method: ["POST", "DELETE"],
-      middlewares: [
-        createCorsPartnerMiddleware(),
-        authenticate("partner", ["session", "bearer"]),
-      ],
-    },
-    {
-      matcher: "/partners/claims/:id/inbound-items",
-      method: "POST",
-      middlewares: [
-        createCorsPartnerMiddleware(),
-        authenticate("partner", ["session", "bearer"]),
-      ],
-    },
-    {
-      matcher: "/partners/claims/:id/inbound-items/:actionId",
-      method: ["POST", "DELETE"],
-      middlewares: [
-        createCorsPartnerMiddleware(),
-        authenticate("partner", ["session", "bearer"]),
-      ],
-    },
-    {
-      matcher: "/partners/claims/:id/inbound-shipping",
-      method: "POST",
-      middlewares: [
-        createCorsPartnerMiddleware(),
-        authenticate("partner", ["session", "bearer"]),
-      ],
-    },
-    {
-      matcher: "/partners/claims/:id/inbound-shipping/:actionId",
-      method: ["POST", "DELETE"],
-      middlewares: [
-        createCorsPartnerMiddleware(),
-        authenticate("partner", ["session", "bearer"]),
-      ],
-    },
-    {
-      matcher: "/partners/claims/:id/outbound-items",
-      method: "POST",
-      middlewares: [
-        createCorsPartnerMiddleware(),
-        authenticate("partner", ["session", "bearer"]),
-      ],
-    },
-    {
-      matcher: "/partners/claims/:id/outbound-items/:actionId",
-      method: ["POST", "DELETE"],
-      middlewares: [
-        createCorsPartnerMiddleware(),
-        authenticate("partner", ["session", "bearer"]),
-      ],
-    },
-    {
-      matcher: "/partners/claims/:id/outbound-shipping",
-      method: "POST",
-      middlewares: [
-        createCorsPartnerMiddleware(),
-        authenticate("partner", ["session", "bearer"]),
-      ],
-    },
-    {
-      matcher: "/partners/claims/:id/outbound-shipping/:actionId",
-      method: ["POST", "DELETE"],
-      middlewares: [
-        createCorsPartnerMiddleware(),
-        authenticate("partner", ["session", "bearer"]),
-      ],
-    },
-    {
-      matcher: "/partners/claims/:id/request",
-      method: "POST",
-      middlewares: [
-        createCorsPartnerMiddleware(),
-        authenticate("partner", ["session", "bearer"]),
-      ],
-    },
-    {
-      matcher: "/partners/claims/:id/request/cancel",
-      method: "POST",
-      middlewares: [
-        createCorsPartnerMiddleware(),
-        authenticate("partner", ["session", "bearer"]),
-      ],
-    },
+    // Returns, claims and exchanges: partnerAdminParityRoutes, with admin's validators.
+    // Campaigns, draft order edits, order edit shipping: admin's routes, scoped.
+    ...partnerAdminParityRoutes(createCorsPartnerMiddleware),
+    // Cancelling one of them puts the buyer's payment link right (admin's too).
+    ...refreshLinkAfterCancelRoutes,
     // Partner Order Edit endpoints
     {
       matcher: "/partners/order-edits",
@@ -10968,7 +10729,7 @@ export default defineMiddlewares({
       method: "POST",
       middlewares: [validateAndTransformBody(wrapSchema(CatalogLookupSchema))],
     },
-  ],
+  ]),
   errorHandler: ((
     error: any, // or whatever type you prefer
     req,

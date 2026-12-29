@@ -94,6 +94,7 @@ const PREFIX_DOMAINS: ReadonlyArray<readonly [string, PartnerToolDomain]> = [
   // "Ship for sellers": orders this partner makes and ships for another seller.
   ["/partners/dropship-shipments", "orders"],
   ["/partners/order-edits", "orders"],
+  ["/partners/draft-orders", "orders"],
   ["/partners/returns", "orders"],
   ["/partners/claims", "orders"],
   ["/partners/exchanges", "orders"],
@@ -126,6 +127,8 @@ const PREFIX_DOMAINS: ReadonlyArray<readonly [string, PartnerToolDomain]> = [
   ["/partners/storefront", "storefront"],
   // #3062 slice 7 — store visitor analytics.
   ["/partners/analytics", "storefront"],
+  // Coupon campaigns: what the shop runs to bring buyers in.
+  ["/partners/campaigns", "storefront"],
   // Settings → Emails: the wording of the emails the shop sends its buyers.
   ["/partners/email-templates", "storefront"],
 
@@ -264,6 +267,7 @@ const DOMAIN_KEYWORDS: Record<Exclude<PartnerToolDomain, "core">, string[]> = {
     "delivery", "courier", "awb", "waybill", "label", "tracking", "cancel",
     "refund", "return", "returns", "claim", "claims", "exchange", "exchanges",
     "line item", "line items", "mark as delivered", "mark delivered",
+    "draft order", "draft orders", "draft",
     "order edit", "order edits", "edit order", "request edit", "confirm edit",
     // B2B quotes (#1439) — the ask that reaches `mint_quote` and its preflight.
     "quote", "quotes", "quoted", "quotation", "rfq", "mint a quote",
@@ -311,6 +315,8 @@ const DOMAIN_KEYWORDS: Record<Exclude<PartnerToolDomain, "core">, string[]> = {
     "block", "blocks", "domain", "provision", "provisioning", "deploy",
     "redeploy", "seed", "region", "regions",
     "homepage", "home page", "landing", "hero",
+    "campaign", "campaigns", "coupon", "coupons", "promo code", "promo codes",
+    "promotion", "promotions", "discount code", "discount codes",
     // Settings → Emails (the shop's own wording for its buyer emails).
     "email template", "email templates", "email wording", "order email",
     "order emails", "buyer email", "buyer emails", "customer email",

@@ -26,37 +26,16 @@ export const isBookingPending = (shipment?: { status?: unknown } | null): boolea
   String(shipment?.status || "").toLowerCase() === "booking_pending"
 
 /**
- * Where a waiting India Post request stands, as the backend tells the partner
- * (`shipments[].booking_stage`). Only these three values exist; anything else
- * (an older backend sends nothing) reads as "requested" — the team books it.
+ * A parcel JYT still has to finish with India Post (`booking_stage` from the
+ * server). It must never read as booked. Anything else waiting is a request the
+ * team books by hand.
  */
-export type PartnerBookingStage = "booking" | "awaiting_label" | "requested"
-
-export const normalizeBookingStage = (stage: unknown): PartnerBookingStage => {
-  const s = String(stage || "").toLowerCase()
-  return s === "booking" || s === "awaiting_label" ? s : "requested"
-}
-
-export type BookingPendingNoteKey =
-  | "partner.workOrders.bookingStageBookingNote"
-  | "partner.workOrders.bookingStageAwaitingLabelNote"
-  | "partner.workOrders.bookingPendingNote"
-
-/** i18n key for the note under a "Booking requested" row, by booking stage. */
-export const bookingPendingNoteKey = (stage: unknown): BookingPendingNoteKey => {
-  switch (normalizeBookingStage(stage)) {
-    case "booking":
-      return "partner.workOrders.bookingStageBookingNote"
-    case "awaiting_label":
-      return "partner.workOrders.bookingStageAwaitingLabelNote"
-    default:
-      return "partner.workOrders.bookingPendingNote"
-  }
-}
+export const isWaitingForJyt = (shipment?: { status?: unknown; booking_stage?: unknown } | null): boolean =>
+  isBookingPending(shipment) && String(shipment?.booking_stage || "").toLowerCase() === "waiting_confirm"
 
 /**
- * A booked India Post parcel (AWB in hand, not cancelled). India Post does
- * not collect, so the partner is told to drop it at a post office.
+ * A booked India Post parcel (AWB in hand, not cancelled). The
+ * partner is told to print, pack and hand it over.
  */
 export const isBookedIndiaPost = (
   shipment?: { carrier?: unknown; status?: unknown; awb?: unknown; tracking_number?: unknown } | null

@@ -35,6 +35,7 @@ import {
 import { ESTIMATE_RUN_SOURCE } from "../design-inquiries/estimate-job-constants"
 import { HELD_PAYOUT_BLOCK_MESSAGE } from "./lib/run-retention"
 import { heldPayoutBlockFor } from "./lib/held-payout-block"
+import { failureReportHoldFor } from "./lib/failure-report-hold"
 import { DYE_JOB_SOURCE, DYE_PAYOUT_HOLD_MESSAGE, dyePayoutHold } from "../dye-jobs/lib/dye-job-rules"
 import { rejectHeldTwinsStep } from "./lib/reject-held-twins-step"
 import { readApprovalCheck, type ApprovalCheck } from "./lib/approval-check"
@@ -238,6 +239,20 @@ const assertHeldPayoutReleasedStep = createStep(
       )
     }
     return new StepResponse({ checked: input.submission?.hold_reason ? 1 : 0 })
+  }
+)
+
+/**
+ * Founder, 2026-12-29: the maker's final payment waits while a producer's
+ * report of failed pieces is open. Rejecting is never held.
+ */
+const assertNoOpenFailureReportStep = createStep(
+  "assert-no-open-failure-report",
+  async (input: { action: string; submission: any }, { container }) => {
+    if (input.action !== "approve") return new StepResponse({ held: false })
+    const hold = await failureReportHoldFor(container, input.submission)
+    if (hold) throw new MedusaError(MedusaError.Types.NOT_ALLOWED, `This payout cannot be approved yet. ${hold}`)
+    return new StepResponse({ held: false })
   }
 )
 
@@ -634,6 +649,13 @@ export const reviewPaymentSubmissionWorkflow = createWorkflow(
     )
 
     assertHeldPayoutReleasedStep(
+      transform({ submission, input }, ({ submission, input }) => ({
+        action: input.action,
+        submission,
+      }))
+    )
+
+    assertNoOpenFailureReportStep(
       transform({ submission, input }, ({ submission, input }) => ({
         action: input.action,
         submission,

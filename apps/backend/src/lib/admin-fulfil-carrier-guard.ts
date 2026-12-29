@@ -5,6 +5,7 @@ import type {
 } from "@medusajs/framework/http"
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils"
 
+import { INDIA_POST_STORE_PROVIDER } from "./india-post/store-parcel"
 import { PARTNER_BILLING_MODULE } from "../modules/partner_billing"
 
 /**
@@ -17,7 +18,8 @@ import { PARTNER_BILLING_MODULE } from "../modules/partner_billing"
  */
 export function carrierBookedByProvider(providerId: string | null | undefined): string | null {
   const id = String(providerId || "").trim().toLowerCase()
-  if (!id) return null
+  // India Post on a shopper's order waits for the team: nothing is booked.
+  if (!id || id === INDIA_POST_STORE_PROVIDER) return null
   const carrier = id.split("_")[0]
   if (!carrier || carrier === "manual") return null
   return carrier

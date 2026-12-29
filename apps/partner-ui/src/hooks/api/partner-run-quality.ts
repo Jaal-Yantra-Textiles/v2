@@ -39,6 +39,7 @@ export type RunPayHoldReason =
   | "awaiting_quality_check"
   | "bill_not_paid"
   | "job_cancelled"
+  | "failure_report_open"
   | "quality_failure_open"
   | "held_until_not_reached"
 
@@ -61,6 +62,8 @@ export type RunQuality = {
     currency_code: string
     held_until: string | null
   } | null
+  /** Producer only: the maker's pay waits for the report they made. */
+  maker_pay_waits?: boolean
   /** Producer only: until when they can report failed pieces, and how many are left to report. */
   report?: { open: boolean; until: string; pieces_left: number } | null
 }

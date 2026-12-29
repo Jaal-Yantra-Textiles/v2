@@ -1091,7 +1091,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
   {
     name: "get_payment_submission",
     description:
-      "Get a single payment submission (payout) by id, with its lines, status and the partner it pays. `approval_check` says, for each inventory order it bills, the amount claimed, the amount allowed now and what is already paid, with `warnings` when the claim is over the limit or already paid. Tell the user about every warning before they approve.",
+      "Get a single payment submission (payout) by id, with its lines, status and the partner it pays. `approval_check` says, for each inventory order it bills, the amount claimed, the amount allowed now and what is already paid, with `warnings` when the claim is over the limit or already paid. Tell the user about every warning before they approve. `pay_hold`, when set, is why it cannot be approved yet (a producer's report of failed pieces is still open).",
     method: "GET",
     path: "/admin/payment-submissions/:id",
     pathParams: ["id"],
@@ -2828,6 +2828,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     name: "create_inventory_order_shipment",
     description:
       "Book a real carrier shipment for an inventory order: creates the forward shipment, gets the AWB and buys the label. Sensitive: requires confirm:true. " +
+      "India Post (carrier 'india_post') only goes into JYT's cart: it is not booked or paid until a person finishes it on India Post's site and confirms it. It needs the weight and all three box sizes, and the postman always collects. " +
       "🔑 Allowed ONLY from Processing, Ready for Delivery, Partial or Shipped. A Pending order is refused, and admin has no Start: the partner must start the order first. " +
       "Call list_inventory_order_shipping_rates first with the same weight and box, and pass its courier id. " +
       "🔴 The carrier's `pickup_scheduled_date` in the response can differ from the pickup_date asked for. Read it, and tell the person to check the pickup in Shiprocket when it does. " +
@@ -3666,7 +3667,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
   {
     name: "list_partner_link_payments",
     description:
-      "BUYER PAYMENTS JYT HOLDS FOR A DEDICATED-INSTANCE SELLER (#3062): payments that went through JYT's OWN PayU account for this seller's own server, and what of each is still the seller's to receive. Per payment: `paid` (by the buyer), `refunded`, `moved_to_balance` (already put on the seller's JYT balance to pay a maker and the courier), `gateway_fee` (default 2% of `paid`), `jyt_brought` + `commission` (🔑 a sale JYT BROUGHT to the store also pays commission, the partner's rate or 15%, on what the buyer paid less refunds; a sale that arrived with a JYT referral code is marked by itself and shows the code in `jyt_ref`, see list_partner_link_referrals; any other sale JYT brought, staff mark with mark_partner_link_payments_jyt_brought BEFORE paying), `share`, `owed`, `status` (hold = inside the 7-day window after PayU confirmed it, in case of a refund; payable; paid; nothing_owed), `releasable_at`. `overpaid` is set when a payment was paid on and then refunded: the seller owes that back. `totals` sums payable / on_hold / paid_on / overpaid. Payments into the seller's OWN PayU account are theirs already and never listed; nor are balance top-ups. CASH ON DELIVERY is listed too (`kind: cod`, `txnid` is then the maker order id `lmo_...`): the courier is on JYT's account so the buyer's cash reaches JYT; it is owed in full (no gateway fee) 7 days after the courier marked the parcel delivered. 🔴 JYT goes by the courier's tracking, not its remittance statement: check the courier really remitted before paying a large one. Pay by bank transfer, then record it with record_partner_link_payout.",
+      "BUYER PAYMENTS JYT HOLDS FOR A DEDICATED-INSTANCE SELLER (#3062): payments that went through JYT's OWN PayU account for this seller's own server, and what of each is still the seller's to receive. Per payment: `paid` (by the buyer), `refunded`, `moved_to_balance` (already put on the seller's JYT balance to pay a maker and the courier), `gateway_fee` (default 2% of `paid`), `jyt_brought` + `commission` (🔑 a sale JYT BROUGHT to the store also pays commission, the partner's rate or 15%, on what the buyer paid less refunds; a sale that arrived with a JYT referral code is marked by itself and shows the code in `jyt_ref`, see list_partner_link_referrals; any other sale JYT brought, staff mark with mark_partner_link_payments_jyt_brought BEFORE paying), `share`, `owed`, `status` (hold = inside the 7-day window after PayU confirmed it, in case of a refund; payable; paid; nothing_owed), `releasable_at`. `overpaid` is set when a payment was paid on and then refunded: the seller owes that back. `totals` sums payable / on_hold / paid_on / overpaid. Payments into the seller's OWN PayU account are theirs already and never listed; nor are balance top-ups. CASH ON DELIVERY is listed too (`kind: cod`, `txnid` is then the maker order id `lmo_...`, or `lshp_...` for a parcel the seller sent themselves): the courier is on JYT's account so the buyer's cash reaches JYT; it is owed in full (no gateway fee) 7 days after the courier marked the parcel delivered. 🔴 JYT goes by the courier's tracking, not its remittance statement: check the courier really remitted before paying a large one. Pay by bank transfer, then record it with record_partner_link_payout.",
     method: "GET",
     path: "/admin/partners/:id/link-payments",
     pathParams: ["id"],
@@ -3694,7 +3695,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     inputSchema: obj(
       {
         id: STR("The SELLER's partner id."),
-        txnids: { type: "array", items: { type: "string" }, description: "The payments to mark, by `txnid` (for cash on delivery, the `lmo_...` id)." },
+        txnids: { type: "array", items: { type: "string" }, description: "The payments to mark, by `txnid` (for cash on delivery, the `lmo_...` or `lshp_...` id)." },
         jyt_brought: { type: "boolean", description: "true = JYT brought these sales (commission is kept); false = take the mark back." },
       },
       ["id", "txnids", "jyt_brought"]
@@ -3762,7 +3763,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     inputSchema: obj(
       {
         id: STR("The SELLER's partner id."),
-        txnids: { type: "array", items: { type: "string" }, description: "The payments this one transfer pays, by `txnid` (for cash on delivery, the `lmo_...` id)." },
+        txnids: { type: "array", items: { type: "string" }, description: "The payments this one transfer pays, by `txnid` (for cash on delivery, the `lmo_...` or `lshp_...` id)." },
         reference: STR("The bank reference (UTR) of the transfer."),
         include_on_hold: { type: "boolean", description: "Also pay payments still inside the refund window. Default false." },
       },
@@ -6621,7 +6622,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
   {
     name: "create_order_fulfillment",
     description:
-      "Fulfil items on an order — creates a fulfillment for the given line items at a stock location. Sensitive: requires confirm:true. Call get_order first to read the line item ids and quantities.",
+      "Fulfil items on an order — creates a fulfillment for the given line items at a stock location. A shopper's order on an India Post option is NOT booked by this: the team is emailed to book it by hand, not on the contract account. Sensitive: requires confirm:true. Call get_order first to read the line item ids and quantities.",
     method: "POST",
     path: "/admin/orders/:id/fulfillments",
     pathParams: ["id"],

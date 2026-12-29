@@ -212,6 +212,15 @@ export const EMAIL_OTP_SEND_LIMIT_PER_IP: RateLimitConfig = { windowMs: HOUR, ma
 export const emailOtpEmailLimiter = createFixedWindowLimiter(EMAIL_OTP_SEND_LIMIT_PER_EMAIL)
 export const emailOtpIpLimiter = createFixedWindowLimiter(EMAIL_OTP_SEND_LIMIT_PER_IP)
 
+// ── Google and Facebook sign-in (lib/social-sign-in) ────────────────────
+
+export const SOCIAL_START_LIMIT_PER_IP: RateLimitConfig = { windowMs: 10 * MINUTE, max: 30 }
+export const socialStartIpLimiter = createFixedWindowLimiter(SOCIAL_START_LIMIT_PER_IP)
+/** POST /store/custom/auth/social/start: each one writes a row. */
+export const socialStartRateLimitMiddleware = createKeyedRateLimitMiddleware([
+  { limiter: socialStartIpLimiter, keyOf: (req) => `ip:${clientIpOf(req)}` },
+])
+
 /** The address a send is for, normalised the way the provider does. */
 const otpSendEmailOf = (req: any): string | null => {
   const raw = req?.body?.email

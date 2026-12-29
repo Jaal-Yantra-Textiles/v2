@@ -7,6 +7,7 @@ import {
   completePayuCart,
   type CompletePayuCartResult,
 } from "../../../store/payu/lib/complete-payu-cart"
+import { settleOrderSession } from "../../../../lib/payments/order-link-refresh"
 import { verifyPayuTransaction, type VerifyResult } from "../../../store/payu/lib/verify-payment"
 
 /**
@@ -132,7 +133,18 @@ export async function processPartnerPayuWebhook(
   }
 
   const cartId = await cartIdForPaymentCollection(scope, session.payment_collection_id)
-  if (!cartId) return { completed: false, reason: "cart_not_found" }
+  if (!cartId) {
+    // A payment link on an existing order: no cart, the money goes on the order.
+    const settled = await settleOrderSession(scope, sessionId)
+    return settled.kind === "settled"
+      ? {
+          completed: true,
+          reason: settled.already ? "already_completed" : "completed",
+          order_id: settled.order_id,
+          already_completed: settled.already,
+        }
+      : { completed: false, reason: settled.kind === "no_order" ? "cart_not_found" : settled.kind }
+  }
 
   const out: CompletePayuCartResult = await complete(scope, {
     cart_id: cartId,

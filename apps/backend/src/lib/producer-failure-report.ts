@@ -3,7 +3,8 @@
  * 2026-12-29): for 7 days from the pass. After that the maker's pay is final.
  *
  * The report is an ordinary maker-fault `run_quality_failure`: the maker
- * reworks first, and only staff settle one that cannot be reworked. A payout
+ * reworks first, and only staff settle one that cannot be reworked. The
+ * maker's payout waits until then (`failure-report-hold`). A payout
  * that is already approved or paid is never changed here; settling records
  * what is owed as a partner credit ("pay and deduct later").
  */
@@ -134,7 +135,7 @@ async function tellStaff(container: any, failure: any, run: any) {
           `Run ${run.id}: "${failure.reason}". The maker was asked to rework them. ` +
           (paid
             ? `The maker's payout is already ${paid.toLowerCase()} and was not changed: if the rework fails, settling it records what they owe.`
-            : `If the rework fails, settle or waive it before paying the maker.`),
+            : `The maker's pay for this job waits until the rework is done, or you settle or waive the report.`),
         metadata: {
           kind: "run_quality_failure_from_producer",
           production_run_id: run.id,

@@ -11,6 +11,7 @@ import qs from "qs"
 import type { AskPayment } from "../../lib/ask-payment"
 import { sdk } from "../../lib/client"
 import { queryClient } from "../../lib/query-client"
+import type { IndiaPostPickupOffer } from "../../lib/india-post-parcel"
 import { queryKeysFactory } from "../../lib/query-key-factory"
 
 const PARTNER_INVENTORY_ORDERS_QUERY_KEY =
@@ -325,6 +326,8 @@ export type PartnerShipmentCarrier = {
   booking: "api" | "manual"
   rates: boolean
   pickup: boolean
+  /** India Post through JYT's account. Absent when the team books it by hand. */
+  pickup_offer?: IndiaPostPickupOffer
 }
 
 /**

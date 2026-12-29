@@ -8,11 +8,13 @@ import { ListSkeleton } from "../../../components/common/skeleton"
 import { SingleColumnPage } from "../../../components/layout/pages"
 import {
   usePartnerProviders,
+  type PartnerPaymentMethod,
   type PartnerProvider,
   type PartnerProviderCategory,
   type PartnerProviderStatus,
 } from "../../../hooks/api/partner-providers"
-import { accountLine } from "./components/account-text"
+import { isServerNeedsUpdate } from "../../../lib/client/needs-update"
+import { SOCIAL_NAMES, accountLine } from "./components/account-text"
 import { useAccountActions } from "./components/use-account-actions"
 
 /**
@@ -62,7 +64,16 @@ const useDefaultLine = () => {
           ? [row.jyt_provided.name, row.jyt_provided.note].filter(Boolean).join(" · ")
           : t("partner.providers.line.ai", "Your assistant uses JYT's standard model.")
       case "social_login":
-        return t("partner.providers.line.social", "Your buyers sign in with a code sent by email.")
+        return none
+          ? t("partner.providers.line.social", "Your buyers sign in with a code sent by email.")
+          : (row.apps ?? [])
+              .filter((a) => a.status !== "not_set_up")
+              .map((a) =>
+                a.status === "default"
+                  ? t("partner.providers.line.socialJyt", "{{name}} through JYT", { name: SOCIAL_NAMES[a.provider] })
+                  : t("partner.providers.line.socialOwn", "{{name}} on your account", { name: SOCIAL_NAMES[a.provider] })
+              )
+              .join(" · ")
       default:
         return ""
     }
@@ -78,24 +89,72 @@ const Status = ({ status }: { status: PartnerProviderStatus }) => {
   )
 }
 
+/** One way buyers pay: whose account it is, and why it isn't taking real money. */
+const PaymentMethodRow = ({ method, coveredByJyt }: { method: PartnerPaymentMethod; coveredByJyt: boolean }) => {
+  const { t } = useTranslation()
+  const own = method.owner === "own"
+  const name = [method.name, method.mode === "test" ? t("partner.providers.shipping.modeTest", "Test") : null].filter(Boolean).join(" · ")
+  const notes = {
+    test: t("partner.providers.payment.test", "No real money is taken."),
+    unfinished: coveredByJyt
+      ? t("partner.providers.payment.unfinishedCovered", "Not finished. Buyers pay through JYT's.")
+      : t("partner.providers.payment.unfinished", "Not finished. Buyers can't use it."),
+    not_at_checkout: t("partner.providers.payment.notAtCheckout", "Not switched on at your checkout."),
+    no_answer: t("partner.providers.payment.noAnswer", "JYT isn't answering right now."),
+  }
+  const note = method.reason ? String(notes[method.reason]) : null
+  return (
+    <div className="flex items-center justify-between gap-x-4 py-3 pl-6 pr-6 md:pl-10" data-testid={`payment-method-${method.provider}-${method.owner}`}>
+      <div className="flex min-w-0 flex-col">
+        <Text size="small" className="text-ui-fg-base break-words">
+          {name}
+        </Text>
+        {note ? (
+          <Text size="xsmall" className="text-ui-fg-subtle">
+            {note}
+          </Text>
+        ) : null}
+      </div>
+      <div className="flex shrink-0 items-center gap-x-2">
+        <StatusBadge color={method.reason ? "orange" : own ? "green" : "grey"} className="whitespace-nowrap">
+          {own ? t("partner.providers.status.own", "Your own") : t("partner.providers.payment.jyt", "JYT")}
+        </StatusBadge>
+        <div className="w-7" aria-hidden />
+      </div>
+    </div>
+  )
+}
+
 const CategoryRow = ({ row, accounts }: { row: PartnerProviderCategory; accounts: PartnerProvider[] }) => {
   const { t } = useTranslation()
   const defaultLine = useDefaultLine()
   const accountActions = useAccountActions()
 
   const inUse = accounts.find((a) => a.id === row.provider_id)
+  // Google and Facebook work side by side: each has its own account in use.
+  const app = (a: PartnerProvider) => row.apps?.find((x) => x.provider === a.provider)
+  const isInUse = (a: PartnerProvider) => (row.apps ? app(a)?.provider_id === a.id : a.id === inUse?.id)
   const several = accounts.length > 1
   const status: PartnerProviderStatus = row.status ?? (row.mode === "own" ? "own" : "default")
 
   const actionsFor = (account: PartnerProvider) =>
     accountActions(account, {
-      inUse: account.id === inUse?.id,
-      next: accounts.find((a) => a.id !== account.id && a.status === "active"),
-      jytDefault: row.jyt_default !== false,
+      inUse: isInUse(account),
+      next: accounts.find(
+        (a) => a.id !== account.id && a.status === "active" && (!row.apps || a.provider === account.provider)
+      ),
+      jytDefault: row.apps ? !!app(account)?.jyt_default : row.jyt_default !== false,
     })
 
   const paymentAccounts = row.category === "payment" ? (row.accounts ?? []) : []
-  const line = paymentAccounts.length
+  const methods = row.category === "payment" ? (row.methods ?? []) : []
+  const line = methods.length
+    ? methods.some((m) => m.ready && m.mode !== "test")
+      ? t("partner.providers.line.paymentMethods", "How your buyers pay.")
+      : methods.some((m) => m.ready)
+        ? t("partner.providers.line.paymentTestOnly", "Test only. No real money is taken yet.")
+        : t("partner.providers.line.paymentNone", "Your shop can't take payments yet.")
+    : paymentAccounts.length
     ? paymentAccounts
         .map((a) =>
           a.ready
@@ -103,7 +162,7 @@ const CategoryRow = ({ row, accounts }: { row: PartnerProviderCategory; accounts
             : t("partner.providers.line.paymentUnfinished", "{{name}} isn't finished", { name: a.name })
         )
         .join(", ")
-    : inUse
+    : inUse && !row.apps
       ? accountLine(inUse, t)
       : defaultLine(row)
 
@@ -138,7 +197,7 @@ const CategoryRow = ({ row, accounts }: { row: PartnerProviderCategory; accounts
             {t(`partner.providers.categories.${row.category}`, NAMES[row.category] ?? row.category)}
           </Text>
           <Text size="small" className="text-ui-fg-subtle break-words">
-            {line}
+            {String(line)}
           </Text>
           {problem ? (
             <Text size="small" className="text-ui-fg-error">
@@ -147,11 +206,23 @@ const CategoryRow = ({ row, accounts }: { row: PartnerProviderCategory; accounts
           ) : null}
         </div>
         <div className="flex shrink-0 items-center gap-x-2">
-          <Status status={status} />
+          {/* Each way to pay says whose it is, below. */}
+          {methods.length ? null : <Status status={status} />}
           {/* Keeps the badges in one line where a row has no menu. */}
           {groups.length ? <ActionMenu groups={groups} /> : <div className="w-7" aria-hidden />}
         </div>
       </div>
+      {methods.length ? (
+        <div className="bg-ui-bg-subtle divide-y border-t">
+          {methods.map((m) => (
+            <PaymentMethodRow
+              key={[m.provider, m.owner, m.mode, m.reason].join()}
+              method={m}
+              coveredByJyt={methods.some((o) => o.provider === m.provider && o.owner === "jyt" && o.ready)}
+            />
+          ))}
+        </div>
+      ) : null}
       {several ? (
         <div className="bg-ui-bg-subtle divide-y border-t">
           {accounts.map((account) => (
@@ -171,7 +242,7 @@ const CategoryRow = ({ row, accounts }: { row: PartnerProviderCategory; accounts
                 ) : null}
               </div>
               <div className="flex shrink-0 items-center gap-x-2">
-                {account.id === inUse?.id ? (
+                {isInUse(account) ? (
                   <Text size="xsmall" weight="plus" className="text-ui-fg-subtle whitespace-nowrap">
                     {t("partner.providers.inUse", "In use")}
                   </Text>
@@ -188,7 +259,7 @@ const CategoryRow = ({ row, accounts }: { row: PartnerProviderCategory; accounts
 
 export const SettingsProviders = () => {
   const { t } = useTranslation()
-  const { data, isPending, isError } = usePartnerProviders()
+  const { data, isPending, isError, error } = usePartnerProviders()
   const providers = data?.providers ?? []
 
   return (
@@ -202,7 +273,7 @@ export const SettingsProviders = () => {
         </div>
         {isPending ? (
           <ListSkeleton rows={6} />
-        ) : isError ? (
+        ) : isServerNeedsUpdate(error) ? null : isError ? (
           <Text size="small" className="text-ui-fg-error px-6 py-4">
             {t("partner.providers.loadFailed", "Couldn't load your providers. Please try again.")}
           </Text>

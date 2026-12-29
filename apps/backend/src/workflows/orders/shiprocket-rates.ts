@@ -158,7 +158,7 @@ export async function getShiprocketRatesForOrder(
 
   const carrier = input.carrier || "shiprocket"
   // Quoted on the account the label will be booked on.
-  const { provider, account: ownAccount } = await resolveShippingProviderForOrder(container, {
+  const { provider, account: ownAccount, link } = await resolveShippingProviderForOrder(container, {
     carrier,
     order,
     locationId,
@@ -242,7 +242,7 @@ export async function getShiprocketRatesForOrder(
   // #2949, opt-in. The B2B accounts are domestic, so an export gets no block.
   const laneBlock =
     // JYT's B2B lanes are not part of a partner's own account.
-    input.includeLane && !international && !ownAccount
+    input.includeLane && !international && !ownAccount && !link
       ? await buildShipmentLaneBlock(container, {
           origin_pincode: originPincode || undefined,
           destination_pincode: destinationPincode,

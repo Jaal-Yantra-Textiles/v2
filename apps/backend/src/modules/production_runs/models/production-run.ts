@@ -228,6 +228,8 @@ const ProductionRun = model.define("production_runs", {
   send_to_location_id: model.text().nullable(),
   /** Order whose shipping address is used, when `send_to_kind` is "customer". */
   send_to_order_id: model.text().nullable(),
+  /** Who set it. A place JYT set cannot be changed by the producer. Null: nothing set, or set before this was kept. */
+  send_to_set_by: model.enum(["jyt", "producer"]).nullable(),
 
   // Cost
   partner_cost_estimate: model.float().nullable(),

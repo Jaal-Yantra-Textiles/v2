@@ -9,6 +9,7 @@ import {
 import { FetchError } from "@medusajs/js-sdk"
 
 import { sdk } from "../../lib/client"
+import type { IndiaPostPickupOffer } from "../../lib/india-post-parcel"
 import { queryKeysFactory } from "../../lib/query-key-factory"
 
 /**
@@ -46,19 +47,33 @@ export type GoodsTransfer = {
   shipped_at?: string | null
   received_at?: string | null
   received_quantity?: number | null
-  /** The courier booking, when there is one. */
+  /** The parcel, when a courier takes it. It may still wait for JYT. */
   shipment?: {
     carrier: string | null
+    label_url?: string | null
     awb: string | null
     tracking_url: string | null
   } | null
+  /** An India Post parcel through JYT. */
+  courier_booking?: CourierBooking | null
   /** Set on a hop to the next maker, which the stage panel shows instead. */
   metadata?: Record<string, unknown> | null
   notes?: string | null
   created_at?: string
 }
 
-export type GoodsTransfersResponse = { goods_transfers: GoodsTransfer[] }
+export type CourierBooking = {
+  state: "waiting_confirm" | "confirmed" | "cancelled"
+  pickup_date: string
+  /** Rupees taken from this partner's JYT balance, once confirmed. */
+  charged_to_you: number | null
+}
+
+export type GoodsTransfersResponse = {
+  goods_transfers: GoodsTransfer[]
+  /** How India Post can take a parcel through JYT; null when it can't. */
+  india_post?: IndiaPostPickupOffer | null
+}
 
 export type CreateGoodsTransferPayload = {
   /** Omit when JYT set where the run's goods go: the backend uses that. */
@@ -76,6 +91,8 @@ export type CreateGoodsTransferPayload = {
     height?: number
   }
   preferred_courier_id?: string | number
+  /** India Post only: the day the postman comes, YYYY-MM-DD. */
+  pickup_date?: string
   notes?: string
 }
 
@@ -92,6 +109,7 @@ export type CreateGoodsTransferResponse = {
     tracking_url?: string
     label_url?: string
     shipment_id?: string
+    booking_stage?: string
   }
 }
 

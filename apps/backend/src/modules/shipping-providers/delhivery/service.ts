@@ -9,8 +9,13 @@ import {
   CreateShippingOptionDTO,
 } from "@medusajs/framework/types"
 import { DelhiveryClient, DelhiveryOptions } from "./client"
-import { delhiveryWarehouseNameForLocation } from "./warehouse-name"
+import {
+  DELHIVERY_WAREHOUSE_METADATA_KEY,
+  delhiveryWarehouseNameForLocation,
+  pickupRevisionSuffix,
+} from "./warehouse-name"
 import { declaredValueForShipment } from "./declared-value"
+import { bracketGrams } from "../../../lib/parcel-estimate"
 import { assertShipmentBookable, indianMobile, parcelFromMetadata } from "../../../lib/shipment-preflight"
 import {
   codCollectable,
@@ -20,10 +25,14 @@ import {
 import { Logger } from "@medusajs/framework/types"
 import type * as PartnerCourierAccount from "../../../lib/partner-courier-account"
 import { DelhiveryProviderAdapter } from "./adapter"
+import { askJyt, COD_NOT_BOOKED, JytLinkCourier, linkCourierForCod } from "../../../lib/jyt-link-courier"
+import JytLinkFulfillmentService from "../../jyt-link-fulfillment/service"
+import { bookedOverLink, COD_CARRIER } from "../cod-carrier"
 import {
   DELHIVERY_NOT_SET_UP,
   delhiveryAccountById,
   delhiveryAccountFromRow,
+  onStoreInstance,
   OWN_ACCOUNT_UNUSABLE,
   PARTNER_ACCOUNT_REF,
   partnerAccountIdOf,
@@ -156,6 +165,45 @@ class DelhiveryFulfillmentService extends AbstractFulfillmentProviderService {
     return this.clientFor(await delhiveryAccountById(this.deps.socials, this.deps.encryption, id))
   }
 
+  private onDedicatedServer(): boolean {
+    return !!this.options_.partner_credentials_only || onStoreInstance()
+  }
+
+  /**
+   * The name Delhivery knows this location's CURRENT address by, on the account
+   * the parcel goes on. A location that moved has a new name, which that
+   * account may not know yet: it is registered here first ("already exists" is
+   * a yes). Null = no database handle, or no location: the caller derives it.
+   *
+   *  - A partner's own account: always registered. It has its own pickup list,
+   *    so what is recorded on the location (JYT's name) does not count.
+   *  - JYT's account: the recorded name, else, only for a location that moved,
+   *    the new name is registered. One that never moved keeps its derived name.
+   */
+  private async currentPickup(account: Account, locationId?: string): Promise<string | null> {
+    const { query } = this.deps
+    if (!query || !locationId) return null
+    const register = (own: { api_token: string; sandbox?: boolean }) =>
+      ownAccounts().ensureOwnAccountPickup(
+        new DelhiveryProviderAdapter({ api_token: own.api_token, sandbox: own.sandbox, fetchImpl: this.transport() }),
+        query,
+        locationId
+      )
+    if (account.own) return register(account.own)
+
+    const { data } = await query.graph({
+      entity: "stock_location",
+      fields: ["id", "metadata"],
+      filters: { id: locationId },
+    })
+    const metadata = data?.[0]?.metadata
+    if (metadata?.[DELHIVERY_WAREHOUSE_METADATA_KEY]) return metadata[DELHIVERY_WAREHOUSE_METADATA_KEY]
+    if (pickupRevisionSuffix(metadata) && this.options_.api_token) {
+      return register({ api_token: this.options_.api_token, sandbox: this.options_.sandbox })
+    }
+    return delhiveryWarehouseNameForLocation(locationId, metadata) ?? null
+  }
+
   private clientFor(account: DelhiveryAccount): DelhiveryClient {
     const key = `${account.sandbox ? "test" : "live"}:${account.api_token}`
     if (this.partnerClient?.key !== key) {
@@ -281,14 +329,7 @@ class DelhiveryFulfillmentService extends AbstractFulfillmentProviderService {
       }
 
       // Fallback: quantity-based bracket estimation (same logic as createFulfillment)
-      if (!hasActualWeight) {
-        if (totalQuantity <= 1) totalWeight = 400
-        else if (totalQuantity <= 2) totalWeight = 800
-        else if (totalQuantity <= 3) totalWeight = 1200
-        else if (totalQuantity <= 5) totalWeight = 2000
-        else if (totalQuantity <= 10) totalWeight = 3500
-        else totalWeight = totalQuantity * 500
-      }
+      if (!hasActualWeight) totalWeight = bracketGrams(totalQuantity)
 
       const lane = { origin_pin: originPin, destination_pin: destPin, weight: totalWeight || 400 }
       const jytClient = this.client
@@ -342,23 +383,25 @@ class DelhiveryFulfillmentService extends AbstractFulfillmentProviderService {
       parcel: (fulfillment as any)?.metadata?.parcel,
     })
 
+    // Cash on delivery on a dedicated server is booked by JYT, on JYT's account.
+    // Before the partner's own account is even read: it must never carry cash.
+    if (this.onDedicatedServer() && isCodOrder(order)) {
+      linkCourierForCod()
+      return askJyt(COD_NOT_BOOKED, () =>
+        new JytLinkFulfillmentService({ logger: this.logger }, { carrier: COD_CARRIER }).createFulfillment(
+          data,
+          items,
+          order,
+          fulfillment
+        )
+      )
+    }
+
     // Refuse before booking when the partner's own account is missing.
     const locationId = (fulfillment as any)?.location_id as string | undefined
     const account = await this.accountForOrder(order as any, locationId)
     const client = account.client
-    // The shop's own account on JYT: make the address a pickup point there first.
-    const ownPickup =
-      account.own && !this.options_.partner_credentials_only && locationId
-        ? await ownAccounts().ensureOwnAccountPickup(
-            new DelhiveryProviderAdapter({
-              api_token: account.own.api_token,
-              sandbox: account.own.sandbox,
-              fetchImpl: this.transport(),
-            }),
-            this.deps.query,
-            locationId
-          )
-        : null
+    const registeredPickup = await this.currentPickup(account, locationId)
 
     try {
       const productDesc = items.map((i: any) => i.title || "Item").join(", ")
@@ -405,19 +448,7 @@ class DelhiveryFulfillmentService extends AbstractFulfillmentProviderService {
       // For textiles, a typical single garment is ~400g. We use bracket-based
       // estimation so we don't overpay (e.g. 1 light item shouldn't be 500g).
       if (!hasActualWeight) {
-        // Quantity-based weight brackets (grams)
-        //   1 item  → 400g  (light garment / dupatta)
-        //   2 items → 800g  (two garments fit in 0.5-1kg slab)
-        //   3 items → 1200g (1-2kg slab)
-        //   4-5     → 2000g (2kg slab)
-        //   6-10    → 3500g (2-5kg slab)
-        //   11+     → 500g per item (bulk)
-        if (totalQuantity <= 1) totalWeight = 400
-        else if (totalQuantity <= 2) totalWeight = 800
-        else if (totalQuantity <= 3) totalWeight = 1200
-        else if (totalQuantity <= 5) totalWeight = 2000
-        else if (totalQuantity <= 10) totalWeight = 3500
-        else totalWeight = totalQuantity * 500
+        totalWeight = bracketGrams(totalQuantity)
 
         // Default dimensions for textile packaging when not set on variant
         if (!maxLength) maxLength = 30
@@ -454,16 +485,14 @@ class DelhiveryFulfillmentService extends AbstractFulfillmentProviderService {
       // exist." (order #83). The stock location IS reachable: core hands the
       // provider the created fulfillment, which carries `location_id`.
       //
-      // A fulfillment provider cannot resolve the stock-location module to read
-      // that location's metadata, so the name is DERIVED from the id using the
-      // same deterministic scheme the registration helper writes
-      // (`warehouse-<last 8>`). Delhivery matches the pickup name exactly and
-      // case-sensitively, so both sides computing it from the id is what makes
-      // them agree without a shared lookup.
+      // `currentPickup` reads that location, so a changed address is collected
+      // from the new place. Only without a database handle is the name DERIVED
+      // from the id alone (`warehouse-<last 8>`, as the registration helper
+      // writes it). Delhivery matches it exactly and case-sensitively.
       const pickupLocationName =
-        ownPickup ||
+        registeredPickup ||
         fromLocation.metadata?.delhivery_warehouse_name ||
-        delhiveryWarehouseNameForLocation((fulfillment as any)?.location_id) ||
+        delhiveryWarehouseNameForLocation((fulfillment as any)?.location_id, fromLocation.metadata) ||
         fromLocation.name ||
         "Default"
 
@@ -564,6 +593,12 @@ class DelhiveryFulfillmentService extends AbstractFulfillmentProviderService {
     const waybill = fulfillment.data?.waybill || fulfillment.data?.tracking_number
     if (!waybill) {
       return {}
+    }
+    // JYT booked it (cash on delivery): only JYT can cancel it.
+    if (bookedOverLink(fulfillment.data)) {
+      const out = await new JytLinkCourier().cancelShipment({ awb: String(waybill) })
+      if (!out.success) throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "The label was not cancelled.")
+      return out.raw ?? {}
     }
 
     try {

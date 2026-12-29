@@ -95,6 +95,9 @@ const CARRIER_DATA_KEYS = [
   "shipment_id",
   "sr_order_id",
   "provider_refs",
+  // Booked by JYT over the link: gone with the label, so a rebook starts clean.
+  "via",
+  "jyt_link_shipment_id",
   // The dead waybill's telemetry. Nulled here ONLY because
   // `captureTrackingHistory` has already folded it into the cancellation
   // record — never drop these without preserving them first, or the reason a

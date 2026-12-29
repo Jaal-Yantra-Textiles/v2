@@ -194,6 +194,15 @@ const planSwapStep = createStep(
         depends_on_run_ids: run.depends_on_run_ids ?? null,
         cost_type: "total",
         cost_currency: run.cost_currency ?? null,
+        // A place JYT set stays set: moving the job is not a way round it.
+        ...(run.send_to_set_by === "jyt"
+          ? {
+              send_to_kind: run.send_to_kind,
+              send_to_location_id: run.send_to_location_id ?? null,
+              send_to_order_id: run.send_to_order_id ?? null,
+              send_to_set_by: "jyt",
+            }
+          : {}),
         metadata: { ...meta, swapped_from_run_id: run.id, swap_reason: input.reason, swapped_at: new Date().toISOString() },
       },
     }

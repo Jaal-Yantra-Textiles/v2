@@ -1007,6 +1007,43 @@
       "valuation_cap"
     ]
   },
+  "CourierBooking (modules/fullfilled_orders/models/courier_booking.ts)": {
+    "file": "modules/fullfilled_orders/models/courier_booking.ts",
+    "fields": [
+      "approved_by",
+      "article_number",
+      "booker",
+      "booking_day",
+      "booking_ref",
+      "cancelled_at",
+      "cancelled_by",
+      "carrier",
+      "charged_weight",
+      "confirmed_at",
+      "confirmed_by",
+      "cost_bearer",
+      "cost_reason",
+      "created_at",
+      "deleted_at",
+      "error",
+      "finished_at",
+      "goods_transfer_id",
+      "id",
+      "inventory_order_id",
+      "inventory_shipment_id",
+      "job_id",
+      "max_total_paise",
+      "partner_id",
+      "pickup_date",
+      "price_paise",
+      "production_run_id",
+      "quoted_paise",
+      "requested_by",
+      "started_at",
+      "status",
+      "updated_at"
+    ]
+  },
   "CustomerJourney (modules/ad-planning/models/customer-journey.ts)": {
     "file": "modules/ad-planning/models/customer-journey.ts",
     "fields": [
@@ -2103,6 +2140,19 @@
       "updated_at"
     ]
   },
+  "IndiaPostNumber (modules/fullfilled_orders/models/india_post_number.ts)": {
+    "file": "modules/fullfilled_orders/models/india_post_number.ts",
+    "fields": [
+      "courier_booking_id",
+      "created_at",
+      "deleted_at",
+      "id",
+      "number",
+      "prefix",
+      "serial",
+      "updated_at"
+    ]
+  },
   "InternalPaymentAttachment (modules/internal_payments/models/payment_attachment.ts)": {
     "file": "modules/internal_payments/models/payment_attachment.ts",
     "fields": [
@@ -3034,6 +3084,24 @@
       "updated_at"
     ]
   },
+  "LinkServer (modules/jyt_link/models/link-server.ts)": {
+    "file": "modules/jyt_link/models/link-server.ts",
+    "fields": [
+      "built_at",
+      "commit",
+      "created_at",
+      "deleted_at",
+      "id",
+      "last_calls",
+      "last_update",
+      "link_version",
+      "maker_products",
+      "partner_id",
+      "reported_at",
+      "sync",
+      "updated_at"
+    ]
+  },
   "LinkShipment (modules/jyt_link/models/link-shipment.ts)": {
     "file": "modules/jyt_link/models/link-shipment.ts",
     "fields": [
@@ -3041,9 +3109,18 @@
       "awb",
       "canceled_at",
       "carrier",
+      "cod_amount",
+      "cod_commission_amount",
+      "cod_jyt_brought",
+      "cod_jyt_ref",
+      "cod_paid_on_amount",
+      "cod_paid_on_at",
+      "cod_paid_on_by",
+      "cod_payout_ref",
       "created_at",
       "currency_code",
       "deleted_at",
+      "delivered_at",
       "from_location_id",
       "id",
       "instance_audience",
@@ -3054,6 +3131,9 @@
       "partner_id",
       "provider_refs",
       "raw_amount",
+      "raw_cod_amount",
+      "raw_cod_commission_amount",
+      "raw_cod_paid_on_amount",
       "reference_id",
       "status",
       "tracking_url",
@@ -3071,6 +3151,18 @@
       "is_export_origin",
       "note",
       "stock_location_id",
+      "updated_at"
+    ]
+  },
+  "MainBuildRun (modules/jyt_link/models/main-build-run.ts)": {
+    "file": "modules/jyt_link/models/main-build-run.ts",
+    "fields": [
+      "commit",
+      "created_at",
+      "deleted_at",
+      "id",
+      "last_seen_at",
+      "started_at",
       "updated_at"
     ]
   },
@@ -4665,6 +4757,7 @@
       "send_to_kind",
       "send_to_location_id",
       "send_to_order_id",
+      "send_to_set_by",
       "short_close_reason",
       "short_closed_at",
       "short_closed_by",
@@ -5005,6 +5098,18 @@
       "updated_at"
     ]
   },
+  "SocialDataDeletion (modules/social_sign_in/models/social-data-deletion.ts)": {
+    "file": "modules/social_sign_in/models/social-data-deletion.ts",
+    "fields": [
+      "confirmation_code",
+      "created_at",
+      "deleted_at",
+      "id",
+      "provider",
+      "removed",
+      "updated_at"
+    ]
+  },
   "SocialPlatform (modules/socials/models/SocialPlatform.ts)": {
     "file": "modules/socials/models/SocialPlatform.ts",
     "fields": [
@@ -5066,6 +5171,34 @@
       "related_item_type",
       "scheduled_at",
       "status",
+      "updated_at"
+    ]
+  },
+  "SocialSignInAttempt (modules/social_sign_in/models/social-sign-in-attempt.ts)": {
+    "file": "modules/social_sign_in/models/social-sign-in-attempt.ts",
+    "fields": [
+      "browser_hash",
+      "client_id",
+      "code_hash",
+      "code_verifier",
+      "created_at",
+      "deleted_at",
+      "email",
+      "email_proven",
+      "expires_at",
+      "first_name",
+      "id",
+      "last_name",
+      "nonce",
+      "partner_id",
+      "platform_id",
+      "provider",
+      "return_to",
+      "return_url",
+      "state_hash",
+      "step",
+      "store_id",
+      "subject",
       "updated_at"
     ]
   },

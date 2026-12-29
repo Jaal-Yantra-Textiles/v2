@@ -36,7 +36,7 @@ const ReviewPaymentSubmissionPage = () => {
   const [notes, setNotes] = useState("")
 
   // Fetch submission to get partner_id
-  const { payment_submission: submission, approval_check } = usePaymentSubmission(id!) as any
+  const { payment_submission: submission, approval_check, pay_hold: payHold } = usePaymentSubmission(id!) as any
   // The check for the amount typed below; until one is typed, the claim's own.
   const [checked, setChecked] = useState<ApprovalCheck | null | undefined>()
   const [checking, setChecking] = useState(false)
@@ -143,6 +143,11 @@ const ReviewPaymentSubmissionPage = () => {
 
         {action === "approve" && (
           <>
+            {payHold ? (
+              <Text size="small" className="text-ui-fg-error">
+                {payHold}
+              </Text>
+            ) : null}
             {approvalCheck && (
               <ApprovalCheckPanel
                 check={approvalCheck}
@@ -262,7 +267,7 @@ const ReviewPaymentSubmissionPage = () => {
         <Button
           onClick={handleSubmit}
           isLoading={isPending || checking}
-          disabled={action === "approve" && !paidToId && paymentMethods.length > 0}
+          disabled={action === "approve" && (!!payHold || (!paidToId && paymentMethods.length > 0))}
           variant={action === "reject" ? "danger" : "primary"}
         >
           {action === "approve" ? "Approve & Create Payment" : "Reject"}

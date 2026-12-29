@@ -109,6 +109,8 @@ export async function listEstimateRequests(scope: any, designId: string, produce
       response_id: r.id,
       maker: { id: r.partner_id, name: names.get(r.partner_id) ?? null },
       state: estimateState(r, now),
+      /** Why the maker turned the job down after it was given to them. */
+      turned_down_reason: r.accepted_at ? null : ((r.metadata?.declined_reason ?? null) as string | null),
       verdict: r.verdict ?? null,
       quantity: r.quantity ?? null,
       unit: r.unit ?? null,

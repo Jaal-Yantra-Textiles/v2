@@ -45,6 +45,7 @@ import { OrderCustomerSection } from "./components/order-customer-section"
 import { OrderFulfillmentSection } from "./components/order-fulfillment-section"
 import { OrderGeneralSection } from "./components/order-general-section"
 import { OrderMakerShippingSection } from "./components/order-maker-shipping-section"
+import { OrderPaymentLinkAlert } from "./components/order-payment-link-alert"
 import { OrderPaymentSection } from "./components/order-payment-section"
 import { OrderSummarySection } from "./components/order-summary-section"
 import { WorkOrderStatusSection } from "./components/work-order-status-section"
@@ -193,6 +194,7 @@ export const OrderDetail = () => {
       <TwoColumnPage.Main>
         {!isWorkOrder && (
           <>
+            <OrderPaymentLinkAlert order={order} />
             <OrderActiveEditSection order={order} />
             <ActiveOrderClaimSection orderPreview={orderPreview!} />
             <ActiveOrderExchangeSection orderPreview={orderPreview!} />

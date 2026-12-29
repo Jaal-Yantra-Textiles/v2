@@ -46,7 +46,7 @@ import { linkDesignPartnerWorkflow } from "../workflows/designs/partner/link-des
 import { payPurchaseBillWorkflow } from "../workflows/inventory_orders/purchase-bill"
 import { producerReceiveGoodsWorkflow } from "../workflows/production-runs/producer-receive-goods"
 import { cancelProductionRunCascade } from "../workflows/production-runs/lib/cancel-production-run-cascade"
-import { planSendToWrite, runSendToTarget } from "../workflows/production-runs/lib/run-send-to"
+import { sendToSetBy } from "../workflows/production-runs/lib/run-send-to"
 import { creditCancelledEstimateRun } from "./estimate-run-cancel-credit"
 import {
   houseChargeRef,
@@ -63,6 +63,7 @@ import { PLAN_FEATURE_PRODUCER, partnerHasPlanFeature } from "./partner-plan-fea
 import { waiveNextBillStep } from "./payments/waive-bill-step"
 import { listEstimateRequests } from "./producer-estimate-requests"
 import { partnerOwnLocationIds, retrieveRunForProducer } from "./producer-run-access"
+import { setProducerSendTo } from "./producer-send-to"
 import {
   createPartnerTemplate,
   deletePartnerTemplate,
@@ -478,6 +479,7 @@ const sendToView = (run: any, locations: string[]) => ({
   production_run_id: run.id as string,
   send_to_kind: (run.send_to_kind ?? null) as string | null,
   send_to_location_id: (run.send_to_location_id ?? null) as string | null,
+  set_by: sendToSetBy(run, locations),
   your_location_ids: locations,
 })
 
@@ -486,24 +488,11 @@ export async function linkGetSendTo(container: any, caller: LinkCaller, runId: s
   return sendToView(run, await partnerOwnLocationIds(container, caller.partner_id))
 }
 
-/** Same rules as `POST /partners/production-runs/:id/send-to`: only to one of the caller's own warehouses. */
+/** Same rules as `POST /partners/production-runs/:id/send-to`: the caller's own warehouses, and never over a place JYT set. */
 export async function linkSetSendTo(container: any, caller: LinkCaller, runId: string, locationId: string | null) {
   const run = await retrieveRunForProducer(container, runId, caller.partner_id)
-  if (run.status === "cancelled") throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "This job is cancelled.")
-  if (run.send_to_kind === "customer") {
-    throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "JYT set these pieces to go to a customer. Ask JYT to change it.")
-  }
-  const mine = await partnerOwnLocationIds(container, caller.partner_id)
-  if (locationId && !mine.includes(locationId)) {
-    throw new MedusaError(MedusaError.Types.INVALID_DATA, "Choose one of your own warehouses.")
-  }
-  const columns = planSendToWrite(locationId ? { kind: "location", location_id: locationId } : { kind: null }, run)
-  const changed = JSON.stringify(runSendToTarget(run)) !== JSON.stringify(runSendToTarget(columns))
-  if (changed) {
-    const runs: any = container.resolve(PRODUCTION_RUNS_MODULE)
-    await runs.updateProductionRuns({ id: run.id, ...columns })
-  }
-  return { ...sendToView({ ...run, ...columns }, mine), changed }
+  const set = await setProducerSendTo(container, run, caller.partner_id, locationId)
+  return { ...sendToView(set.run, set.mine.map((l) => l.id)), changed: set.changed }
 }
 
 export async function linkRunTransfers(container: any, caller: LinkCaller, runId: string) {

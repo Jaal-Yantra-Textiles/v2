@@ -330,6 +330,13 @@ const Fulfillment = ({
     !fulfillment.shipped_at &&
     !fulfillment.delivered_at
 
+  // India Post on a shopper's order: JYT's team books it by hand, so there is no
+  // courier to pick until the article number arrives.
+  const beingBooked =
+    (fulfillment as any).data?.booked_by === "jyt_team" &&
+    !hasWaybill &&
+    !fulfillment.canceled_at
+
   // #1195: `requires_shipping` is NOT a reliable gate. It is derived from
   // `hasShippingProfile || someInventoryRequiresShipping`
   // (core-flows prepare-line-item-data.js:23-29) and copied onto the
@@ -345,6 +352,7 @@ const Fulfillment = ({
   // reachable in the no-waybill case the removed inline carrier actions used
   // to cover.
   const showShippingButton =
+    !beingBooked &&
     !fulfillment.canceled_at &&
     !fulfillment.shipped_at &&
     !fulfillment.delivered_at &&
@@ -445,7 +453,7 @@ const Fulfillment = ({
     })
 
     if (res) {
-      await mutateAsync(undefined, {
+      await mutateAsync({}, {
         onSuccess: () => {
           toast.success(t("orders.fulfillment.toast.canceled"))
         },
@@ -490,6 +498,13 @@ const Fulfillment = ({
             <Tooltip content="DTDC was asked to collect when the label was booked. Keep the parcel packed with the label on; they try up to 3 times.">
               <StatusBadge color="blue" className="text-nowrap">
                 DTDC is coming to collect
+              </StatusBadge>
+            </Tooltip>
+          )}
+          {beingBooked && (
+            <Tooltip content={t("partner.workOrders.indiaPost.beingBookedNote")}>
+              <StatusBadge color="orange" className="text-nowrap">
+                {t("partner.workOrders.indiaPost.beingBooked")}
               </StatusBadge>
             </Tooltip>
           )}

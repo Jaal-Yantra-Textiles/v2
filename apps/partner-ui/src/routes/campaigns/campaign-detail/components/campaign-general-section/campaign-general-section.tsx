@@ -6,14 +6,13 @@ import {
   Heading,
   StatusBadge,
   Text,
-  toast,
-  usePrompt,
 } from "@medusajs/ui"
+import { useState } from "react"
 import { useTranslation } from "react-i18next"
 import { useNavigate } from "react-router-dom"
 import { ActionMenu } from "../../../../../components/common/action-menu"
-import { useDeleteCampaign } from "../../../../../hooks/api/campaigns"
 import { currencies } from "../../../../../lib/data/currencies"
+import { DeleteCampaignPrompt } from "../../../common/components/delete-campaign-prompt"
 import {
   campaignStatus,
   statusColor,
@@ -27,39 +26,8 @@ export const CampaignGeneralSection = ({
   campaign,
 }: CampaignGeneralSectionProps) => {
   const { t } = useTranslation()
-  const prompt = usePrompt()
   const navigate = useNavigate()
-  const { mutateAsync } = useDeleteCampaign(campaign.id)
-
-  const handleDelete = async () => {
-    const res = await prompt({
-      title: t("campaigns.delete.title"),
-      description: t("campaigns.delete.description", {
-        name: campaign.name,
-      }),
-      confirmText: t("actions.delete"),
-      cancelText: t("actions.cancel"),
-    })
-
-    if (!res) {
-      return
-    }
-
-    await mutateAsync(undefined, {
-      onSuccess: () => {
-        toast.success(
-          t("campaigns.delete.successToast", {
-            name: campaign.name,
-          })
-        )
-
-        navigate("/campaigns", { replace: true })
-      },
-      onError: (error) => {
-        toast.error(error.message)
-      },
-    })
-  }
+  const [isDeleting, setIsDeleting] = useState(false)
 
   const status = campaignStatus(campaign)
 
@@ -89,11 +57,17 @@ export const CampaignGeneralSection = ({
                   {
                     icon: <Trash />,
                     label: t("actions.delete"),
-                    onClick: handleDelete,
+                    onClick: () => setIsDeleting(true),
                   },
                 ],
               },
             ]}
+          />
+          <DeleteCampaignPrompt
+            campaign={campaign}
+            open={isDeleting}
+            onOpenChange={setIsDeleting}
+            onDeleted={() => navigate("/campaigns", { replace: true })}
           />
         </div>
       </div>

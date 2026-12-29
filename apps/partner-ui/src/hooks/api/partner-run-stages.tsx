@@ -33,7 +33,7 @@ export type StageTransfer = {
   shipped_at: string | null
   received_at: string | null
   notes: string | null
-  carrier_state: "not_booked" | "booked" | "unresolved"
+  carrier_state: "not_booked" | "waiting_confirm" | "booked" | "unresolved"
   shipment: StageShipment | null
 }
 

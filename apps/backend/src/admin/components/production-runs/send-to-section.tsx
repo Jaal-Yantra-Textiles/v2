@@ -92,6 +92,13 @@ export const SendToSection = ({
               .join(", ") || "No address on file"}
             {sendTo.phone ? ` · ${sendTo.phone}` : ""}
           </Text>
+          {data.send_to_set_by ? (
+            <Text size="small" className="text-ui-fg-subtle">
+              {data.send_to_set_by === "jyt"
+                ? "Set by JYT. The producer cannot change it."
+                : "Set by the producer."}
+            </Text>
+          ) : null}
           {sendTo.kind === "customer" && data.send_to_order_id && (
             <Text size="small" className="text-ui-fg-subtle">
               Shipping address of order {data.send_to_order_id}. The partner sees the name,

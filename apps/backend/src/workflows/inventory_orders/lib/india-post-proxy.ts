@@ -6,20 +6,23 @@ import type { ShipmentAddress } from "../../../modules/shipping-providers/provid
  * browser from Mumbai: it creates a domestic booking, adds it to the cart and
  * returns the article number (our AWB) and the booking reference.
  *
- * It does NOT pay. Every booking it makes is UNPAID until someone pays the
- * reference in the portal (Pending booking references → ref → Pay Now).
+ * It does NOT pay, and nothing it does is final: it fills the booking, leaves
+ * it in JYT's India Post cart and emails the founder the cart reference. A
+ * person finishes it on India Post's site. It refuses, before the cart, a
+ * booking that costs more than `maxTotal`.
  *
- * Async: `startIndiaPostBooking` queues a job, `getIndiaPostJob` reads it.
+ * Async: `startIndiaPostBooking` queues a job, `getIndiaPostJob` reads it. A
+ * run takes about 3.5 minutes and runs go one at a time, so a job may also
+ * wait behind others.
  *
- * Every call allocates a real article number, and the portal blocks an IP after
- * bursts. So: one attempt per request, never an automatic retry, and an
- * ambiguous outcome (timeout, cut connection) is reported as "unknown" so a
- * person checks the portal's pending list before booking again.
+ * Every run touches JYT's real account. So: one attempt per parcel, never an
+ * automatic retry, and an ambiguous outcome (timeout, cut connection) is
+ * reported as "unknown" so a person checks the cart first.
  */
 
 export type IndiaPostProxyConfig = { url: string; apiKey: string }
 
-/** Emitted when an India Post request should go to the booking bot. */
+/** Emitted when a saved India Post booking should go to the booker. */
 export const INDIA_POST_AUTO_BOOK_EVENT = "inventory_shipment.india_post_auto_book"
 
 /** Both env vars set → the bot books India Post requests; otherwise staff do. */
@@ -50,13 +53,11 @@ export type IndiaPostBookingRequest = {
     breadth: number
     height: number
     shape: "Box Type"
-    service: "Speed Post Parcel"
   }>
-  handover: { mode: "PO Drop off"; pincode: number }
+  handover: { mode: "Doorstep Pickup"; pincode: number; pickupDate: string }
+  /** The most this booking may cost, in rupees. The bot stops above it. */
+  maxTotal: number
 }
-
-export const INDIA_POST_DEFAULT_WEIGHT_GRAMS = 500
-const DEFAULT_DIMS = { length: 30, breadth: 20, height: 10 }
 
 /** Why an address cannot go to the portal, or null when it can. */
 export function indiaPostAddressProblem(a: Partial<ShipmentAddress> | undefined, who: string): string | null {
@@ -96,46 +97,42 @@ const toPortalAddress = (a: ShipmentAddress): IndiaPostAddress => ({
 })
 
 /**
- * The bot's request body: Speed Post Parcel, box, dropped at the sender's post
- * office. City and state are not sent; the portal derives them from the pincode
- * and fails loudly on a wrong one.
+ * The bot's request body: one box on JYT's contract parcel service. City and
+ * state are not sent; the portal derives them from the pincode and fails
+ * loudly on a wrong one. Weight and box are never guessed.
  */
 export function buildIndiaPostBookingRequest(input: {
   from: ShipmentAddress
   to: ShipmentAddress
-  weightGrams?: number | null
-  dimensionsCm?: Record<string, number | undefined | null> | null
+  weightGrams: number
+  box: { length: number; breadth: number; height: number }
+  pickupDate: string
+  maxTotal: number
 }): IndiaPostBookingRequest {
-  const d = input.dimensionsCm || {}
-  const dim = (v: unknown, fallback: number) => {
-    const n = Number(v)
-    return Number.isFinite(n) && n > 0 ? Math.round(n) : fallback
-  }
   const sender = toPortalAddress(input.from)
   return {
     sender,
     recipient: toPortalAddress(input.to),
     articles: [
       {
-        weightGrams: dim(input.weightGrams, INDIA_POST_DEFAULT_WEIGHT_GRAMS),
-        length: dim(d.length, DEFAULT_DIMS.length),
-        breadth: dim(d.breadth ?? d.width, DEFAULT_DIMS.breadth),
-        height: dim(d.height, DEFAULT_DIMS.height),
+        weightGrams: Math.ceil(input.weightGrams),
+        length: Math.ceil(input.box.length),
+        breadth: Math.ceil(input.box.breadth),
+        height: Math.ceil(input.box.height),
         shape: "Box Type",
-        service: "Speed Post Parcel",
       },
     ],
-    handover: { mode: "PO Drop off", pincode: sender.pincode },
+    handover: { mode: "Doorstep Pickup", pincode: sender.pincode, pickupDate: input.pickupDate },
+    maxTotal: input.maxTotal,
   }
 }
 
 export type IndiaPostBooking = {
   articleNumber: string
   bookingRef: string | null
-  service: string | null
+  /** Rupees, or null when the bot did not report a price. */
+  total: number | null
   chargedWeight: string | null
-  jobId: string | null
-  runId: string | null
 }
 
 /**
@@ -155,31 +152,29 @@ export class IndiaPostProxyError extends Error {
   }
 }
 
-/** Did the job get as far as putting a booking in the cart? */
+/** Was "add to cart" ever pressed? A press we only saw start may have worked. */
 const reachedCart = (activities: any[] | undefined): boolean =>
-  (activities || []).some((a) => /addToCart/i.test(String(a?.activity || "")) && a?.status !== "start")
+  (activities || []).some((a) => /addToCart/i.test(String(a?.activity || "")))
 
 /** Read the bot's job JSON into a booking, or throw IndiaPostProxyError. */
 export function parseIndiaPostJob(job: any): IndiaPostBooking {
   const jobId = job?.id ? String(job.id) : null
   if (job?.status === "done") {
-    const ref = (job?.result?.refs || [])[0] || null
-    const articleNumber = ref?.articleNumber || job?.result?.cart?.barcode || null
+    // Only these fields are read. `result.after` is a large screenshot of the
+    // account and must never be stored.
+    const result = job.result || {}
+    const ref = (result.refs || [])[0] || null
+    const articleNumber = ref?.articleNumber || result.article?.barcode || null
     if (!articleNumber) {
-      // Done, but no article number in the result: something WAS booked.
-      throw new IndiaPostProxyError(
-        "The bot finished but returned no article number",
-        "unknown",
-        jobId
-      )
+      // Done, but no article number in the result: something IS in the cart.
+      throw new IndiaPostProxyError("The bot finished but returned no article number", "unknown", jobId)
     }
+    const total = Number(result.total ?? result.article?.total)
     return {
       articleNumber: String(articleNumber),
-      bookingRef: ref?.bookingRef ? String(ref.bookingRef) : job?.result?.cart?.bookingRef ?? null,
-      service: ref?.service ?? null,
-      chargedWeight: ref?.chargedWeight != null ? String(ref.chargedWeight) : null,
-      jobId,
-      runId: job?.runId ? String(job.runId) : null,
+      bookingRef: ref?.bookingRef ? String(ref.bookingRef) : null,
+      total: Number.isFinite(total) && total > 0 ? total : null,
+      chargedWeight: result.article?.chargedWeight != null ? String(result.article.chargedWeight) : null,
     }
   }
   const reason = String(job?.error || `bot job ended '${job?.status ?? "unknown"}'`).slice(0, 500)
@@ -191,7 +186,7 @@ export type IndiaPostJobTicket = { jobId: string; runId: string | null }
 /**
  * Queue a booking and return straight away (`202 { jobId, runId }`). The
  * result is read later with `getIndiaPostJob`. Nothing here waits on the
- * portal, so no request of ours is held open for the ~75 s booking.
+ * portal, so no request of ours is held open while the bot works.
  */
 export async function startIndiaPostBooking(
   config: IndiaPostProxyConfig,
@@ -227,8 +222,7 @@ export async function startIndiaPostBooking(
 }
 
 /**
- * The bot's job, or null when the bot no longer knows it (its jobs live in
- * memory, so a restart loses them). Throws only when the bot cannot be asked.
+ * The bot's job, or null when the bot does not know it. Throws only when the bot cannot be asked.
  */
 export async function getIndiaPostJob(
   config: IndiaPostProxyConfig,

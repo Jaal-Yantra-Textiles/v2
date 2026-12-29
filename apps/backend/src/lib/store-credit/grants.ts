@@ -9,6 +9,7 @@ import { STORE_CREDIT_GRANT_MODULE } from "../../modules/store_credit_grant"
 import { registerEmailTemplateHelpers } from "../../workflows/email/steps/fetch-email-template"
 import { sendNotificationEmailWorkflow } from "../../workflows/email/workflows/send-notification-email"
 import { BOT_SUPPRESSED_SEND_ID } from "../bot-recipients"
+import { provenSocialEmail } from "../social-sign-in/identity"
 import { platformFallbackOrigin } from "../carts/resolve-cart-link"
 import {
   PARTNER_GIVES_PER_DAY,
@@ -639,7 +640,11 @@ export async function voidStoreCredit(
 
 // ───────────────────────────── the signed-in customer ─────────────────────────────
 
-/** The address this sign-in PROVED by an emailed code, or null. A typed address never counts. */
+/**
+ * The address this sign-in PROVED, or null: by an emailed code, or by Google
+ * or Facebook under the rules in lib/social-sign-in/flow.ts (Google vouching
+ * for its own address, else an emailed code first). A typed address never counts.
+ */
 export async function verifiedEmailOf(
   container: any,
   authIdentityId: string | null | undefined,
@@ -655,7 +660,7 @@ export async function verifiedEmailOf(
   const otp = (identity?.provider_identities ?? []).find(
     (p: any) => p.provider === EMAIL_OTP_AUTH_PROVIDER && p.provider_metadata?.verified_at
   )
-  return otp?.entity_id ? normaliseEmail(otp.entity_id) : null
+  return otp?.entity_id ? normaliseEmail(otp.entity_id) : provenSocialEmail(identity, customerId)
 }
 
 export type CreditOwner = { customerId: string; authIdentityId?: string | null }
@@ -686,7 +691,12 @@ export async function provenEmailsOfCustomer(container: any, customerId: string 
     }
     if (owner === customerId) return [email]
   }
-  return []
+  // Or by a Google sign-in for that same address.
+  const social: any[] = await auth.listAuthIdentities(
+    { app_metadata: { customer_id: customerId } },
+    { relations: ["provider_identities"], take: 50 }
+  )
+  return (social || []).some((i) => provenSocialEmail(i, customerId) === email) ? [email] : []
 }
 
 /**

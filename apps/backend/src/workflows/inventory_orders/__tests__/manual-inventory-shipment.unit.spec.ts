@@ -45,6 +45,9 @@ const makeContainer = (order: any) => {
       updateInventoryOrders: async (o: any) => orderUpdates.push(o),
     },
     [Modules.EVENT_BUS]: { emit: async (e: any) => events.push(e) },
+    [Modules.LOCKING]: { execute: async (_: string, fn: () => unknown) => fn() },
+    // No India Post booking on any of these parcels.
+    [ContainerRegistrationKeys.PG_CONNECTION]: { raw: async () => ({ rows: [] }) },
     [ContainerRegistrationKeys.LOGGER]: { warn: () => undefined, info: () => undefined },
   }
   return { container: { resolve: (k: string) => services[k] } as any, created, updated, orderUpdates, activities, events }

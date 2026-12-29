@@ -49,7 +49,7 @@ describe("the menu each partner gets", () => {
       "products [categories, collections, productTypes, madeByYou]",
       "stockAndBuying [stock, buyHandwoven, findDropshipMakers]",
       "orders [quotesAndRequests]",
-      "customers [coupons, storeCredit]",
+      "customers [coupons, campaigns.domain, storeCredit]",
       "webStore [content, theme, analytics]",
     ])
   })
@@ -84,7 +84,7 @@ describe("the menu each partner gets", () => {
     expect(read(menu("designer", STORE, shown)).slice(5)).toEqual([
       "products [categories, collections, productTypes]",
       "stockAndBuying [stock, buyHandwoven, findDropshipMakers]",
-      "customers [coupons, storeCredit]",
+      "customers [coupons, campaigns.domain, storeCredit]",
       "webStore [content, theme, analytics]",
     ])
   })
@@ -114,6 +114,7 @@ describe("the menu each partner gets", () => {
         "/products/made-by-you",
         "/customers",
         "/promotions",
+        "/campaigns",
         "/store-credits",
       ]) {
         expect(ids).toContain(id)
@@ -140,6 +141,12 @@ describe("choices saved before the menu was regrouped", () => {
     expect(text).not.toContain(label)
   })
 
+  it("someone who hid Coupons does not get Campaigns instead; their own choice wins", () => {
+    const hid = { "/promotions": { hidden: true } }
+    expect(read(menu("seller", STORE, hid)).join(" ")).not.toContain("campaigns")
+    expect(read(menu("seller", STORE, { ...hid, "/campaigns": { hidden: false } })).join(" ")).toContain("campaigns")
+  })
+
   it("hidden stock and buying items stay hidden", () => {
     const saved = { "/orders/purchases": { hidden: true }, "/products/dropship-makers": { hidden: true } }
     const rows = read(menu("seller", STORE, saved))
@@ -161,7 +168,7 @@ describe("choices saved before the menu was regrouped", () => {
     const rows = menu("seller", STORE, oldSave(["/customers"], SELLER_ROWS))
     const group = rows.find((r) => menuId(r) === CUSTOMERS_GROUP_ID)
     expect(group).toMatchObject({ to: "/promotions" })
-    expect(group?.items?.map((i) => i.to)).toEqual(["/promotions", "/store-credits"])
+    expect(group?.items?.map((i) => i.to)).toEqual(["/promotions", "/campaigns", "/store-credits"])
   })
 
   it("keeps the saved order, new groups beside the row they came from", () => {
@@ -178,7 +185,7 @@ describe("choices saved before the menu was regrouped", () => {
     const saved = { "/products": { hidden: false }, "/customers": { hidden: false }, "/content": { hidden: false } }
     const rows = read(menu("designer", STORE, saved))
     expect(rows).toContain("stockAndBuying [stock, buyHandwoven, findDropshipMakers]")
-    expect(rows).toContain("customers [coupons, storeCredit]")
+    expect(rows).toContain("customers [coupons, campaigns.domain, storeCredit]")
   })
 
   it("a choice made on the new menu wins over anything carried over", () => {
@@ -221,6 +228,7 @@ describe("groups", () => {
     expect(customizeChildren(customers)).toEqual([
       { id: "/customers", label: "allCustomers" },
       { id: "/promotions", label: "coupons" },
+      { id: "/campaigns", label: "campaigns.domain" },
       { id: "/store-credits", label: "storeCredit" },
     ])
   })

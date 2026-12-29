@@ -883,6 +883,31 @@ export function getPartnerRouteMap(): RouteObject[] {
                         import("../../routes/orders/order-create-return"),
                     },
                     {
+                      path: "returns/:return_id/receive",
+                      lazy: () =>
+                        import("../../routes/orders/order-receive-return"),
+                    },
+                    {
+                      path: "claims",
+                      lazy: () =>
+                        import("../../routes/orders/order-create-claim"),
+                    },
+                    {
+                      path: "exchanges",
+                      lazy: () =>
+                        import("../../routes/orders/order-create-exchange"),
+                    },
+                    {
+                      path: "allocate-items",
+                      lazy: () =>
+                        import("../../routes/orders/order-allocate-items"),
+                    },
+                    {
+                      path: "edits",
+                      lazy: () =>
+                        import("../../routes/orders/order-create-edit"),
+                    },
+                    {
                       path: "refund",
                       lazy: () =>
                         import("../../routes/orders/order-create-refund"),
@@ -1040,7 +1065,7 @@ export function getPartnerRouteMap(): RouteObject[] {
               ],
             },
             // Coupons — the partner's own, limited by the server to their own
-            // store. Campaigns are not open to partners, so no add-to-campaign.
+            // store — and the campaigns that give several of them one budget.
             {
               path: "/promotions",
               errorElement: <ErrorBoundary />,
@@ -1083,9 +1108,76 @@ export function getPartnerRouteMap(): RouteObject[] {
                         ),
                     },
                     {
+                      path: "add-to-campaign",
+                      lazy: () =>
+                        import(
+                          "../../routes/promotions/promotion-add-campaign"
+                        ),
+                    },
+                    {
                       path: ":ruleType/edit",
                       lazy: () =>
                         import("../../routes/promotions/common/edit-rules"),
+                    },
+                  ],
+                },
+              ],
+            },
+            {
+              path: "/campaigns",
+              errorElement: <ErrorBoundary />,
+              handle: {
+                breadcrumb: () => "Campaigns",
+              },
+              children: [
+                {
+                  path: "",
+                  lazy: () => import("../../routes/campaigns/campaign-list"),
+                  children: [],
+                },
+                {
+                  path: "create",
+                  lazy: () => import("../../routes/campaigns/campaign-create"),
+                },
+                {
+                  path: ":id",
+                  lazy: async () => {
+                    const { Component, Breadcrumb, loader } = await import(
+                      "../../routes/campaigns/campaign-detail"
+                    )
+
+                    return {
+                      Component,
+                      loader,
+                      handle: {
+                        breadcrumb: (
+                          match: UIMatch<HttpTypes.AdminCampaignResponse>
+                        ) => <Breadcrumb {...match} />,
+                      },
+                    }
+                  },
+                  children: [
+                    {
+                      path: "edit",
+                      lazy: () =>
+                        import("../../routes/campaigns/campaign-edit"),
+                    },
+                    {
+                      path: "configuration",
+                      lazy: () =>
+                        import("../../routes/campaigns/campaign-configuration"),
+                    },
+                    {
+                      path: "edit-budget",
+                      lazy: () =>
+                        import("../../routes/campaigns/campaign-budget-edit"),
+                    },
+                    {
+                      path: "add-promotions",
+                      lazy: () =>
+                        import(
+                          "../../routes/campaigns/add-campaign-promotions"
+                        ),
                     },
                   ],
                 },
@@ -1508,6 +1600,12 @@ export function getPartnerRouteMap(): RouteObject[] {
                 {
                   path: "dedicated",
                   lazy: () => import("../../routes/settings/dedicated"),
+                  children: [
+                    {
+                      path: "delivery-address",
+                      lazy: () => import("../../routes/settings/dedicated/delivery-address"),
+                    },
+                  ],
                 },
                 {
                   path: "security",

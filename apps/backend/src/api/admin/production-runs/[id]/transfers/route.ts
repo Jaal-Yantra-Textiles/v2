@@ -3,6 +3,8 @@ import { MedusaError } from "@medusajs/framework/utils"
 import { z } from "@medusajs/framework/zod"
 
 import { FULLFILLED_ORDERS_MODULE } from "../../../../../modules/fullfilled_orders"
+import { staffCourierBooking } from "../../../../../lib/courier-booking/rules"
+import { courierBookingsOf } from "../../../../../lib/courier-booking/store"
 import { listRunTransfersWithCarrier } from "../../../../../modules/fullfilled_orders/lib/transfer-carrier"
 import { PRODUCTION_RUNS_MODULE } from "../../../../../modules/production_runs"
 import { createProductionRunTransfer } from "../../../../../workflows/production-runs/create-production-run-transfer"
@@ -46,6 +48,8 @@ const CreateTransferSchema = z.object({
   // #2949: who pays the freight (shared with the partner route).
   ...transferFreightFields,
   notes: z.string().optional(),
+  /** India Post only: the day the postman comes. Omitted: the first possible. */
+  pickup_date: z.string().optional(),
   /**
    * Re-book a hop the carrier cancelled, keeping the original row (#891
    * follow-up). Both transfers survive and link to each other; the named one
@@ -97,6 +101,7 @@ export const POST = async (
     freightMode: body.freight_mode,
     billingAddress: body.billing_address as any,
     notes: body.notes,
+    pickupDate: body.pickup_date,
     replacesTransferId: body.replaces_transfer_id,
     actingEmail: (req as any).auth_context?.app_metadata?.user_email,
   })
@@ -116,5 +121,12 @@ export const GET = async (
    */
   const transfers = await listRunTransfersWithCarrier(service, req.params.id)
 
-  res.status(200).json({ goods_transfers: transfers })
+  const bookings = await courierBookingsOf(req.scope, transfers.map((t) => t.shipment_id))
+
+  res.status(200).json({
+    goods_transfers: transfers.map((t) => ({
+      ...t,
+      courier_booking: staffCourierBooking(bookings.get(String(t.shipment_id))),
+    })),
+  })
 }

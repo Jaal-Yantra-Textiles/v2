@@ -166,7 +166,9 @@ jobs:
     # Sharding is what makes the gate runnable at all, not an optimisation.
     # Each shard gets its own runner and its own Postgres service container.
     # PRs run a single job — that path only executes the specs the PR changed.
-    timeout-minutes: 120
+    # A release-sized PR (64 specs plus the unit suite) takes 100 to 120 minutes on
+    # one runner; at 120 the job was cancelled on its last spec with nothing red.
+    timeout-minutes: 180
     # Newest wins on main pushes and PRs: a newer run cancels the older one's
     # test jobs. Nightly and manual runs get a group of their own (run id), so a
     # merge can never cancel a full run. `matrix.shard` is in the group so the

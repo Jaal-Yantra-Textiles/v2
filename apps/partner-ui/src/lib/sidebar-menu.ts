@@ -66,8 +66,12 @@ export const carryOverSidebar = <T extends Widgets>(widgets: T): T => {
   // Coupons and Store credit sit under Customers and now start hidden with it.
   // Someone who chose to see Customers before they had a choice of their own
   // keeps seeing them.
+  // Campaigns came after Coupons and are only of use with them: until it has a
+  // choice of its own, it is shown or hidden with Coupons.
+  const coupons = widgets["/promotions"]?.hidden
+  if (coupons !== undefined) out["/campaigns"] = { hidden: coupons, ...out["/campaigns"] }
   if (widgets["/customers"]?.hidden === false) {
-    for (const id of ["/promotions", "/store-credits"]) {
+    for (const id of ["/promotions", "/campaigns", "/store-credits"]) {
       out[id] = { hidden: false, ...out[id] }
     }
   }

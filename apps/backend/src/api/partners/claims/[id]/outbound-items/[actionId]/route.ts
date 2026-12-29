@@ -1,37 +1,4 @@
-import { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/http"
-import { updateClaimAddItemWorkflow, removeAddItemClaimActionWorkflow } from "@medusajs/medusa/core-flows"
-import { validatePartnerOrderEntityOwnership } from "../../../../helpers"
+import { claimSteps } from "../../../../lib/order-rma"
 
-export const POST = async (
-  req: AuthenticatedMedusaRequest,
-  res: MedusaResponse
-) => {
-  await validatePartnerOrderEntityOwnership(req.auth_context, "claim", req.params.id, req.scope)
-
-  const body = req.body as any
-  const { result } = await updateClaimAddItemWorkflow(req.scope).run({
-    input: {
-      claim_id: req.params.id,
-      action_id: req.params.actionId,
-      data: body,
-    },
-  })
-
-  res.json({ order_preview: result })
-}
-
-export const DELETE = async (
-  req: AuthenticatedMedusaRequest,
-  res: MedusaResponse
-) => {
-  await validatePartnerOrderEntityOwnership(req.auth_context, "claim", req.params.id, req.scope)
-
-  const { result } = await removeAddItemClaimActionWorkflow(req.scope).run({
-    input: {
-      claim_id: req.params.id,
-      action_id: req.params.actionId,
-    },
-  })
-
-  res.json({ order_preview: result })
-}
+export const POST = claimSteps.changeOutbound
+export const DELETE = claimSteps.removeOutbound

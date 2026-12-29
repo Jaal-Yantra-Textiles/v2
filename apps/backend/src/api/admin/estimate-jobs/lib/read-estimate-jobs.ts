@@ -19,6 +19,12 @@ import {
   makerPayoutHold,
   reworkCount,
 } from "../../../../modules/inventory_orders/lib/purchase-bill-job"
+import {
+  FAILURE_REPORT_HOLD,
+  FAILURE_REPORT_HOLD_MESSAGE,
+  isDecidedPayout,
+  openProducerReports,
+} from "../../../../workflows/payment_submissions/lib/failure-report-hold"
 import { runJobShare } from "../../../../lib/estimate-job-share"
 import { PAYMENT_SUBMISSIONS_MODULE } from "../../../../modules/payment_submissions"
 import { PRODUCTION_RUNS_MODULE } from "../../../../modules/production_runs"
@@ -70,6 +76,8 @@ async function shape(container: any, jobs: any[]) {
     }
   }
 
+  const reports = await openProducerReports(container, runIds)
+
   return jobs.map((j) => {
     const bill = j.bill ?? {}
     const payments = (bill.payments ?? []).filter(Boolean)
@@ -79,6 +87,9 @@ async function shape(container: any, jobs: any[]) {
     const open = payments.find((p: any) => p.status === "pending") ?? null
     const run = runs.get(j.production_run_id)
     const hold = makerPayoutHold(j, bill)
+    const decided = (payouts.get(j.production_run_id) ?? []).some((p) => isDecidedPayout(p.status))
+    // Named first: it is the one of the two the maker can end, by redoing the pieces.
+    const reportHold = !decided && hold !== "job_cancelled" && reports.has(j.production_run_id)
     return {
       id: j.id,
       state: estimateJobState(j),
@@ -131,7 +142,9 @@ async function shape(container: any, jobs: any[]) {
               : null,
           }
         : null,
-      payout_hold: hold ? { reason: hold, message: MAKER_PAYOUT_HOLD_MESSAGE[hold] } : null,
+      payout_hold: reportHold
+        ? { reason: FAILURE_REPORT_HOLD, message: FAILURE_REPORT_HOLD_MESSAGE }
+        : hold ? { reason: hold, message: MAKER_PAYOUT_HOLD_MESSAGE[hold] } : null,
       payouts: (run && payouts.get(run.id)) || [],
       created_at: j.created_at,
     }

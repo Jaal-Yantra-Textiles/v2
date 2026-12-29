@@ -107,6 +107,7 @@ import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/util
 import { PARTNER_MODULE } from "../../../../modules/partner"
 import { PRODUCTION_RUNS_MODULE } from "../../../../modules/production_runs"
 import type ProductionRunService from "../../../../modules/production_runs/service"
+import { declineReasonForProducer } from "../../../../lib/decline-run"
 import { readRunAllocation } from "../../../../lib/production-run-allocation"
 import { partnerVisibleRunTasks } from "../../../../lib/partner-visible-run-tasks"
 import { inRunStepOrder } from "../../../../lib/run-step-order"
@@ -184,6 +185,7 @@ async function producerEstimateJob(scope: any, service: ProductionRunService, ru
       swapped_in: swappedIn,
       waiting_for_accept: swappedIn && makerRun.status === "sent_to_partner" && !makerRun.accepted_at,
       declined: declinedSwap,
+      declined_reason: declinedSwap ? declineReasonForProducer(makerRun.cancelled_reason) : null,
       quantity,
       unit_rate: quantity > 0 ? Math.round((agreed / quantity) * 100) / 100 : null,
     },
