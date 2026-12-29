@@ -15,7 +15,7 @@ import { withOrderPayout } from "../../../../../lib/order-payout"
 
 /**
  * GET /admin/orders/:id/partner-fee
- * → { order_id, fee: PartnerFee | null, display: DescribedFee | null, payout: OrderPayout | null }
+ * → { order_id, fee: PartnerFee | null, display: DescribedFee | null, payout: OrderPayout | null, no_payout }
  */
 export const GET = async (req: MedusaRequest, res: MedusaResponse) => {
   const orderId = req.params.id
@@ -24,7 +24,7 @@ export const GET = async (req: MedusaRequest, res: MedusaResponse) => {
   const billing: any = req.scope.resolve(PARTNER_BILLING_MODULE)
   const fee = await billing.findFeeForOrder(orderId)
 
-  const { display, payout } = await withOrderPayout(req.scope, {
+  const { display, payout, no_payout } = await withOrderPayout(req.scope, {
     orderId,
     partnerId: fee?.partner_id,
     display: describeFee(fee),
@@ -35,5 +35,7 @@ export const GET = async (req: MedusaRequest, res: MedusaResponse) => {
     fee: fee || null,
     display,
     payout,
+    /** Why there is no payout: the order is not a sale on their own store, or it could not be worked out. */
+    no_payout,
   })
 }

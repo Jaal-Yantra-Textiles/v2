@@ -73,37 +73,53 @@ const CANCELLED: OrderPayout = {
 /**
  * The payout for an order and the fee display with `net_payout` set from it
  * (in the order's currency, for clients that only read that field).
- * `payout` is null when the order is not a sale on the partner's own store,
- * or could not be worked out: then no total is claimed at all.
+ * `payout` is null when the order is not a sale on the partner's own store
+ * (its sales channel is not theirs alone, see `sellerChannels`), or could not
+ * be worked out. Then no total is claimed at all, and `no_payout` says which.
  */
 export async function withOrderPayout(
   container: any,
   args: { orderId: string; partnerId: string | null | undefined; display: DescribedFee | null }
-): Promise<{ payout: OrderPayout | null; display: (Omit<DescribedFee, "net_payout"> & { net_payout: number | null }) | null }> {
+): Promise<{
+  payout: OrderPayout | null
+  no_payout: "not_store_sale" | "unavailable" | null
+  display: (Omit<DescribedFee, "net_payout"> & { net_payout: number | null }) | null
+}> {
   const { display } = args
-  if (!display || !args.partnerId) return { payout: null, display }
+  if (!display || !args.partnerId) return { payout: null, no_payout: null, display }
   try {
     const query: any = container.resolve("query")
-    const { data } = await query.graph({ entity: "order", fields: ["id", "status", "canceled_at"], filters: { id: args.orderId } })
+    const { data } = await query.graph({
+      entity: "order",
+      fields: ["id", "status", "canceled_at"],
+      filters: { id: args.orderId },
+    })
     const order = data?.[0]
     if (order?.status === "canceled" || order?.canceled_at) {
       // Cancelled after it was paid out: all of it is to come back.
       const paid = (await storeSaleClaimsByOrder(container, args.partnerId)).get(args.orderId) ?? 0
-      return { payout: { ...CANCELLED, paid, to_recover: paid }, display: { ...display, net_payout: 0 } }
+      return {
+        payout: { ...CANCELLED, paid, to_recover: paid },
+        no_payout: null,
+        display: { ...display, net_payout: 0 },
+      }
     }
     const [row] = await listStoreSaleSettlements(container, args.partnerId, {
       orderId: args.orderId,
       includePending: true,
       includePaid: true,
     })
-    if (!row) return { payout: null, display }
+    if (!row) return { payout: null, no_payout: "not_store_sale", display: { ...display, net_payout: null } }
     const payout = payoutOf(row)
     return {
       payout,
+      no_payout: null,
       display: { ...display, net_payout: row.fx_rate > 0 ? round2(payout.amount / row.fx_rate) : null },
     }
   } catch (e: any) {
-    container.resolve("logger")?.warn?.(`[order-payout] could not work out the payout of ${args.orderId}: ${e?.message ?? e}`)
-    return { payout: null, display: { ...display, net_payout: null } }
+    container
+      .resolve("logger")
+      ?.warn?.(`[order-payout] could not work out the payout of ${args.orderId}: ${e?.message ?? e}`)
+    return { payout: null, no_payout: "unavailable", display: { ...display, net_payout: null } }
   }
 }

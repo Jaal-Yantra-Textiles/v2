@@ -304,6 +304,73 @@ async function seedPartnerFeeForGateOrder(
 }
 
 /**
+ * A real sale on a partner's OWN store, for the "You receive" block.
+ *
+ * The gate order is not one: it sits in the demo sales channel, which the demo
+ * store uses too, so it is nobody's store sale and JYT pays nothing out for it.
+ * This one has a channel only its partner's store uses, and the split fee every
+ * store sale gets. INR, so no exchange rate is asked for.
+ *
+ * 1500 goods − 255 fee (2% + 15%) − 70 courier (120 paid, 50 charged) = 1175.
+ */
+async function seedStoreSaleWithPayout(container: any) {
+  const query = container.resolve(ContainerRegistrationKeys.QUERY)
+  const channel: any = await (container.resolve(Modules.SALES_CHANNEL) as any).createSalesChannels({
+    name: `E2E own store ${Date.now()}`,
+  })
+  const partner = await seedShipmentGatePartner(container, null, channel.id)
+  const { data: regions } = await query.graph({ entity: "region", fields: ["id"] })
+  const created: any = await (container.resolve(Modules.ORDER) as any).createOrders({
+    status: "pending",
+    region_id: regions[0].id,
+    currency_code: "inr",
+    sales_channel_id: channel.id,
+    email: "e2e-store-sale@jyt.test",
+    items: [{ title: "Handwoven Stole (payout)", quantity: 1, unit_price: 1500 }],
+    shipping_methods: [{ name: "Courier", amount: 50 }],
+    metadata: { source: "e2e-payout-summary" },
+  })
+  const order = Array.isArray(created) ? created[0] : created
+  await (container.resolve("partner_billing") as any).createPartnerFees([
+    {
+      partner_id: partner.partnerId,
+      order_id: order.id,
+      order_total: 1500,
+      currency_code: "inr",
+      fee_basis: "percentage",
+      fee_rate: 1700,
+      fee_amount: 255,
+      fee_type: "retail_split",
+      payment_gateway_bps: 200,
+      payment_gateway_amount: 30,
+      commission_bps: 1500,
+      commission_amount: 225,
+      status: "accrued",
+      accrued_at: new Date(),
+      shipping_amount: 120,
+      shipping_currency_code: "inr",
+      shipping_carrier: "shiprocket",
+      metadata: {
+        source: "e2e-payout-summary",
+        // Labelled after courier cost started to come off payouts.
+        shipping_charges: [
+          { fulfillment_id: "ful_e2e", amount: 120, currency_code: "INR", carrier: "shiprocket", awb: "E2E120", recorded_at: "2027-01-02T00:00:00.000Z" },
+        ],
+      },
+    },
+  ])
+  return {
+    orderId: order.id,
+    email: partner.email,
+    password: partner.password,
+    goods: 1500,
+    fee: 255,
+    shipping: 70,
+    net: 1175,
+  }
+}
+
+/**
  * #1112 — seed a design-LESS product that has been sold and fulfilled, so the
  * admin product-detail "Production Runs" section (in the Linked Designs widget)
  * can be eyeballed in CI. Fulfilling emits `order.fulfillment_created`, whose
@@ -1676,7 +1743,10 @@ export async function seedShippablePartnerOrder(container: any): Promise<{
  */
 export async function seedShipmentGatePartner(
   container: any,
-  orderId: string
+  /** Linked to the partner as a WORK order. None for a sale on their own store. */
+  orderId: string | null,
+  /** The store's own sales channel. Default: the demo one, which other stores use too. */
+  ownSalesChannelId?: string
 ): Promise<{ email: string; password: string; partnerId: string }> {
   const query = container.resolve(ContainerRegistrationKeys.QUERY)
   const authModule = container.resolve(Modules.AUTH)
@@ -1770,7 +1840,7 @@ export async function seedShipmentGatePartner(
     fields: ["id"],
   })
   const gateRegionId = gateRegions?.[0]?.id
-  const gateChannelId = gateChannels?.[0]?.id
+  const gateChannelId = ownSalesChannelId ?? gateChannels?.[0]?.id
   const gateLocationId = gateLocations?.[0]?.id
   if (!gateRegionId || !gateChannelId || !gateLocationId) {
     throw new Error(
@@ -1793,10 +1863,12 @@ export async function seedShipmentGatePartner(
     partner: { partner_id: partnerId },
     store: { store_id: storeId },
   })
-  await link.create({
-    partner: { partner_id: partnerId },
-    order: { order_id: orderId },
-  })
+  if (orderId) {
+    await link.create({
+      partner: { partner_id: partnerId },
+      order: { order_id: orderId },
+    })
+  }
 
   // Password returned explicitly rather than letting the spec reuse the admin
   // `password` field — they happen to be the same constant today, and a spec
@@ -3716,6 +3788,9 @@ export default async function e2eSeed({ container }: ExecArgs) {
     gate.currencyCode
   )
 
+  logger.info("E2E seed: creating a sale on a partner's own store (payout spec)...")
+  const storeSale = await seedStoreSaleWithPayout(container)
+
   logger.info("E2E seed: creating the #1556 payable production runs + partner...")
   const payableRuns = await seedPayableProductionRuns(container)
 
@@ -3815,6 +3890,7 @@ export default async function e2eSeed({ container }: ExecArgs) {
     // Expected payout arithmetic for partner-order-payout-summary.spec.ts.
     gateOrderCurrency: gate.currencyCode,
     gateFee,
+    storeSale,
     // #1228 manual-reassignment fixture — consumed by
     // production-run-reassign.spec.ts (admin, CI).
     parkedRunId: parkedRun.runId,
