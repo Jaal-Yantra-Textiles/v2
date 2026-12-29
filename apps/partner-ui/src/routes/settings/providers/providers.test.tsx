@@ -28,6 +28,15 @@ vi.mock("react-i18next", async (orig) => {
   return { ...(await orig<any>()), useTranslation: () => ({ t, i18n: { language: "en" } }) }
 })
 
+vi.mock("../../../components/modals", () => {
+  const Part = ({ children }: any) => <div>{children}</div>
+  const modal = Object.assign(Part, {
+    Header: Part, Title: Part, Description: Part, Body: Part, Footer: Part, Close: Part, Trigger: Part, Content: () => null,
+  })
+  return { RouteFocusModal: modal, StackedFocusModal: modal, useRouteModal: () => ({ handleSuccess: vi.fn() }) }
+})
+
+import { AssistantForm } from "./assistant/assistant-provider"
 import { SettingsProviders } from "./providers"
 
 const categories = (emailMode: "default" | "own", providerId: string | null = null) => [
@@ -140,5 +149,80 @@ describe("Settings → Providers → Shipping, own Delhivery (#343)", () => {
     expect(html).not.toContain("Use my Delhivery")
     // The token input never carries a saved value.
     expect(html).toMatch(/id="provider-delhivery-token"[^>]*value=""/)
+  })
+})
+
+describe("Settings → Providers → AI assistant", () => {
+  const assistant = (over: any = {}) => ({
+    model: "claude-haiku-5-5",
+    source: "standard",
+    period: { start: "2026-12-17T00:00:00.000Z", end: "2027-01-17T00:00:00.000Z" },
+    provided: { enabled: false, limit_usd: 45, limit_reached: false, questions: 0, cost_usd: 0 },
+    own: null,
+    ...over,
+  })
+  const own = {
+    provider: { id: "sp_ai", category: "ai", api_key_hint: "…cret", status: "active" },
+    problem: "Claude did not accept the key.",
+    questions: 4,
+    cost_usd: 0.02,
+  }
+  const page = (over?: any) => {
+    data.mockReturnValue({
+      providers: [],
+      categories: [{ category: "ai", mode: "default", provider: null, provider_id: null, can_own: true }],
+      ai_assistant: assistant(over),
+    })
+    return render()
+  }
+  const form = (over?: any) =>
+    renderToStaticMarkup(
+      <MemoryRouter>
+        <TooltipProvider>
+          <AssistantForm assistant={assistant(over) as any} />
+        </TooltipProvider>
+      </MemoryRouter>
+    )
+
+  it("says who answers", () => {
+    expect(page()).toContain("standard model")
+    expect(page({ source: "jyt", provided: { enabled: true, limit_usd: 45, limit_reached: false, questions: 3, cost_usd: 1 } })).toContain(
+      "Claude, provided by JYT"
+    )
+    expect(page({ provided: { enabled: true, limit_usd: 45, limit_reached: true, questions: 3, cost_usd: 45 } })).toContain(
+      "Claude limit reached this month"
+    )
+    const html = page({ source: "own", own })
+    expect(html).toContain("Claude · …cret")
+    expect(html).toContain("Claude did not accept the key.")
+  })
+
+  it("still opens on a server that does not send it yet", () => {
+    data.mockReturnValue({ providers: [], categories: [{ category: "ai", mode: "default", provider: null, provider_id: null, can_own: false }] })
+    expect(render()).toContain("coming soon")
+  })
+
+  it("form: JYT's usage and limit are shown, with nothing to change them", () => {
+    const html = form({ source: "jyt", provided: { enabled: true, limit_usd: 45, limit_reached: false, questions: 37, cost_usd: 1.2 } })
+    expect(html).toContain("$1.20 of $45.00")
+    expect(html).toContain("37 questions answered")
+    expect(html.match(/<input/g)).toHaveLength(1)
+    expect(html).not.toContain('role="switch"')
+  })
+
+  it("form: a partner without Claude sees no usage, only the key field, empty", () => {
+    const html = form()
+    expect(html).not.toContain("questions answered")
+    expect(html).toMatch(/id="provider-claude-key"[^>]*value=""/)
+    expect(html).toContain("Use my key")
+    expect(html).not.toContain("Remove my key")
+  })
+
+  it("form: an own key shows its hint and its problem", () => {
+    const html = form({ source: "own", own })
+    expect(html).toContain("Saved (…cret). Paste a new key to replace it.")
+    expect(html).toContain("Claude did not accept the key.")
+    expect(html).toContain("Remove my key")
+    expect(html).toContain("Replace key")
   })
 })

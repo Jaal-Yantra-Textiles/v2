@@ -11,6 +11,7 @@ import {
 } from "@medusajs/ui"
 import { FormEvent, useState } from "react"
 import { useTranslation } from "react-i18next"
+import { Link } from "react-router-dom"
 
 import { FormSkeleton, ListSkeleton } from "../../../components/common/skeleton"
 import { SingleColumnPage } from "../../../components/layout/pages"
@@ -19,6 +20,7 @@ import {
   usePartnerProviders,
   useSavePartnerProvider,
   useUpdatePartnerProvider,
+  type PartnerAiAssistant,
   type PartnerProvider,
   type PartnerProviderCategory,
 } from "../../../hooks/api/partner-providers"
@@ -82,6 +84,41 @@ const CategoryRow = ({
           {t("partner.providers.mode.default", "JYT default")}
         </Badge>
       )}
+    </div>
+  )
+}
+
+/** The assistant's row: who answers, and a way in. Its form opens on top. */
+const AssistantRow = ({ assistant }: { assistant: PartnerAiAssistant }) => {
+  const { t } = useTranslation()
+  const { source, own, provided } = assistant
+  const detail =
+    source === "own"
+      ? `Claude · ${own?.provider.api_key_hint ?? ""}`
+      : source === "jyt"
+        ? t("partner.providers.assistant.byJyt", "Claude, provided by JYT")
+        : provided.limit_reached
+          ? t("partner.providers.assistant.limitRow", "Claude limit reached this month")
+          : t("partner.providers.assistant.standard", "JYT's standard model")
+  return (
+    <div className="flex items-center justify-between gap-x-4 px-6 py-4" data-testid="provider-category-ai">
+      <div className="flex min-w-0 flex-col">
+        <Text size="small" weight="plus" className="text-ui-fg-base">
+          {t("partner.providers.assistant.heading", "AI assistant")}
+        </Text>
+        <Text size="small" className="text-ui-fg-subtle">{String(detail)}</Text>
+        {own?.problem ? <Text size="small" className="text-ui-fg-error">{own.problem}</Text> : null}
+      </div>
+      <div className="flex shrink-0 items-center gap-x-2">
+        <Button size="small" variant="transparent" asChild>
+          <Link to="assistant">{t("partner.providers.assistant.manage", "Manage")}</Link>
+        </Button>
+        {source === "own" ? (
+          <Badge color="green" size="2xsmall">{t("partner.providers.mode.own", "Your own")}</Badge>
+        ) : (
+          <Badge color="grey" size="2xsmall">{t("partner.providers.mode.default", "JYT default")}</Badge>
+        )}
+      </div>
     </div>
   )
 }
@@ -336,7 +373,7 @@ export const SettingsProviders = () => {
   const canOwnShipping = categories.some((c) => c.category === "shipping" && c.can_own)
 
   return (
-    <SingleColumnPage widgets={{ before: [], after: [] }} hasOutlet={false}>
+    <SingleColumnPage widgets={{ before: [], after: [] }} hasOutlet>
       <Container className="divide-y p-0">
         <div className="px-6 py-4">
           <Heading level="h2">{t("partner.providers.heading", "Providers")}</Heading>
@@ -350,13 +387,17 @@ export const SettingsProviders = () => {
         {isPending ? (
           <ListSkeleton rows={4} />
         ) : (
-          categories.map((row) => (
-            <CategoryRow
-              key={row.category}
-              row={row}
-              own={providers.find((p) => p.id === row.provider_id)}
-            />
-          ))
+          categories.map((row) =>
+            row.category === "ai" && data?.ai_assistant ? (
+              <AssistantRow key={row.category} assistant={data.ai_assistant} />
+            ) : (
+              <CategoryRow
+                key={row.category}
+                row={row}
+                own={providers.find((p) => p.id === row.provider_id)}
+              />
+            )
+          )
         )}
       </Container>
       <Container className="divide-y p-0">
