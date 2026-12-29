@@ -81,6 +81,9 @@ export const answer = async (p: Promise<any>): Promise<{ status: number; data: a
   }
 }
 
+/** 5% of the usual request (25 at the tier price, 4 of the other) is far over the limit. */
+export const FULL_DEPOSIT = 5000
+
 export function requestBody(shop: QuoteFixture, over: Record<string, any> = {}) {
   return {
     lines: [
@@ -113,6 +116,8 @@ export async function openShop(api: any, adminHeaders: any, shop: QuoteFixture) 
   )
 }
 
+let sends = 1
+
 export function buyer(api: any, getContainer: () => any, env: DepositEnv, shop: QuoteFixture) {
   const store = { headers: { "x-publishable-api-key": shop.publishableKey } }
   const service = (): any => getContainer().resolve(PARTNER_QUOTE_MODULE)
@@ -137,8 +142,21 @@ export function buyer(api: any, getContainer: () => any, env: DepositEnv, shop: 
     enquiryOf,
     collectionIdOf,
     sessionOf,
-    send: (over: Record<string, any> = {}) =>
-      answer(api.post("/store/b2b/buying-requests", requestBody(shop, over), store)),
+    /** What the page shows before sending. */
+    deposit: (over: Record<string, any> = {}) => {
+      const { lines, country_code } = requestBody(shop, over)
+      return answer(api.post("/store/b2b/buying-requests/deposit", { lines, country_code }, store))
+    },
+    /** As the page does it: ask for the deposit, then send with that amount. */
+    async send(over: Record<string, any> = {}) {
+      const shown = "shown_deposit" in over ? null : (await this.deposit(over)).data?.deposit?.amount
+      return answer(
+        api.post("/store/b2b/buying-requests", requestBody(shop, shown ? { shown_deposit: shown, ...over } : over), {
+          // A visitor of its own each time: the limit per address is not under test.
+          headers: { ...store.headers, "x-forwarded-for": `10.9.${sends >> 8}.${sends++ & 255}` },
+        })
+      )
+    },
     status: (token: string, headers = store) => answer(api.get(`/store/b2b/buying-requests/${token}`, headers)),
     /** Presses "Pay with PayU" on the hosted page and pays there. */
     async payuPays(collectionId: string, amount?: number) {

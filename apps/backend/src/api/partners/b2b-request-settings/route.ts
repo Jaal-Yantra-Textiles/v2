@@ -2,7 +2,7 @@ import type { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/frame
 import { MedusaError } from "@medusajs/framework/utils"
 
 import { listRequestSettings, saveRequestSetting } from "../../../lib/buying-requests/settings"
-import { depositRefundDays } from "../../../modules/partner-quote/lib/buying-request"
+import { depositRefundDays, depositRules } from "../../../modules/partner-quote/lib/buying-request"
 import { getPartnerFromAuthContext } from "../helpers"
 import type { PartnerB2bRequestSettingsType } from "./validators"
 
@@ -16,6 +16,7 @@ const partnerOf = async (req: AuthenticatedMedusaRequest) => {
 const answer = async (req: AuthenticatedMedusaRequest, partnerId: string) => ({
   stores: await listRequestSettings(req.scope, partnerId),
   refund_days: depositRefundDays(),
+  deposit_percent: depositRules().percent,
 })
 
 /** GET /partners/b2b-request-settings — "Receive B2B buying requests", per shop (#2984). */

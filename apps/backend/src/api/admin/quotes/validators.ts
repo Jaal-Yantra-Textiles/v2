@@ -24,6 +24,8 @@ import {
  */
 export const AdminMintQuoteReq = PartnerMintQuoteShape.extend({
   partner_id: z.string().min(1),
+  /** A buyer's request from this partner's shop (#2984) that this quote answers. */
+  enquiry_id: z.string().min(1).optional(),
 }).superRefine(dutyUndertakingRefinement)
 
 export type AdminMintQuoteReqType = z.infer<typeof AdminMintQuoteReq>

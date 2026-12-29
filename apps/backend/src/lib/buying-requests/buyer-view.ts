@@ -1,7 +1,8 @@
+import type { askForBuyer } from "../price-asks/buyer"
 import { depositPayUrl } from "./create"
 
 /** What the buyer's own page may show. Never staff notes, refund errors or ids of the payment. */
-export function buyerRequestView(deposit: any, enquiry: any) {
+export function buyerRequestView(deposit: any, enquiry: any, price_ask: ReturnType<typeof askForBuyer> | null) {
   const replaced = deposit.refund_reason === "replaced"
   const unpaid = deposit.status === "awaiting_payment"
   return {
@@ -28,7 +29,10 @@ export function buyerRequestView(deposit: any, enquiry: any) {
       // A refund that needs another try is still "on its way" for the buyer.
       status: deposit.status === "refund_failed" ? "refunding" : deposit.status,
       refund_due_at: deposit.refund_due_at ?? null,
+      // A quote is on offer: the date above is when it runs out.
+      quoted: deposit.quoted === true,
     },
+    price_ask,
     pay_url: unpaid && !replaced ? depositPayUrl(deposit.payment_collection_id) : null,
   }
 }

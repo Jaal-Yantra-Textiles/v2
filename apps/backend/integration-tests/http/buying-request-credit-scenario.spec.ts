@@ -1,6 +1,6 @@
 /**
  * The deposit comes off the order (#2984): the shop quotes, the buyer accepts
- * from the ordinary quote link, and pays 200 less. Then the ways that can go
+ * from the ordinary quote link, and pays that much less. Then the ways that can go
  * wrong: another currency, a cancelled order, an abandoned cart, the fee.
  */
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
@@ -9,7 +9,7 @@ import { completeCartWorkflow } from "@medusajs/medusa/core-flows"
 import { installStripeStub, stripeFake } from "../helpers/stripe-stub"
 import { depositPaidBeforeOrder, sweepEnquiryDeposits } from "../../src/lib/buying-requests/deposit"
 import { createAdminUser, getAuthHeaders } from "../helpers/create-admin-user"
-import { answer, buyer, depositEnv, openShop } from "../helpers/buying-request-world"
+import { FULL_DEPOSIT, answer, buyer, depositEnv, openShop } from "../helpers/buying-request-world"
 import { mintBody, setupQuoteFixture, type QuoteFixture } from "../helpers/setup-quote-fixture"
 import { getSharedTestEnv, setupSharedTestSuite } from "./shared-test-setup"
 
@@ -67,21 +67,21 @@ setupSharedTestSuite(() => {
       const { cartId, token, minted } = await quoteAndAccept(id)
       const cart = await cartOf(cartId)
       expect(cart.credit_lines).toHaveLength(1)
-      expect(Number(cart.credit_lines[0].amount)).toBe(200)
-      expect(Number(cart.credit_line_total)).toBe(200)
+      expect(Number(cart.credit_lines[0].amount)).toBe(FULL_DEPOSIT)
+      expect(Number(cart.credit_line_total)).toBe(FULL_DEPOSIT)
       expect(minted.quote.recipient_company).toBeTruthy()
 
-      // The same goods without a deposit cost 200 more.
+      // The same goods without a deposit cost that much more.
       const plain = await answer(api.post("/partners/quotes", mintBody(shop), { headers: shop.headers }))
       const other = await answer(api.post(`/store/b2b/quotes/${plain.data.token}/accept`, {}, asha.store))
       const full = Number((await cartOf(other.data.acceptance.cart_id)).total)
-      expect(Number(cart.total)).toBeCloseTo(full - 200, 2)
+      expect(Number(cart.total)).toBeCloseTo(full - FULL_DEPOSIT, 2)
 
       expect(await asha.depositOf(id)).toMatchObject({ status: "credited", credited_cart_id: cartId, credited_quote_id: minted.quote.id })
 
       // Pressing accept again does not take it off twice, and the job leaves it alone.
       await answer(api.post(`/store/b2b/quotes/${token}/accept`, {}, asha.store))
-      await sweepEnquiryDeposits(getContainer(), new Date(Date.now() + 30 * 24 * 60 * 60 * 1000))
+      await sweepEnquiryDeposits(getContainer(), new Date(Date.now() + 5 * 24 * 60 * 60 * 1000))
       expect((await cartOf(cartId)).credit_lines).toHaveLength(1)
       expect(env.state.refunds).toEqual([])
 
@@ -111,17 +111,17 @@ setupSharedTestSuite(() => {
       const collectionId = collection.data.payment_collection.id
       await api.post(`/store/payment-collections/${collectionId}/payment-sessions`, { provider_id: "pp_payu_payu" }, asha.store)
       const session = await asha.sessionOf(collectionId, "pp_payu_payu")
-      expect(Number(session.amount)).toBeLessThan(Number(cart.total) + 200)
+      expect(Number(session.amount)).toBeLessThan(Number(cart.total) + FULL_DEPOSIT)
       env.paid.set(session.data.txnid, { amount: Number(session.amount), udf1: session.id })
       const { result } = await completeCartWorkflow(getContainer()).run({ input: { id: cartId } })
       const orderId = (result as any).id
       const order = (await api.get(`/admin/orders/${orderId}?fields=id,total,credit_line_total`, { headers: admin })).data.order
       expect(Number(order.total)).toBeCloseTo(Number(cart.total), 2)
-      expect(await depositPaidBeforeOrder(getContainer(), orderId)).toBe(200)
+      expect(await depositPaidBeforeOrder(getContainer(), orderId)).toBe(FULL_DEPOSIT)
 
       const billing: any = getContainer().resolve("partner_billing")
       const fee = await asha.until(() => billing.findFeeForOrder(orderId), (f) => Boolean(f))
-      expect(Number((fee as any).order_total)).toBeCloseTo(Number(order.total) + 200, 2)
+      expect(Number((fee as any).order_total)).toBeCloseTo(Number(order.total) + FULL_DEPOSIT, 2)
 
       // It belongs to an order now: staff cancel that instead.
       const no = await answer(api.post(`/admin/quote-enquiries/${id}/refund-deposit`, {}, { headers: admin }))
@@ -134,7 +134,7 @@ setupSharedTestSuite(() => {
       // The deposit once, and the order's own payment once.
       const back = await asha.until(async () => env.state.refunds, (r) => r.length > 1)
       expect(back.map((r) => Number(r.amount)).sort((a, b) => a - b)).toEqual(
-        [200, Number(session.amount)].sort((a, b) => a - b)
+        [FULL_DEPOSIT, Number(session.amount)].sort((a, b) => a - b)
       )
     })
   })

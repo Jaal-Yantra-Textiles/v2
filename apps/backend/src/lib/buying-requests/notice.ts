@@ -15,14 +15,16 @@ import type { RefundReason } from "../../modules/partner-quote/lib/buying-reques
  * Every message has an idempotency key, so telling twice sends once.
  */
 
-const wrap = (body: string) =>
-  `<div style="font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;max-width:560px;margin:0 auto;color:#18181b;font-size:14px;line-height:1.6">${body}<p style="font-size:12px;color:#a1a1aa;margin-top:24px">Sent for {{shop_name}} by Jaal Yantra Textiles</p></div>`
+export const wrapEmail = (body: string, footer = "Jaal Yantra Textiles") =>
+  `<div style="font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;max-width:560px;margin:0 auto;color:#18181b;font-size:14px;line-height:1.6">${body}<p style="font-size:12px;color:#a1a1aa;margin-top:24px">${footer}</p></div>`
+
+const wrap = (body: string) => wrapEmail(body, "Sent for {{shop_name}} by Jaal Yantra Textiles")
 
 export const REQUEST_RECEIVED_TEMPLATE = {
   template_key: "buying-request-received",
   subject: "{{shop_name}} has your request",
   html_content: wrap(
-    `<p>Hi {{name}},</p><p>We received your {{amount}} deposit and sent your request to {{shop_name}}:</p><p><strong>{{title}}</strong></p><p>Their quote will come to this email address. If you buy, the {{amount}} comes off your order. If nobody sends you a quote by {{refund_by}}, we return it in full; you do not need to ask.</p>`
+    `<p>Hi {{name}},</p><p>We received your {{amount}} deposit and sent your request to {{shop_name}}:</p><p><strong>{{title}}</strong></p><p>Their quote will come to this email address. If you buy, the {{amount}} comes off your order. If you do not buy, we return it in full: on {{refund_by}} if nobody has sent you a quote, or when the quote runs out. You do not need to ask.</p>`
   ),
 }
 
@@ -37,21 +39,24 @@ export const DEPOSIT_REFUNDED_TEMPLATE = {
 const REFUND_REASONS: Record<RefundReason, string> = {
   declined: "{{shop_name}} could not take your request this time.",
   no_quote: "Nobody sent you a quote for your request in time.",
-  closed: "Your request was closed without a quote.",
+  quote_expired: "The quote for your request ran out before you ordered.",
+  quote_withdrawn: "{{shop_name}} took back the quote for your request.",
+  closed: "Your request was closed.",
   replaced: "You sent a newer request, so this deposit was not needed.",
   order_cancelled: "The order your deposit was used on was cancelled.",
   not_creditable: "Your deposit could not be taken off this order, so we are returning it instead.",
   staff: "We are returning the deposit on your request.",
 }
 
-async function email(
+/** True when it was handed to the email provider. */
+export async function sendTemplate(
   container: MedusaContainer,
   template: { template_key: string; subject: string; html_content: string },
   to: string | null | undefined,
   data: Record<string, unknown>,
   idempotency_key: string
-) {
-  if (!to) return
+): Promise<boolean> {
+  if (!to) return false
   const logger: any = container.resolve(ContainerRegistrationKeys.LOGGER)
   try {
     let t: any = { ...template, from: UPDATES_FROM_EMAIL }
@@ -75,8 +80,10 @@ async function email(
         _template_processed: true,
       },
     })
+    return true
   } catch (e: any) {
     logger.warn(`[buying-request] ${template.template_key} not sent (${idempotency_key}): ${e?.message ?? e}`)
+    return false
   }
 }
 
@@ -119,7 +126,7 @@ const base = async (container: MedusaContainer, deposit: any, enquiry: any) => (
 })
 
 export async function tellBuyerReceived(container: MedusaContainer, deposit: any, enquiry: any) {
-  await email(
+  await sendTemplate(
     container,
     REQUEST_RECEIVED_TEMPLATE,
     enquiry.for_customer_email,
@@ -144,7 +151,7 @@ export async function tellBuyerRefunded(
   paymentId: string
 ) {
   const data = await base(container, deposit, enquiry)
-  await email(
+  await sendTemplate(
     container,
     DEPOSIT_REFUNDED_TEMPLATE,
     enquiry.for_customer_email,

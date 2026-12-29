@@ -1,5 +1,7 @@
 import { z } from "@medusajs/framework/zod"
 
+import { PriceAskShape } from "../quotes/[token]/price-ask/validators"
+
 /**
  * What a buyer may send from a shop (#2984). Strict, so a price, an amount or
  * a partner id in the body is refused rather than ignored.
@@ -30,21 +32,27 @@ const country = z
   .toLowerCase()
   .regex(/^[a-z]{2}$/, "Use a two-letter country code")
 
+const requestLines = z
+  .array(
+    z
+      .object({
+        variant_id: z.string().min(1).max(100),
+        quantity: z.number().int().min(1).max(100000),
+        note: text(500),
+        color: optional(120),
+        choices: z.record(z.string().max(100), z.string().max(200)).nullish(),
+      })
+      .strict()
+  )
+  .max(30, "Up to 30 pieces in one request")
+
+/** What would the deposit on these pieces be? */
+export const StoreBuyingRequestDeposit = z.object({ lines: requestLines, country_code: country }).strict()
+export type StoreBuyingRequestDepositType = z.infer<typeof StoreBuyingRequestDeposit>
+
 export const StoreCreateBuyingRequest = z
   .object({
-    lines: z
-      .array(
-        z
-          .object({
-            variant_id: z.string().min(1).max(100),
-            quantity: z.number().int().min(1).max(100000),
-            note: text(500),
-            color: optional(120),
-            choices: z.record(z.string().max(100), z.string().max(200)).nullish(),
-          })
-          .strict()
-      )
-      .max(30, "Up to 30 pieces in one request"),
+    lines: requestLines,
     message: text(5000),
     name: required(200, "Your name is needed"),
     email: z.string().trim().toLowerCase().email().max(320),
@@ -64,6 +72,13 @@ export const StoreCreateBuyingRequest = z
     /** The shop country the buyer is in: decides the deposit's currency. */
     country_code: country,
     wants_jyt_help: z.boolean().optional(),
+    /** "Price you have in mind", in the deposit's currency. JYT only: it never reaches the shop. */
+    price_in_mind: PriceAskShape.nullish(),
+    /**
+     * The deposit the page showed. Only compared with ours, never charged: if
+     * they differ the buyer sees the new amount and sends again.
+     */
+    shown_deposit: z.number().positive().max(1_000_000_000).optional(),
     /** The token of an earlier, unpaid try this one replaces. */
     replaces: z.string().max(200).nullish(),
   })

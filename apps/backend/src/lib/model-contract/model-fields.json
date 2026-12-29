@@ -4315,6 +4315,33 @@
       "variant_id"
     ]
   },
+  "PartnerQuotePriceAsk (modules/partner-quote/models/partner-quote-price-ask.ts)": {
+    "file": "modules/partner-quote/models/partner-quote-price-ask.ts",
+    "fields": [
+      "amount",
+      "answered_at",
+      "answered_by",
+      "basis",
+      "created_at",
+      "currency_code",
+      "deleted_at",
+      "enquiry_id",
+      "id",
+      "note",
+      "quote_id",
+      "raw_amount",
+      "raw_shop_asked_amount",
+      "reply_note",
+      "revised_quote_id",
+      "shop_asked_amount",
+      "shop_asked_at",
+      "shop_asked_basis",
+      "status",
+      "store_id",
+      "token_hash",
+      "updated_at"
+    ]
+  },
   "PartnerQuoteStoreSetting (modules/partner-quote/models/partner-quote-store-setting.ts)": {
     "file": "modules/partner-quote/models/partner-quote-store-setting.ts",
     "fields": [

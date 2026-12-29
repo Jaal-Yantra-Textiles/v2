@@ -148,6 +148,8 @@ export type EnquiryDeposit = {
   amount: number
   currency_code: string
   refund_due_at: string | null
+  /** A quote is on offer: the date follows it. */
+  quoted?: boolean
   refunded_at: string | null
 }
 

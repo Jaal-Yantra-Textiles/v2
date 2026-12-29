@@ -8,6 +8,7 @@ import { __clearExchangeRateCache } from "../../src/lib/fx/exchange-rate"
 import { createAdminUser, getAuthHeaders } from "../helpers/create-admin-user"
 import { answer, buyer, depositEnv, openShop, requestBody } from "../helpers/buying-request-world"
 import { setupQuoteFixture, type QuoteFixture } from "../helpers/setup-quote-fixture"
+import { PARTNER_QUOTE_MODULE } from "../../src/modules/partner-quote"
 import { getSharedTestEnv, setupSharedTestSuite } from "./shared-test-setup"
 
 installStripeStub()
@@ -67,15 +68,18 @@ setupSharedTestSuite(() => {
       expect((await answer(api.get("/partners/b2b-request-settings"))).status).toBe(401)
     })
 
-    it("says what the deposit is: 200 rupees, today's rate abroad, and nothing when it cannot be taken", async () => {
+    it("says what the deposit is: the limits at today's rate abroad, and nothing when it cannot be taken", async () => {
       const at = async (country: string) => (await api.get(`/store/b2b/buying-requests/settings?country=${country}`, asha.store)).data.deposit
-      expect(await at("in")).toEqual({ amount: 200, currency_code: "inr", refund_days: 7 })
+      const smallest = { refund_days: 7, basis: "no_price", percent: 5 }
+      expect(await at("in")).toEqual({ ...smallest, amount: 200, min_amount: 200, max_amount: 5000, currency_code: "inr" })
 
       // Australia: only a cash-like provider, so no deposit can be taken there.
       await api.post(`/admin/regions/${other.regionId}`, { payment_providers: ["pp_system_default"] }, { headers: admin })
       expect(await at("au")).toBeNull()
       await api.post(`/admin/regions/${other.regionId}`, { payment_providers: ["pp_stripe_stripe"] }, { headers: admin })
-      expect(await at("au")).toEqual({ amount: 3.6, currency_code: "aud", refund_days: 7 })
+      expect(await at("au")).toEqual({ ...smallest, amount: 3.6, min_amount: 3.6, max_amount: 90, currency_code: "aud" })
+      // Priced in rupees only: abroad these pieces have no listed price.
+      expect((await asha.deposit({ country_code: "au" })).data.deposit).toMatchObject({ amount: 3.6, basis: "no_price" })
 
       // No rate: refuse, never 200 dollars.
       env.state.rate = null
@@ -86,12 +90,55 @@ setupSharedTestSuite(() => {
       expect(await at("zz")).toBeNull()
     })
 
+    it("is 5% of our own listed price at that quantity, within the limits", async () => {
+      const of = async (lines: any[]) => (await asha.deposit({ lines })).data.deposit
+      const [a, b] = [shop.variantA.id, shop.variantB.id]
+      // 1 × 35,000 is 1,750. 19 is the last piece at the walk-up price; 20 is the tier.
+      expect(await of([{ variant_id: a, quantity: 1 }])).toMatchObject({ amount: 1750, basis: "percent", currency_code: "inr" })
+      expect(await of([{ variant_id: a, quantity: 1 }, { variant_id: b, quantity: 1 }])).toMatchObject({ amount: 3850, basis: "percent" })
+      expect(await of([{ variant_id: a, quantity: 25 }])).toMatchObject({ amount: 5000, basis: "maximum" })
+      expect(await of([])).toMatchObject({ amount: 200, basis: "no_price" })
+
+      // The quantity price is the one that counts, so lift the limit to see it.
+      process.env.B2B_DEPOSIT_MAX_INR = "1000000"
+      process.env.B2B_DEPOSIT_PERCENT = "10"
+      try {
+        expect(await of([{ variant_id: a, quantity: 20 }])).toMatchObject({ amount: 56000, percent: 10 })
+        expect(await of([{ variant_id: a, quantity: 19 }])).toMatchObject({ amount: 66500 })
+        // The same piece on two lines: each at its own quantity.
+        expect(await of([{ variant_id: a, quantity: 20 }, { variant_id: a, quantity: 1 }])).toMatchObject({ amount: 59500 })
+      } finally {
+        delete process.env.B2B_DEPOSIT_MAX_INR
+        delete process.env.B2B_DEPOSIT_PERCENT
+      }
+      const strict = await answer(
+        api.post("/store/b2b/buying-requests/deposit", { lines: [], country_code: "in", amount: 1 }, asha.store)
+      )
+      expect(strict.status).toBe(400)
+    })
+
+    it("never charges another amount than the page showed, and never the page's own", async () => {
+      const lines = [{ variant_id: shop.variantA.id, quantity: 1 }]
+      const before = await getContainer().resolve(PARTNER_QUOTE_MODULE).listPartnerQuoteEnquiries({})
+      for (const shown_deposit of [1, 200, 1749.99, 999999]) {
+        const r = await asha.send({ lines, shown_deposit })
+        expect([r.status, r.data.type, r.data.deposit?.amount]).toEqual([409, "deposit_changed", 1750])
+      }
+      // An older page sends no amount: it showed the smallest one.
+      expect((await asha.send({ lines, shown_deposit: undefined })).status).toBe(409)
+      expect(await getContainer().resolve(PARTNER_QUOTE_MODULE).listPartnerQuoteEnquiries({})).toHaveLength(before.length)
+      const ok = await asha.send({ lines, shown_deposit: 1750 })
+      expect([ok.status, ok.data.request.deposit.amount]).toEqual([201, 1750])
+      const words = await asha.send({ lines: [], shown_deposit: undefined })
+      expect([words.status, words.data.request.deposit.amount]).toEqual([201, 200])
+    })
+
     // ───────────────────────────── the request ─────────────────────────────
 
     it("stores the pieces from our own catalogue and shows the partner nothing before the deposit", async () => {
       const sent = await asha.send()
       expect(sent.status).toBe(201)
-      expect(sent.data.request).toMatchObject({ status: "awaiting_deposit", deposit: { amount: 200, currency_code: "inr", status: "awaiting_payment" } })
+      expect(sent.data.request).toMatchObject({ status: "awaiting_deposit", deposit: { amount: 5000, currency_code: "inr", status: "awaiting_payment" } })
       const id = sent.data.request.id
 
       const row = await asha.enquiryOf(id)
@@ -170,7 +217,7 @@ setupSharedTestSuite(() => {
             accepting_custom_orders: true,
             colors: [{ name: "Saffron" }],
             options: [
-              { key: "embroidery", label: "Embroidery", values: [{ label: "Cuff only" }, { label: "All over", available: false }] },
+              { key: "embroidery", label: "Embroidery", values: [{ label: "Cuff only", price_per_piece: 1000, setup_fee: 500, price_currency_code: "inr" }, { label: "All over", available: false }] },
               { key: "fringe", label: "Fringe", variant_ids: [shop.variantB.id], values: [{ label: "Long" }] },
             ],
           },
@@ -186,6 +233,8 @@ setupSharedTestSuite(() => {
         { label: "Colour", value: "Saffron" },
         { label: "Embroidery", value: "Cuff only" },
       ])
+      // 2 × (35,000 + 1,000) + 500 = 72,500; 5% of it.
+      expect(ok.data.request.deposit.amount).toBe(3625)
       expect((await one({ choices: { embroidery: "All over" } })).status).toBe(400)
       // Offered on the other variant only.
       expect((await one({ choices: { fringe: "Long" } })).status).toBe(400)

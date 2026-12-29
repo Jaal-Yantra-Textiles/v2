@@ -9,6 +9,9 @@ import { totalQuotedQuantity } from "../../../modules/partner-quote/lib/quote-em
 import { resolveQuoteDesignLines } from "../../../modules/partner-quote/lib/design-lines"
 import { deliverQuoteEmail } from "../../../workflows/partner-quote/deliver-quote-email"
 import { mintQuoteWorkflow } from "../../../workflows/partner-quote/mint-quote"
+import { markEnquirySupplierQuotedWorkflow } from "../../../workflows/partner-quote/quote-enquiry"
+import { resolveSupplierQuoteEnquiry } from "../../../modules/partner-quote/lib/enquiry-view"
+import { enquiryQuoteAddressing } from "../../../modules/partner-quote/lib/enquiry"
 import { assertVariantsInStore } from "./lib/assert-variants-in-store"
 import {
   ensureDesignProductsInCatalogue,
@@ -102,6 +105,22 @@ export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
   }
 
   /**
+   * #2984 — a quote JYT makes for a shop buyer's request. It must say so: the
+   * buyer's deposit is held for a quote on that request, and comes off that
+   * quote. The address is the one on the request, never the body's.
+   */
+  const answered = body.enquiry_id
+    ? await resolveSupplierQuoteEnquiry(req.scope, body.enquiry_id, partner.id)
+    : null
+  if (answered?.enquiry.buyer_partner_id) {
+    throw new MedusaError(
+      MedusaError.Types.NOT_ALLOWED,
+      "Only a request a buyer sent from a shop can be answered here. The supplier quotes a producer's request from their own app."
+    )
+  }
+  const address = answered ? enquiryQuoteAddressing(answered.enquiry, answered.buyer, body) : null
+
+  /**
    * #1486 — resolve design lines to variants BEFORE the catalogue assertion
    * below, which reads `variant_id` off every line and would otherwise assert
    * `undefined` into a pass.
@@ -173,9 +192,10 @@ export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
     input: {
       partner_id: partner.id,
       store: { id: store.id, default_location_id: store.default_location_id },
-      buyer_email: body.buyer_email,
-      recipient_name: body.recipient_name ?? null,
-      recipient_company: body.recipient_company ?? null,
+      buyer_email: address?.buyer_email ?? body.buyer_email,
+      enquiry_id: answered?.enquiry.id ?? null,
+      recipient_name: (address ?? body).recipient_name ?? null,
+      recipient_company: (address ?? body).recipient_company ?? null,
       // The buyer's own registration, for the document header. It changes no
       // number on the quote — tax follows the seller's jurisdiction (#1447).
       buyer_tax_id: body.buyer_tax_id ?? null,
@@ -183,8 +203,8 @@ export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
       partner_note: body.partner_note ?? null,
       lines: lines as any,
       destination_country_code: body.destination_country_code,
-      destination_postal_code: body.destination_postal_code ?? null,
-      destination_city: body.destination_city ?? null,
+      destination_postal_code: (address ?? body).destination_postal_code ?? null,
+      destination_city: (address ?? body).destination_city ?? null,
       currency_code: body.currency_code,
       // #1787 — derived when the caller did not name one, and REFUSED when
       // currency and destination name no region (or two). The region decides
@@ -226,6 +246,12 @@ export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
       created_by: (req as any).auth_context?.actor_id ?? null,
     },
   })
+
+  if (answered) {
+    await markEnquirySupplierQuotedWorkflow(req.scope).run({
+      input: { enquiry_id: answered.enquiry.id, partner_id: partner.id, quote_id: (result as any).quote.id },
+    })
+  }
 
   const service: any = req.scope.resolve(PARTNER_QUOTE_MODULE)
   await service

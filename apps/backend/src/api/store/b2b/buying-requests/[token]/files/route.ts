@@ -2,6 +2,7 @@ import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import { MedusaError, Modules } from "@medusajs/framework/utils"
 
 import { storeBuyerFile } from "../../../../../../lib/buyer-files"
+import { askOfRequest } from "../../../../../../lib/price-asks/buyer"
 import { buyerRequestView } from "../../../../../../lib/buying-requests/buyer-view"
 import { depositByToken } from "../../../../../../lib/buying-requests/create"
 import { callingShop, shopTakesRequests } from "../../../../../../lib/buying-requests/settings"
@@ -42,5 +43,5 @@ export const POST = async (req: MedusaRequest<StoreBuyingRequestFileType>, res: 
     { timeout: 60 }
   )
   const after = (await depositByToken(req.scope, shop, req.params.token))!
-  res.status(201).json({ request: buyerRequestView(after.deposit, after.enquiry) })
+  res.status(201).json({ request: buyerRequestView(after.deposit, after.enquiry, await askOfRequest(req.scope, after.enquiry.id)) })
 }

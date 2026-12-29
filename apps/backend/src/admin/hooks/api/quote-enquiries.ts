@@ -96,7 +96,10 @@ export type EnquiryDeposit = {
   amount: number
   currency_code: string
   paid_at: string | null
+  /** The day it goes back by itself: after the first week, or after the newest quote ran out. */
   refund_due_at: string | null
+  /** A quote is on offer, so that day follows the quote. */
+  quoted?: boolean
   refunded_at: string | null
   refund_reason: string | null
   refund_error?: string | null

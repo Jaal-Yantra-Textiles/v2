@@ -51,6 +51,8 @@ export type EnquiryDepositRow = {
   currency_code: string
   paid_at: Date | string | null
   refund_due_at: Date | string | null
+  /** A quote is on offer, so `refund_due_at` is when that quote runs out. */
+  quoted?: boolean
   refunded_at: Date | string | null
   refund_reason: string | null
   refund_error: string | null
@@ -312,6 +314,7 @@ export type EnquiryDepositView = {
   currency_code: string
   paid_at: string | null
   refund_due_at: string | null
+  quoted: boolean
   refunded_at: string | null
   refund_reason: string | null
   refund_error?: string | null
@@ -595,6 +598,7 @@ export function shapeEnquiry(
           currency_code: deposit.currency_code,
           paid_at: iso(deposit.paid_at),
           refund_due_at: iso(deposit.refund_due_at),
+          quoted: deposit.quoted === true,
           refunded_at: iso(deposit.refunded_at),
           refund_reason: deposit.refund_reason ?? null,
           ...(staff ? { refund_error: deposit.refund_error ?? null } : {}),

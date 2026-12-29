@@ -5,7 +5,9 @@ import { PARTNER_QUOTE_MODULE } from "../../modules/partner-quote"
 import {
   depositAmount,
   depositRefundDays,
+  depositRules,
   regionTakesDeposit,
+  type DepositBasis,
 } from "../../modules/partner-quote/lib/buying-request"
 import { fetchExchangeRate } from "../fx/exchange-rate"
 
@@ -75,10 +77,30 @@ export async function shopTakesRequests(container: MedusaContainer, shop: Callin
   return row?.receives_b2b_requests === true && row.partner_id === shop.partner.id
 }
 
-export type DepositOffer = { region_id: string; amount: number; currency_code: string; refund_days: number }
+export type DepositOffer = {
+  region_id: string
+  amount: number
+  currency_code: string
+  refund_days: number
+  basis: DepositBasis
+  percent: number
+  min_amount: number
+  max_amount: number
+}
 
-/** The deposit a buyer in this country pays, or null when the shop cannot take one there. */
-export async function depositOffer(container: MedusaContainer, countryCode: string): Promise<DepositOffer | null> {
+/** What a buyer may see of it. */
+export const publicOffer = ({ region_id: _region, ...offer }: DepositOffer) => offer
+
+/**
+ * The deposit a buyer in this country pays for these pieces, or null when the
+ * shop cannot take one there. `listed` works out the listed price once the
+ * currency is known; left out, this is the smallest deposit.
+ */
+export async function depositOffer(
+  container: MedusaContainer,
+  countryCode: string,
+  listed?: (region: { region_id: string; currency_code: string }) => Promise<number | null>
+): Promise<DepositOffer | null> {
   const country = String(countryCode ?? "").trim().toLowerCase()
   if (!/^[a-z]{2}$/.test(country)) return null
   const { data } = await graph(container).graph({
@@ -89,13 +111,20 @@ export async function depositOffer(container: MedusaContainer, countryCode: stri
   if (!region) return null
   const providers = ((region.payment_providers ?? []) as any[]).map((p) => p?.id).filter(Boolean)
   if (!regionTakesDeposit(providers, region.currency_code)) return null
+  const currency_code: string = region.currency_code
+  const total = listed ? await listed({ region_id: region.id, currency_code }) : null
   try {
-    const rate = await fetchExchangeRate("inr", region.currency_code)
+    const rate = await fetchExchangeRate("inr", currency_code)
+    const rules = depositRules()
+    const all = (share: number) => depositAmount(rate, currency_code, share, rules).amount
     return {
       region_id: region.id,
-      amount: depositAmount(rate, region.currency_code),
-      currency_code: region.currency_code,
+      ...depositAmount(rate, currency_code, total, rules),
+      currency_code,
       refund_days: depositRefundDays(),
+      percent: rules.percent,
+      min_amount: all(0),
+      max_amount: all(Number.MAX_SAFE_INTEGER),
     }
   } catch (e: any) {
     // Never guess a rate: without one the shop asks the buyer to try later.

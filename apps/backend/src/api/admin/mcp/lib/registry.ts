@@ -10362,10 +10362,13 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     path: "/admin/quotes",
     write: true,
     sensitive: true,
-    bodyParams: [...QUOTE_MINT_BODY_PARAMS, "partner_id"],
+    bodyParams: [...QUOTE_MINT_BODY_PARAMS, "partner_id", "enquiry_id"],
     inputSchema: obj(
       {
         ...quoteMintSchemaProps(),
+        enquiry_id: STR(
+          "Set it when this answers a buyer's request from that partner's shop (list_quote_enquiries, from_shop: true): the buyer's deposit then waits for this quote and comes off it. The buyer's address is taken from the request."
+        ),
         partner_id: STR(
           "The partner this quote is minted FOR. Their catalogue, their store, their carrier, their prices — required on this surface."
         ),
@@ -10566,7 +10569,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
   {
     name: "list_quote_enquiries",
     description:
-      "List buying requests, newest first: title, quantity, the producer (buyer partner), each invited supplier and their status (invited/quoted/declined), and the quotes received so far. `from_shop: true` = a buyer sent it from that partner's own shop: there is no producer, `lines` are the pieces, `files` the photos and `deposit` the refundable deposit they paid. Read.",
+      "List buying requests, newest first: title, quantity, the producer (buyer partner), each invited supplier and their status (invited/quoted/declined), and the quotes received so far. `from_shop: true` = a buyer sent it from that partner's own shop: there is no producer, `lines` are the pieces, `files` the photos and `deposit` the refundable deposit they paid (5% of the listed price, within limits; `refund_due_at` is when it goes back by itself). A buyer's own price is NOT here: see list_price_asks. Read.",
     method: "GET",
     path: "/admin/quote-enquiries",
     queryParams: ["buyer_partner_id", "status", "limit", "offset"],
@@ -10654,6 +10657,101 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
       ["id"]
     ),
     sideEffects: "Producer and suppliers see the change on their next view. Suppliers this edit newly invites are emailed and notified in the app; nobody else is. Closing or cancelling a shop buyer's request (from_shop) with no quote sent REFUNDS their deposit.",
+  },
+
+  // ===== A buyer's own price (#2984) =======================================
+  // 🔴 For JYT staff only. The shop must never learn the amount, the note, or
+  // that the buyer asked. Nothing like these may exist in the partner registry.
+  {
+    name: "list_price_asks",
+    description:
+      "The prices buyers asked JYT for on a quote, or had in mind when they sent a request, newest first: the amount (`basis` piece or total), their note, what they were quoted and the gap. CONFIDENTIAL to JYT: never put the amount, the note, or the fact that a buyer asked into anything a partner reads (a message, a task, a quote note, a WhatsApp). Read.",
+    method: "GET",
+    path: "/admin/price-asks",
+    queryParams: ["quote_id", "enquiry_id", "status", "limit", "offset"],
+    inputSchema: obj({
+      quote_id: STR("Only about this quote, and the request it answers."),
+      enquiry_id: STR("Only about this buying request."),
+      status: STR("'open' | 'replaced' (the buyer sent a newer one) | 'revised' | 'declined'."),
+      limit: INT("Max rows (default 20, max 100)."),
+      offset: INT("Pagination offset."),
+    }),
+    nextSteps: ["revise_price_ask", "ask_shop_better_price", "answer_price_ask"],
+  },
+  {
+    name: "revise_price_ask",
+    description:
+      "Answer a buyer's own price with a NEW QUOTE like the one they have, at the prices you give. Send `preview: true` first: it returns the goods total before and after and sends nothing. The shop sees the new quote's prices, as with any quote JYT makes. Sensitive: requires confirm:true.",
+    method: "POST",
+    path: "/admin/price-asks/:id/revise",
+    pathParams: ["id"],
+    write: true,
+    sensitive: true,
+    bodyParams: ["lines", "ttl_days", "note", "preview"],
+    inputSchema: obj(
+      {
+        id: STR("Price ask id (qpask_...) from list_price_asks."),
+        lines: {
+          type: "array",
+          items: obj(
+            { variant_id: STR("A piece on the quote."), unit_amount: { type: "number", description: "New price of ONE piece, in the quote's currency." } },
+            ["variant_id", "unit_amount"]
+          ),
+          description: "The pieces whose price changes. The others keep theirs.",
+        },
+        ttl_days: INT("How many days the new quote is open (default 14)."),
+        note: STR("A note the buyer sees beside their ask."),
+        preview: { type: "boolean", description: "true = only work out the totals; nothing is made or sent." },
+      },
+      ["id", "lines"]
+    ),
+    sideEffects:
+      "Makes a new quote, replaces the old one, and emails the buyer the new link. Freight, extras and deposit terms stay. The buyer's shop deposit then waits for the new quote.",
+    nextSteps: ["get_quote"],
+  },
+  {
+    name: "ask_shop_better_price",
+    description:
+      "Ask the shop for a better price on its quote, with JYT'S OWN figure or none. NEVER use the buyer's figure: the shop would learn it (refused unless same_as_buyer_ok). Send `preview: true` first: it returns the exact words the shop gets, and `same_as_buyer`. Sensitive: requires confirm:true.",
+    method: "POST",
+    path: "/admin/price-asks/:id/ask-shop",
+    pathParams: ["id"],
+    write: true,
+    sensitive: true,
+    bodyParams: ["amount", "basis", "same_as_buyer_ok", "preview"],
+    inputSchema: obj(
+      {
+        id: STR("Price ask id (qpask_...)."),
+        amount: { type: "number", description: "JYT's own figure, in the quote's currency. Leave out to name none." },
+        basis: { type: "string", enum: ["piece", "total"], description: "What the figure is for (default piece)." },
+        same_as_buyer_ok: { type: "boolean", description: "Only when a person said the shop may get the buyer's own figure." },
+        preview: { type: "boolean", description: "true = return the words and send nothing." },
+      },
+      ["id"]
+    ),
+    sideEffects: "The shop gets a bell, a phone push and an email. The words do not say that a buyer asked.",
+    nextSteps: ["list_price_asks"],
+  },
+  {
+    name: "answer_price_ask",
+    description:
+      "Close a buyer's own price with an answer: 'declined', or 'revised' after you changed the freight or the date of the same quote yourself. The buyer is emailed; the shop hears nothing. Sensitive: requires confirm:true.",
+    method: "POST",
+    path: "/admin/price-asks/:id/answer",
+    pathParams: ["id"],
+    write: true,
+    sensitive: true,
+    bodyParams: ["outcome", "note"],
+    inputSchema: obj(
+      {
+        id: STR("Price ask id (qpask_...)."),
+        outcome: { type: "string", enum: ["declined", "revised"], description: "What we answered." },
+        note: STR("A note to the buyer, in the email and on their page."),
+      },
+      ["id", "outcome"]
+    ),
+    sideEffects: "Emails the buyer. Their quote, and the day their deposit goes back, do not change.",
+    nextSteps: ["list_price_asks"],
   },
   {
     name: "add_quote_brief_partner",

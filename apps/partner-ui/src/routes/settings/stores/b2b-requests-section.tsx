@@ -35,8 +35,10 @@ export const B2bRequestsSection = ({ storeId }: { storeId: string }) => {
             </Text>
           ) : (
             <Text size="small" className="text-ui-fg-subtle">
-              Your product pages show &quot;Enquire for B2B&quot;. Buyers pay a small refundable deposit first, so
-              requests come from real buyers. Send your quote within {data?.refund_days} days, or the deposit goes back.
+              Your product pages show &quot;Enquire for B2B&quot;. Buyers first pay a refundable deposit, {data?.deposit_percent}% of your
+              listed price, so
+              requests come from real buyers. Send your quote within {data?.refund_days} days, or the deposit
+              goes back.
             </Text>
           )}
         </div>

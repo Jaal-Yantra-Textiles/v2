@@ -9,7 +9,7 @@ import { installStripeStub, stripeFake } from "../helpers/stripe-stub"
 import reconcilePendingPayuPayments from "../../src/jobs/reconcile-pending-payu-payments"
 import { confirmEnquiryDeposit, sweepEnquiryDeposits } from "../../src/lib/buying-requests/deposit"
 import { createAdminUser, getAuthHeaders } from "../helpers/create-admin-user"
-import { answer, buyer, depositEnv, openShop } from "../helpers/buying-request-world"
+import { FULL_DEPOSIT, answer, buyer, depositEnv, openShop } from "../helpers/buying-request-world"
 import { mintBody, setupQuoteFixture, type QuoteFixture } from "../helpers/setup-quote-fixture"
 import { getSharedTestEnv, setupSharedTestSuite } from "./shared-test-setup"
 
@@ -50,7 +50,7 @@ setupSharedTestSuite(() => {
     const adminView = async (id: string) => (await api.get(`/admin/quote-enquiries/${id}`, { headers: admin })).data.enquiry
     const emails = (template: string, email: string) => asha.notes((n) => n.template === template && n.to === email)
     const mint = (id: string) =>
-      answer(api.post("/partners/quotes", { ...mintBody(shop), enquiry_id: id }, { headers: shop.headers }))
+      answer(api.post("/partners/quotes", { ...mintBody(shop), ttl_days: 14, enquiry_id: id }, { headers: shop.headers }))
 
     it("opens the request once when PayU tells us several times, and tells everyone once", async () => {
       const sent = await asha.send({ wants_jyt_help: true })
@@ -85,7 +85,7 @@ setupSharedTestSuite(() => {
         from_shop: true,
         quotes_go_to: "customer",
         for_customer_company: "Verma Interiors",
-        deposit: { status: "held", amount: 200 },
+        deposit: { status: "held", amount: FULL_DEPOSIT },
       })
       expect(mine.lines).toHaveLength(2)
       expect(mine.deposit).not.toHaveProperty("refund_error")
@@ -112,7 +112,7 @@ setupSharedTestSuite(() => {
       }
       // Even a free payment that is really in our database opens nothing.
       const payments: any = getContainer().resolve(Modules.PAYMENT)
-      const free = await payments.createPaymentSession(link, { provider_id: "pp_system_default", amount: 200, currency_code: "inr", data: {} })
+      const free = await payments.createPaymentSession(link, { provider_id: "pp_system_default", amount: FULL_DEPOSIT, currency_code: "inr", data: {} })
       const p = await payments.authorizePaymentSession(free.id, {})
       await payments.capturePayment({ payment_id: p.id })
       const depositId = (await asha.depositOf(id)).id
@@ -164,7 +164,7 @@ setupSharedTestSuite(() => {
       expect(status.data.request).toMatchObject({ status: "sent", deposit: { status: "held" } })
       // The refund goes to the same card.
       await decline(sent.data.request.id)
-      expect(stripeFake.refunds).toEqual([expect.objectContaining({ payment_intent: session.data.id, amount: 20000 })])
+      expect(stripeFake.refunds).toEqual([expect.objectContaining({ payment_intent: session.data.id, amount: FULL_DEPOSIT * 100 })])
     })
 
     it("the PayU safety job finds a deposit the buyer paid and walked away from", async () => {
@@ -182,7 +182,7 @@ setupSharedTestSuite(() => {
       expect(answers[0].status === 200 || (answers[1] as any).status === 200).toBe(true)
       const deposit = await asha.until(() => asha.depositOf(id), (d) => d.status === "refunded")
       expect(deposit).toMatchObject({ status: "refunded", refund_reason: "declined" })
-      expect(env.state.refunds).toEqual([{ mihpayid: `mih_${session.data.txnid}`, amount: "200.00", key: "it_payu_key" }])
+      expect(env.state.refunds).toEqual([{ mihpayid: `mih_${session.data.txnid}`, amount: "5000.00", key: "it_payu_key" }])
       expect((await asha.enquiryOf(id)).status).toBe("closed")
 
       // A late copy of the webhook and the job change nothing.
@@ -207,7 +207,7 @@ setupSharedTestSuite(() => {
       expect(await asha.depositOf(id)).toMatchObject({ status: "refunded", refund_reason: "declined" })
     })
 
-    it("nobody quotes for 7 days: back by itself; a quote in time keeps it", async () => {
+    it("nobody quotes for 7 days: back by itself; a quote still on offer keeps it", async () => {
       const quiet = await asha.sendPaid()
       const quoted = await asha.sendPaid({ email: `quoted-${shop.unique}@buyer.test` })
       const minted = await mint(quoted.id)
@@ -220,7 +220,7 @@ setupSharedTestSuite(() => {
       expect(await asha.depositOf(quiet.id)).toMatchObject({ status: "refunded", refund_reason: "no_quote" })
       expect((await asha.depositOf(quoted.id)).status).toBe("held")
 
-      // They were quoted and will not buy: staff can still return it.
+      // Staff can still return it early.
       const back = await answer(api.post(`/admin/quote-enquiries/${quoted.id}/refund-deposit`, {}, { headers: admin }))
       expect(back.data.enquiry.deposit).toMatchObject({ status: "refunded", refund_reason: "staff" })
       expect(env.state.refunds).toHaveLength(2)
@@ -257,7 +257,7 @@ setupSharedTestSuite(() => {
         headers: { "content-type": "application/json", "stripe-signature": "stub" },
       })
       await asha.until(async () => stripeFake.refunds, (r) => r.length > 0)
-      expect(stripeFake.refunds).toEqual([expect.objectContaining({ payment_intent: card.data.id, amount: 20000 })])
+      expect(stripeFake.refunds).toEqual([expect.objectContaining({ payment_intent: card.data.id, amount: FULL_DEPOSIT * 100 })])
       expect(env.state.refunds).toEqual([])
       expect((await asha.depositOf(id)).status).toBe("held")
     })
@@ -273,7 +273,7 @@ setupSharedTestSuite(() => {
       expect([page.status, String(page.data).includes("newer request")]).toEqual([410, true])
       expect((await asha.status(first.data.token)).data.request).toMatchObject({ status: "replaced", pay_url: null })
 
-      env.paid.set(opened.data.txnid, { amount: 200, udf1: opened.id })
+      env.paid.set(opened.data.txnid, { amount: FULL_DEPOSIT, udf1: opened.id })
       await asha.payuHook(opened)
       const old = await asha.until(() => asha.depositOf(first.data.request.id), (d) => d.status === "refunded")
       expect(old).toMatchObject({ status: "refunded", refund_reason: "replaced" })

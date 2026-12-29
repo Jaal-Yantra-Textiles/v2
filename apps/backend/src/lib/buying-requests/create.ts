@@ -1,14 +1,16 @@
 import type { MedusaContainer } from "@medusajs/framework/types"
-import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/framework/utils"
+import { ContainerRegistrationKeys, MedusaError, Modules, QueryContext } from "@medusajs/framework/utils"
 
 import type { StoreCreateBuyingRequestType } from "../../api/store/b2b/buying-requests/validators"
 import { PARTNER_QUOTE_MODULE } from "../../modules/partner-quote"
-import { requestTitle, resolveChoices } from "../../modules/partner-quote/lib/buying-request"
+import { listedTotal, requestTitle, resolveChoices, type ExtraPrice } from "../../modules/partner-quote/lib/buying-request"
+import { withDepositDates } from "../../modules/partner-quote/lib/deposit-clock"
 import { producerStorefrontUrl } from "../../modules/partner-quote/lib/quote-producer"
 import { generateQuoteToken, hashQuoteToken } from "../../modules/partner-quote/lib/token"
 import { PRODUCT_SPEC_MODULE } from "../../modules/product-spec"
 import { backendOrigin } from "../payments/payment-link-origin"
-import type { CallingShop, DepositOffer } from "./settings"
+import { saveAskOfRequest } from "../price-asks/buyer"
+import { depositOffer, type CallingShop, type DepositOffer } from "./settings"
 
 const quotes = (c: MedusaContainer): any => c.resolve(PARTNER_QUOTE_MODULE)
 const graph = (c: MedusaContainer): any => c.resolve(ContainerRegistrationKeys.QUERY)
@@ -50,6 +52,7 @@ async function readLines(container: MedusaContainer, shop: CallingShop, asked: S
     if (!sold) refuse("One of the pieces is no longer sold in this shop. Please take it off your list.")
 
     let extras: { label: string; value: string }[] = []
+    let extra_prices: ExtraPrice[] = []
     if (line.color || Object.keys(line.choices ?? {}).length) {
       if (!specs.has(v.product.id)) {
         const spec = await (container.resolve(PRODUCT_SPEC_MODULE) as any).findByProduct(v.product.id)
@@ -57,7 +60,10 @@ async function readLines(container: MedusaContainer, shop: CallingShop, asked: S
       }
       const picked = resolveChoices(specs.get(v.product.id), v.id, line)
       if (!picked.ok) refuse(`${v.product.title}: ${picked.problem}`)
-      else extras = picked.options
+      else {
+        extras = picked.options
+        extra_prices = picked.prices
+      }
     }
     const options = ((v.options ?? []) as any[])
       .filter((o) => o?.value && !(o.option?.title === "Default option" || /^default/i.test(o.value)))
@@ -72,9 +78,50 @@ async function readLines(container: MedusaContainer, shop: CallingShop, asked: S
       quantity: line.quantity,
       note: line.note ?? null,
       position,
+      extra_prices,
     })
   }
   return out
+}
+
+/** The shop's listed price of the pieces in this region, each at its own quantity. */
+async function priceLines(
+  container: MedusaContainer,
+  region: { region_id: string; currency_code: string },
+  lines: any[]
+): Promise<number | null> {
+  const price = new Map<string, number>()
+  for (const quantity of new Set(lines.map((l) => l.quantity as number))) {
+    const { data } = await graph(container).graph({
+      entity: "variant",
+      fields: ["id", "calculated_price.calculated_amount", "calculated_price.currency_code"],
+      filters: { id: lines.filter((l) => l.quantity === quantity).map((l) => l.variant_id) },
+      context: { calculated_price: QueryContext({ ...region, quantity }) },
+    })
+    for (const v of (data ?? []) as any[]) {
+      const amount = v?.calculated_price?.calculated_amount
+      if (amount !== null && amount !== undefined) price.set(`${v.id}:${quantity}`, Number(amount))
+    }
+  }
+  return listedTotal(
+    lines.map((l) => ({
+      quantity: l.quantity,
+      unit_price: price.get(`${l.variant_id}:${l.quantity}`) ?? null,
+      extras: l.extra_prices,
+    })),
+    region.currency_code
+  )
+}
+
+/** The pieces a buyer asks for and the deposit on them, both worked out here. */
+export async function readRequest(
+  container: MedusaContainer,
+  shop: CallingShop,
+  asked: Pick<StoreCreateBuyingRequestType, "lines" | "country_code">
+): Promise<{ lines: any[]; offer: DepositOffer | null }> {
+  const lines = await readLines(container, shop, asked.lines)
+  const offer = await depositOffer(container, asked.country_code, (region) => priceLines(container, region, lines))
+  return { lines, offer }
 }
 
 /** Where the hosted payment page for a collection lives. */
@@ -101,10 +148,9 @@ export async function depositReturnUrl(container: MedusaContainer, deposit: any)
 export async function createBuyingRequest(
   container: MedusaContainer,
   shop: CallingShop,
-  offer: DepositOffer,
+  { lines, offer }: { lines: any[]; offer: DepositOffer },
   body: StoreCreateBuyingRequestType
 ): Promise<{ id: string; token: string }> {
-  const lines = await readLines(container, shop, body.lines)
   if (!lines.length && !body.message) refuse("Add a piece to your list, or tell us what you want.")
 
   const service = quotes(container)
@@ -135,7 +181,7 @@ export async function createBuyingRequest(
   let collectionId: string | null = null
   try {
     if (lines.length) {
-      await service.createPartnerQuoteEnquiryLines(lines.map((l) => ({ ...l, enquiry_id: enquiry.id })))
+      await service.createPartnerQuoteEnquiryLines(lines.map(({ extra_prices: _prices, ...l }) => ({ ...l, enquiry_id: enquiry.id })))
     }
     const collection = await payments.createPaymentCollections({
       amount: offer.amount,
@@ -161,6 +207,13 @@ export async function createBuyingRequest(
     await service.deletePartnerQuoteEnquiries([enquiry.id]).catch(() => {})
     throw e
   }
+  if (body.price_in_mind) {
+    await saveAskOfRequest(
+      container,
+      { enquiry_id: enquiry.id, store_id: shop.store_id, currency_code: offer.currency_code },
+      body.price_in_mind
+    )
+  }
   if (body.replaces) await replaceUnpaid(container, shop, body.replaces)
   return { id: enquiry.id, token: raw }
 }
@@ -185,5 +238,7 @@ export async function depositByToken(
   const [deposit] = await quotes(container).listPartnerQuoteEnquiryDeposits({ token_hash: hashQuoteToken(token) }, { take: 1 })
   if (!deposit || deposit.store_id !== shop.store_id) return null
   const [enquiry] = await quotes(container).listPartnerQuoteEnquiries({ id: deposit.enquiry_id }, { take: 1, relations: ["lines"] })
-  return enquiry ? { deposit, enquiry } : null
+  if (!enquiry) return null
+  const [dated] = await withDepositDates(container, [{ id: enquiry.id as string, deposits: [deposit] }])
+  return { deposit: dated.deposits[0], enquiry }
 }

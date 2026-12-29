@@ -12,6 +12,7 @@ import {
   useEnquiryPaymentLink,
   useQuoteEnquiry,
 } from "../../../hooks/api/quote-enquiries"
+import { PriceAskCard } from "../lib/price-ask-card"
 import { DepositCard, RequestPieces } from "../lib/shop-request"
 import { QuoteExtrasList } from "../lib/quote-extras-list"
 import { ENQUIRY_STATUS, QUOTE_STATUS, SUPPLIER_STATUS, money, quoteGstLine } from "../lib/status"
@@ -144,6 +145,7 @@ const EnquiryPage = () => {
         </TwoColumnPage.Main>
 
         <TwoColumnPage.Sidebar>
+          {fromShop ? <PriceAskCard enquiry_id={e.id} /> : null}
           <DepositCard enquiry={e} />
           <SuppliersCard enquiry={e} locked={unpaid} onEdit={() => setDrawer("suppliers")} />
         </TwoColumnPage.Sidebar>

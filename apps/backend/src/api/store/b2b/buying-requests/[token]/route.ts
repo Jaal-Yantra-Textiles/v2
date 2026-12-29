@@ -2,6 +2,7 @@ import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils"
 
 import { buyerRequestView } from "../../../../../lib/buying-requests/buyer-view"
+import { askOfRequest } from "../../../../../lib/price-asks/buyer"
 import { depositByToken } from "../../../../../lib/buying-requests/create"
 import { callingShop } from "../../../../../lib/buying-requests/settings"
 import { settleOpenAttempts } from "../../../../../lib/payments/order-link-payu"
@@ -27,5 +28,5 @@ export const GET = async (req: MedusaRequest, res: MedusaResponse) => {
       )
     }
   }
-  res.json({ request: buyerRequestView(found.deposit, found.enquiry) })
+  res.json({ request: buyerRequestView(found.deposit, found.enquiry, await askOfRequest(req.scope, found.enquiry.id)) })
 }

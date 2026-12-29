@@ -538,7 +538,9 @@ import {
   PartnerUpdateDraftOrderReq,
 } from "./partners/draft-orders/validators";
 import { AdminCreateQuoteEnquiryReq, AdminEnquiryPaymentLinkReq, AdminUpdateQuoteEnquiryReq } from "./admin/quote-enquiries/validators";
-import { StoreBuyingRequestFile, StoreCreateBuyingRequest } from "./store/b2b/buying-requests/validators";
+import { PriceAskShape } from "./store/b2b/quotes/[token]/price-ask/validators";
+import { AdminAnswerPriceAskReq, AdminAskShopReq, AdminRevisePriceAskReq } from "./admin/price-asks/validators";
+import { StoreBuyingRequestDeposit, StoreBuyingRequestFile, StoreCreateBuyingRequest } from "./store/b2b/buying-requests/validators";
 import { PartnerB2bRequestSettings } from "./partners/b2b-request-settings/validators";
 import { PartnerAcceptEnquiryQuoteReq, PartnerUpdateEnquiryReq } from "./partners/enquiries/validators";
 import { PartnerPostInquiryAnswersReq, PartnerPostInquirySubmitReq, PartnerListInquiriesQuery, PartnerPostCapabilitySampleReq, PartnerListCapabilitySamplesQuery } from "./partners/inquiries/validators";
@@ -9798,6 +9800,47 @@ export default defineMiddlewares({
       middlewares: [
         createRateLimitMiddleware({ key: "buying-request", windowMs: 10 * 60_000, max: 30 }),
         validateAndTransformBody(wrapSchema(StoreCreateBuyingRequest)),
+      ],
+    },
+    /**
+     * A buyer's own price on a quote (#2984). The limit is per address and
+     * says nothing about the quote: a limit per quote would tell the shop,
+     * who has the link too, that somebody else already asked.
+     */
+    {
+      matcher: "/store/b2b/quotes/:token/price-ask",
+      method: "POST",
+      middlewares: [
+        createRateLimitMiddleware({ key: "price-ask", windowMs: 10 * 60_000, max: 20 }),
+        validateAndTransformBody(wrapSchema(PriceAskShape)),
+      ],
+    },
+    {
+      matcher: "/store/b2b/quotes/:token/price-ask",
+      method: "GET",
+      middlewares: [createRateLimitMiddleware({ key: "price-ask-read", max: 300 })],
+    },
+    {
+      matcher: "/admin/price-asks/:id/revise",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(AdminRevisePriceAskReq))],
+    },
+    {
+      matcher: "/admin/price-asks/:id/ask-shop",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(AdminAskShopReq))],
+    },
+    {
+      matcher: "/admin/price-asks/:id/answer",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(AdminAnswerPriceAskReq))],
+    },
+    {
+      matcher: "/store/b2b/buying-requests/deposit",
+      method: "POST",
+      middlewares: [
+        createRateLimitMiddleware({ key: "buying-request-deposit", windowMs: 10 * 60_000, max: 600 }),
+        validateAndTransformBody(wrapSchema(StoreBuyingRequestDeposit)),
       ],
     },
     {

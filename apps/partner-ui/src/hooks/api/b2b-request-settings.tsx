@@ -10,7 +10,7 @@ export type B2bRequestSetting = {
   receives_b2b_requests: boolean
 }
 
-type Answer = { stores: B2bRequestSetting[]; refund_days: number }
+type Answer = { stores: B2bRequestSetting[]; refund_days: number; deposit_percent: number }
 
 const KEY = ["partner-b2b-request-settings"] as const
 const PATH = "/partners/b2b-request-settings"

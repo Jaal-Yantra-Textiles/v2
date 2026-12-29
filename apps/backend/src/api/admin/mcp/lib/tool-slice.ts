@@ -64,6 +64,7 @@ const PREFIX_DOMAINS: ReadonlyArray<readonly [string, AdminToolDomain]> = [
   ["/admin/quote-briefs", "orders"],
   // Producer enquiries (#2856) — the request that quotes answer.
   ["/admin/quote-enquiries", "orders"],
+  ["/admin/price-asks", "orders"],
   ["/admin/products", "catalog"],
   // Product OPTIONS are a separate top-level resource from products — the
   // only route that renames an option (#1974). Without this line the rename

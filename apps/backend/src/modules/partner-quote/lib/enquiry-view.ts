@@ -14,6 +14,7 @@ import {
   type PartnerRef,
   type QuoteSummary,
 } from "./enquiry"
+import { withDepositDates } from "./deposit-clock"
 import { effectiveQuoteStatus } from "./token"
 import { partnerStorefrontOrigin } from "../../../lib/carts/recovery-link"
 
@@ -158,6 +159,7 @@ export async function buildEnquiryViews(
   viewerPartnerId: string | null = null
 ): Promise<EnquiryView[]> {
   if (!rows.length) return []
+  rows = await withDepositDates(scope, rows)
 
   const quotesByEnquiry = await loadQuotes(
     scope,

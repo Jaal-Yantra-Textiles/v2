@@ -15,6 +15,8 @@ export const depositStatus = (s: string) => STATUS[s] ?? { label: s, color: "gre
 const REASON: Record<string, string> = {
   declined: "the shop said no",
   no_quote: "nobody quoted in time",
+  quote_expired: "the quote ran out and they did not buy",
+  quote_withdrawn: "the quote was taken back and no other came",
   closed: "the request was closed without a quote",
   replaced: "the buyer sent a changed request instead",
   order_cancelled: "the order was cancelled",
@@ -33,9 +35,13 @@ export const depositNote = (d: EnquiryDeposit): string => {
     case "awaiting_payment":
       return "The buyer has not paid it, so no partner has seen this request."
     case "held":
-      return `Paid on ${day(d.paid_at)}. It goes back by itself on ${day(d.refund_due_at)} if nobody has quoted. If they were quoted and will not buy, refund it here.`
+      return `Paid on ${day(d.paid_at)}. ${
+        d.quoted
+          ? `It comes off their order, or goes back by itself on ${day(d.refund_due_at)}, after the quote runs out.`
+          : `It goes back by itself on ${day(d.refund_due_at)} if nobody has quoted.`
+      }`
     case "credited":
-      return "The buyer accepted a quote and pays that much less. Cancelling the order returns it."
+      return "The buyer accepted a quote and pays that much less. Not paying in time, or cancelling the order, returns it."
     case "refunded":
       return `Returned on ${day(d.refunded_at)}${why ? `: ${why}` : ""}.`
     case "refund_failed":

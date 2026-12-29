@@ -128,6 +128,7 @@ export const NETWORK_ADMIN_ROUTES = [
   "persontypes",
   "pinterest",
   "platform-cost-config",
+  "price-asks",
   "production-run-policy",
   "production-runs",
   "publishing-campaigns",

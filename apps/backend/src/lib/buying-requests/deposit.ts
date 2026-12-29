@@ -7,11 +7,16 @@ import {
   creditProblem,
   depositRefundDays,
   isDepositProvider,
+  paymentUnderWay,
   refundDecision,
   refundDueAt,
+  unpaidAcceptanceDue,
   type RefundReason,
 } from "../../modules/partner-quote/lib/buying-request"
+import { clockQuotesOf } from "../../modules/partner-quote/lib/deposit-clock"
 import { notifySuppliersOfEnquiry } from "../enquiry-supplier-notice"
+import { PAYMENT_SCHEDULE_MODULE } from "../../modules/payment_schedule"
+import { tellStaffOfRequestAsk } from "../price-asks/buyer"
 import { shopName, tellBuyerReceived, tellBuyerRefunded, tellRequestStaff } from "./notice"
 
 /**
@@ -117,6 +122,7 @@ export const MAX_REFUND_TRIES = 5
 async function announce(container: MedusaContainer, deposit: any, enquiry: any) {
   await notifySuppliersOfEnquiry(container, { enquiryId: enquiry.id, supplierPartnerIds: [deposit.partner_id] })
   await tellBuyerReceived(container, deposit, enquiry)
+  await tellStaffOfRequestAsk(container, enquiry)
   if (enquiry.wants_jyt_help) {
     await tellRequestStaff(
       container,
@@ -186,14 +192,29 @@ export async function confirmEnquiryDeposit(container: MedusaContainer, depositI
   return { status: done.deposit.status }
 }
 
-/** Return a held deposit when the rules say so (a "no", closed by staff, out of time). */
+/**
+ * Return a paid deposit when the rules say so: a "no", closed by staff, nobody
+ * quoted, the quote ran out, or it was accepted and never paid for.
+ *
+ * Accepting takes this same lock to put the deposit on the cart, so a quote
+ * accepted in its last minute is either credited or refunded, never both.
+ */
 export async function reviewEnquiryDeposit(container: MedusaContainer, enquiryId: string, now = new Date()): Promise<RefundReason | null> {
   if (!enquiryId) return null
   const [found] = await quotes(container).listPartnerQuoteEnquiryDeposits({ enquiry_id: enquiryId }, { take: 1 })
-  if (!found || found.status !== "held") return null
+  if (!found || !["held", "credited"].includes(found.status)) return null
   return withDepositLock(container, found.id, async () => {
     const { deposit, enquiry } = await readDeposit(container, found.id)
-    const sent = await quotes(container).listPartnerQuotes({ enquiry_id: enquiry.id }, { select: ["id", "status"] })
+    const sent = (await clockQuotesOf(container, [enquiry.id])).get(enquiry.id) ?? []
+    if (deposit.status === "credited") {
+      const quote = sent.find((q) => q.id === deposit.credited_quote_id)
+      // `credited_at` is not kept: an acceptance still running has no
+      // `accepted_at`, and `updated_at` then is the moment of the credit.
+      if (!quote || unpaidAcceptanceDue({ ...quote, accepted_at: quote.accepted_at ?? deposit.updated_at }) > now) return null
+      if (await releaseCredit(container, deposit, now)) return null
+      await refundLocked(container, deposit, enquiry, "quote_expired")
+      return "quote_expired"
+    }
     const reason = refundDecision({ deposit, enquiry, suppliers: enquiry.suppliers ?? [], quotes: sent, now })
     if (reason) await refundLocked(container, deposit, enquiry, reason)
     return reason
@@ -229,8 +250,10 @@ export async function refundDepositByStaff(container: MedusaContainer, enquiryId
   if (!found) throw new MedusaError(MedusaError.Types.NOT_FOUND, "This request has no deposit")
   await withDepositLock(container, found.id, async () => {
     const { deposit, enquiry } = await readDeposit(container, found.id)
-    if (deposit.status === "credited") await releaseCredit(container, deposit)
-    else if (!["held", "refunding", "refund_failed"].includes(deposit.status)) {
+    if (deposit.status === "credited") {
+      const kept = await releaseCredit(container, deposit)
+      if (kept) throw new MedusaError(MedusaError.Types.NOT_ALLOWED, KEPT[kept])
+    } else if (!["held", "refunding", "refund_failed"].includes(deposit.status)) {
       throw new MedusaError(
         MedusaError.Types.NOT_ALLOWED,
         deposit.status === "refunded" ? "This deposit was already refunded." : "This deposit has not been paid."
@@ -254,19 +277,56 @@ async function dropCreditLines(container: MedusaContainer, cartId: string, depos
   if (lines.length) await carts.deleteCreditLines(lines.map((l) => l.id))
 }
 
-/** Take the deposit back off a cart that never became an order. */
-async function releaseCredit(container: MedusaContainer, deposit: any) {
+type Kept = "ordered" | "paying"
+const KEPT: Record<Kept, string> = {
+  ordered: "This deposit was taken off an order. Cancel that order to return it.",
+  paying: "The buyer may be paying for this order right now. Try again tomorrow if no order came of it.",
+}
+
+/**
+ * Take the deposit back off a cart that never became an order. Null when done;
+ * otherwise why it stays where it is.
+ */
+async function releaseCredit(container: MedusaContainer, deposit: any, now = new Date()): Promise<Kept | null> {
   const cartId = deposit.credited_cart_id
-  const refuse = () => {
-    throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "This deposit was taken off an order. Cancel that order to return it.")
-  }
-  if (!cartId) refuse()
+  if (!cartId) return "ordered"
   // The checkout holds this same lock, so it cannot finish in between.
-  await (container.resolve(Modules.LOCKING) as any).execute(
+  return (container.resolve(Modules.LOCKING) as any).execute(
     cartId,
     async () => {
-      if (await orderOfCart(container, cartId)) refuse()
+      if (await orderOfCart(container, cartId)) return "ordered"
+      const readCart = async () =>
+        (
+          await graph(container).graph({
+            entity: "cart",
+            fields: [
+              "id",
+              "total",
+              "payment_collection.id",
+              "payment_collection.payments.id",
+              "payment_collection.payments.canceled_at",
+              "payment_collection.payment_sessions.*",
+            ],
+            filters: { id: cartId },
+          })
+        ).data?.[0]
+      const collection = (await readCart())?.payment_collection
+      const schedules: any = container.resolve(PAYMENT_SCHEDULE_MODULE)
+      const schedule = await schedules.findByCartId(cartId)
+      if (paymentUnderWay(collection, now) || schedule?.deposit_status === "paid") return "paying"
+
       await dropCreditLines(container, cartId, deposit.id)
+      // The cart costs more now. Whoever still pays it must be asked for the
+      // new amount, not for one the deposit was already taken off.
+      if (schedule) {
+        const after = await schedules.retotal(schedule.id, Number((await readCart())?.total))
+        if (collection?.id) {
+          const payments: any = container.resolve(Modules.PAYMENT)
+          for (const s of collection.payment_sessions ?? []) await payments.deletePaymentSession(s.id).catch(() => {})
+          await payments.updatePaymentCollections(collection.id, { amount: Number(after.deposit_amount) })
+        }
+      }
+      return null
     },
     { timeout: 30 }
   )
@@ -284,10 +344,15 @@ export async function creditDepositToCart(
 ): Promise<CreditResult> {
   if (!input.enquiry_id) return null
   const [found] = await quotes(container).listPartnerQuoteEnquiryDeposits({ enquiry_id: input.enquiry_id }, { take: 1 })
-  if (!found || found.status !== "held") return null
+  if (!found || !["held", "credited"].includes(found.status)) return null
   return withDepositLock(container, found.id, async () => {
     const { deposit, enquiry } = await readDeposit(container, found.id)
-    if (deposit.status !== "held") return null
+    if (deposit.status === "credited") {
+      if (deposit.credited_cart_id === input.cart_id) return { deposit_id: deposit.id, credited: true }
+      // They accepted an earlier quote and did not pay: it moves to this one.
+      if (await releaseCredit(container, deposit)) return null
+      await update(container, { id: deposit.id, status: "held", credited_cart_id: null, credited_quote_id: null })
+    } else if (deposit.status !== "held") return null
     const { data } = await graph(container).graph({
       entity: "cart",
       fields: ["id", "total", "currency_code"],
@@ -358,6 +423,23 @@ export async function refundDepositOfCancelledOrder(container: MedusaContainer, 
   })
 }
 
+/** All matching deposits, read up front: a refund on the way moves rows between pages. */
+async function* allDeposits(container: MedusaContainer, filters: Record<string, unknown>) {
+  const page = 500
+  const rows: any[] = []
+  for (let skip = 0; ; skip += page) {
+    const next: any[] = await quotes(container).listPartnerQuoteEnquiryDeposits(filters, {
+      select: ["id", "enquiry_id"],
+      take: page,
+      skip,
+      order: { id: "ASC" },
+    })
+    rows.push(...next)
+    if (next.length < page) break
+  }
+  yield* rows
+}
+
 export type DepositSweep = { confirmed: number; refunded: number; retried: number; errors: number }
 
 /** The hourly safety net: money an event missed, requests out of time, refunds that failed. */
@@ -387,13 +469,11 @@ export async function sweepEnquiryDeposits(container: MedusaContainer, now = new
       if (deposit.status === "held" && enquiry.status === "open") await announce(container, deposit, enquiry)
     })
   }
-  // Out of time first, so a full page of waiting requests cannot hide one.
-  const due = await list({ status: "held", refund_due_at: { $lte: now } })
-  const closed = await list({ status: "held", enquiry: { status: ["closed", "cancelled"] } })
-  const declined = await list({ status: "held", enquiry: { suppliers: { status: "declined" } } })
-  for (const id of new Set([...due, ...closed, ...declined].map((d) => d.enquiry_id as string))) {
-    await guard(id, async () => {
-      if (await reviewEnquiryDeposit(container, id, now)) out.refunded++
+  // Every deposit still holding money: when it goes back depends on its
+  // quotes, so the answer is worked out per request, not read from a column.
+  for await (const d of allDeposits(container, { status: ["held", "credited"] })) {
+    await guard(d.id, async () => {
+      if (await reviewEnquiryDeposit(container, d.enquiry_id, now)) out.refunded++
     })
   }
   const stuck = [

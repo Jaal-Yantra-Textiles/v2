@@ -171,14 +171,12 @@ const DepositLine = ({ deposit }: { deposit: NonNullable<PartnerEnquiry["deposit
   const { t } = useTranslation()
   const amount = formatMoney(deposit.amount, deposit.currency_code)
   if (deposit.status === "held") {
-    return <>{t(
-      "enquiries.shop.depositHeld",
-      "{{amount}} paid. It comes off their order. Without a quote it goes back on {{date}}.",
-      {
-        amount,
-        date: deposit.refund_due_at ? new Date(deposit.refund_due_at).toLocaleDateString() : "",
-      }
-    )}</>
+    const values = { amount, date: deposit.refund_due_at ? new Date(deposit.refund_due_at).toLocaleDateString() : "" }
+    return deposit.quoted ? (
+      <>{t("enquiries.shop.depositQuoted", "{{amount}} paid. It comes off their order. If they do not buy, it goes back on {{date}}.", values)}</>
+    ) : (
+      <>{t("enquiries.shop.depositHeld", "{{amount}} paid. It comes off their order. Without a quote it goes back on {{date}}.", values)}</>
+    )
   }
   if (deposit.status === "credited") {
     return <>{t("enquiries.shop.depositCredited", "{{amount}} taken off their order", { amount })}</>
