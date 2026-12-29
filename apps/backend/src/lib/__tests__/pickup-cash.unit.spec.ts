@@ -14,7 +14,7 @@ const options = new Map<string, PickupOption>([
   ["courier", { is_pickup: false, location_ids: ["sloc_shop"] }],
 ])
 const mine = new Set(["sloc_shop"])
-const seller = (o: any) => isCashAtSellerPickup(o, options, mine)
+const seller = (o: any) => isCashAtSellerPickup(o, options, mine, new Set(["m2"]))
 
 describe("cash taken at the seller's own pickup point", () => {
   it("collected at their place, paid in cash: the seller has the money", () => {
@@ -66,8 +66,8 @@ describe("cash taken at the seller's own pickup point", () => {
   it("part pickup, part courier is a delivery; a courier RETURN later is not", () => {
     const both = [{ shipping_option_id: "own" }, { shipping_option_id: "courier" }]
     expect(seller(order({ shipping_methods: both }))).toBe(false)
-    const returned = [{ shipping_option_id: "own" }, { shipping_option_id: "courier", detail: { return_id: "ret_1" } }]
-    expect(chosenOptionIds({ shipping_methods: returned })).toEqual(["own"])
+    const returned = [{ id: "m1", shipping_option_id: "own" }, { id: "m2", shipping_option_id: "courier" }]
+    expect(chosenOptionIds({ shipping_methods: returned }, new Set(["m2"]))).toEqual(["own"])
     expect(seller(order({ shipping_methods: returned }))).toBe(true)
   })
 })
