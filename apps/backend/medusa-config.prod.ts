@@ -482,7 +482,7 @@ module.exports = defineConfig({
        * an AU cart being quoted ₹890 as A$890. Drop this key and the provider
        * stops converting and falls back. See shiprocket/rate-currency.ts.
        */
-      dependencies: [SOCIALS_MODULE, ENCRYPTION_MODULE, "fx_rates"],
+      dependencies: [SOCIALS_MODULE, ENCRYPTION_MODULE, "fx_rates", "query"],
       options: {
         providers: [
           {

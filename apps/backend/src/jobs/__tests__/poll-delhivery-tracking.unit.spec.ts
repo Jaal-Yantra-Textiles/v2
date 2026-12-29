@@ -1,3 +1,4 @@
+import { DelhiveryProviderAdapter } from "../../modules/shipping-providers/delhivery/adapter"
 import pollDelhiveryTracking, { config } from "../poll-delhivery-tracking"
 
 /**
@@ -86,19 +87,28 @@ const fulfillment = (over: Record<string, any> = {}) => ({
 const containerWith = (
   fulfillments: any[],
   log = logger(),
-  inventoryShipments: any[] = []
+  inventoryShipments: any[] = [],
+  accounts: any[] = []
 ) => {
   const graph = jest.fn().mockResolvedValue({ data: fulfillments })
   const listInventoryShipments = jest.fn().mockResolvedValue(inventoryShipments)
+  const socials = {
+    listSocialPlatforms: jest.fn(async (f: any) =>
+      accounts.filter((r) => Object.entries(f).every(([k, v]) => r[k] === v))
+    ),
+    deleteSocialPlatforms: jest.fn(async () => undefined),
+  }
   const container = {
     resolve: (key: string) => {
       if (key === "logger") return log
       if (key === "query") return { graph }
       if (key === "fullfilled_orders") return { listInventoryShipments }
+      if (key === "socials") return socials
+      if (key === "encryption") return { decrypt: (v: string) => v }
       throw new Error(`unexpected resolve(${key})`)
     },
   } as any
-  return { container, log, graph, listInventoryShipments }
+  return { container, log, graph, listInventoryShipments, socials }
 }
 
 const providerWithTrack = () => ({
@@ -197,7 +207,9 @@ describe("poll-delhivery-tracking", () => {
       "[delhivery-poll] provider unavailable: Delhivery credentials not configured"
     )
     expect(log.warn).not.toHaveBeenCalled()
-    expect(graph).not.toHaveBeenCalled()
+    // It still looks (a parcel may be on a partner's own account), asks nobody.
+    expect(graph).toHaveBeenCalled()
+    expect(mockTrack).not.toHaveBeenCalled()
   })
 
   it("keeps polling when one AWB fails — one dead waybill must not stop the batch", async () => {
@@ -283,5 +295,51 @@ describe("poll-delhivery-tracking", () => {
       expect.stringContaining("could not list inventory shipments: db down")
     )
     expect(mockTrack).toHaveBeenCalledWith({ awb: "10053849125307" })
+  })
+
+  describe("parcels on a partner's own account", () => {
+    const account = (id: string, over: any = {}) => ({
+      id,
+      category: "shipping",
+      status: "active",
+      api_config: { provider: "delhivery", api_key_encrypted: `TOKEN_${id}` },
+      metadata: { partner_id: "partner_a" },
+      ...over,
+    })
+    const marked = (id: string) =>
+      fulfillment({ data: { carrier: "delhivery", waybill: "77001", provider_refs: { partner_account_id: id } } })
+    const retired = (id: string) =>
+      account(id, { status: "inactive", metadata: { partner_id: "partner_a", retired_at: "2026-12-01T00:00:00Z" } })
+
+    it("are asked about there, even when JYT's Delhivery is not set up; one gone account stops nothing", async () => {
+      const ownTrack = jest.spyOn(DelhiveryProviderAdapter.prototype, "track").mockResolvedValue(trackingResult() as any)
+      mockResolveProvider.mockRejectedValue(new Error("Delhivery credentials not configured"))
+      mockInventoryRun.mockResolvedValue({ result: { matched: false } })
+      mockOrderRun.mockResolvedValue({ result: { matched: true, status_changed: true } })
+      const gone = marked("sp_gone")
+      gone.data.waybill = "77002"
+      const { container } = containerWith([gone, marked("sp_a")], logger(), [], [account("sp_a")])
+
+      await pollDelhiveryTracking(container)
+
+      expect(mockTrack).not.toHaveBeenCalled()
+      expect(ownTrack).toHaveBeenCalledTimes(1)
+      expect((ownTrack.mock.contexts[0] as any).client.token).toBe("TOKEN_sp_a")
+      expect(mockOrderRun).toHaveBeenCalledTimes(1)
+      ownTrack.mockRestore()
+    })
+
+    it("a removed account's key goes once none of its parcels is open; JYT's rows and open ones stay", async () => {
+      mockResolveProvider.mockResolvedValue(providerWithTrack())
+      const rows = [
+        retired("sp_done"),
+        retired("sp_open"),
+        account("sp_paused", { status: "inactive" }),
+        { ...retired("sp_jyt"), metadata: { retired_at: "2026-12-01T00:00:00Z" } },
+      ]
+      const { container, socials } = containerWith([marked("sp_open")], logger(), [], rows)
+      await pollDelhiveryTracking(container)
+      expect(socials.deleteSocialPlatforms.mock.calls).toEqual([[["sp_done"]]])
+    })
   })
 })

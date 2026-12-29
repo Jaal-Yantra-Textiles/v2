@@ -1493,11 +1493,16 @@ export function getPartnerRouteMap(): RouteObject[] {
                 {
                   path: "emails",
                   lazy: () => import("../../routes/settings/emails"),
+                  children: [{ path: ":key", lazy: () => import("../../routes/settings/emails/email-edit") }],
                 },
                 // #343 — own provider accounts (email first) or JYT's default.
                 {
                   path: "providers",
                   lazy: () => import("../../routes/settings/providers"),
+                  children: [
+                    { path: ":category/add", lazy: () => import("../../routes/settings/providers/provider-account") },
+                    { path: ":category/:id/edit", lazy: () => import("../../routes/settings/providers/provider-account") },
+                  ],
                 },
                 // #343 — the partner's own server (only shown when they have one).
                 {

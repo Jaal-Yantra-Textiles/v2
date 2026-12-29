@@ -15,7 +15,7 @@
  * error → `null`, and the caller sends exactly as before with JYT's default.
  */
 import { isStoreInstance } from "./instance-profile"
-import { isPartnerOwnedPlatform, platformOwnerPartnerId } from "../modules/socials/lib/partner-providers"
+import { isPartnerOwnedPlatform, pickDefaultAccount, platformOwnerPartnerId } from "../modules/socials/lib/partner-providers"
 
 export type PartnerEmailSender = {
   provider: "resend"
@@ -61,11 +61,15 @@ export async function resolvePartnerEmailSender(
   let value: PartnerEmailSender | null = null
   try {
     const rows = await deps.socials.listSocialPlatforms({ category: "email", status: "active" })
-    const row = (rows || []).find(
-      (r: any) =>
-        isPartnerOwnedPlatform(r) &&
-        (partnerId ? platformOwnerPartnerId(r) === partnerId : true) &&
-        r.api_config?.provider === "resend"
+    // Several accounts may be saved; the partner's default one sends.
+    const row: any = pickDefaultAccount(
+      (rows || []).filter(
+        (r: any) =>
+          isPartnerOwnedPlatform(r) &&
+          (partnerId ? platformOwnerPartnerId(r) === partnerId : true) &&
+          r.api_config?.provider === "resend"
+      ),
+      "email"
     )
     if (row) {
       const cfg = row.api_config as Record<string, any>

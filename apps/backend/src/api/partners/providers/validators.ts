@@ -10,8 +10,7 @@ import {
  * #343 — a partner's own provider account.
  *  - email: Resend only for now: it is the account JYT itself sends with, so
  *    the partner's mail goes the same way.
- *  - shipping: their own Delhivery (B2C) API token, test or live. Used on
- *    their dedicated instance only.
+ *  - shipping: their own Delhivery (B2C) API token, test or live.
  *  - ai: their own Claude key, for their assistant.
  */
 const apiKey = z.string().trim().min(8).max(512)
@@ -23,12 +22,16 @@ const fromEmail = z.string().trim().email().max(254)
 const fromName = z.string().trim().max(100).nullable()
 const shippingMode = z.enum(["test", "live"])
 
+/** Use it from now on. The first account of a kind is used either way. */
+const makeDefault = z.boolean().optional()
+
 const EmailProviderSchema = z.object({
   category: z.literal("email"),
   provider: z.enum(PARTNER_EMAIL_PROVIDERS),
   api_key: apiKey,
   from_email: fromEmail,
   from_name: fromName.optional(),
+  make_default: makeDefault,
 })
 
 const ShippingProviderSchema = z.object({
@@ -36,12 +39,14 @@ const ShippingProviderSchema = z.object({
   provider: z.enum(PARTNER_SHIPPING_PROVIDERS),
   api_key: apiKey,
   mode: shippingMode.optional(),
+  make_default: makeDefault,
 })
 
 const AiProviderSchema = z.object({
   category: z.literal("ai"),
   provider: z.enum(PARTNER_AI_PROVIDERS),
   api_key: claudeApiKey,
+  make_default: makeDefault,
 })
 
 export const CreatePartnerProviderSchema = z.discriminatedUnion("category", [
@@ -63,3 +68,6 @@ export const UpdatePartnerProviderSchema = z.object({
   status: z.enum(["active", "inactive"]).optional(),
 })
 export type UpdatePartnerProvider = z.infer<typeof UpdatePartnerProviderSchema>
+
+/** "Make default" and "Test" send nothing. */
+export const PartnerProviderActionSchema = z.object({})

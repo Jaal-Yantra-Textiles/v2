@@ -42,6 +42,7 @@ import {
 } from "./partners/inventory/validators";
 import {
   CreatePartnerProviderSchema,
+  PartnerProviderActionSchema,
   UpdatePartnerProviderSchema,
 } from "./partners/providers/validators";
 import {
@@ -3474,6 +3475,24 @@ export default defineMiddlewares({
         createCorsPartnerMiddleware(),
         authenticate("partner", ["session", "bearer"]),
         validateAndTransformBody(wrapSchema(CreatePartnerProviderSchema)),
+      ],
+    },
+    {
+      matcher: "/partners/providers/:id/default",
+      method: "POST",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+        validateAndTransformBody(wrapSchema(PartnerProviderActionSchema)),
+      ],
+    },
+    {
+      matcher: "/partners/providers/:id/test",
+      method: "POST",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+        validateAndTransformBody(wrapSchema(PartnerProviderActionSchema)),
       ],
     },
     {

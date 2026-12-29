@@ -1,9 +1,9 @@
 import { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils"
 import { validatePartnerOrderOwnership } from "../../../../../helpers"
+import { resolveShippingProviderForShipment } from "../../../../../../../lib/partner-courier-account"
 import {
   isSupportedCarrier,
-  resolveShippingProvider,
   shipmentRefFromFulfillment,
 } from "../../../../../../../modules/shipping-providers/resolver"
 
@@ -49,7 +49,7 @@ export const GET = async (
     return
   }
 
-  const provider = await resolveShippingProvider(req.scope, carrier)
+  const provider = await resolveShippingProviderForShipment(req.scope, carrier, fulfillment.data)
   const label = await provider.getLabel(shipmentRefFromFulfillment(fulfillment.data))
 
   res.json({

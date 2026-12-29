@@ -1,4 +1,5 @@
 import { renderToStaticMarkup } from "react-dom/server"
+import { TooltipProvider } from "@medusajs/ui"
 import { describe, expect, it, vi } from "vitest"
 
 const { data, mutation } = vi.hoisted(() => ({
@@ -11,17 +12,15 @@ vi.mock("../../../../hooks/api/partner-providers", () => ({
   useDeletePartnerProvider: mutation,
   useUpdatePartnerProvider: mutation,
 }))
-vi.mock("../../../../components/modals", () => {
+vi.mock("../../../../components/modals", async () => {
+  const { FormProvider } = await vi.importActual<any>("react-hook-form")
   const Part = ({ children }: any) => <div>{children}</div>
+  const parts = { Header: Part, Title: Part, Description: Part, Body: Part, Footer: Part, Close: Part, Trigger: Part }
   return {
-    StackedDrawer: Object.assign(Part, {
-      Header: Part, Title: Part, Description: Part, Body: Part, Trigger: Part, Content: () => null,
-    }),
+    StackedDrawer: Object.assign(({ children }: any) => <div>{children}</div>, { ...parts, Content: () => null }),
+    RouteDrawer: { ...parts, Form: ({ form, children }: any) => <FormProvider {...form}>{children}</FormProvider> },
+    useRouteModal: () => ({ handleSuccess: vi.fn() }),
   }
-})
-vi.mock("@medusajs/ui", async (orig) => {
-  const Part = ({ children }: any) => <div>{children}</div>
-  return { ...(await orig<any>()), usePrompt: () => vi.fn(), Drawer: { Body: Part, Footer: Part } }
 })
 vi.mock("react-i18next", async (orig) => {
   const t = (key: string, def?: any, opts?: Record<string, any>) =>
@@ -30,6 +29,7 @@ vi.mock("react-i18next", async (orig) => {
 })
 
 import { AiAccountForm, AiUsageNote } from "./ai-account-form"
+import { keySchema } from "./account-form"
 
 const provided = { enabled: false, limit_usd: 45, limit_reached: false, questions: 0, cost_usd: 0 }
 const current = { id: "sp_ai", category: "ai", api_key_hint: "…cret", status: "active" } as any
@@ -45,7 +45,12 @@ const having = (over: any = {}) =>
     },
   })
 const note = () => renderToStaticMarkup(<AiUsageNote category="ai" />)
-const form = (row?: any) => renderToStaticMarkup(<AiAccountForm current={row} onDone={vi.fn()} />)
+const form = (row?: any, hasOthers = false) =>
+  renderToStaticMarkup(
+    <TooltipProvider>
+      <AiAccountForm current={row} hasOthers={hasOthers} />
+    </TooltipProvider>
+  )
 
 describe("the assistant's one line", () => {
   it("standard model", () => {
@@ -76,15 +81,26 @@ describe("the form", () => {
     having({ source: "jyt", provided: { ...provided, enabled: true } })
     const html = form()
     expect(html.match(/<input/g)).toHaveLength(1)
-    expect(html).toMatch(/id="provider-claude-key"[^>]*value=""/)
-    expect(html).toContain("Use my key")
-    expect(html).not.toContain("Remove my key")
+    expect(html).toMatch(/<input[^>]*type="password"[^>]*/)
+    expect(html).toContain("Your Claude API key")
+    expect(html).not.toContain("Use this account from now on")
+  })
+  it("asks whether to switch only when there is one already", () => {
+    having()
+    expect(form(undefined, true)).toContain("Use this account from now on")
+    expect(form(current, true)).not.toContain("Use this account from now on")
   })
   it("shows only the hint of a saved key", () => {
     having()
     const html = form(current)
-    expect(html).toContain("Saved (…cret). Paste a new key to replace it.")
-    expect(html).toContain("Replace key")
-    expect(html).toContain("Remove my key")
+    expect(html).toContain("Saved (…cret). Paste a new one to replace it.")
+    expect(html).toMatch(/type="password"[^>]*value=""/)
   })
+})
+
+it("adding needs a key; editing with an empty field keeps the saved one", () => {
+  expect(keySchema(false).safeParse("  ").success).toBe(false)
+  expect(keySchema(true).safeParse("  ")).toMatchObject({ success: true, data: "" })
+  expect(keySchema(true).safeParse("short").success).toBe(false)
+  expect(keySchema(false).safeParse(" long_enough_key ")).toMatchObject({ data: "long_enough_key" })
 })

@@ -3,9 +3,9 @@ import type { MedusaContainer } from "@medusajs/framework/types"
 
 import {
   isSupportedCarrier,
-  resolveShippingProvider,
   shipmentRefFromFulfillment,
 } from "../../modules/shipping-providers/resolver"
+import { resolveShippingProviderForShipment } from "../../lib/partner-courier-account"
 
 /**
  * Live carrier tracking for one fulfillment — the shared body behind both the
@@ -208,7 +208,7 @@ export async function getFulfillmentTracking(
 
   if (isSupportedCarrier(carrier)) {
     try {
-      const provider = await resolveShippingProvider(container, carrier)
+      const provider = await resolveShippingProviderForShipment(container, carrier, fulfillment.data)
       const result = await provider.track(
         shipmentRefFromFulfillment(fulfillment.data)
       )

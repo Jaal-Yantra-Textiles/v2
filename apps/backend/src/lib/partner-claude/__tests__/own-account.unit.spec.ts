@@ -4,7 +4,7 @@ const row = (id: string, over: any = {}) => ({
   id,
   category: "ai",
   status: over.status ?? "active",
-  metadata: { partner_id: over.partner ?? "partner_a", ...(over.isDefault ? { is_default_account: true } : {}) },
+  metadata: { partner_id: over.partner ?? "partner_a", ...(over.isDefault ? { default_at: "2026-12-20T10:00:00.000Z" } : {}) },
   api_config: { provider: over.provider ?? "anthropic" },
 })
 const pick = async (rows: any[]) =>
