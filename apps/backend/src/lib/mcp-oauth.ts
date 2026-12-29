@@ -247,7 +247,8 @@ export const resolveOauthIssuer = (req: MedusaRequest): string => {
 }
 
 /**
- * A redirect URI is acceptable only if the client registered it VERBATIM.
+ * A redirect URI is acceptable only if the client registered it VERBATIM (the
+ * port of a loopback address aside, see below).
  *
  * No prefix matching, no wildcards, no ignoring the query string — loose
  * matching here is the classic open-redirect hole that turns an authorization
@@ -259,7 +260,52 @@ export const redirectUriRegistered = (
 ): boolean => {
   if (!candidate) return false
   const list = Array.isArray(registered) ? registered : []
-  return list.some((u) => typeof u === "string" && u === candidate)
+  return list.some(
+    (u) =>
+      typeof u === "string" &&
+      (u === candidate || sameLoopbackIgnoringPort(u, candidate))
+  )
+}
+
+const LOOPBACK_HOSTS = new Set(["127.0.0.1", "[::1]", "localhost"])
+
+/** An app on the person's own computer. Nothing proves which one. */
+export const isLoopbackUri = (uri: string): boolean => {
+  try {
+    const u = new URL(uri)
+    return u.protocol === "http:" && LOOPBACK_HOSTS.has(u.hostname)
+  } catch {
+    return false
+  }
+}
+
+/**
+ * RFC 8252 §7.3: an app on the person's own computer listens on whatever port
+ * is free, so it comes back on a different one than it registered. Everything
+ * but the port must still match, and only http on the computer itself counts.
+ */
+const sameLoopbackIgnoringPort = (registered: string, candidate: string): boolean => {
+  let a: URL
+  let b: URL
+  try {
+    a = new URL(registered)
+    b = new URL(candidate)
+  } catch {
+    return false
+  }
+  return (
+    [a, b].every(
+      (u) =>
+        u.protocol === "http:" &&
+        LOOPBACK_HOSTS.has(u.hostname) &&
+        !u.username &&
+        !u.password &&
+        !u.hash
+    ) &&
+    a.hostname === b.hostname &&
+    a.pathname === b.pathname &&
+    a.search === b.search
+  )
 }
 
 /**
