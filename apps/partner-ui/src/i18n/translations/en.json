@@ -5677,7 +5677,7 @@
       "needsUpdate": "Your server needs an update for this page",
       "deliveryAddress": {
         "title": "Delivery address",
-        "which": "Address",
+        "which": "Place",
         "pin": "PIN code",
         "phone": "Mobile number",
         "saved": "Delivery address saved",

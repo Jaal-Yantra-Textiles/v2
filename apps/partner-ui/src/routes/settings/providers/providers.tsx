@@ -85,14 +85,15 @@ const PaymentMethodRow = ({ method, coveredByJyt }: { method: PartnerPaymentMeth
   const { t } = useTranslation()
   const own = method.owner === "own"
   const name = [method.name, method.mode === "test" ? t("partner.providers.shipping.modeTest", "Test") : null].filter(Boolean).join(" · ")
-  const note = {
+  const notes = {
     test: t("partner.providers.payment.test", "No real money is taken."),
     unfinished: coveredByJyt
       ? t("partner.providers.payment.unfinishedCovered", "Not finished. Buyers pay through JYT's.")
       : t("partner.providers.payment.unfinished", "Not finished. Buyers can't use it."),
     not_at_checkout: t("partner.providers.payment.notAtCheckout", "Not switched on at your checkout."),
     no_answer: t("partner.providers.payment.noAnswer", "JYT isn't answering right now."),
-  }[method.reason ?? "none"]
+  }
+  const note = method.reason ? String(notes[method.reason]) : null
   return (
     <div className="flex items-center justify-between gap-x-4 py-3 pl-6 pr-6 md:pl-10" data-testid={`payment-method-${method.provider}-${method.owner}`}>
       <div className="flex min-w-0 flex-col">
@@ -182,7 +183,7 @@ const CategoryRow = ({ row, accounts }: { row: PartnerProviderCategory; accounts
             {t(`partner.providers.categories.${row.category}`, NAMES[row.category] ?? row.category)}
           </Text>
           <Text size="small" className="text-ui-fg-subtle break-words">
-            {line}
+            {String(line)}
           </Text>
           {problem ? (
             <Text size="small" className="text-ui-fg-error">
