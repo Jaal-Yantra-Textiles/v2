@@ -8,12 +8,14 @@ import {
 } from "@medusajs/framework/workflows-sdk"
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils"
 import type { RemoteQueryFunction, UpdateInventoryLevelInput } from "@medusajs/types"
-import { updateInventoryLevelsWorkflow } from "@medusajs/medusa/core-flows"
+import { acquireLockStep, releaseLockStep, updateInventoryLevelsWorkflow } from "@medusajs/medusa/core-flows"
 import { ORDER_INVENTORY_MODULE } from "../../modules/inventory_orders"
 import { TASKS_MODULE } from "../../modules/tasks"
 import inventoryOrdersTasks from "../../links/inventory-orders-tasks"
 import { resolveExistingLevelsStep } from "./partner-complete-inventory-order"
 import { updateInventoryOrderWorkflow } from "./update-inventory-order"
+import { BILL_LOCK, purchaseBillLockKey } from "./purchase-bill"
+import { putPurchaseBackOnBill, releaseBill, takePurchaseOffBill, type PurchaseBillCut } from "../../lib/purchase-cancel-bill"
 import { resolveInventoryOrderDestination } from "./lib/order-destination"
 import {
   assertCancellable,
@@ -32,6 +34,53 @@ export type CancelInventoryOrderInput = {
   /** Optional explicit reversal location; otherwise resolved off the order. */
   stockLocationId?: string | null
 }
+
+/**
+ * A producer's purchase shares its locks with "create a bill", "accept an
+ * estimate with fabric" and "pay": a cancel never runs half way through one of
+ * them, and a second tap waits and then finds it cancelled. Our own orders
+ * have no buyer and take no lock.
+ */
+export const cancelLockKeysStep = createStep(
+  "cancel-inventory-order-lock-keys",
+  async (input: CancelInventoryOrderInput, { container }) => {
+    const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
+    const { data } = await query.graph({
+      entity: "inventory_orders",
+      filters: { id: input.orderId },
+      fields: ["id", "buyer_partner_id", "bill.id"],
+    })
+    const o = data?.[0]
+    if (!o?.buyer_partner_id) return new StepResponse({ keys: [] as string[] })
+    const keys = [`purchase-bill-create:${o.buyer_partner_id}`, ...(o.bill?.id ? [purchaseBillLockKey(o.bill.id)] : [])]
+    return new StepResponse({ keys })
+  }
+)
+
+/** An unpaid purchase comes off its bill (or closes it). Undone when the cancel fails further on. */
+export const takePurchaseOffBillStep = createStep(
+  "take-cancelled-purchase-off-bill",
+  async (input: CancelInventoryOrderInput, { container }) => {
+    const cut = await takePurchaseOffBill(container, {
+      order_id: input.orderId,
+      reason: input.reason ?? null,
+      by: input.cancelledBy ?? null,
+    })
+    return new StepResponse(cut, cut)
+  },
+  async (cut: PurchaseBillCut | null | undefined, { container }) => {
+    if (cut) await putPurchaseBackOnBill(container, cut)
+  }
+)
+
+/** Last, once the purchase reads Cancelled: what is left on the bill may be paid for already. */
+export const releaseRestOfBillStep = createStep(
+  "release-rest-of-cancelled-purchase-bill",
+  async (input: { cut: PurchaseBillCut | null }, { container }) => {
+    if (input.cut && !input.cut.closed) await releaseBill(container, input.cut.bill_id)
+    return new StepResponse(true)
+  }
+)
 
 /**
  * Load the order for cancellation: guard existence (a real array check — not the
@@ -137,7 +186,12 @@ export const cancelInventoryOrderWorkflow = createWorkflow(
     store: true,
   },
   (input: CancelInventoryOrderInput) => {
+    const locks = cancelLockKeysStep(input)
+    when("cancel-inventory-order-lock", { locks }, ({ locks }) => locks.keys.length > 0).then(() => {
+      acquireLockStep({ key: locks.keys, ...BILL_LOCK })
+    })
     const loaded = loadOrderForCancelStep(input)
+    const cut = takePurchaseOffBillStep(input)
 
     // Resolve which (item, location, qty) levels need reversing, then look up
     // the existing levels so we know their ids + current quantities.
@@ -185,11 +239,17 @@ export const cancelInventoryOrderWorkflow = createWorkflow(
       },
     }))
     updateInventoryOrderWorkflow.runAsStep({ input: updateInput })
+    releaseRestOfBillStep({ cut })
+    when("cancel-inventory-order-unlock", { locks }, ({ locks }) => locks.keys.length > 0).then(() => {
+      releaseLockStep({ key: locks.keys })
+    })
 
-    return new WorkflowResponse(transform({ loaded, updates }, ({ loaded, updates }) => ({
+    return new WorkflowResponse(transform({ loaded, updates, cut }, ({ loaded, updates, cut }) => ({
       success: true,
       orderId: loaded.order.id,
       reversedLevels: (updates as any[]).length,
+      /** What the cancel did to the producer's unpaid bill, if it was on one. */
+      bill: cut ? { id: cut.bill_id, closed: cut.closed, credited: cut.credited } : null,
     })))
   }
 )

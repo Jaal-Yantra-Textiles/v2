@@ -34,7 +34,10 @@ export const BillContents = ({ billId }: { billId: string }) => {
     ...bill.orders.map((o) => ({
       key: o.id,
       title: o.title ?? t("partner.purchaseBill.fabric"),
-      about: [from(o.supplier?.name), to(o.deliver_to?.name)].filter(Boolean).join(", "),
+      about:
+        o.status === "Cancelled"
+          ? t("partner.purchaseBill.cancelled")
+          : [from(o.supplier?.name), to(o.deliver_to?.name)].filter(Boolean).join(", "),
       amount: Math.round(o.total_price),
     })),
   ]

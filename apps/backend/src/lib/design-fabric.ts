@@ -14,14 +14,14 @@
  *   right bill (`liveBillFor`). It never stays behind as an empty payable bill.
  * - Prices are the ones already frozen: nothing is worked out again.
  */
-import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils"
+import { ContainerRegistrationKeys, MedusaError, generateEntityId } from "@medusajs/framework/utils"
 
 import { resolvePartnerHomeLocationById } from "../api/partners/lib/partner-home-location"
 import designInventoryOrderLink from "../links/design-inventory-order"
 import DesignInventoryLink from "../links/design-inventory-link"
 import { DESIGN_MODULE } from "../modules/designs"
 import { ORDER_INVENTORY_MODULE } from "../modules/inventory_orders"
-import { billSettledSoFar } from "../modules/inventory_orders/lib/purchase-bill"
+import { billEffectiveTotal, billSettledSoFar } from "../modules/inventory_orders/lib/purchase-bill"
 import { DesignFabric, FABRIC_ALREADY_PAID, FabricState, fabricRefusal } from "../modules/inventory_orders/lib/clubbed-bill"
 import { orderPayableCeiling } from "../modules/inventory_orders/lib/order-charges"
 import { getInventoryOrderRoute, setInventoryOrderRoute } from "../workflows/inventory_orders/lib/repoint-route"
@@ -65,6 +65,9 @@ const billState = (bill: any): FabricState => {
   if (!(billSettledSoFar(live(bill?.payments)) > 0)) return "unpaid"
   return bill.status === "paid" ? "paid" : "part_paid"
 }
+
+/** What an unpaid bill asks for in all: a purchase cancelled on it has come off. */
+const billAsks = (bill: any, adjustments: any[]) => Math.round(billEffectiveTotal(bill, live(adjustments)))
 
 const purchaseTitle = (o: any) =>
   live(o.orderlines)
@@ -157,7 +160,7 @@ export async function readDesignFabric(
 
     const billIds = Array.from(new Set(candidates.map((o) => o.bill?.id).filter(Boolean))) as string[]
     const bills: any[] = billIds.length
-      ? await svc.listPurchaseBills({ id: billIds }, { relations: ["payments", "jobs", "orders", "materials"], take: null })
+      ? await svc.listPurchaseBills({ id: billIds }, { relations: ["payments", "jobs", "orders", "materials", "adjustments"], take: null })
       : []
     const billById = new Map(bills.map((b) => [b.id, b]))
     const byId = new Map(candidates.map((o) => [o.id, o]))
@@ -183,7 +186,7 @@ export async function readDesignFabric(
         title: rows.map(purchaseTitle).join(", "),
         seller: { id: sellers.length === 1 ? sellers[0] : null, name: null },
         amount: bill
-          ? Math.round(Number(bill.total))
+          ? billAsks(bill, bill.adjustments)
           : Math.round(orderPayableCeiling(o, live(o.charges) as any)),
         bill_id: bill?.id ?? null,
         material_ids: [],
@@ -347,7 +350,8 @@ export async function moveFabricToBill(container: any, billId: string, plan: Clu
     for (const f of plan.fabric) {
       if (f.bill_id) {
         const [bill] = await trx("inventory_purchase_bill").select("id", "status", "total").where({ id: f.bill_id }).whereNull("deleted_at").forUpdate()
-        if (!bill || bill.status !== "awaiting_payment" || Math.round(Number(bill.total)) !== f.amount) throw refuse(FABRIC_CHANGED)
+        const credits: any[] = await trx("inventory_purchase_bill_adjustment").select("kind", "amount", "status").where({ bill_id: f.bill_id }).whereNull("deleted_at")
+        if (!bill || bill.status !== "awaiting_payment" || billAsks(bill, credits) !== f.amount) throw refuse(FABRIC_CHANGED)
         const payments: any[] = await trx("inventory_purchase_bill_payment")
           .select("id", "status", "payu_invoice")
           .where({ bill_id: f.bill_id })
@@ -469,6 +473,31 @@ function groupReturned(back: { lines: any[]; orders: any[]; totals: any[] }): Cl
 }
 
 /**
+ * A purchase cancelled while its bill was part of the shared one came off
+ * THAT bill. Its first bill, payable again, must not ask for it either.
+ */
+async function carryCancelledPurchases(trx: any, billId: string, origins: string[]): Promise<void> {
+  if (!origins.length) return
+  const gone: any[] = await trx("inventory_orders as o")
+    .join("inventory_purchase_bill_adjustment as a", "a.inventory_order_id", "o.id")
+    .select("a.*", "o.origin_bill_id")
+    .where({ "o.bill_id": billId, "a.bill_id": billId, "a.kind": "credit", "a.status": "active" })
+    .whereNotNull("o.cancelled_at")
+    .whereIn("o.origin_bill_id", origins)
+    .whereNull("o.deleted_at")
+    .whereNull("a.deleted_at")
+  for (const { origin_bill_id, ...credit } of gone) {
+    // Put together and taken apart twice: the credit is already there.
+    const [there] = await trx("inventory_purchase_bill_adjustment")
+      .select("id")
+      .where({ bill_id: origin_bill_id, inventory_order_id: credit.inventory_order_id, reason: credit.reason, status: "active" })
+      .whereNull("deleted_at")
+    if (there) continue
+    await trx("inventory_purchase_bill_adjustment").insert({ ...credit, id: generateEntityId(undefined, "pbadj"), bill_id: origin_bill_id })
+  }
+}
+
+/**
  * The acceptance is off (withdrawn before payment, or the accept failed half
  * way): unpaid fabric goes back to its own bill, payable on its own again, and
  * a purchase goes back to the producer's warehouse. Refused once money is on
@@ -489,6 +518,7 @@ export async function returnFabricFromBill(container: any, billId: string): Prom
       .select("id", "origin_bill_id", "origin_location_id")
       .where({ bill_id: billId, status: "Pending" })
       .whereNotNull("origin_location_id")
+      .whereNull("cancelled_at")
       .whereNull("deleted_at")
       .forUpdate()
     // The maker's work alone: nothing to hand back, so nothing to refuse here.
@@ -504,6 +534,7 @@ export async function returnFabricFromBill(container: any, billId: string): Prom
         .where({ merged_into_bill_id: billId })
         .update({ status: "awaiting_payment", merged_into_bill_id: null, updated_at: now })
     }
+    await carryCancelledPurchases(trx, billId, origins)
     for (const l of lines) {
       await trx("inventory_purchase_bill_material").where({ id: l.id }).update({ bill_id: l.origin_bill_id, origin_bill_id: null, updated_at: now })
     }
@@ -512,7 +543,12 @@ export async function returnFabricFromBill(container: any, billId: string): Prom
         .where({ id: o.id })
         .update({ bill_id: o.origin_bill_id, origin_bill_id: null, origin_location_id: null, deliver_to_partner_id: null, updated_at: now })
     }
-    const totals: any[] = origins.length ? await trx("inventory_purchase_bill").select("id", "total").whereIn("id", origins) : []
+    const totals: any[] = []
+    for (const id of origins) {
+      const [bill] = await trx("inventory_purchase_bill").select("id", "total").where({ id })
+      const credits = await trx("inventory_purchase_bill_adjustment").select("kind", "amount", "status").where({ bill_id: id }).whereNull("deleted_at")
+      totals.push({ id, total: billAsks(bill, credits) })
+    }
     return { lines, orders, totals }
   })
   for (const o of back.orders) await repointOrder(container, o.id, o.origin_location_id)

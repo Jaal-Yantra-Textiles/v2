@@ -36,6 +36,8 @@ const PurchaseBillAdjustment = model.define("inventory_purchase_bill_adjustment"
     // Founder 2026-12-28 — pieces lost in transit on an earlier job, credited
     // toward this production at JYT's cost (`transit_loss_id`).
     "transit_loss_credit",
+    // Founder 2026-12-29 — an unpaid purchase was cancelled: it comes off the bill.
+    "purchase_cancelled",
   ]),
   amount: model.bigNumber(),
   status: model.enum(["active", "cancelled"]).default("active"),

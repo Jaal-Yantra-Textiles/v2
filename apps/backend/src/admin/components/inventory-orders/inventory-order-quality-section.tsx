@@ -72,6 +72,7 @@ const CREDIT_REASONS: Record<string, string> = {
   replacements_exhausted: "Replacements failed, money back",
   returned_to_producer: "Not replaced, money back",
   replacement_cheaper: "Replacement was cheaper",
+  purchase_cancelled: "Purchase cancelled before payment",
 };
 
 /** A button that, when the server says no, says why instead of disappearing. */
