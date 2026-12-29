@@ -1482,12 +1482,6 @@ export function getPartnerRouteMap(): RouteObject[] {
                 {
                   path: "providers",
                   lazy: () => import("../../routes/settings/providers"),
-                  children: [
-                    {
-                      path: "assistant",
-                      lazy: () => import("../../routes/settings/providers/assistant"),
-                    },
-                  ],
                 },
                 // #343 — the partner's own server (only shown when they have one).
                 {

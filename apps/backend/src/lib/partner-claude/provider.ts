@@ -22,11 +22,17 @@ export const JYT_CLAUDE_ROLE = "ai_partner_claude"
 
 export type ClaudeKey = { paidBy: PaidBy; platformId: string; apiKey: string }
 
+/**
+ * The partner's own Claude account: the one marked default, else a working one.
+ * A lone account needs no mark.
+ */
 export async function findOwnClaudeRow(container: any, partnerId: string): Promise<any | null> {
   const rows = await container
     .resolve(SOCIALS_MODULE)
-    .listSocialPlatforms({ category: "ai", metadata: { partner_id: partnerId } }, { take: 10 })
-  return (rows ?? []).find((r: any) => isOwnedBy(r, partnerId)) ?? null
+    .listSocialPlatforms({ category: "ai", metadata: { partner_id: partnerId } }, { take: 50 })
+  const own = (rows ?? []).filter((r: any) => isOwnedBy(r, partnerId) && r.api_config?.provider === "anthropic")
+  const active = own.filter((r: any) => r.status === "active")
+  return active.find((r: any) => r.metadata?.is_default_account === true) ?? active[0] ?? own[0] ?? null
 }
 
 /** JYT's shared key, or null when staff have not saved one. */

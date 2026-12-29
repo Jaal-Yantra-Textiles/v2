@@ -28,7 +28,16 @@ export const GET = async (req: AuthenticatedMedusaRequest, res: MedusaResponse) 
     // Read only: whether JYT provides Claude, and its limit, are staff's to set.
     partnerClaudeStatus(req.scope, id),
   ])
-  res.json({ ...providers, ai_assistant })
+  const jyt_provided = {
+    on: ai_assistant.provided.enabled,
+    name: "Claude, provided by JYT",
+    ...(ai_assistant.provided.limit_reached ? { note: "Limit reached this month" } : {}),
+  }
+  res.json({
+    ...providers,
+    categories: providers.categories.map((c) => (c.category === "ai" ? { ...c, jyt_provided } : c)),
+    ai_assistant,
+  })
 }
 
 export const POST = async (
