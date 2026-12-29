@@ -1,0 +1,25 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json",
+  "mcpServers": {
+    "jyt-partner": {
+      "type": "streamable-http",
+      "url": "https://v3.jaalyantra.com/mcp/partner",
+      "extensions": {
+        "com.openai": {
+          "auth": {
+            "type": "oauth",
+            "authorizationUrl": "https://v3.jaalyantra.com/oauth/authorize",
+            "tokenUrl": "https://v3.jaalyantra.com/oauth/token",
+            "registrationUrl": "https://v3.jaalyantra.com/oauth/register",
+            "baseScopes": [
+              "mcp:partner"
+            ],
+            "client": {
+              "mode": "dcr"
+            }
+          }
+        }
+      }
+    }
+  }
+}
