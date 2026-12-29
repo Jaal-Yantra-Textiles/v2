@@ -85,7 +85,7 @@ setupSharedTestSuite(() => {
         status: "active",
       })
       const l2 = await api.post("/auth/partner/emailpass", { email, password: PASSWORD })
-      return { id, phone, headers: { headers: { Authorization: `Bearer ${l2.data.token}` } } }
+      return { id, email, phone, headers: { headers: { Authorization: `Bearer ${l2.data.token}` } } }
     }
 
     const makeProducer = async (partnerId: string) => {
@@ -384,6 +384,77 @@ setupSharedTestSuite(() => {
       expect(wa.filter((m) => m.to === outsider.phone)).toHaveLength(0)
       const bill = (await api.get(`/partners/purchase-bills/${billId}`, producer.headers)).data.bill
       expect(bill).toMatchObject({ paid: 4800, balance_on_hold: false, due_now: { kind: "balance", amount: 4800 } })
+    })
+
+    it("emails: each maker is asked once in words that fit their rate; the producer gets each new answer, not a repeat; the bell shows no email rows", async () => {
+      const producer = await partner("producer-mail")
+      await makeProducer(producer.id)
+      const withRate = await partner("maker-rate")
+      const noRate = await partner("maker-norate")
+      await rate(withRate.id, { price_low: 950, setup_fee: 400 })
+      // Open for work, but no saved price for hand embroidery.
+      await rate(noRate.id, { technique: "stitching" })
+      const n: any = getContainer().resolve(Modules.NOTIFICATION)
+      const mails = async (to: string, template: string) =>
+        ((await n.listNotifications({ to }, { take: 100, order: { created_at: "ASC" } })) as any[]).filter((x) => x.template === template)
+      const d = await api.post(
+        "/partners/designs",
+        { name: "Kantha <b>shawl</b>", description: "for estimate", design_type: "Original", priority: "High" },
+        producer.headers
+      )
+      const designId = d.data.design.id as string
+      const created = await api.post(
+        `/partners/designs/${designId}/estimate-requests`,
+        { maker_ids: [withRate.id, noRate.id], facets: FACETS, note: "Needed before spring" },
+        producer.headers
+      )
+      expect(created.status).toBe(201)
+      expect(created.data.notifications).toMatchObject({ bell: 2, whatsapp: 2, email: 2, failed: [] })
+      const inquiryId = created.data.estimate_request.id as string
+
+      const [a, ...moreA] = await mails(withRate.email, "partner-estimate-request")
+      const [b, ...moreB] = await mails(noRate.email, "partner-estimate-request")
+      expect([moreA.length, moreB.length]).toEqual([0, 0])
+      expect(a.data._template_html_content).toContain("from your saved rate")
+      expect(b.data._template_html_content).toContain("Please enter your price per piece")
+      expect(b.data._template_html_content).not.toContain("saved rate")
+      for (const m of [a, b]) {
+        expect(m.data._template_html_content).toContain(`/inquiries/${inquiryId}`)
+        expect(m.data._template_html_content).toContain("Needed before spring")
+        expect(m.data._template_html_content).not.toContain("<b>shawl")
+        // The maker is not told who is asking.
+        expect(JSON.stringify(m.data)).not.toContain("producer-mail")
+      }
+      // WhatsApp and the bell say the same thing the email says.
+      expect((await whatsappTo(withRate.id))[0][2]).toContain("Your rate card has pre-filled a price")
+      expect((await whatsappTo(noRate.id))[0][2]).toContain("Please enter your price")
+      expect((await whatsappTo(noRate.id))[0][2]).not.toContain("rate card")
+      expect((await rowsOf(noRate.id, "estimate_request"))[0].data.description).toContain("Enter your price and send it.")
+
+      const submit = (who: any, body: any) => api.post(`/partners/inquiries/${inquiryId}/submit`, body, who.headers)
+      const answers = () => mails(producer.email, "partner-estimate-answered")
+      const price = { verdict: "can_make", unit_price: 1500, lead_time_days: 14 }
+      expect((await submit(noRate, price)).status).toBe(200)
+      expect((await answers()).map((m) => m.data.total)).toEqual(["₹18,000"])
+      // The same price sent again is not a second email; a new price is.
+      await submit(noRate, price)
+      expect(await answers()).toHaveLength(1)
+      await submit(noRate, { ...price, unit_price: 500 })
+      const two = await answers()
+      expect(two.map((m) => [m.data.total, m.data.changed])).toEqual([["₹18,000", false], ["₹6,000", true]])
+      expect(two[1].data._template_subject).toContain("changed their price")
+      expect(two[1].data._template_html_content).toContain(`/designs/${designId}`)
+      await submit(withRate, { verdict: "cannot_make", notes: "No looms free" })
+      const last = (await answers())[2]
+      expect(last.data._template_subject).toContain("can't make")
+      expect(last.data._template_html_content).toContain("No looms free")
+
+      // The bell list: every entry has a title, and none is an email.
+      for (const who of [producer, withRate, noRate]) {
+        const feed = (await api.get("/partners/notifications?limit=100", who.headers)).data.notifications as any[]
+        expect(feed.length).toBeGreaterThan(0)
+        expect(feed.every((x) => x.channel === "feed" && x.data?.title)).toBe(true)
+      }
     })
 
     it("the check fails: the maker hears each rework, the producer each re-check; the last failure tells all three, once", async () => {

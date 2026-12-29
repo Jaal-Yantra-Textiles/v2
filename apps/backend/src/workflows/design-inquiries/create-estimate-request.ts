@@ -7,6 +7,8 @@ import {
 } from "@medusajs/framework/workflows-sdk"
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils"
 
+import { resolveMediaFiles } from "../../api/partners/media-urls"
+import { emailMakerEstimateAsked } from "../../lib/estimate-emails"
 import { assertMakerOpen } from "../../lib/maker-search"
 import { createPartnerNotification } from "../../lib/notifications/create-partner-notification"
 import { PLAN_FEATURE_PRODUCER, partnerHasPlanFeature } from "../../lib/partner-plan-features"
@@ -208,8 +210,26 @@ const createEstimateInquiryStep = createStep(
   }
 )
 
+/** The picture for the maker's email: the first photo the producer picked, else the design's own. */
+async function designPhoto(container: any, designId: string, mediaIds?: string[] | null): Promise<string | null> {
+  try {
+    const picked = await resolveMediaFiles(container, mediaIds)
+    const image = picked.find((m) => !m.type || String(m.type).startsWith("image/"))
+    if (image?.url) return image.url
+    const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
+    const { data } = await query.graph({
+      entity: "design",
+      fields: ["id", "thumbnail_url"],
+      filters: { id: designId },
+    })
+    return data?.[0]?.thumbnail_url ?? null
+  } catch {
+    return null
+  }
+}
+
 /**
- * Tell each maker: the bell (push + in-app) and one WhatsApp line. Best-effort
+ * Tell each maker: the bell (push + in-app), one WhatsApp line and one email. Best-effort
  * and counted — the request exists whether or not a message got through, and
  * silence from a maker who never heard must not read as a no.
  */
@@ -218,8 +238,11 @@ const notifyMakersStep = createStep(
   async (
     input: {
       inquiry_id: string
+      design_id: string
       design_name: string
       facets: EstimateFacets
+      note?: string | null
+      reference_media_ids?: string[] | null
       responses: Array<{ id: string; partner_id: string; prefill?: EstimatePrefill | null }>
     },
     { container }
@@ -228,14 +251,20 @@ const notifyMakersStep = createStep(
     const url = `/inquiries/${input.inquiry_id}`
     let bell = 0
     let whatsapp = 0
+    let email = 0
     const failed: string[] = []
+    const photo_url = await designPhoto(container, input.design_id, input.reference_media_ids)
     for (const r of input.responses) {
       const ask = `${input.facets.quantity} × ${input.facets.technique.replace(/_/g, " ")}`
+      // Only a maker with a saved rate for this work finds a price filled in.
+      const filled = !!r.prefill
       try {
         await createPartnerNotification(container as any, {
           partner_id: r.partner_id,
           title: "New estimate request",
-          description: `${input.design_name}: ${ask}. Your rate card has filled in a price — check it and send.`,
+          description: `${input.design_name}: ${ask}. ${
+            filled ? "Your rate card has filled in a price — check it and send." : "Enter your price and send it."
+          }`,
           url,
           resource_type: "design_inquiry",
           resource_id: input.inquiry_id,
@@ -253,14 +282,26 @@ const notifyMakersStep = createStep(
           context_id: r.id,
           compose: ({ greet_name }) =>
             `Namaste ${greet_name}, a producer would like your estimate for "${input.design_name}" (${ask}). ` +
-            `Your rate card has pre-filled a price; check it and send: ${base}${url}`,
+            (filled
+              ? `Your rate card has pre-filled a price; check it and send: ${base}${url}`
+              : `Please enter your price and send it: ${base}${url}`),
         })
         if (out.sent) whatsapp++
       } catch {
         failed.push(`${r.partner_id}:whatsapp`)
       }
+      const to = await emailMakerEstimateAsked(container, r.partner_id, r.id, {
+        inquiry_id: input.inquiry_id,
+        design_name: input.design_name,
+        facets: input.facets,
+        note: input.note,
+        photo_url,
+        price_filled_in: filled,
+      })
+      if (to.length) email++
+      else failed.push(`${r.partner_id}:email`)
     }
-    return new StepResponse({ bell, whatsapp, failed })
+    return new StepResponse({ bell, whatsapp, email, failed })
   }
 )
 
@@ -295,8 +336,11 @@ export const createEstimateRequestWorkflow = createWorkflow(
 
     const notifyInput = transform({ input, created }, ({ input, created }) => ({
       inquiry_id: created.inquiry.id,
+      design_id: input.design_id,
       design_name: input.design_name,
       facets: input.facets,
+      note: input.note ?? null,
+      reference_media_ids: input.reference_media_ids ?? null,
       responses: (created.responses as any[]).map((r) => ({
         id: r.id as string,
         partner_id: r.partner_id as string,

@@ -71,7 +71,8 @@ export const GET = async (
     // createPartnerNotification) — the platform's APNs/FCM audit. The bell
     // shows the feed row; showing its push twin too would double-render every
     // notification. An explicit `channel=push` still surfaces them.
-    filters.channel = { $ne: "push" }
+    // Email rows carry no title of their own and would show as blank entries.
+    filters.channel = { $nin: ["push", "email"] }
   }
   if (
     typeof req.query.trigger_type === "string" &&

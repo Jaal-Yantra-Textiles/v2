@@ -1,5 +1,5 @@
 import { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework"
-import { MedusaError } from "@medusajs/framework/utils"
+import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils"
 
 import { DESIGN_INQUIRY_MODULE } from "../../../../../modules/design_inquiry"
 import type DesignInquiryService from "../../../../../modules/design_inquiry/service"
@@ -11,6 +11,7 @@ import {
 } from "../../../../../modules/design_inquiry/lib/partner-inquiry-access"
 import { saveInquiryAnswers } from "../../../../../modules/design_inquiry/lib/save-inquiry-answers"
 import { estimateFromSubmission } from "../../../../../modules/design_inquiry/lib/estimate"
+import { emailProducerEstimateAnswered, estimateAnswerChanged } from "../../../../../lib/estimate-emails"
 import { createPartnerNotification } from "../../../../../lib/notifications/create-partner-notification"
 import { formatMoney } from "../../../../../workflows/inventory_orders/lib/order-whatsapp-text"
 import { getPartnerFromAuthContext } from "../../../helpers"
@@ -97,6 +98,9 @@ export const POST = async (
   })
 
   const service: DesignInquiryService = req.scope.resolve(DESIGN_INQUIRY_MODULE)
+  const submittedAt = new Date()
+  // Copied before the write: is this a first price, a changed one, or the same again?
+  const before = { ...(response as any) }
 
   /**
    * 🔴 NOT array-destructured. `updateX` returns whatever the inner service
@@ -128,7 +132,7 @@ export const POST = async (
       : {}),
     notes: body.notes ?? null,
     channel: "wizard",
-    submitted_at: new Date(),
+    submitted_at: submittedAt,
   } as any)
 
   const answers = await listResponseAnswers(req.scope, response.id)
@@ -149,6 +153,44 @@ export const POST = async (
       trigger_type: "estimate_received",
       idempotency_key: `estimate_received:${response.id}:${Date.now()}`,
     } as any).catch(() => undefined)
+
+    const after = {
+      verdict: body.verdict,
+      unit_price: estimate?.unit_price ?? null,
+      quantity: estimate?.quantity ?? null,
+      setup_fee: estimate?.setup_fee ?? null,
+      lead_time_days: body.lead_time_days ?? null,
+      notes: body.notes ?? null,
+    }
+    if (estimateAnswerChanged(before, after)) {
+      const designId = String((inquiry as any).design_id)
+      const query: any = req.scope.resolve(ContainerRegistrationKeys.QUERY)
+      const designName = await query
+        .graph({ entity: "design", fields: ["id", "name"], filters: { id: designId } })
+        .then((r: any) => r?.data?.[0]?.name ?? "your design")
+        .catch(() => "your design")
+      await emailProducerEstimateAnswered(
+        req.scope,
+        String(producerId),
+        { inquiry_id: inquiry.id, response_id: response.id, submitted_at: submittedAt },
+        {
+          design_id: designId,
+          design_name: designName,
+          maker_name: partner.name ?? null,
+          verdict: body.verdict,
+          changed: !!before.submitted_at && before.verdict !== "cannot_make",
+          currency_code: updated?.currency_code,
+          unit: estimate?.unit ?? null,
+          unit_price: after.unit_price,
+          quantity: after.quantity,
+          setup_fee: after.setup_fee,
+          total: Number(estimate?.indicative_price ?? 0),
+          lead_time_days: after.lead_time_days,
+          firm_until: estimate?.firm_until ?? null,
+          note: after.notes,
+        }
+      )
+    }
   }
 
   return res.json({
