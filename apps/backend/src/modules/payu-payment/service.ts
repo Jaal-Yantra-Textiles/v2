@@ -24,6 +24,7 @@ import {
 import { Logger } from "@medusajs/framework/types"
 import { newRefundToken, refundPayuPayment } from "../../lib/payments/payu-refund"
 import { isSealedSecret, openSecret, sealSecret } from "../../lib/secrets/secret-box"
+import { providerAmount } from "../../lib/payments/provider-amount"
 
 type PayUOptions = {
   merchant_key: string
@@ -214,8 +215,7 @@ class PayUPaymentProviderService extends AbstractPaymentProvider<PayUOptions> {
   }
 
   private toAmount(amount: number | { valueOf(): number } | any): string {
-    const num = typeof amount === "number" ? amount : Number(amount)
-    return num.toFixed(2)
+    return providerAmount(amount).toFixed(2)
   }
 
   async initiatePayment(

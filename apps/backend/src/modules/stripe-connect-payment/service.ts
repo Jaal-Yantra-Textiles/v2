@@ -30,6 +30,7 @@ import {
   mapStripeStatus,
   toStripeMinorUnits,
 } from "./lib/fee"
+import { providerAmount } from "../../lib/payments/provider-amount"
 
 type StripeConnectOptions = {
   // Platform Stripe secret (JYT's own account) — owns the connected accounts.
@@ -96,7 +97,7 @@ class StripeConnectPaymentProviderService extends AbstractPaymentProvider<Stripe
   ): Promise<InitiatePaymentOutput> {
     const { amount, currency_code, context, data } = input
     const stripe = await this.getStripe()
-    const minor = toStripeMinorUnits(Number(amount), currency_code)
+    const minor = toStripeMinorUnits(providerAmount(amount), currency_code)
     const sessionId = (data?.session_id as string) || ""
     const email =
       (context as any)?.email || (context?.customer as any)?.email || undefined
@@ -240,7 +241,7 @@ class StripeConnectPaymentProviderService extends AbstractPaymentProvider<Stripe
     const refund = await stripe.refunds.create(
       {
         payment_intent: id,
-        amount: toStripeMinorUnits(Number(input.amount), currency),
+        amount: toStripeMinorUnits(providerAmount(input.amount), currency),
         // Direct-charge refund: also hand back the platform fee so the partner
         // isn't out-of-pocket for it.
         ...(refundApplicationFee ? { refund_application_fee: true } : {}),
@@ -290,7 +291,7 @@ class StripeConnectPaymentProviderService extends AbstractPaymentProvider<Stripe
     if (!id || amount == null) return { data: { ...data } }
 
     const stripe = await this.getStripe()
-    const minor = toStripeMinorUnits(Number(amount), currency_code)
+    const minor = toStripeMinorUnits(providerAmount(amount), currency_code)
     const connectAccountId = data?.connect_account_id as string
 
     // Recompute the application fee for the new amount at the original rate
