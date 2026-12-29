@@ -62,7 +62,7 @@ export interface WhatsAppInteractiveButton {
 
 export interface WhatsAppInteractiveMessage {
   type: "button" | "list"
-  header?: { type: "text"; text: string }
+  header?: { type: "text"; text: string } | { type: "image"; image: { link: string } }
   body: { text: string }
   footer?: { text: string }
   action: {

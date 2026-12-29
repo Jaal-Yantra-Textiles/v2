@@ -18,7 +18,7 @@ import { MESSAGING_MODULE } from "../modules/messaging"
 import { PRODUCTION_RUNS_MODULE } from "../modules/production_runs"
 import { reminderPauseOf } from "../workflows/production-runs/lib/reminder-pause"
 import { TEMPLATE_NAMES } from "../scripts/whatsapp-templates/partner-run-templates"
-import { isTemplateUnavailable, sendPartnerText } from "../workflows/whatsapp/send-partner-text"
+import { isTemplateUnavailable, sendPartnerText, templateVariable } from "../workflows/whatsapp/send-partner-text"
 import { containerMakerOrderDeps } from "./jyt-link-maker-orders"
 import { createPartnerNotification } from "./notifications/create-partner-notification"
 import { producerOfRun } from "./producer-run-sends"
@@ -288,11 +288,12 @@ async function deliver(container: any, row: any, work: Work, fromName: string): 
       context_id: row.id,
       ...(toMaker
         ? {
-            closed_window_template: ({ greet_name }: { greet_name: string }) => ({
+            template: {
               name: TEMPLATE_NAMES.PARTNER_WORK_MESSAGE,
-              params: [oneLine(greet_name, "Partner"), fromName, work.label, row.body],
+              parameters: ({ greet_name }: { greet_name: string }) =>
+                [oneLine(greet_name, "Partner"), fromName, work.label, row.body].map(templateVariable),
               button: url.replace(/^\//, ""),
-            }),
+            },
           }
         : { only_in_window: true }),
       compose: ({ language }) =>
