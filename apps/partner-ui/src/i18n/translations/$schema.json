@@ -13598,9 +13598,6 @@
                 "heading": {
                   "type": "string"
                 },
-                "loading": {
-                  "type": "string"
-                },
                 "loadError": {
                   "type": "string"
                 },
@@ -13758,7 +13755,6 @@
               },
               "required": [
                 "heading",
-                "loading",
                 "loadError",
                 "retry",
                 "edit",
@@ -13996,9 +13992,6 @@
                 "heading": {
                   "type": "string"
                 },
-                "loading": {
-                  "type": "string"
-                },
                 "loadError": {
                   "type": "string"
                 },
@@ -14029,7 +14022,6 @@
               },
               "required": [
                 "heading",
-                "loading",
                 "loadError",
                 "none",
                 "change",
@@ -14040,6 +14032,53 @@
                 "remove",
                 "alwaysLast"
               ],
+              "additionalProperties": false
+            },
+            "askPayment": {
+              "type": "object",
+              "properties": {
+                "upTo": {
+                  "type": "string"
+                },
+                "already": {
+                  "type": "string"
+                },
+                "overLimit": {
+                  "type": "string"
+                },
+                "none": {
+                  "type": "string"
+                },
+                "why": {
+                  "type": "object",
+                  "properties": {
+                    "awaiting_receipt": {
+                      "type": "string"
+                    },
+                    "awaiting_quality_check": {
+                      "type": "string"
+                    },
+                    "quality_failed": {
+                      "type": "string"
+                    },
+                    "all_asked": {
+                      "type": "string"
+                    },
+                    "settled": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "awaiting_receipt",
+                    "awaiting_quality_check",
+                    "quality_failed",
+                    "all_asked",
+                    "settled"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": ["upTo", "already", "overLimit", "none", "why"],
               "additionalProperties": false
             }
           },
@@ -14117,7 +14156,8 @@
             "runPhotos",
             "pieces",
             "quality",
-            "runSteps"
+            "runSteps",
+            "askPayment"
           ],
           "additionalProperties": false
         },
@@ -15433,6 +15473,140 @@
               },
               "required": ["created", "updated", "deleted"],
               "additionalProperties": false
+            },
+            "tabs": {
+              "type": "object",
+              "properties": {
+                "payouts": {
+                  "type": "string"
+                },
+                "credits": {
+                  "type": "string"
+                },
+                "fees": {
+                  "type": "string"
+                }
+              },
+              "required": ["payouts", "credits", "fees"],
+              "additionalProperties": false
+            },
+            "ledger": {
+              "type": "object",
+              "properties": {
+                "error": {
+                  "type": "string"
+                },
+                "retry": {
+                  "type": "string"
+                },
+                "range": {
+                  "type": "string"
+                },
+                "prev": {
+                  "type": "string"
+                },
+                "next": {
+                  "type": "string"
+                }
+              },
+              "required": ["error", "retry", "range", "prev", "next"],
+              "additionalProperties": false
+            },
+            "credits": {
+              "type": "object",
+              "properties": {
+                "heading": {
+                  "type": "string"
+                },
+                "text": {
+                  "type": "string"
+                },
+                "empty": {
+                  "type": "string"
+                },
+                "noReason": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "object",
+                  "properties": {
+                    "Open": {
+                      "type": "string"
+                    },
+                    "Applied": {
+                      "type": "string"
+                    },
+                    "Cancelled": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["Open", "Applied", "Cancelled"],
+                  "additionalProperties": false
+                }
+              },
+              "required": ["heading", "text", "empty", "noReason", "status"],
+              "additionalProperties": false
+            },
+            "fees": {
+              "type": "object",
+              "properties": {
+                "heading": {
+                  "type": "string"
+                },
+                "text": {
+                  "type": "string"
+                },
+                "empty": {
+                  "type": "string"
+                },
+                "order": {
+                  "type": "string"
+                },
+                "part": {
+                  "type": "object",
+                  "properties": {
+                    "gateway": {
+                      "type": "string"
+                    },
+                    "commission": {
+                      "type": "string"
+                    },
+                    "shipping": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["gateway", "commission", "shipping"],
+                  "additionalProperties": false
+                },
+                "status": {
+                  "type": "object",
+                  "properties": {
+                    "accrued": {
+                      "type": "string"
+                    },
+                    "invoiced": {
+                      "type": "string"
+                    },
+                    "waived": {
+                      "type": "string"
+                    },
+                    "reversed": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["accrued", "invoiced", "waived", "reversed"],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "heading",
+                "text",
+                "empty",
+                "order",
+                "part",
+                "status"
+              ],
+              "additionalProperties": false
             }
           },
           "required": [
@@ -15448,7 +15622,11 @@
             "form",
             "edit",
             "delete",
-            "toast"
+            "toast",
+            "tabs",
+            "ledger",
+            "credits",
+            "fees"
           ],
           "additionalProperties": false
         },

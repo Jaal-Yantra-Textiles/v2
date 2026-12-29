@@ -4123,7 +4123,6 @@
       },
       "pieces": {
         "heading": "Pieces coming to you",
-        "loading": "Loading…",
         "loadError": "We couldn't load where the pieces are.",
         "retry": "Try again",
         "edit": "Edit delivery",
@@ -4223,7 +4222,6 @@
       },
       "runSteps": {
         "heading": "Steps",
-        "loading": "Loading steps…",
         "loadError": "We couldn't load the steps. The usual steps are used.",
         "none": "No steps",
         "change": "Change",
@@ -4233,6 +4231,19 @@
         "yoursBadge": "Yours",
         "remove": "Remove {{name}}",
         "alwaysLast": "Always last, done by JYT"
+      },
+      "askPayment": {
+        "upTo": "You can ask for up to {{amount}} now.",
+        "already": "Already asked for or paid: {{amount}}.",
+        "overLimit": "That is more than you can ask for now.",
+        "none": "Nothing to ask for right now",
+        "why": {
+          "awaiting_receipt": "The goods have not been received yet. You can ask once they arrive.",
+          "awaiting_quality_check": "JYT is still checking the goods. You can ask once they pass.",
+          "quality_failed": "The goods did not pass the quality check and are going back.",
+          "all_asked": "You have asked for everything allowed so far. More opens up as goods are received.",
+          "settled": "You have already asked for the full amount of this order."
+        }
       }
     },
     "inventoryOrders": {
@@ -4573,6 +4584,46 @@
         "created": "Payment method created",
         "updated": "Payment method updated",
         "deleted": "Payment method removed"
+      },
+      "tabs": {
+        "payouts": "Payouts",
+        "credits": "Credits",
+        "fees": "Fees"
+      },
+      "ledger": {
+        "error": "We couldn't load this.",
+        "retry": "Try again",
+        "range": "{{from}} to {{to}} of {{count}}",
+        "prev": "Previous",
+        "next": "Next"
+      },
+      "credits": {
+        "heading": "Already paid to you",
+        "text": "Money you have already received. It comes off a later payout.",
+        "empty": "No credits. Nothing will be taken off your next payout.",
+        "noReason": "Credit",
+        "status": {
+          "Open": "Not used yet",
+          "Applied": "Taken off a payout",
+          "Cancelled": "Cancelled"
+        }
+      },
+      "fees": {
+        "heading": "Commission and fees",
+        "text": "What JYT charges on each order. Waived and reversed fees are not in the total.",
+        "empty": "No fees yet.",
+        "order": "{{date}}, order of {{total}}",
+        "part": {
+          "gateway": "Payment fee",
+          "commission": "Commission",
+          "shipping": "Shipping, charged separately"
+        },
+        "status": {
+          "accrued": "Not billed yet",
+          "invoiced": "Billed",
+          "waived": "Waived",
+          "reversed": "Reversed"
+        }
       }
     },
     "stripeConnect": {

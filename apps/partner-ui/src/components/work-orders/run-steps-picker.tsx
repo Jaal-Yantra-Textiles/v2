@@ -3,6 +3,7 @@ import { Badge, Button, IconButton, Label, Text } from "@medusajs/ui"
 import { useState } from "react"
 import { useTranslation } from "react-i18next"
 
+import { TextSkeleton } from "../common/skeleton"
 import { usePartnerTaskTemplates } from "../../hooks/api/partner-task-templates"
 import { addableSteps, resolveRunSteps } from "../../lib/run-steps"
 import { SortableList } from "../common/sortable-list"
@@ -32,9 +33,13 @@ export const RunStepsPicker = ({
         <Label size="small" weight="plus">
           {t("partner.workOrders.runSteps.heading")}
         </Label>
-        <Text size="small" className="text-ui-fg-subtle">
-          {t(isError ? "partner.workOrders.runSteps.loadError" : "partner.workOrders.runSteps.loading")}
-        </Text>
+        {isError ? (
+          <Text size="small" className="text-ui-fg-subtle">
+            {t("partner.workOrders.runSteps.loadError")}
+          </Text>
+        ) : (
+          <TextSkeleton characters={24} />
+        )}
       </div>
     )
   }

@@ -8,6 +8,7 @@ import {
 } from "@tanstack/react-query"
 import qs from "qs"
 
+import type { AskPayment } from "../../lib/ask-payment"
 import { sdk } from "../../lib/client"
 import { queryClient } from "../../lib/query-client"
 import { queryKeysFactory } from "../../lib/query-key-factory"
@@ -26,6 +27,8 @@ export type PartnerInventoryOrder = Record<string, any> & {
   expected_delivery_date?: string | null
   order_date?: string | null
   is_sample?: boolean | null
+  currency_code?: string | null
+  ask_payment?: AskPayment | null
   created_at?: string
   updated_at?: string
   partner_info?: Record<string, any>

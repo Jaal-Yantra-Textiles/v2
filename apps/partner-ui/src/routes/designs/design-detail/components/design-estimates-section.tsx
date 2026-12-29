@@ -2,6 +2,7 @@ import { Badge, Button, Container, Heading, Text, Textarea, toast, usePrompt } f
 import { useState } from "react"
 import { Link } from "react-router-dom"
 
+import { RowsSkeleton } from "../../../../components/common/skeleton/rows-skeleton"
 import { RunStagePanel } from "../../../../components/work-orders/run-stage-panel"
 import { usePartnerDesignInventory } from "../../../../hooks/api/partner-design-inventory"
 import { PartnerDesign } from "../../../../hooks/api/partner-designs"
@@ -260,7 +261,7 @@ export const DesignEstimatesSection = ({ design }: { design: PartnerDesign }) =>
         </Button>
       </div>
 
-      {isPending && <Text size="small" className="text-ui-fg-subtle px-6 py-4">Loading…</Text>}
+      {isPending && <RowsSkeleton rows={2} />}
       {!isPending && estimate_requests.length === 0 && (
         <Text size="small" className="text-ui-fg-subtle px-6 py-4">
           No stages yet. Ask makers to price the first step (for example stitching), then add the next (for example

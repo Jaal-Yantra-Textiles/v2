@@ -3,6 +3,7 @@ import {
   Button,
   Container,
   Heading,
+  Tabs,
   Text,
   createDataTableColumnHelper,
   toast,
@@ -10,7 +11,7 @@ import {
 } from "@medusajs/ui"
 import { useCallback, useMemo } from "react"
 import { useTranslation } from "react-i18next"
-import { Link } from "react-router-dom"
+import { Link, useSearchParams } from "react-router-dom"
 
 import { ActionMenu } from "../../../components/common/action-menu"
 import { SingleColumnPage } from "../../../components/layout/pages"
@@ -24,6 +25,7 @@ import {
 } from "../../../hooks/api/partner-payment-methods"
 import { useMe } from "../../../hooks/api/users"
 import { useDataTable } from "../../../hooks/use-data-table"
+import { CreditsTab, FeesTab } from "./money-tabs"
 
 type PaymentMethodRow = {
   id: string
@@ -103,10 +105,15 @@ const PaymentMethodRowActions = ({
   )
 }
 
+const TABS = ["payouts", "credits", "fees"] as const
+
 export const SettingsPayments = () => {
   const { t } = useTranslation()
   const { user } = useMe()
   const partnerId = user?.partner_id
+  // In the address, so a tab can be linked to.
+  const [params, setParams] = useSearchParams()
+  const tab = TABS.find((x) => x === params.get("tab")) ?? "payouts"
 
   const { payments, isPending: isPaymentsLoading } = usePartnerPayments(partnerId)
   // Since #1636 settling a request marks it Paid and writes no payment row, so
@@ -322,7 +329,24 @@ export const SettingsPayments = () => {
 
   return (
     <SingleColumnPage widgets={{ before: [], after: [] }}>
-      <div className="flex flex-col gap-y-3">
+      <Tabs
+        value={tab}
+        onValueChange={(next) => setParams(next === "payouts" ? {} : { tab: next }, { replace: true })}
+      >
+        <Tabs.List>
+          {TABS.map((x) => (
+            <Tabs.Trigger key={x} value={x}>
+              {t(`partner.payments.tabs.${x}`)}
+            </Tabs.Trigger>
+          ))}
+        </Tabs.List>
+        <Tabs.Content value="credits" className="mt-3">
+          <CreditsTab />
+        </Tabs.Content>
+        <Tabs.Content value="fees" className="mt-3">
+          <FeesTab partnerId={partnerId} />
+        </Tabs.Content>
+        <Tabs.Content value="payouts" className="mt-3 flex flex-col gap-y-3">
         <Container className="divide-y p-0">
           <div className="flex flex-col gap-y-3 px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
@@ -376,7 +400,8 @@ export const SettingsPayments = () => {
             }}
           />
         </Container>
-      </div>
+        </Tabs.Content>
+      </Tabs>
     </SingleColumnPage>
   )
 }

@@ -3,6 +3,7 @@ import { Button, Container, Drawer, Heading, Input, Label, Text, Textarea, toast
 import { useState } from "react"
 import { useTranslation } from "react-i18next"
 
+import { RowsSkeleton } from "../../../components/common/skeleton/rows-skeleton"
 import { ActionMenu } from "../../../components/common/action-menu"
 import {
   useDeletePartnerTaskTemplate,
@@ -53,9 +54,7 @@ export const StepTemplatesSection = () => {
       </div>
 
       {isPending ? (
-        <Text size="small" className="text-ui-fg-subtle px-6 py-4">
-          {t("partner.workOrders.runSteps.loading")}
-        </Text>
+        <RowsSkeleton />
       ) : isError ? (
         <div className="flex items-center justify-between gap-x-4 px-6 py-4">
           <Text size="small" className="text-ui-fg-subtle">
