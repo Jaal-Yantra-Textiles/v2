@@ -342,6 +342,7 @@ export async function GET(
     ...(node as any),
     currency_code: money.currency_code,
     expected_pay: money.expected_pay,
+    price_unset: money.price_unset,
     tasks,
     send_to: sendTo,
     materials: allocation,

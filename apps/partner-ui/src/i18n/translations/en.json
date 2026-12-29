@@ -4046,9 +4046,7 @@
         "completeHint": "Log any remaining material usage and your production cost to finalise.",
         "completeHintSample": "Log final material usage and your cost estimate. This drives pricing — be thorough.",
         "noneDone": "This run is complete. Nothing further is needed from you.",
-        "noneCancelled": "This run was cancelled. No action is needed.",
-        "pay_one": "You are paid {{amount}} for {{count}} piece",
-        "pay_other": "You are paid {{amount}} for {{count}} pieces"
+        "noneCancelled": "This run was cancelled. No action is needed."
       },
       "details": "Details",
       "detailsHint": "Everything about this job, including earlier stages.",
@@ -5887,6 +5885,12 @@
       "keep": "Keep it",
       "cancelled": "Order cancelled",
       "notCancelled": "It is too late to cancel this order."
+    },
+    "expectedPay": {
+      "agreed": "Agreed pay",
+      "estimate": "Estimated pay",
+      "unset": "Price not set yet",
+      "range": "{{low}} to {{high}}"
     },
     "orderPayout": {
       "total": "You receive",

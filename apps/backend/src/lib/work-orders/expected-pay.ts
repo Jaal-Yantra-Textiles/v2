@@ -103,6 +103,18 @@ const currencyOf = (r: PayRun, designs: Map<string, PayDesign>) =>
     designCurrency: r.design_id ? designs.get(r.design_id)?.cost_currency : null,
   }).toLowerCase()
 
+/** PURE: an open job this partner is paid for by the piece or the job. */
+export const isPaidJob = (run: PayRun, partnerId: string, rollups: Set<string>): run is PayRun & { design_id: string } =>
+  !!run.design_id &&
+  run.partner_id === partnerId &&
+  !run.sub_partner_id &&
+  OPEN.has(String(run.status)) &&
+  // Not their own production, a group of other runs, or a share of sales.
+  !rollups.has(run.id) &&
+  !isPartnerSelfServeRun(run) &&
+  !isProvenanceRun(run as any) &&
+  !(Number(run.profit_share_percent) > 0)
+
 /** PURE: what this partner can expect for this job, or null when we cannot say. */
 export function expectedPayForRun(input: {
   run: PayRun
@@ -117,11 +129,7 @@ export function expectedPayForRun(input: {
   now: Date
 }): ExpectedPay | null {
   const { run, partnerId, designs, rollups, now } = input
-  if (!run.design_id || run.partner_id !== partnerId || run.sub_partner_id) return null
-  if (!OPEN.has(String(run.status))) return null
-  // Not paid by the piece or the job: their own production, or a share of sales.
-  if (rollups.has(run.id) || isPartnerSelfServeRun(run) || isProvenanceRun(run as any)) return null
-  if (Number(run.profit_share_percent) > 0) return null
+  if (!isPaidJob(run, partnerId, rollups)) return null
 
   const currency_code = currencyOf(run, designs)
   const quantity = Number(run.quantity) > 0 ? Number(run.quantity) : null
@@ -297,7 +305,9 @@ const RUN_FIELDS = [
 export async function loadExpectedPay(
   container: any,
   partnerId: string | null | undefined,
-  runIds: string[]
+  runIds: string[],
+  /** Filled with the paid jobs that have no figure yet: "Price not set yet". */
+  unset: Set<string> = new Set()
 ): Promise<Map<string, ExpectedPay | null>> {
   const out = new Map<string, ExpectedPay | null>()
   const ids = [...new Set(runIds.filter(Boolean))]
@@ -338,7 +348,9 @@ export async function loadExpectedPay(
     const designs = new Map<string, PayDesign>(designRows.map((d) => [d.id, d]))
     const rollups = new Set<string>(children.map((c) => c.parent_run_id))
     for (const run of runs) {
-      out.set(run.id, expectedPayForRun({ run, partnerId, history, rates, designs, rollups, now: new Date() }))
+      const pay = expectedPayForRun({ run, partnerId, history, rates, designs, rollups, now: new Date() })
+      out.set(run.id, pay)
+      if (!pay && isPaidJob(run, partnerId, rollups)) unset.add(run.id)
     }
   } catch (e: any) {
     container
@@ -353,8 +365,9 @@ export async function withRunMoney<T extends Record<string, any>>(
   container: any,
   partnerId: string,
   runs: T[]
-): Promise<Array<T & { expected_pay: ExpectedPay | null; currency_code: string }>> {
-  const pay = await loadExpectedPay(container, partnerId, runs.map((r) => r.id))
+): Promise<Array<T & { expected_pay: ExpectedPay | null; price_unset: boolean; currency_code: string }>> {
+  const unset = new Set<string>()
+  const pay = await loadExpectedPay(container, partnerId, runs.map((r) => r.id), unset)
   const unstated = [...new Set(runs.filter((r) => !r.cost_currency && r.design_id).map((r) => r.design_id))]
   let designs: any[] = []
   if (unstated.length) {
@@ -368,6 +381,7 @@ export async function withRunMoney<T extends Record<string, any>>(
   return runs.map((r) => ({
     ...r,
     expected_pay: pay.get(r.id) ?? null,
+    price_unset: unset.has(r.id),
     currency_code: currencyOf(r as any, byId),
   }))
 }
@@ -379,10 +393,12 @@ export async function withOrderPay<T extends Record<string, any>>(
   rows: T[]
 ): Promise<T[]> {
   const runsOf = new Map(rows.filter((r) => r.order_kind === "design").map((r) => [r.id, runIdsOf(r)]))
-  const pay = await loadExpectedPay(container, partnerId, [...runsOf.values()].flat())
+  const unset = new Set<string>()
+  const pay = await loadExpectedPay(container, partnerId, [...runsOf.values()].flat(), unset)
   return rows.map((r) => {
     const ids = runsOf.get(r.id)
     if (!ids) return r
-    return { ...r, expected_pay: sumExpectedPay(ids.filter((id) => pay.has(id)).map((id) => pay.get(id))) }
+    const expected_pay = sumExpectedPay(ids.filter((id) => pay.has(id)).map((id) => pay.get(id)))
+    return { ...r, expected_pay, price_unset: !expected_pay && ids.some((id) => unset.has(id)) }
   })
 }

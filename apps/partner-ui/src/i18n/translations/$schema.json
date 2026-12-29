@@ -15190,12 +15190,6 @@
                 },
                 "noneCancelled": {
                   "type": "string"
-                },
-                "pay_one": {
-                  "type": "string"
-                },
-                "pay_other": {
-                  "type": "string"
                 }
               },
               "required": [
@@ -15211,9 +15205,7 @@
                 "completeHint",
                 "completeHintSample",
                 "noneDone",
-                "noneCancelled",
-                "pay_one",
-                "pay_other"
+                "noneCancelled"
               ],
               "additionalProperties": false
             },
@@ -22485,6 +22477,25 @@
           ],
           "additionalProperties": false
         },
+        "expectedPay": {
+          "type": "object",
+          "properties": {
+            "agreed": {
+              "type": "string"
+            },
+            "estimate": {
+              "type": "string"
+            },
+            "unset": {
+              "type": "string"
+            },
+            "range": {
+              "type": "string"
+            }
+          },
+          "required": ["agreed", "estimate", "unset", "range"],
+          "additionalProperties": false
+        },
         "orderPayout": {
           "type": "object",
           "properties": {
@@ -22591,6 +22602,7 @@
         "stepTemplates",
         "media",
         "makerStock",
+        "expectedPay",
         "orderPayout"
       ],
       "additionalProperties": false

@@ -68,7 +68,7 @@ export const GET = async (
         order: {
           ...shaped,
           currency_code: own.currency_code,
-          ...("expected_pay" in own ? { expected_pay: own.expected_pay } : {}),
+          ...("expected_pay" in own ? { expected_pay: own.expected_pay, price_unset: own.price_unset } : {}),
         },
       })
       return
@@ -135,7 +135,10 @@ export const GET = async (
         await withOwnCurrency(req.scope, [{ ...(result as any), order_kind }])
       )
       ;(result as any).currency_code = own.currency_code
-      if ("expected_pay" in own) (result as any).expected_pay = own.expected_pay
+      if ("expected_pay" in own) {
+        ;(result as any).expected_pay = own.expected_pay
+        ;(result as any).price_unset = own.price_unset
+      }
     }
   } catch {
     // leave the order as-is; the UI falls back to retail rendering

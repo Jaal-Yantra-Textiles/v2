@@ -27,8 +27,7 @@ import { EstimateJobPieces } from "./estimate-job-pieces"
 import { EstimateJobTracking } from "./estimate-job-tracking"
 import { RunQualitySection } from "./run-quality-section"
 import type { RunActionKey } from "../../lib/run-phase"
-import { money } from "../../lib/payment-submission-money"
-import { isProducerJob, offeredPay } from "../../lib/run-pay"
+import { isProducerJob } from "../../lib/run-pay"
 import { useRunQuality } from "../../hooks/api/partner-run-quality"
 import { openReworkTaskId } from "../../lib/run-quality"
 import { durationBetween, formatCost, getTargetDateStatus, runCostCurrency, runStatusColor } from "../../lib/run-formatting"
@@ -138,7 +137,6 @@ export const ProductionRunCard = ({
   const actionable = !isCancelled && !assignmentCancelled && !estimateJob
   // A maker's job from a producer's accepted estimate, seen by its maker.
   const fromProducer = isProducerJob(run) && !estimateJob
-  const pay = offeredPay(run)
   const canAccept = actionable && status === "sent_to_partner"
   const canStart = actionable && status === "in_progress" && !run.started_at
   const canFinish = actionable && status === "in_progress" && !!run.started_at && !run.finished_at
@@ -311,12 +309,6 @@ export const ProductionRunCard = ({
           reworkOpen={!!quality && !!openReworkTaskId(quality)}
           onAction={runAction}
           onDecline={() => setDeclining(true)}
-          pay={
-            pay && {
-              amount: money(pay.total, runCostCurrency(run, design as any)),
-              pieces: pay.pieces,
-            }
-          }
         />
       )}
       {declining && canAccept ? (

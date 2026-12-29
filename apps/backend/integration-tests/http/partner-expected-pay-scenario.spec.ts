@@ -40,7 +40,7 @@ setupSharedTestSuite(() => {
     const job = await run(maker.id, d)
 
     // Another maker's price for the same design, and the design's cost, are never used.
-    expect(await read(maker, job)).toMatchObject({ expected_pay: null, currency_code: "inr" })
+    expect(await read(maker, job)).toMatchObject({ expected_pay: null, price_unset: true, currency_code: "inr" })
 
     await world.rate(maker.id, "stitching")
     expect((await read(maker, job)).expected_pay).toMatchObject({ kind: "estimate", basis: "own_rate", amount: 8000, amount_max: 10000 })
@@ -53,13 +53,19 @@ setupSharedTestSuite(() => {
     const listed = (await api.get("/partners/production-runs?status=in_progress", maker.headers)).data.production_runs
     expect(listed.map((r: any) => [r.id, r.expected_pay?.amount, r.currency_code])).toEqual([[job, 4500, "inr"]])
 
+    expect(listed[0].price_unset).toBe(false)
+    // Their own production, or a share of the sales, is never waiting for a price.
+    const own = await run(maker.id, await design(), { quantity: 0, metadata: { source: "partner.self_serve" } })
+    const share = await run(maker.id, await design(), { quantity: 0, profit_share_percent: 20 })
+    for (const id of [own, share]) expect(await read(maker, id)).toMatchObject({ expected_pay: null, price_unset: false })
+
     // For reading only: the job still has no price.
     expect((await runs().retrieveProductionRun(job)).partner_cost_estimate).toBeNull()
 
     await runs().updateProductionRuns({ id: job, partner_cost_estimate: 5200, cost_type: "total" })
     expect((await read(maker, job)).expected_pay).toMatchObject({ kind: "agreed", amount: 5200 })
     await runs().updateProductionRuns({ id: job, status: "completed", completed_at: new Date() })
-    expect((await read(maker, job)).expected_pay).toBeNull()
+    expect(await read(maker, job)).toMatchObject({ expected_pay: null, price_unset: false })
 
     expect((await settle(api.get(`/partners/production-runs/${job}`, other.headers))).status).toBe(404)
   })
@@ -97,7 +103,7 @@ setupSharedTestSuite(() => {
     expect(mine.expected_pay).toMatchObject({ kind: "agreed", amount: Number(mine.partner_cost_estimate) })
     // The producer pays for this job; they are not paid for it.
     await done(producer.id, job.designId, 300)
-    expect((await read(producer, job.producerRunId)).expected_pay).toBeNull()
+    expect(await read(producer, job.producerRunId)).toMatchObject({ expected_pay: null, price_unset: false })
 
     // Both ways the orders are read: prod reads work orders from their own table.
     const before = process.env.WORK_ORDER_READS
@@ -110,7 +116,13 @@ setupSharedTestSuite(() => {
         const one = (await api.get(`/partners/orders/${orders[0].id}`, maker.headers)).data.order
         expect(one.expected_pay).toEqual(orders[0].expected_pay)
         const theirs = (await api.get("/partners/orders?kind=design", producer.headers)).data.orders
-        expect(theirs.map((o: any) => o.expected_pay)).toEqual([null])
+        expect(theirs.map((o: any) => [o.expected_pay, o.price_unset])).toEqual([[null, false]])
+        // No price agreed and nothing to go on: the list and the order both say so.
+        await runs().updateProductionRuns({ id: job.makerRunId, partner_cost_estimate: null, quantity: 0 })
+        const unpriced = (await api.get("/partners/orders?kind=design", maker.headers)).data.orders[0]
+        expect(unpriced).toMatchObject({ expected_pay: null, price_unset: true })
+        expect((await api.get(`/partners/orders/${unpriced.id}`, maker.headers)).data.order.price_unset).toBe(true)
+        await runs().updateProductionRuns({ id: job.makerRunId, partner_cost_estimate: mine.partner_cost_estimate, quantity: mine.quantity })
       }
     } finally {
       if (before === undefined) delete process.env.WORK_ORDER_READS
