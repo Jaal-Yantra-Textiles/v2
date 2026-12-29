@@ -16017,6 +16017,9 @@
                 },
                 "alwaysLast": {
                   "type": "string"
+                },
+                "done": {
+                  "type": "string"
                 }
               },
               "required": [
@@ -16029,7 +16032,8 @@
                 "yours",
                 "yoursBadge",
                 "remove",
-                "alwaysLast"
+                "alwaysLast",
+                "done"
               ],
               "additionalProperties": false
             },
@@ -20937,6 +20941,18 @@
                 },
                 "sameSteps": {
                   "type": "string"
+                },
+                "how": {
+                  "type": "string"
+                },
+                "how1": {
+                  "type": "string"
+                },
+                "how2": {
+                  "type": "string"
+                },
+                "how3": {
+                  "type": "string"
                 }
               },
               "required": [
@@ -20950,7 +20966,11 @@
                 "days_other",
                 "deposit",
                 "confirm",
-                "sameSteps"
+                "sameSteps",
+                "how",
+                "how1",
+                "how2",
+                "how3"
               ],
               "additionalProperties": false
             },

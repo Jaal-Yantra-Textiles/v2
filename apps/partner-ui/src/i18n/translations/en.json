@@ -4256,7 +4256,8 @@
         "yours": "{{name}} (yours)",
         "yoursBadge": "Yours",
         "remove": "Remove {{name}}",
-        "alwaysLast": "Always last, done by JYT"
+        "alwaysLast": "Always last, done by JYT",
+        "done": "Done"
       },
       "askPayment": {
         "upTo": "You can ask for up to {{amount}} now.",
@@ -5497,7 +5498,7 @@
       "acceptEstimate": {
         "heading": "Accept {{name}}'s estimate?",
         "aMaker": "this maker",
-        "text": "You pay the deposit now through JYT and the balance after you check the work. The maker gets the job once the deposit is confirmed. Other estimates on this request close.",
+        "text": "You pay the deposit now and the balance after you check the work. Other estimates on this request close.",
         "total": "Total",
         "pieces": "Pieces",
         "time": "Time",
@@ -5505,7 +5506,11 @@
         "days_other": "About {{count}} days",
         "deposit": "Deposit now",
         "confirm": "Accept and pay deposit",
-        "sameSteps": "Same steps as last time. Change them if you need to."
+        "sameSteps": "Same steps as last time. Change them if you need to.",
+        "how": "How paying works",
+        "how1": "You pay JYT, not the maker. The maker gets the job once the deposit is confirmed.",
+        "how2": "When the maker finishes, you check the pieces. If they aren't right, the maker redoes them before you pay anything more.",
+        "how3": "The balance becomes payable when you say the work is right."
       },
       "maker": {
         "see": "See their work and prices",
