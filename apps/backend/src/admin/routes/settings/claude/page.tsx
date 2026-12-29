@@ -25,7 +25,7 @@ const ClaudePage = () => {
               JYT's monthly Claude credit for the partner assistant.
             </Text>
           </div>
-          {data ? <Button size="small" variant="secondary" onClick={() => setEditing(true)}>Edit limits</Button> : null}
+          {data ? <Button size="small" variant="secondary" className="shrink-0 whitespace-nowrap" onClick={() => setEditing(true)}>Edit limits</Button> : null}
         </div>
         {isPending ? (
           <div className="flex flex-col gap-y-2 px-6 py-4">
@@ -39,7 +39,7 @@ const ClaudePage = () => {
             {!data.key_saved ? (
               <div className="flex flex-col items-start gap-y-2 px-6 py-4">
                 <Text size="small">
-                  No key saved. Add one under External Platforms with the provider "Claude" and the role "Partner assistant, paid by JYT (Claude)".
+                  No key saved. Add one under External Platforms with the provider "Claude" and the role "Partner assistant (Claude)".
                 </Text>
                 <Button size="small" variant="secondary" asChild>
                   <Link to="/settings/external-platforms">Open External Platforms</Link>
