@@ -1076,7 +1076,7 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
   },
   {
     name: "get_media",
-    description: "One file from the partner's library, with every record it is attached to.",
+    description: "One file from the partner's library, with where it is used: 'attachments' (put there from the library) and 'uses' (also designs, products and store pages showing it that were not).",
     method: "GET",
     path: "/partners/media/:id",
     pathParams: ["id"],
@@ -1182,13 +1182,17 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
   {
     name: "delete_media",
     description:
-      "Delete a file from the partner's library. Refused while it is attached anywhere (detach first). Sensitive — requires confirmation.",
+      "Delete a file from the partner's library. Refused while it is attached anywhere (detach first), and while a design, product or store page of theirs still shows it: tell the partner where, and send even_if_used only if they still want it gone (those pages keep showing it). Sensitive — requires confirmation.",
     method: "DELETE",
     path: "/partners/media/:id",
     pathParams: ["id"],
+    queryParams: ["even_if_used"],
     write: true,
     sensitive: true,
-    inputSchema: obj({ id: STR("Media file id.") }, ["id"]),
+    inputSchema: obj(
+      { id: STR("Media file id."), even_if_used: BOOL("Delete it although something still shows it.") },
+      ["id"]
+    ),
   },
   {
     name: "get_store_analytics_overview",
@@ -1321,13 +1325,21 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
   },
   {
     name: "update_media_folder",
-    description: "Rename or describe one of the partner's folders.",
+    description: "Rename, describe or move one of the partner's folders.",
     method: "POST",
     path: "/partners/media-folders/:folderId",
     pathParams: ["folderId"],
     write: true,
-    bodyParams: ["name", "description"],
-    inputSchema: obj({ folderId: STR("Folder id."), name: STR("New name."), description: STR("Description.") }, ["folderId"]),
+    bodyParams: ["name", "description", "parent_folder_id"],
+    inputSchema: obj(
+      {
+        folderId: STR("Folder id."),
+        name: STR("New name."),
+        description: STR("Description."),
+        parent_folder_id: { type: ["string", "null"], description: "Move into this folder of theirs, or null for the top level." },
+      },
+      ["folderId"]
+    ),
   },
   {
     name: "delete_media_folder",
