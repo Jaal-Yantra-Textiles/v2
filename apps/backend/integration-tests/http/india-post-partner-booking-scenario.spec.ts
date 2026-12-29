@@ -48,8 +48,20 @@ setupSharedTestSuite(() => {
     admin = await getAuthHeaders(api)
   })
 
-  const { fail, partner, location, order, send, bookingOf, settled, seenByPartner, confirm, cancel, balance, newNumber } =
-    indiaPostScenario(api, getContainer, () => admin)
+  const {
+    fail,
+    partner,
+    location,
+    order,
+    send,
+    bookingOf,
+    settled,
+    seenByPartner,
+    confirm,
+    cancel,
+    balance,
+    newNumber,
+  } = indiaPostScenario(api, getContainer, () => admin)
 
   /* ------------------------------------------------------------ the story */
 
@@ -410,5 +422,45 @@ setupSharedTestSuite(() => {
     delete process.env.INDIA_POST_PROXY_URL
     expect((await api.get(`/partners/production-runs/${r.id}/transfers`, who.headers)).data.india_post).toBeNull()
     expect((await move(who, r)).status).toBe(400)
+  })
+
+  it("a customer's parcel never goes on JYT's contract: not offered, not priced, not booked", async () => {
+    const who = await partner("runcustomer")
+    const r = await run(who)
+    const order = await (getContainer().resolve(Modules.ORDER) as any).createOrders({
+      currency_code: "inr",
+      email: "buyer@jyt.test",
+      items: [{ title: "Test wrap", quantity: 1, unit_price: 900 }],
+      shipping_address: {
+        first_name: "Asha",
+        last_name: "Test",
+        address_1: "12 Lake Road",
+        city: "Pune",
+        province: "Maharashtra",
+        postal_code: "411001",
+        country_code: "in",
+        phone: "9000000003",
+      },
+    })
+    await (getContainer().resolve("production_runs") as any).updateProductionRuns({
+      id: r.id,
+      send_to_kind: "customer",
+      send_to_order_id: order.id,
+      send_to_location_id: null,
+    })
+    const url = `/partners/production-runs/${r.id}`
+    expect((await api.get(`${url}/transfers`, who.headers)).data.india_post).toBeNull()
+
+    const price = await fail(
+      api.get(
+        `${url}/india-post-price?weight_grams=900&length=30&breadth=20&height=5&from_location_id=${r.home}`,
+        who.headers
+      )
+    )
+    expect([price.status, price.data.message]).toEqual([400, expect.stringContaining("customer's order")])
+    const sent = await move(who, r)
+    expect([sent.status, sent.data.message]).toEqual([400, expect.stringContaining("customer's order")])
+    expect((await api.get(`${url}/transfers`, who.headers)).data.goods_transfers).toEqual([])
+    expect(bot.asked).toHaveLength(0)
   })
 })

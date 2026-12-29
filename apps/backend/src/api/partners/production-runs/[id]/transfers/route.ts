@@ -141,7 +141,7 @@ export async function GET(
 
   // The maker's own hops, and — read-only — the producer who hired them,
   // who confirms the last hop with `.../transfers/:transferId/receive`.
-  await retrieveRunForMaker(req.scope, req.params.id, partnerId).catch(() =>
+  const run: any = await retrieveRunForMaker(req.scope, req.params.id, partnerId).catch(() =>
     retrieveRunForProducer(req.scope, req.params.id, partnerId)
   )
 
@@ -149,7 +149,7 @@ export async function GET(
   /** Same carrier hydration the admin route returns (#1553). */
   const transfers = await listRunTransfersWithCarrier(service, req.params.id)
 
-  const booker = indiaPostBooker()
+  const booker = run.send_to_kind === "customer" ? null : indiaPostBooker()
   const bookings = await courierBookingsOf(req.scope, transfers.map((t: any) => t.shipment_id))
 
   // The place by name: the viewer's own location list does not hold a next maker's workshop.

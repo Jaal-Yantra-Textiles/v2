@@ -14,6 +14,7 @@ import {
   assertPartnerMaySendFrom,
   openCourierBooking,
   transferCost,
+  refuseCustomerParcel,
   transferParcelEnds,
 } from "../../lib/courier-booking/book"
 import { offeredPricePaise, priceParcel } from "../../lib/courier-booking/price"
@@ -423,6 +424,7 @@ async function prepareIndiaPost(
   run: any,
   fromLocationId: string
 ) {
+  refuseCustomerParcel(input.toOrderId)
   const booker = indiaPostBooker()
   if (!booker) {
     throw new MedusaError(MedusaError.Types.INVALID_DATA, "India Post can't be booked for this job. Choose another courier.")

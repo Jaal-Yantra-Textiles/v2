@@ -8,7 +8,6 @@ import type { ShipmentAddress } from "../../modules/shipping-providers/provider-
 import { INDIA_POST_AUTO_BOOK_EVENT } from "../../workflows/inventory_orders/lib/india-post-proxy"
 import { resolveInventoryDestinationAddress } from "../../workflows/inventory_orders/lib/inventory-order-shipment"
 import { uploadedLabelUrl } from "../../workflows/inventory_orders/lib/store-label-pdf"
-import { readSendToOrders } from "../../workflows/production-runs/lib/run-send-to"
 import { partnerOwnLocationIds } from "../producer-run-access"
 import { producerOfRun } from "../producer-run-sends"
 import { readIndiaPostSettings } from "../india-post/settings"
@@ -194,16 +193,25 @@ export async function orderParcelEnds(
   }
 }
 
-/** The same for finished pieces going to a place or to a customer's order. */
+/**
+ * JYT's contract, its price and its wallet, are for goods between makers and to
+ * JYT. A customer's parcel never uses them (founder, 2026-12-29).
+ */
+export function refuseCustomerParcel(toOrderId: string | null | undefined) {
+  if (!toOrderId) return
+  throw new MedusaError(
+    MedusaError.Types.INVALID_DATA,
+    "India Post can't be booked for a customer's order. Choose another courier."
+  )
+}
+
+/** The same for finished pieces going to a place. */
 export async function transferParcelEnds(
   container: any,
   hop: { fromLocationId: string | null | undefined; toLocationId?: string | null; toOrderId?: string | null }
 ): Promise<ParcelEnds> {
+  refuseCustomerParcel(hop.toOrderId)
   const from = await resolveOriginAddress(container, hop.fromLocationId)
-  if (hop.toOrderId) {
-    const order = (await readSendToOrders(container, [hop.toOrderId])).get(hop.toOrderId)
-    return { from, to: shipTo(resolveInventoryDestinationAddress(order?.shipping_address, null, null), null) }
-  }
   const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
     entity: "stock_location",
     fields: ["id", "name", "address.*"],

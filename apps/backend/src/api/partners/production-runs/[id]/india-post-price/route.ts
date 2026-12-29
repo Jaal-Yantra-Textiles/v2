@@ -8,7 +8,7 @@
  */
 import type { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 
-import { assertPartnerMaySendFrom, transferParcelEnds } from "../../../../../lib/courier-booking/book"
+import { assertPartnerMaySendFrom, refuseCustomerParcel, transferParcelEnds } from "../../../../../lib/courier-booking/book"
 import { priceParcel, priceView, readPriceQuery } from "../../../../../lib/courier-booking/price"
 import { retrieveRunForMaker } from "../../../../../lib/producer-run-access"
 import { resolveRunGoodsLocation } from "../../../../../workflows/production-runs/create-production-run-transfer"
@@ -22,11 +22,11 @@ export const GET = async (req: AuthenticatedMedusaRequest, res: MedusaResponse) 
   const usual = await resolveRunGoodsLocation(req.scope, run)
   await assertPartnerMaySendFrom(req.scope, { partnerId, locationId: fromLocationId, usual })
   const to = resolveTransferDestination({ run, requestedLocationId: toLocationId, audience: "partner" })
+  if (to.kind === "customer") refuseCustomerParcel(to.orderId)
   const quote = await priceParcel(
     transferParcelEnds(req.scope, {
       fromLocationId: fromLocationId ?? usual,
       toLocationId: to.kind === "location" ? to.locationId : null,
-      toOrderId: to.kind === "customer" ? to.orderId : null,
     }),
     parcel
   )
