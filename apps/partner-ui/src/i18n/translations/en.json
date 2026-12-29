@@ -5918,6 +5918,11 @@
     },
     "orderPayout": {
       "total": "You receive",
+      "charges": "Charges on this order",
+      "noTotal": {
+        "notStoreSale": "No total is shown, because JYT does not pay this order out as a sale on your own store.",
+        "unavailable": "The total could not be worked out just now. Please look again later."
+      },
       "rows": {
         "goods": "Items, before tax",
         "maker_pay": "Maker's pay",
@@ -5934,6 +5939,7 @@
         "part_paid": "{{paid}} of this is already on a payout.",
         "awaiting_delivery": "It can be paid out 7 days after delivery.",
         "return_window": "It can be paid out from {{date}}.",
+        "check_payment": "JYT is checking who received the buyer's money. If JYT did, you are paid this.",
         "ready": "It is ready to be paid out."
       }
     },

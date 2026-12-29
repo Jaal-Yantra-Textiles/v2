@@ -1,9 +1,11 @@
 import type { MedusaContainer } from "@medusajs/framework/types"
-import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
+import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/framework/utils"
 
 import partnerStockLocationLink from "../links/partner-stock-location"
 import partnerStoresLink from "../links/partner-stores-link"
+import { PAYMENT_SUBMISSIONS_MODULE } from "../modules/payment_submissions"
 import { isCodProvider } from "./cod/courier-cod"
+import { PAYU_CLAIMED_TXNIDS_KEY, PAYU_COMPLETED_TXNID_KEY } from "./payments/payu-payment-issues"
 import { channelOwner } from "./store-credit/rules"
 
 /**
@@ -19,26 +21,47 @@ import { channelOwner } from "./store-credit/rules"
  *
  * So the money is the seller's only when the ORDER says so on every count:
  *   - every live payment is on the cash provider, and none of them is a PayU
- *     link (`payments.metadata.external_payment`, `captures.created_by`);
+ *     link: the collection says so (`metadata.external_payment`, written before
+ *     the order exists), or the capture does (`payu_link`), or the cart does
+ *     (`payu_order_id`, stamped with this order's id once it is placed);
  *   - every shipping method the buyer chose is a pickup option. One courier
  *     method makes it a delivery. `payment_mode` is not read: a buyer can put
  *     "cod" on a cart, and a pickup order is never courier cash;
  *   - that pickup point is a location of the partner whose store sold it.
  *     JYT's own pickup points can show on a partner's store, and the cash
  *     taken there is JYT's.
+ *
+ * Even then somebody has to have SAID the seller has it: the buyer chose cash
+ * and nobody has recorded a payment yet, or the seller recorded it themselves.
+ * A payment JYT's staff (or nobody we can name) recorded may be a transfer to
+ * JYT. That order is `unsure`: nothing is paid and nothing is written off until
+ * staff say who holds the money (`setCashHolder`).
  */
 
-/** Set on a payment that records a PayU link JYT was paid through. Server code only. */
+/**
+ * Set on the payment COLLECTION of a PayU link JYT was paid through. Server
+ * code only: no store or partner route writes a collection's metadata, while a
+ * buyer can write their cart's, so a cart key alone is never proof.
+ */
 export const EXTERNAL_PAYMENT_KEY = "external_payment"
 /** `captured_by` of a balance that was paid through a PayU link. */
 export const PAYU_LINK_CAPTURED_BY = "payu_link"
 
+/** On the payment collection: who staff say holds this cash. */
+export const CASH_HELD_BY_KEY = "cash_held_by"
+
+/** `seller`: theirs, JYT owes nothing. `unsure`: staff must say. Not listed: JYT has it. */
+export type PickupCashHolder = "seller" | "unsure"
+
 const ORDER_FIELDS = [
   "id",
   "sales_channel_id",
+  "metadata",
+  "payment_collections.id",
+  "payment_collections.metadata",
   "payment_collections.payments.provider_id",
-  "payment_collections.payments.metadata",
   "payment_collections.payments.canceled_at",
+  "payment_collections.payments.captured_at",
   "payment_collections.payments.captures.created_by",
   "shipping_methods.id",
   "shipping_methods.shipping_option_id",
@@ -48,18 +71,43 @@ const ORDER_FIELDS = [
 
 /** PURE: every live payment on the order is cash somebody took by hand. */
 export function isHandCash(order: any): boolean {
-  const live = (order?.payment_collections || [])
-    .flatMap((pc: any) => pc?.payments || [])
-    .filter((p: any) => p && !p.canceled_at)
+  const live = livePayments(order)
   return (
     live.length > 0 &&
     live.every(
-      (p: any) =>
+      ({ payment: p, collection }) =>
         isCodProvider(p.provider_id) &&
-        !p.metadata?.[EXTERNAL_PAYMENT_KEY] &&
+        !collection.metadata?.[EXTERNAL_PAYMENT_KEY] &&
         !(p.captures || []).some((c: any) => c?.created_by === PAYU_LINK_CAPTURED_BY)
     )
   )
+}
+
+const livePayments = (order: any): Array<{ payment: any; collection: any }> =>
+  (order?.payment_collections || []).flatMap((collection: any) =>
+    (collection?.payments || []).filter((p: any) => p && !p.canceled_at).map((payment: any) => ({ payment, collection }))
+  )
+
+/**
+ * PURE: who has the cash of an order collected at the seller's own place, or
+ * null when it is JYT. `cart` is the one the order was placed from.
+ */
+export function pickupCashHolder(order: any, sellerPartnerId: string, cart?: any): PickupCashHolder | null {
+  if (cart?.metadata?.payu_order_id && cart.metadata.payu_order_id === order.id) return null
+  // A link was paid towards this cart. The buyer can write these keys, so they only raise the question.
+  const linkHint = [order, cart].some(
+    (r) => r?.metadata?.[PAYU_COMPLETED_TXNID_KEY] || r?.metadata?.[PAYU_CLAIMED_TXNIDS_KEY]?.length
+  )
+  const said = livePayments(order).map(({ payment: p, collection }) => {
+    const byStaff = collection.metadata?.[CASH_HELD_BY_KEY]
+    if (byStaff === "jyt" || byStaff === "seller") return byStaff
+    if (linkHint) return "unsure"
+    const captures = p.captures || []
+    if (!captures.length) return p.captured_at ? "unsure" : "seller"
+    return captures.every((c: any) => c?.created_by === sellerPartnerId) ? "seller" : "unsure"
+  })
+  if (said.includes("jyt")) return null
+  return said.includes("unsure") ? "unsure" : "seller"
 }
 
 /**
@@ -94,9 +142,12 @@ export function isCashAtSellerPickup(
   })
 }
 
-/** Which of these orders were paid in cash at the seller's own pickup point. */
-export async function ordersPaidAtSellerPickup(container: MedusaContainer, orderIds: string[]): Promise<Set<string>> {
-  const out = new Set<string>()
+/** The orders paid in cash at the seller's own pickup point, and whether the seller has that cash. */
+export async function pickupCashHolders(
+  container: MedusaContainer,
+  orderIds: string[]
+): Promise<Map<string, PickupCashHolder>> {
+  const out = new Map<string, PickupCashHolder>()
   const ids = [...new Set(orderIds.filter(Boolean))]
   if (!ids.length) return out
   const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
@@ -169,6 +220,7 @@ export async function ordersPaidAtSellerPickup(container: MedusaContainer, order
     filters: { partner_id: [...new Set(sellerOf.values())] },
   })
   const core = await coreLocationIds(container)
+  const atSeller: Array<{ order: any; seller: string }> = []
   for (const order of orders) {
     const seller = sellerOf.get(String(order.sales_channel_id))
     if (!seller) continue
@@ -179,9 +231,75 @@ export async function ordersPaidAtSellerPickup(container: MedusaContainer, order
         .map((s: any) => String(s.default_location_id)),
     ])
     for (const id of core) places.delete(id)
-    if (isCashAtSellerPickup(order, options, places, later)) out.add(String(order.id))
+    if (isCashAtSellerPickup(order, options, places, later)) atSeller.push({ order, seller })
+  }
+  if (!atSeller.length) return out
+
+  const { data: cartLinks } = await query.graph({
+    entity: "order_cart",
+    fields: ["order_id", "cart_id"],
+    filters: { order_id: atSeller.map(({ order }) => order.id) },
+  })
+  const cartIds = (cartLinks || []).map((l: any) => l.cart_id).filter(Boolean)
+  const carts: any[] = cartIds.length
+    ? await (container.resolve(Modules.CART) as any).listCarts(
+        { id: cartIds },
+        { select: ["id", "metadata"], take: null }
+      )
+    : []
+  const cartOf = (orderId: string) => {
+    const id = (cartLinks || []).find((l: any) => l.order_id === orderId)?.cart_id
+    return carts.find((c) => c.id === id)
+  }
+  for (const { order, seller } of atSeller) {
+    const holder = pickupCashHolder(order, seller, cartOf(order.id))
+    if (holder) out.set(String(order.id), holder)
   }
   return out
+}
+
+/**
+ * Staff say who holds the cash of an order collected at the seller's place.
+ * Refused when the order is not one of those (JYT has the money, on record),
+ * and once a payout names the order, which the answer would contradict.
+ */
+export async function setCashHolder(
+  container: MedusaContainer,
+  input: { order_id: string; held_by: "jyt" | "seller"; actor_id: string | null }
+): Promise<{ order_id: string; held_by: "jyt" | "seller" }> {
+  const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
+  const { data } = await query.graph({ entity: "order", fields: ORDER_FIELDS, filters: { id: input.order_id } })
+  const order = data?.[0]
+  if (!order) throw new MedusaError(MedusaError.Types.NOT_FOUND, "Order not found")
+  const answered = livePayments(order).some(({ collection }) => collection.metadata?.[CASH_HELD_BY_KEY])
+  if (!answered && !(await pickupCashHolders(container, [input.order_id])).has(input.order_id)) {
+    throw new MedusaError(
+      MedusaError.Types.NOT_ALLOWED,
+      "This order was not paid in cash at the seller's own pickup point, so there is nothing to decide."
+    )
+  }
+  const items: any[] = await (container.resolve(PAYMENT_SUBMISSIONS_MODULE) as any).listPaymentSubmissionItems(
+    { order_id: input.order_id },
+    { relations: ["submission"], take: null }
+  )
+  if (
+    items.some((i) => ["store_sale", "dropship"].includes(i.source_type) && i.submission?.status !== "Rejected")
+  ) {
+    throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "This order is already on a payout. Reject that payout first.")
+  }
+  const payment: any = container.resolve(Modules.PAYMENT)
+  const collections = new Map(livePayments(order).map(({ collection }) => [collection.id, collection]))
+  for (const [id, collection] of collections) {
+    await payment.updatePaymentCollections(id, {
+      metadata: {
+        ...(collection.metadata ?? {}),
+        [CASH_HELD_BY_KEY]: input.held_by,
+        cash_held_by_set_by: input.actor_id,
+        cash_held_by_set_at: new Date().toISOString(),
+      },
+    })
+  }
+  return { order_id: input.order_id, held_by: input.held_by }
 }
 
 /** JYT's own warehouses: never a partner's place, even when linked by mistake. */

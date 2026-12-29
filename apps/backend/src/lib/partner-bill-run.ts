@@ -10,7 +10,7 @@ import { readShippingCharges } from "../modules/partner_billing/shipping-ledger"
 import { JYT_LINK_MODULE } from "../modules/jyt_link"
 import { linkShipmentsForBill } from "./jyt-link-bill"
 import { paymentCollectedBy } from "./dropship-supplier-pay"
-import { ordersPaidAtSellerPickup } from "./pickup-cash"
+import { pickupCashHolders } from "./pickup-cash"
 import { onPartnerBillPaid } from "./partner-bill-payment"
 import {
   BILL_CURRENCY,
@@ -191,7 +191,7 @@ export async function runPartnerBills(
           ).data || []
         : []
       const byOrder = new Map(orders.map((o: any) => [String(o.id), o]))
-      const pickupCash = await ordersPaidAtSellerPickup(container, orderIds)
+      const pickupCash = await pickupCashHolders(container, orderIds)
       const fees: BillFeeRow[] = feeRows.map((f) => {
         const o = byOrder.get(String(f.order_id))
         return {
@@ -206,7 +206,7 @@ export async function runPartnerBills(
           accrued_at: f.accrued_at ? new Date(f.accrued_at).toISOString() : null,
           // An order we cannot read is treated as JYT-collected: never bill
           // a fee we cannot prove the partner kept the money for.
-          collected_by: o ? paymentCollectedBy(o, undefined, pickupCash.has(String(o.id))) : "jyt",
+          collected_by: o ? paymentCollectedBy(o, undefined, pickupCash.get(String(o.id)) === "seller") : "jyt",
         }
       })
       const shipments: BillShipment[] = parcels.map(({ fee, charge }) => {
@@ -222,7 +222,7 @@ export async function runPartnerBills(
           recorded_at: charge.recorded_at,
           weight_kg: charge.weight_kg ?? null,
           // Unreadable order → JYT-collected → never billed (as for fees).
-          collected_by: o ? paymentCollectedBy(o, undefined, pickupCash.has(String(o.id))) : "jyt",
+          collected_by: o ? paymentCollectedBy(o, undefined, pickupCash.get(String(o.id)) === "seller") : "jyt",
         }
       })
       // #343: parcels JYT booked for the partner's dedicated instance.

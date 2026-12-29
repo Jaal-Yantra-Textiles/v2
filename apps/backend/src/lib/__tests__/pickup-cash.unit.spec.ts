@@ -1,4 +1,4 @@
-import { chosenOptionIds, isCashAtSellerPickup, isHandCash, type PickupOption } from "../pickup-cash"
+import { chosenOptionIds, isCashAtSellerPickup, isHandCash, pickupCashHolder, type PickupOption } from "../pickup-cash"
 
 const CASH = { provider_id: "pp_system_default", data: {} }
 const order = (over: Record<string, any> = {}, ...payments: any[]) => ({
@@ -39,7 +39,8 @@ describe("cash taken at the seller's own pickup point", () => {
   })
 
   it("a PayU link paid to JYT is not cash, at checkout or for the balance", () => {
-    expect(isHandCash(order({}, { ...CASH, metadata: { external_payment: { txnid: "t" } } }))).toBe(false)
+    const paidByLink = { payments: [CASH], metadata: { external_payment: { txnid: "t" } } }
+    expect(isHandCash(order({ payment_collections: [paidByLink] }))).toBe(false)
     expect(isHandCash(order({}, { ...CASH, captures: [{ created_by: "payu_link" }] }))).toBe(false)
   })
 
@@ -69,5 +70,53 @@ describe("cash taken at the seller's own pickup point", () => {
     const returned = [{ id: "m1", shipping_option_id: "own" }, { id: "m2", shipping_option_id: "courier" }]
     expect(chosenOptionIds({ shipping_methods: returned }, new Set(["m2"]))).toEqual(["own"])
     expect(seller(order({ shipping_methods: returned }))).toBe(true)
+  })
+})
+
+describe("who holds that cash", () => {
+  const SELLER = "partner_1"
+  const by = (...authors: Array<string | null>) => ({ ...CASH, captures: authors.map((created_by) => ({ created_by })) })
+  const held = (payment: any, over: { cart?: any; collection?: any; order?: any } = {}) =>
+    pickupCashHolder(
+      { id: "o1", ...over.order, payment_collections: [{ payments: [payment], metadata: over.collection }] },
+      SELLER,
+      over.cart && { metadata: over.cart }
+    )
+
+  it("cash chosen at checkout with nothing recorded, or recorded by the seller: theirs", () => {
+    expect(held(CASH)).toBe("seller")
+    expect(held(by(SELLER))).toBe("seller")
+  })
+
+  it("recorded by staff, by nobody we can name, or by another partner: staff must say", () => {
+    for (const p of [by("user_1"), by(null), by("partner_2"), by(SELLER, "user_1"), { ...CASH, captured_at: "2026-12-01" }]) {
+      expect(held(p)).toBe("unsure")
+    }
+  })
+
+  it("the cart says a link placed this order: JYT has it, though the mark is missing", () => {
+    expect(held(CASH, { cart: { payu_order_id: "o1" } })).toBeNull()
+    expect(held(by(SELLER), { cart: { payu_order_id: "o1" } })).toBeNull()
+  })
+
+  it("a key the buyer could have put on the cart never decides, it only asks", () => {
+    expect(held(CASH, { cart: { payu_order_id: "o_other" } })).toBe("seller")
+    expect(held(CASH, { order: { metadata: { payu_order_id: "o1" } } })).toBe("seller")
+    expect(held(CASH, { cart: { payu_claimed_txnids: ["t"] } })).toBe("unsure")
+    expect(held(CASH, { order: { metadata: { payu_completed_txnid: "t" } } })).toBe("unsure")
+    expect(held(CASH, { cart: { payu_claimed_txnids: [] } })).toBe("seller")
+  })
+
+  it("staff's answer settles it", () => {
+    expect(held(by("user_1"), { collection: { cash_held_by: "seller" } })).toBe("seller")
+    expect(held(by("user_1"), { collection: { cash_held_by: "jyt" } })).toBeNull()
+  })
+
+  it("a later payment staff recorded asks again, whatever was said of the first", () => {
+    const order = {
+      id: "o1",
+      payment_collections: [{ payments: [by("user_1")], metadata: { cash_held_by: "seller" } }, { payments: [by("user_1")] }],
+    }
+    expect(pickupCashHolder(order, SELLER)).toBe("unsure")
   })
 })

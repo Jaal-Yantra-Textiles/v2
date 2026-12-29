@@ -675,6 +675,26 @@ setupSharedTestSuite(() => {
       const row = owed.data.payable_dropship.find((r: any) => r.order_id === orderId)
       expect(row).toEqual(expect.objectContaining({ collected_by: "seller", payable: 0, status: "shipped" }))
       expect(row.amount).toBeGreaterThan(0)
+
+      // Staff write the payment down: it may be JYT that has it, so the maker's pay is not dropped.
+      const { data: paid } = await (container().resolve(ContainerRegistrationKeys.QUERY) as any).graph({
+        entity: "order",
+        fields: ["payment_collections.payments.id"],
+        filters: { id: orderId },
+      })
+      await api().post(`/admin/payments/${paid[0].payment_collections[0].payments[0].id}/capture`, {}, adminHeaders)
+      const makerRow = async () =>
+        (
+          await api().get(`/admin/payment-submissions/payable-dropship?partner_id=${supplier.id}`, adminHeaders)
+        ).data.payable_dropship.find((r: any) => r.order_id === orderId)
+      expect(await makerRow()).toMatchObject({ collected_by: "unsure", payable: 0, amount: row.amount })
+      const refused = await api()
+        .post("/admin/payment-submissions", { partner_id: supplier.id, dropship_lines: [{ order_id: orderId }] }, adminHeaders)
+        .catch((e: any) => e.response)
+      expect([refused.status, refused.data.message]).toEqual([400, expect.stringMatching(/Say who holds it first/)])
+
+      await api().post(`/admin/orders/${orderId}/cash-holder`, { held_by: "jyt" }, adminHeaders)
+      expect(await makerRow()).toMatchObject({ collected_by: "jyt", payable: row.amount })
     })
 
     it("order edited after the maker accepted: their pay follows; money paid outside JYT is never owed twice", async () => {
