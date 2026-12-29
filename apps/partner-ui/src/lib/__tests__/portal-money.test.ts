@@ -12,7 +12,7 @@ describe("askPaymentState", () => {
   })
   it("keeps nothing-allowed apart from no-limit", () => {
     expect(askPaymentState({ total_price: 1000, ask_payment: { allowed_now: 0, used: 1000, reason: "settled" } })).toMatchObject({
-      max: 0, reason: "settled",
+      max: 0, reason: "settled", prefill: "0",
     })
     expect(askPaymentState({ total_price: 1000, ask_payment: null })).toMatchObject({ max: null, prefill: "1000" })
     expect(askPaymentState(undefined)).toMatchObject({ max: null, prefill: "" })
