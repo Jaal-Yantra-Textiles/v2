@@ -1,6 +1,6 @@
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 
-import { resolveApprovalCurrency } from "../../workflows/production-runs/approval-pricing"
+import { APPROVAL_FALLBACK_CURRENCY, resolveApprovalCurrency } from "../../workflows/production-runs/approval-pricing"
 
 /**
  * The currency a work order's money is really in.
@@ -89,4 +89,24 @@ export async function withOwnCurrency<T extends Row>(container: any, rows: T[]):
       .warn(`[work-orders] could not read the orders' own currency: ${e?.message}`)
     return rows
   }
+}
+
+/**
+ * The currency to stamp on a NEW unified copy: its source's own, by the same
+ * rule the partner reads use. Never the house store's default. `known` is
+ * false when the source could not be read, or its runs do not agree; the copy
+ * is then stamped in rupees, which is what our work is costed in.
+ */
+export async function currencyForNewCopy(
+  container: any,
+  source: { kind: "inventory"; id: string } | { kind: "design"; runIds: string[] }
+): Promise<{ currencyCode: string; known: boolean }> {
+  const [row] = await withOwnCurrency(container, [
+    {
+      order_kind: source.kind,
+      metadata: source.kind === "inventory" ? { legacy_id: source.id } : { production_run_ids: source.runIds },
+      currency_code: null as string | null,
+    },
+  ])
+  return { currencyCode: row.currency_code || APPROVAL_FALLBACK_CURRENCY, known: !!row.currency_code }
 }
