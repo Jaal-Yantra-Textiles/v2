@@ -246,7 +246,7 @@ case "$cmd" in
     if dc "$slug" "up -d" && wait_healthy "$slug"; then
       reason=shop_page
       if [ -z "$products" ] || shop_works "$slug" "$products"; then
-        finish "$slug" updated "" unchanged "updated $slug"
+        finish "$slug" updated "" not_known "updated $slug"
       fi
     fi
 
