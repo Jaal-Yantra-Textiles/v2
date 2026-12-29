@@ -1,6 +1,7 @@
 import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/framework/utils"
 
 import { resolvePartnerHomeLocationById } from "../api/partners/lib/partner-home-location"
+import { ORDER_INVENTORY_MODULE } from "../modules/inventory_orders"
 import { PRODUCTION_RUNS_MODULE } from "../modules/production_runs"
 import { resolveInventoryOrderDestination } from "../workflows/inventory_orders/lib/order-destination"
 import { sendPartnerText } from "../workflows/whatsapp/send-partner-text"
@@ -236,6 +237,50 @@ async function alertAdminFeed(container: any, title: string, description: string
 
 const portal = () => (process.env.PARTNER_PORTAL_URL || "https://partner.jaalyantra.com").replace(/\/$/, "")
 
+/** This maker's job on the bill a purchase was clubbed onto; a live one first. */
+async function jobOnSameBill(container: any, billId: string | null | undefined, makerId: string) {
+  if (!billId) return null
+  const jobs: any[] = await (container.resolve(ORDER_INVENTORY_MODULE) as any).listPurchaseBillJobs(
+    { bill_id: billId, maker_partner_id: makerId },
+    { take: null }
+  )
+  return jobs.find((j) => j.status !== "cancelled") ?? jobs[0] ?? null
+}
+
+/**
+ * One price for the finished design: the purchases on a job's bill were bought
+ * before the maker had a run. Now that the job is with them, tie each purchase
+ * to that run, and set aside what the maker already counted in. Safe to
+ * repeat; never throws (the job has gone out either way).
+ */
+export async function tieBillOrdersToJobs(container: any, billId: string): Promise<string[]> {
+  const logger: any = container.resolve(ContainerRegistrationKeys.LOGGER)
+  const tied: string[] = []
+  try {
+    const svc: any = container.resolve(ORDER_INVENTORY_MODULE)
+    const jobs: any[] = (await svc.listPurchaseBillJobs({ bill_id: billId, status: "sent" }, { take: null })).filter(
+      (j: any) => j.production_run_id
+    )
+    if (!jobs.length) return tied
+    const pg: any = container.resolve(ContainerRegistrationKeys.PG_CONNECTION)
+    for (const job of jobs) {
+      const { rows } = await pg.raw(
+        `update inventory_orders set for_production_run_id = ?, updated_at = now()
+          where bill_id = ? and deliver_to_partner_id = ? and origin_location_id is not null
+            and for_production_run_id is null and deleted_at is null
+          returning id`,
+        [job.production_run_id, billId, job.maker_partner_id]
+      )
+      if (!rows.length) continue
+      tied.push(...rows.map((r: any) => r.id))
+      await syncRunMaterialReservationsSafely(container, job.production_run_id, "supplier-to-maker-job-started")
+    }
+  } catch (e: any) {
+    logger?.error?.(`[supplier-to-maker] bill=${billId}: purchases could not be tied to the maker's run: ${e?.message ?? e}`)
+  }
+  return tied
+}
+
 async function orderFacts(container: any, orderId: string) {
   const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
   const { data } = await query.graph({
@@ -247,6 +292,7 @@ async function orderFacts(container: any, orderId: string) {
       "supplier_partner_id",
       "deliver_to_partner_id",
       "for_production_run_id",
+      "bill.id",
       "orderlines.id",
       "orderlines.quantity",
       "orderlines.line_fulfillments.quantity_delta",
@@ -254,15 +300,21 @@ async function orderFacts(container: any, orderId: string) {
     filters: { id: orderId },
   })
   const o = data?.[0]
-  if (!o?.deliver_to_partner_id || !o?.for_production_run_id) return null
+  if (!o?.deliver_to_partner_id) return null
+  // Bought on one bill with the maker's job: paid, but the job has not gone out yet.
+  const job = o.for_production_run_id ? null : await jobOnSameBill(container, o.bill?.id, o.deliver_to_partner_id)
+  if (!o.for_production_run_id && !job) return null
   const ids = [o.supplier_partner_id, o.deliver_to_partner_id].filter(Boolean)
   const { data: partners } = await query.graph({ entity: "partners", fields: ["id", "name"], filters: { id: ids } })
   const name = (id: string) => (partners ?? []).find((p: any) => p.id === id)?.name ?? null
   const runService: any = container.resolve(PRODUCTION_RUNS_MODULE)
-  const run: any = await runService.retrieveProductionRun(o.for_production_run_id).catch(() => null)
+  const run: any = o.for_production_run_id
+    ? await runService.retrieveProductionRun(o.for_production_run_id).catch(() => null)
+    : null
   let designName: string | null = null
-  if (run?.design_id) {
-    const { data: designs } = await query.graph({ entity: "design", fields: ["id", "name"], filters: { id: run.design_id } })
+  const designId = run?.design_id ?? job?.design_id
+  if (designId) {
+    const { data: designs } = await query.graph({ entity: "design", fields: ["id", "name"], filters: { id: designId } })
     designName = designs?.[0]?.name ?? null
   }
   const received = ((o.orderlines ?? []) as any[]).reduce(
@@ -273,6 +325,8 @@ async function orderFacts(container: any, orderId: string) {
   return {
     order: o,
     run,
+    /** The job on the same bill is paid for but has not gone to the maker yet. */
+    job_waiting: job?.status === "awaiting_payment",
     supplier_name: name(o.supplier_partner_id) || "the supplier",
     maker_name: name(o.deliver_to_partner_id) || "the maker",
     design_name: designName || "your job",
@@ -331,14 +385,17 @@ export async function afterSupplierToMakerReceipt(container: any, orderId: strin
     }
     const url = `/orders/purchases/${orderId}`
     const counted = `${f.received} of ${f.ordered}`
-    const description = runOpen
+    const useful = runOpen || f.job_waiting
+    const description = f.job_waiting
+      ? `${f.maker_name} counted in ${counted} from ${f.supplier_name} for "${f.design_name}". It is kept for their job, which starts once the rest of the fabric is there.`
+      : runOpen
       ? `${f.maker_name} counted in ${counted} from ${f.supplier_name} for "${f.design_name}". It is set aside for their job.`
       : `${f.maker_name} counted in ${counted} from ${f.supplier_name} for "${f.design_name}", but that job is ${String(
           f.run?.status ?? "gone"
         ).replace(/_/g, " ")}. The fabric is at the maker with no job to use it: point it at another job or ask JYT to bring it back.`
     await createPartnerNotification(container, {
       partner_id: f.order.buyer_partner_id,
-      title: runOpen ? "Your fabric reached the maker" : "Fabric reached a maker whose job has ended",
+      title: useful ? "Your fabric reached the maker" : "Fabric reached a maker whose job has ended",
       description,
       url,
       resource_type: "inventory_order",
@@ -346,7 +403,7 @@ export async function afterSupplierToMakerReceipt(container: any, orderId: strin
       trigger_type: "supplier_to_maker_received",
       idempotency_key: `supplier_to_maker_received:${orderId}:${f.received}`,
     } as any).catch(() => null)
-    if (!runOpen) {
+    if (!useful) {
       await alertAdminFeed(
         container,
         "Supplier fabric at a maker with no open job",

@@ -7,7 +7,17 @@ import {
   when,
 } from "@medusajs/framework/workflows-sdk"
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils"
+import { acquireLockStep, releaseLockStep } from "@medusajs/medusa/core-flows"
 
+import {
+  type ClubPlan,
+  FABRIC_FIRST_STAGE_ONLY,
+  moveFabricToBill,
+  planClubbedFabric,
+  returnFabricFromBill,
+  settleOpenFabricLinks,
+} from "../../lib/design-fabric"
+import { activatePaidBillMaterials, sendBillOrdersToSuppliers } from "../../lib/payments/purchase-bill-payu"
 import { assertMakerOpen } from "../../lib/maker-search"
 import { resolvePartnerTemplateSelection } from "../../lib/partner-task-templates"
 import { PLAN_FEATURE_PRODUCER, partnerHasPlanFeature } from "../../lib/partner-plan-features"
@@ -16,9 +26,10 @@ import { whyNotAcceptable } from "../../modules/design_inquiry/lib/estimate"
 import type DesignInquiryService from "../../modules/design_inquiry/service"
 import { findEarlierStage, whyEarlierStageBlocksAccept } from "./earlier-stage"
 import { ORDER_INVENTORY_MODULE } from "../../modules/inventory_orders"
-import { BillMode, DEFAULT_DEPOSIT_PCT } from "../../modules/inventory_orders/lib/purchase-bill"
+import { clubbedPrice, depositPct } from "../../modules/inventory_orders/lib/clubbed-bill"
+import type { BillMode } from "../../modules/inventory_orders/lib/purchase-bill"
 import { resolveRetailFeeRates } from "../../modules/partner_billing/resolve-fee-rate"
-import { openPurchaseBillPaymentStep } from "../inventory_orders/purchase-bill"
+import { BILL_LOCK, openPurchaseBillPaymentStep, purchaseBillLockKey } from "../inventory_orders/purchase-bill"
 import {
   applyTransitLossCreditsToBill,
   cancelTransitLossCreditAdjustments,
@@ -56,6 +67,14 @@ export type AcceptEstimateInput = {
    * or the producer's own. Leave out for JYT's defaults for the technique.
    */
   task_template_ids?: string[] | null
+  /**
+   * One price for the finished design (founder 2026-12-29): unpaid fabric to
+   * put on the same bill. JYT material lines of this design, and purchases
+   * from other partners, which then go straight to this maker. Leave both out
+   * and the bill holds the maker's work alone.
+   */
+  jyt_material_line_ids?: string[] | null
+  purchase_ids?: string[] | null
 }
 
 export type AcceptedEstimate = {
@@ -71,6 +90,9 @@ export type AcceptedEstimate = {
   lead_time_days: number | null
   firm_until: string | null
 }
+
+const hasFabric = (input: AcceptEstimateInput) =>
+  !!(input.jyt_material_line_ids?.length || input.purchase_ids?.length)
 
 const validateAcceptEstimateStep = createStep(
   "validate-accept-estimate",
@@ -144,6 +166,53 @@ const validateAcceptEstimateStep = createStep(
   }
 )
 
+/** Which fabric goes on the bill, checked before anything changes. An empty plan when none was chosen. */
+const planFabricStep = createStep(
+  "plan-estimate-fabric",
+  async (input: { request: AcceptEstimateInput; accepted: AcceptedEstimate }, { container }) => {
+    const { request, accepted } = input
+    const empty: ClubPlan = {
+      producer_partner_id: request.producer_partner_id,
+      design_id: request.design_id,
+      maker_partner_id: accepted.maker_id,
+      maker_location_id: null,
+      fabric: [],
+    }
+    if (!hasFabric(request)) return new StepResponse({ plan: empty, lock_keys: [] as string[] })
+    if (await findEarlierStage(container, accepted.inquiry_id)) {
+      throw new MedusaError(MedusaError.Types.NOT_ALLOWED, FABRIC_FIRST_STAGE_ONLY)
+    }
+    const plan = await planClubbedFabric(container, {
+      producer_partner_id: request.producer_partner_id,
+      design_id: request.design_id,
+      maker_partner_id: accepted.maker_id,
+      material_line_ids: request.jyt_material_line_ids ?? [],
+      purchase_ids: request.purchase_ids ?? [],
+    })
+    const oldBills = Array.from(new Set(plan.fabric.map((f) => f.bill_id).filter(Boolean))) as string[]
+    return new StepResponse({ plan, lock_keys: oldBills.sort().map(purchaseBillLockKey) })
+  }
+)
+
+/** Under the old bills' locks: PayU says whether their open links were paid meanwhile. */
+const settleFabricLinksStep = createStep("settle-estimate-fabric-links", async (input: { plan: ClubPlan }, { container }) => {
+  await settleOpenFabricLinks(container, input.plan.fabric.map((f) => f.bill_id).filter(Boolean) as string[])
+  return new StepResponse(true)
+})
+
+/** The fabric leaves its own unpaid bill for this one. Undo: back where it was. */
+const moveFabricStep = createStep(
+  "move-fabric-to-estimate-bill",
+  async (input: { bill_id: string; plan: ClubPlan }, { container }) => {
+    if (!input.plan.fabric.length) return new StepResponse(false, null as string | null)
+    await moveFabricToBill(container, input.bill_id, input.plan)
+    return new StepResponse(true, input.bill_id as string | null)
+  },
+  async (billId: string | null | undefined, { container }) => {
+    if (billId) await returnFabricFromBill(container, billId)
+  }
+)
+
 /**
  * Claim the estimate BEFORE anything is billed, so two clicks cannot both pass
  * validation and make two bills.
@@ -196,19 +265,30 @@ const billEstimateJobStep = createStep(
       payment_mode?: BillMode
       deposit_pct?: number
       task_template_ids?: string[] | null
+      plan: ClubPlan
     },
     { container }
   ) => {
     const svc: any = container.resolve(ORDER_INVENTORY_MODULE)
     const a = input.accepted
     const mode: BillMode = input.payment_mode ?? "deposit"
-    const pct = mode === "deposit" ? Math.min(99, Math.max(1, Math.round(input.deposit_pct ?? DEFAULT_DEPOSIT_PCT))) : null
+    const pct = mode === "deposit" ? depositPct(input.deposit_pct) : null
+    // Fabric on the same bill: all of it is due first, with the making's deposit.
+    const clubbed = input.plan.fabric.length
+      ? clubbedPrice({
+          making: a.total,
+          fabric: input.plan.fabric.map((f) => f.amount),
+          payment_mode: mode,
+          deposit_pct: input.deposit_pct,
+        })
+      : null
     const bill = await svc.createPurchaseBills({
       buyer_partner_id: input.producer_partner_id,
       currency_code: a.currency_code,
-      total: Math.round(a.total),
+      total: clubbed?.total ?? Math.round(a.total),
       payment_mode: mode,
       deposit_pct: pct,
+      first_payment_amount: clubbed?.due_now ?? null,
       metadata: { source: "estimate_job" },
     })
     // #2791 — JYT's share comes off the maker's pay; frozen now so a later
@@ -265,6 +345,9 @@ const applyTransitLossCreditStep = createStep(
 const startCreditCoveredJobStep = createStep(
   "start-credit-covered-estimate-job",
   async (input: { bill_id: string }, { container }) => {
+    // Fabric on the bill goes out too, exactly as when money arrives.
+    await sendBillOrdersToSuppliers(container, input.bill_id)
+    await activatePaidBillMaterials(container, input.bill_id)
     const started = await startBillJobs(container, input.bill_id)
     return new StepResponse({ started_job_ids: started })
   }
@@ -287,11 +370,22 @@ const closeEstimateRequestStep = createStep(
 export const acceptEstimateWorkflow = createWorkflow(
   "accept-estimate",
   function (input: AcceptEstimateInput) {
+    // Two taps, or this and "Pay" on the fabric alone, take turns.
+    const buyerKey = transform({ input }, ({ input }) => `purchase-bill-create:${input.producer_partner_id}`)
+    when("accept-estimate-lock-buyer", { input }, ({ input }) => hasFabric(input)).then(() => {
+      acquireLockStep({ key: buyerKey, ...BILL_LOCK }).config({ name: "accept-estimate-lock-buyer-step" })
+    })
     const accepted = validateAcceptEstimateStep(input)
+    const planned = planFabricStep({ request: input, accepted })
+    when("accept-estimate-lock-fabric", { planned }, ({ planned }) => planned.lock_keys.length > 0).then(() => {
+      acquireLockStep({ key: planned.lock_keys, ...BILL_LOCK }).config({ name: "accept-estimate-lock-fabric-step" })
+    })
+    settleFabricLinksStep({ plan: planned.plan })
     claimEstimateStep({ response_id: input.response_id, inquiry_id: input.inquiry_id })
     const billed = billEstimateJobStep(
-      transform({ input, accepted }, ({ input, accepted }) => ({
+      transform({ input, accepted, planned }, ({ input, accepted, planned }) => ({
         accepted,
+        plan: planned.plan,
         producer_partner_id: input.producer_partner_id,
         design_id: input.design_id,
         payment_mode: input.payment_mode,
@@ -299,6 +393,7 @@ export const acceptEstimateWorkflow = createWorkflow(
         task_template_ids: input.task_template_ids ?? null,
       }))
     )
+    moveFabricStep(transform({ billed, planned }, ({ billed, planned }) => ({ bill_id: billed.bill_id, plan: planned.plan })))
     const credit = applyTransitLossCreditStep(transform({ billed }, ({ billed }) => ({ bill_id: billed.bill_id })))
     closeEstimateRequestStep({ inquiry_id: input.inquiry_id })
     const payment = when("accept-estimate-needs-payment", { credit }, ({ credit }) => !credit.fully_covered).then(() =>
@@ -312,6 +407,12 @@ export const acceptEstimateWorkflow = createWorkflow(
     when("accept-estimate-credit-covered", { credit }, ({ credit }) => credit.fully_covered).then(() =>
       startCreditCoveredJobStep(transform({ billed }, ({ billed }) => ({ bill_id: billed.bill_id })))
     )
+    when("accept-estimate-unlock-fabric", { planned }, ({ planned }) => planned.lock_keys.length > 0).then(() => {
+      releaseLockStep({ key: planned.lock_keys }).config({ name: "accept-estimate-unlock-fabric-step" })
+    })
+    when("accept-estimate-unlock-buyer", { input }, ({ input }) => hasFabric(input)).then(() => {
+      releaseLockStep({ key: buyerKey }).config({ name: "accept-estimate-unlock-buyer-step" })
+    })
     return new WorkflowResponse({
       bill_id: billed.bill_id,
       job_id: billed.job_id,

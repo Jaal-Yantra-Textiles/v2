@@ -14,7 +14,7 @@ import { createPartnerNotification } from "../../lib/notifications/create-partne
 import { notifyMakersNotChosen } from "../../lib/estimate-not-chosen-notice"
 import { DESIGN_INQUIRY_MODULE } from "../../modules/design_inquiry"
 import { ORDER_INVENTORY_MODULE } from "../../modules/inventory_orders"
-import { billHasAnyPayment, billPaidByCredit } from "../../modules/inventory_orders/lib/purchase-bill"
+import { billReleased } from "../../modules/inventory_orders/lib/purchase-bill"
 import { MATERIAL_HOLD_MESSAGE } from "../../modules/inventory_orders/lib/jyt-material"
 import { makerOwedForJob } from "../../modules/inventory_orders/lib/purchase-bill-job"
 import { PRODUCTION_RUNS_MODULE } from "../../modules/production_runs"
@@ -520,18 +520,22 @@ export const startEstimateJobWorkflow = createWorkflow(
  * Safe to repeat (PayU's second webhook): a job already sent stops at the claim.
  */
 export async function startBillJobs(container: any, billId: string): Promise<string[]> {
+  const started = await startWaitingBillJobs(container, billId)
+  // A clubbed bill: the fabric bought for this job is set aside for its run.
+  // Runs on every call, so a repeat webhook heals one that was interrupted.
+  await (require("../../lib/supplier-to-maker") as typeof import("../../lib/supplier-to-maker")).tieBillOrdersToJobs(container, billId)
+  return started
+}
+
+async function startWaitingBillJobs(container: any, billId: string): Promise<string[]> {
   const logger: any = container.resolve(ContainerRegistrationKeys.LOGGER)
   const bills: any = container.resolve(ORDER_INVENTORY_MODULE)
   const jobs: any[] = await bills.listPurchaseBillJobs({ bill_id: billId, status: "awaiting_payment" })
   if (!jobs.length) return []
-  const payments: any[] = await bills.listPurchaseBillPayments({ bill_id: billId })
-  if (!billHasAnyPayment(payments as any)) {
-    // Founder 2026-12-28 — a bill the producer's transit-loss credit covers in
-    // full has no payment to wait for: JYT already carries it.
-    const adjustments: any[] = await bills.listPurchaseBillAdjustments({ bill_id: billId })
-    const [bill] = await bills.listPurchaseBills({ id: billId })
-    if (!bill || !billPaidByCredit(bill, payments, adjustments)) return []
-  }
+  // Money is in (all of the first payment on a clubbed bill), or the producer's
+  // transit-loss credit covers the bill in full (founder 2026-12-28).
+  const bill: any = await bills.retrievePurchaseBill(billId, { relations: ["payments", "adjustments"] }).catch(() => null)
+  if (!bill || !billReleased(bill, bill.payments ?? [], bill.adjustments ?? [])) return []
 
   const started: string[] = []
   for (const job of jobs) {

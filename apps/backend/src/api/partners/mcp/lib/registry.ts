@@ -5961,13 +5961,23 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
     nextSteps: ["list_estimate_requests"],
   },
   {
+    name: "get_finished_design_price",
+    description:
+      "One price for the finished design: the fabric chosen for it (JYT's, and what you buy from other partners) plus each maker's firm estimate, with the price per piece, what is due now and the balance. `fabric[].can_add` in a quote says which unpaid fabric can go on that maker's bill, and why not. Read.",
+    method: "GET",
+    path: "/partners/designs/:designId/finished-price",
+    pathParams: ["designId"],
+    inputSchema: obj({ designId: STR("Your design id.") }, ["designId"]),
+    nextSteps: ["accept_estimate"],
+  },
+  {
     name: "accept_estimate",
     description:
-      "Take one maker's estimate on a request. This opens a bill you pay JYT (a deposit, default 50%, or in full); the maker gets the job once the money is in. Sensitive: it commits you to that maker's price.",
+      "Take one maker's estimate on a request. This opens a bill you pay JYT (a deposit, default 50%, or in full); the maker gets the job once the money is in. To pay for the design's unpaid fabric on the SAME bill, pass its ids from get_finished_design_price: with a deposit, all of the fabric is due now plus the deposit share of the making. Fabric bought from another partner is then sent straight to this maker. Sensitive: it commits you to that maker's price.",
     method: "POST",
     path: "/partners/designs/:designId/estimate-requests/:requestId/accept",
     pathParams: ["designId", "requestId"],
-    bodyParams: ["response_id", "payment_mode", "deposit_pct", "task_template_ids"],
+    bodyParams: ["response_id", "payment_mode", "deposit_pct", "task_template_ids", "jyt_material_line_ids", "purchase_ids"],
     write: true,
     sensitive: true,
     inputSchema: obj(
@@ -5982,6 +5992,16 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
           items: { type: "string" },
           description:
             "The steps the maker works through, in order: task template ids from list_task_templates (JYT's or your own). Leave out for JYT's defaults for the technique (stitching: Pattern Cutting, Stitching, Finishing, Quality Check, JYT Quality Check). JYT Quality Check (done by JYT staff) is always added as the last step; it cannot be left out.",
+        },
+        jyt_material_line_ids: {
+          type: "array",
+          items: { type: "string" },
+          description: "Unpaid JYT fabric lines of this design to pay on the same bill (material_ids from get_finished_design_price). First stage only.",
+        },
+        purchase_ids: {
+          type: "array",
+          items: { type: "string" },
+          description: "Your unpaid purchases from other partners to pay on the same bill (purchase_ids from get_finished_design_price). They are sent straight to this maker. First stage only.",
         },
       },
       ["designId", "requestId", "response_id"]
@@ -6131,7 +6151,7 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
       "Order material from a supplier partner (producer plan). By default it is delivered to YOUR warehouse. With `deliver_to` it goes STRAIGHT to a maker who is working one of your jobs on that design (e.g. silk from a weaver to your stitcher): the maker's warehouse is looked up by the server, the maker counts it in, and it is set aside for their job. You stay the buyer: the order waits until you pay it on a purchase bill, then goes to the supplier. A repeat of the same order within two minutes returns the first one. Sensitive: it creates an order you will be billed for.",
     method: "POST",
     path: "/partners/purchases",
-    bodyParams: ["supplier_partner_id", "order_lines", "currency_code", "expected_delivery_date", "notes", "deliver_to"],
+    bodyParams: ["supplier_partner_id", "order_lines", "currency_code", "expected_delivery_date", "notes", "deliver_to", "design_id"],
     write: true,
     sensitive: true,
     inputSchema: obj(
@@ -6160,6 +6180,7 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
           },
           ["maker_partner_id", "design_id"]
         ),
+        design_id: STR("Which of your designs this fabric is for. It then counts in get_finished_design_price and can be paid on one bill with the maker's work."),
       },
       ["supplier_partner_id", "order_lines"]
     ),

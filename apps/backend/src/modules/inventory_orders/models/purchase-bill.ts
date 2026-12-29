@@ -31,6 +31,18 @@ const PurchaseBill = model.define("inventory_purchase_bill", {
   /** 1–99. Read only when `payment_mode` is `deposit`. */
   deposit_pct: model.number().nullable(),
   /**
+   * Clubbed price (founder 2026-12-29) — a bill holding fabric AND a maker's
+   * job. What must be in before anything on it goes out, frozen in whole
+   * rupees: all of the fabric plus the deposit share of the making (or the
+   * whole bill in `full` mode). Null = an ordinary bill, `deposit_pct` rules.
+   */
+  first_payment_amount: model.number().nullable(),
+  /**
+   * Set when the fabric on this unpaid bill moved onto another bill. This one
+   * is then `cancelled`; money that still lands on its old link belongs there.
+   */
+  merged_into_bill_id: model.text().nullable(),
+  /**
    * `awaiting_payment` → `deposit_paid` (deposit mode) → `paid`.
    * Derived from the payments by `nextBillStatus`; never set by hand.
    */

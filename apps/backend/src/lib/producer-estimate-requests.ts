@@ -81,7 +81,7 @@ export async function listEstimateRequests(scope: any, designId: string, produce
         deposit_pct: bill.deposit_pct ?? null,
         due_now: due,
         // #2753 QC — the balance waits for the producer's check of the maker's work.
-        balance_on_hold: due?.kind === "balance" && balanceHeldForQualityCheck([job]),
+        balance_on_hold: due?.kind === "balance" && balanceHeldForQualityCheck([job], bill),
         quality_check_task_id:
           job.quality_check_task_id && job.quality_check_task_id !== "claiming" ? job.quality_check_task_id : null,
         quality_checked_at: job.quality_checked_at ?? null,
