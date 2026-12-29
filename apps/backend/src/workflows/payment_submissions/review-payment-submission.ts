@@ -137,7 +137,7 @@ const assertEstimateJobPayoutReleasedStep = createStep(
 
     const runs: any[] = await (container.resolve(PRODUCTION_RUNS_MODULE) as any).listProductionRuns(
       { id: runIds },
-      { select: ["id", "metadata", "quantity", "produced_quantity", "arrived_quantity", "handed_over_quantity"] }
+      { select: ["id", "metadata", "quantity", "produced_quantity", "rejected_quantity", "arrived_quantity", "handed_over_quantity"] }
     )
     const estimateRuns = runs.filter((r) => r?.metadata?.source === ESTIMATE_RUN_SOURCE && r.metadata?.purchase_bill_job_id)
     if (!estimateRuns.length) return new StepResponse({ checked: 0 })

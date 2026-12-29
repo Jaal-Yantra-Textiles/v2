@@ -186,6 +186,17 @@ async function producerEstimateJob(scope: any, service: ProductionRunService, ru
       quantity,
       unit_rate: quantity > 0 ? Math.round((agreed / quantity) * 100) / 100 : null,
     },
+    /** The maker's own count, once they gave it: only the good pieces are paid and sent on. */
+    pieces:
+      makerRun.produced_quantity == null
+        ? null
+        : {
+            ordered: Number(makerRun.quantity) || quantity,
+            good: Number(makerRun.produced_quantity),
+            failed: Number(makerRun.rejected_quantity ?? 0),
+            failed_reason: (makerRun.rejection_reason ?? null) as string | null,
+            failed_notes: (makerRun.rejection_notes ?? null) as string | null,
+          },
     amount: job?.amount ?? Number(makerRun.partner_cost_estimate ?? 0),
     currency_code: makerRun.cost_currency ?? null,
     quality_check_task_id: job?.quality_check_task_id ?? null,

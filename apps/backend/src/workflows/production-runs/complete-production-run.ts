@@ -376,10 +376,13 @@ const completeRunWithLockStep = createStep(
        * Thrown outside the lock — releasing it first, so a rejected completion
        * cannot hold the run locked behind a validation failure.
        */
+      // Failed pieces already told to us when the work was finished (WhatsApp
+      // takes them then) still count when the reply is only the good number.
+      const rejected = input.rejected_quantity ?? freshRun.rejected_quantity ?? undefined
       const check = checkCompletionOutput({
         assigned: freshRun.quantity,
         produced: input.produced_quantity,
-        rejected: input.rejected_quantity,
+        rejected,
         allowShortfall: input.allow_shortfall,
         notes: input.notes,
         rejectionReason: input.rejection_reason,
@@ -399,7 +402,7 @@ const completeRunWithLockStep = createStep(
        */
       const goodQuantity = runGoodQuantity({
         produced_quantity: input.produced_quantity,
-        rejected_quantity: input.rejected_quantity,
+        rejected_quantity: rejected,
         quantity: freshRun.quantity,
       })
       const output = resolveProducedOutput({

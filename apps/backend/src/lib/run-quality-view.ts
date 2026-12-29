@@ -2,6 +2,7 @@ import { readEstimateJob } from "../api/admin/estimate-jobs/lib/read-estimate-jo
 import { PAYMENT_SUBMISSIONS_MODULE } from "../modules/payment_submissions"
 import { heldPayoutBlock } from "../workflows/payment_submissions/lib/run-retention"
 import { listRunQualityFailures } from "../workflows/production-runs/lib/run-quality-failures"
+import { readFailureReport } from "./producer-failure-report"
 import { retrieveRunForMakerOrProducer } from "./producer-run-access"
 
 /**
@@ -28,6 +29,16 @@ export const viewJobCheck = (c: any) => ({
   created_at: c.created_at,
 })
 
+/** PURE: who found it. */
+const reportedBy = (f: any): "jyt" | "producer" | "maker" =>
+  f.recorded_by_type === "admin" ? "jyt" : f.metadata?.reported_by === "producer" ? "producer" : "maker"
+
+/** PURE: a failure as the MAKER sees it: their own money, never the id of whoever recorded it. */
+export const viewFailureForMaker = ({ metadata: _metadata, recorded_by: _by, ...f }: any) => ({
+  ...f,
+  reported_by: reportedBy({ ...f, metadata: _metadata }),
+})
+
 /** PURE: a failure as the PRODUCER may see it: the pieces, never the maker's rate, pay or credits. */
 export const viewFailureForProducer = (f: any) => ({
   id: f.id as string,
@@ -40,6 +51,7 @@ export const viewFailureForProducer = (f: any) => ({
   status: f.status as string,
   rework_tries: Number(f.rework_tries ?? 0),
   recorded_by_type: f.recorded_by_type as string,
+  reported_by: reportedBy(f),
   created_at: f.created_at,
   resolved_at: f.resolved_at ?? null,
 })
@@ -91,7 +103,7 @@ export async function readRunQuality(container: any, runId: string, partnerId: s
 
   return {
     viewer,
-    quality_failures: viewer === "maker" ? failures : failures.map(viewFailureForProducer),
+    quality_failures: failures.map(viewer === "maker" ? viewFailureForMaker : viewFailureForProducer),
     count: failures.length,
     job: job
       ? {
@@ -104,5 +116,7 @@ export async function readRunQuality(container: any, runId: string, partnerId: s
         }
       : null,
     pay_hold: payHold,
+    /** Producer only: failed pieces found after passing the work (7 days). */
+    report: viewer === "producer" && job ? await readFailureReport(container, run, failures) : null,
   }
 }
