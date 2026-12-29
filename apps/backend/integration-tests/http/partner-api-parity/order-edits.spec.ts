@@ -61,7 +61,10 @@ setupSharedTestSuite(() => {
       expect(cp.status).toBe(ca.status)
       assertEnvelopeShape(ca.data, cp.data)
       assertResourceShape(ca.data.order, cp.data.order)
-      expect(cp.data.order).toMatchObject({ id: dp.id, status: "pending", is_draft_order: false })
+      expect(cp.data.order).toMatchObject({ id: dp.id, status: "pending" })
+      // Neither answer names it by default, so read it back.
+      const { data } = await api.get(`/admin/orders/${dp.id}?fields=is_draft_order`, admin)
+      expect(data.order.is_draft_order).toBe(false)
     })
 
     it("throwing a draft edit away answers as admin does", async () => {

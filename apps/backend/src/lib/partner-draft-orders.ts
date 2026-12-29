@@ -350,6 +350,7 @@ export const DRAFT_ORDER_FIELDS = [
   "total",
   "subtotal",
   "item_total",
+  "item_subtotal",
   "tax_total",
   "shipping_total",
   "discount_total",

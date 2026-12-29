@@ -2,7 +2,7 @@ import { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/
 import { MedusaError } from "@medusajs/framework/utils"
 import { createOrderEditShippingMethodWorkflow } from "@medusajs/medusa/core-flows"
 
-import { assertEditNumbers, assertShippingChangeKeepsBalance } from "../../../../../lib/partner-order-edits"
+import { assertEditNumbers, assertEditKeepsBalance } from "../../../../../lib/partner-order-edits"
 import { assertNotWorkOrder, assertStoreOwnsShippingTarget, tryGetPartnerStore } from "../../../helpers"
 import { resolvePartnerOrderEditOrderId } from "../resolve-order-edit-order"
 
@@ -14,7 +14,7 @@ export const POST = async (req: AuthenticatedMedusaRequest<any>, res: MedusaResp
   const { store } = await tryGetPartnerStore(req.auth_context, req.scope)
   if (!store) throw new MedusaError(MedusaError.Types.NOT_FOUND, "Store not found")
   await assertStoreOwnsShippingTarget(store, { shippingOptionId: req.validatedBody.shipping_option_id }, req.scope)
-  await assertShippingChangeKeepsBalance(req.scope, orderId)
+  await assertEditKeepsBalance(req.scope, orderId)
 
   const { result } = await createOrderEditShippingMethodWorkflow(req.scope).run({
     input: { ...req.validatedBody, order_id: orderId },

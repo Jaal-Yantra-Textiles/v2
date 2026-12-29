@@ -4,7 +4,7 @@ import {
   assertEditNumbers,
   assertOnOrder,
   assertOwnPromoCodes,
-  assertShippingChangeKeepsBalance,
+  assertEditKeepsBalance,
 } from "../partner-order-edits"
 
 /** A container whose `query.graph` answers per entity and records what it was asked. */
@@ -77,13 +77,13 @@ describe("what an edit may name", () => {
   })
 })
 
-describe("assertShippingChangeKeepsBalance", () => {
+describe("assertEditKeepsBalance", () => {
   it("refuses an order sold on a deposit, passes one that is not", async () => {
     const withSchedule = { findByOrderId: async () => ({ id: "ps_1" }) }
     const none = { findByOrderId: async () => null }
-    await expect(assertShippingChangeKeepsBalance(container({}, withSchedule), "o")).rejects.toThrow("deposit")
-    await expect(assertShippingChangeKeepsBalance(container({}, none), "o")).resolves.toBeUndefined()
+    await expect(assertEditKeepsBalance(container({}, withSchedule), "o")).rejects.toThrow("deposit")
+    await expect(assertEditKeepsBalance(container({}, none), "o")).resolves.toBeUndefined()
     // A dedicated server that does not load the module has no deposits to protect.
-    await expect(assertShippingChangeKeepsBalance(container({}), "o")).resolves.toBeUndefined()
+    await expect(assertEditKeepsBalance(container({}), "o")).resolves.toBeUndefined()
   })
 })

@@ -1,7 +1,7 @@
 import { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import { orderEditUpdateItemQuantityWorkflow } from "@medusajs/medusa/core-flows"
 
-import { assertEditNumbers, assertOnOrder } from "../../../../../../../lib/partner-order-edits"
+import { assertEditKeepsBalance, assertEditNumbers, assertOnOrder } from "../../../../../../../lib/partner-order-edits"
 import { assertNotWorkOrder } from "../../../../../helpers"
 import { resolvePartnerOrderEditOrderId } from "../../../resolve-order-edit-order"
 
@@ -11,6 +11,7 @@ export const POST = async (req: AuthenticatedMedusaRequest<any>, res: MedusaResp
   await assertNotWorkOrder(orderId, req.scope)
   assertEditNumbers(req.validatedBody, 0)
   await assertOnOrder(req.scope, orderId, { itemId: req.params.item_id })
+  await assertEditKeepsBalance(req.scope, orderId)
 
   const { result } = await orderEditUpdateItemQuantityWorkflow(req.scope).run({
     input: { order_id: orderId, items: [{ ...req.validatedBody, id: req.params.item_id }] },

@@ -883,6 +883,11 @@ export function getPartnerRouteMap(): RouteObject[] {
                         import("../../routes/orders/order-create-return"),
                     },
                     {
+                      path: "edits",
+                      lazy: () =>
+                        import("../../routes/orders/order-create-edit"),
+                    },
+                    {
                       path: "refund",
                       lazy: () =>
                         import("../../routes/orders/order-create-refund"),

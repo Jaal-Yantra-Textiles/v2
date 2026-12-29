@@ -4043,7 +4043,7 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
   {
     name: "update_order_edit_item",
     description:
-      "Change the quantity or price of a line that was already on the order, inside an open order edit. Staged until confirm_order_edit.",
+      "Change the quantity or price of a line that was already on the order, inside an open order edit. Refused on an order paid in a deposit and a balance. Staged until confirm_order_edit.",
     method: "POST",
     path: "/partners/order-edits/:id/items/item/:item_id",
     pathParams: ["id", "item_id"],

@@ -45,6 +45,7 @@ export type PartnerDraftOrder = {
   } | null
   shipping_address?: Record<string, any> | null
   items?: DraftOrderLine[]
+  item_subtotal?: number | null
   discount_total?: number | null
   shipping_methods?: {
     id: string

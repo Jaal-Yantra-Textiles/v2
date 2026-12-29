@@ -326,8 +326,9 @@ setupSharedTestSuite(() => {
         expect((await methodsOf(orderId)).length).toBe(1)
       })
 
-      it("an order sold on a deposit keeps its shipping, so the balance stays right", async () => {
+      it("an order sold on a deposit keeps its items and shipping, so the balance stays right", async () => {
         const { orderId, E } = await begin()
+        const line = (await api.get(`/admin/orders/${orderId}?fields=*items`, admin)).data.order.items[0].id
         const act = action(await post(`${E}/shipping-method`, { shipping_option_id: me.optionId }), "SHIPPING_ADD")
         const schedules: any = getContainer().resolve("payment_schedule")
         await schedules.createPaymentSchedules({
@@ -339,6 +340,11 @@ setupSharedTestSuite(() => {
         expect(add.status).toBe(400)
         expect(add.data.message).toMatch(/deposit/)
         expect((await post(`${E}/shipping-method/${act}`, { custom_amount: 5 })).status).toBe(400)
+        await refusedAll([
+          ["add an item", () => post(`${E}/items`, { items: [{ variant_id: me.variantId, quantity: 1 }] })],
+          ["change a line", () => post(`${E}/items/item/${line}`, { quantity: 1 })],
+          ["change a line, older route", () => post(`${E}/items/${line}`, { quantity: 1 })],
+        ], 400)
         // Undoing is always allowed.
         expect((await del(`${E}/shipping-method/${act}`)).status).toBe(200)
       })

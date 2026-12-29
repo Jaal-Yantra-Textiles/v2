@@ -189,10 +189,10 @@ One section per partner module. Status: ✅ matches admin / ⚠️ drift identif
 - **Admin source:** `@medusajs/medusa/dist/api/admin/order-edits/`
 - **Partner source:** `apps/backend/src/api/partners/order-edits/`
 - **Added, under `/partners/order-edits/:id`:** `POST items/item/:item_id`, `POST shipping-method`, `POST`/`DELETE shipping-method/:action_id`.
-- **Fixed:** `GET /partners/orders/:id/preview` returned the stored order. It now returns the preview with the staged changes, like admin.
+- **Fixed:** `GET /partners/orders/:id/preview` returned the stored order. It now returns the preview with the staged changes, like admin. The portal's edit page (`/orders/:id/edits`) was never registered, so "Edit order" opened a 404.
 - **Intentional divergences:**
   - Only the store's own shipping options. Negative prices and quantities are `400`, on the older item routes too.
-  - Adding or re-pricing shipping is refused (`not_allowed`) on an order with a deposit and balance: confirming an edit does not move the payment schedule, so the balance would ask for the old amount. Item edits on such orders are **not** refused and have the same gap; open question.
+  - Adding or changing items or shipping is refused (`not_allowed`) on an order with a deposit and balance: confirming an edit does not move the payment schedule, so the balance would ask for the old amount. This covers the older item routes too. Undoing a staged change is allowed.
 
 ### Product / Product Variant
 

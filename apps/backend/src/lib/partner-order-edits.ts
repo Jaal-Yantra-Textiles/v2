@@ -107,15 +107,16 @@ export async function assertOwnPromoCodes(
  * An order sold on a deposit has a payment schedule, and confirming an edit
  * moves the order's total but not that schedule: the balance link would then
  * ask for the old amount, and only JYT staff can bring the two back together
- * (`send_order_invoice`). So a partner may not change shipping on such an order.
+ * (`send_order_invoice`). So a partner may not change what is on such an order;
+ * undoing a staged change is always allowed.
  */
-export async function assertShippingChangeKeepsBalance(container: MedusaContainer, orderId: string): Promise<void> {
+export async function assertEditKeepsBalance(container: MedusaContainer, orderId: string): Promise<void> {
   const schedules: any = container.resolve(PAYMENT_SCHEDULE_MODULE, { allowUnregistered: true } as any)
   if (!schedules) return
   if (await schedules.findByOrderId(orderId)) {
     throw new MedusaError(
       MedusaError.Types.NOT_ALLOWED,
-      "This order is paid in a deposit and a balance. Changing its shipping would leave the balance asking for the old amount, so ask JYT to make this change."
+      "This order is paid in a deposit and a balance. Changing its items or shipping would leave the balance asking for the old amount, so ask JYT to make this change."
     )
   }
 }

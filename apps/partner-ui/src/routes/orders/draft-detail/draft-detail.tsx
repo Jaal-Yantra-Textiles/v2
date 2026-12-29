@@ -146,8 +146,8 @@ export const DraftDetail = () => {
             <AddDraftItems draft={d} disabled={changes.length > 0} />
           </div>
           {(d.items ?? []).map((it) => (
-            <div key={it.id} className="flex items-center gap-x-3">
-              <div className="min-w-0 flex-1">
+            <div key={it.id} className="flex flex-wrap items-center gap-x-3 gap-y-2">
+              <div className="min-w-0 basis-full sm:flex-1 sm:basis-0">
                 <Text size="small" weight="plus" className="truncate">
                   {it.title}
                 </Text>
@@ -173,7 +173,7 @@ export const DraftDetail = () => {
                 value={price[it.id] ?? String(it.unit_price)}
                 onChange={(e) => setPrice((p) => ({ ...p, [it.id]: e.target.value }))}
               />
-              <Text size="small" className="w-24 shrink-0 text-right">
+              <Text size="small" className="ml-auto w-24 shrink-0 text-right">
                 {money(it.total)}
               </Text>
             </div>
@@ -196,7 +196,7 @@ export const DraftDetail = () => {
         <div className="flex flex-col gap-y-1 px-6 py-4">
           {(
             [
-              ["Items", d.subtotal],
+              ["Items", d.item_subtotal ?? d.subtotal],
               ["Shipping", d.shipping_total],
               ["Tax", d.tax_total],
               ...(Number(d.discount_total) > 0 ? [["Discount", -Number(d.discount_total)] as const] : []),

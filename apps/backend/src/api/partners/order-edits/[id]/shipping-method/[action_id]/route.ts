@@ -4,7 +4,7 @@ import { removeOrderEditShippingMethodWorkflow, updateOrderEditShippingMethodWor
 import {
   assertActionOnOpenEdit,
   assertEditNumbers,
-  assertShippingChangeKeepsBalance,
+  assertEditKeepsBalance,
 } from "../../../../../../lib/partner-order-edits"
 import { assertNotWorkOrder } from "../../../../helpers"
 import { resolvePartnerOrderEditOrderId } from "../../resolve-order-edit-order"
@@ -15,7 +15,7 @@ export const POST = async (req: AuthenticatedMedusaRequest<any>, res: MedusaResp
   await assertNotWorkOrder(orderId, req.scope)
   assertEditNumbers(req.validatedBody, 0)
   await assertActionOnOpenEdit(req.scope, orderId, req.params.action_id)
-  await assertShippingChangeKeepsBalance(req.scope, orderId)
+  await assertEditKeepsBalance(req.scope, orderId)
 
   const { result } = await updateOrderEditShippingMethodWorkflow(req.scope).run({
     input: { data: { ...req.validatedBody }, order_id: orderId, action_id: req.params.action_id },
