@@ -112,6 +112,7 @@ import { MCP_OAUTH_MODULE } from "../modules/mcp_oauth";
 import type McpOauthService from "../modules/mcp_oauth/service";
 import { GET as oauthProtectedResourceDoc } from "./well-known/oauth-protected-resource/route";
 import { GET as oauthAuthorizationServerDoc } from "./well-known/oauth-authorization-server/route";
+import { GET as openaiAppsChallenge } from "./well-known/openai-apps-challenge/route";
 
 // Helper function to wrap Zod schemas for compatibility with validateAndTransformBody.
 // Historically this wrapped with z.preprocess((obj) => obj, schema) — under Zod v3
@@ -1566,6 +1567,12 @@ export default defineMiddlewares({
       matcher: "/.well-known/oauth-authorization-server/*",
       method: "GET",
       middlewares: [publicCors, oauthAuthorizationServerDoc as any],
+    },
+    {
+      // OpenAI's proof of who owns this host (plugin submission).
+      matcher: "/.well-known/openai-apps-challenge",
+      method: "GET",
+      middlewares: [publicCors, openaiAppsChallenge as any],
     },
 
     // Open CORS on the machine-facing endpoints. None of them read cookies, and

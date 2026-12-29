@@ -1,3 +1,11 @@
+import {
+  slimProducts,
+  slimRegions,
+  slimTags,
+  slimTypes,
+  slimVariants,
+} from "./slim"
+
 /**
  * Declarative registry of the Store API endpoints exposed as MCP tools.
  *
@@ -38,6 +46,8 @@ export type McpToolDef = {
   pathParams?: string[]
   /** Argument keys forwarded to the route as query-string params. */
   queryParams?: string[]
+  /** Query sent when the caller leaves the key out (see mcp-core types). */
+  defaultQuery?: Record<string, string>
   /**
    * Argument keys assembled into the JSON request body (write tools only).
    * The store route's own validator is the source of truth, so the MCP schema
@@ -223,12 +233,20 @@ const listTool = (
   name: string,
   description: string,
   path: string,
-  opts: { searchable?: boolean; query?: string[]; props?: Record<string, any> } = {}
+  opts: {
+    searchable?: boolean
+    query?: string[]
+    props?: Record<string, any>
+    transform?: McpToolDef["transform"]
+  } = {}
 ): McpToolDef => ({
   name,
   description,
   method: "GET",
   path,
+  // The schema has always promised 20; the routes' own default is 50.
+  defaultQuery: { limit: "20" },
+  ...(opts.transform ? { transform: opts.transform } : {}),
   queryParams: [
     ...(opts.searchable ? ["q"] : []),
     ...(opts.query ?? []),
@@ -823,9 +841,11 @@ export const STORE_MCP_TOOLS: McpToolDef[] = [
   {
     name: "list_products",
     description:
-      "List published storefront products in the active sales channel. Supports full-text search and filtering by category/collection/handle.",
+      "List published storefront products in the active sales channel. Supports full-text search and filtering by category/collection/handle. Pass region_id or country_code to get prices. Returns a short form of each product; use get_product for one in full, or `fields` to choose.",
     method: "GET",
     path: "/store/products",
+    defaultQuery: { limit: "20" },
+    transform: slimProducts,
     queryParams: [
       "q",
       "handle",
@@ -934,25 +954,26 @@ export const STORE_MCP_TOOLS: McpToolDef[] = [
     "list_product_tags",
     "List product tags in the active sales channel.",
     "/store/product-tags",
-    { searchable: true }
+    { searchable: true, transform: slimTags }
   ),
   listTool(
     "list_product_types",
     "List product types in the active sales channel.",
     "/store/product-types",
-    { searchable: true }
+    { searchable: true, transform: slimTypes }
   ),
   listTool(
     "list_product_variants",
     "List product variants in the active sales channel.",
     "/store/product-variants",
-    { searchable: true }
+    { searchable: true, transform: slimVariants }
   ),
   // --- Storefront config ------------------------------------------------
   listTool(
     "list_regions",
     "List the store's regions (currency + supported countries).",
-    "/store/regions"
+    "/store/regions",
+    { transform: slimRegions }
   ),
   getTool("get_region", "Retrieve a region by id.", "/store/regions/:id"),
   {

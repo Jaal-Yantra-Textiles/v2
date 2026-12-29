@@ -33,6 +33,7 @@
 import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import { getAuthContextFromJwtToken } from "@medusajs/framework/http"
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
+import { isMcpDirectoryMode } from "../../../lib/mcp-core"
 import {
   partnerBearerChallenge,
   resolveOauthIssuer,
@@ -127,7 +128,7 @@ const authenticateOrChallenge = async (
 
 export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
   if (!(await authenticateOrChallenge(req, res))) return
-  await handlePartnerMcpRequest(req, res)
+  await handlePartnerMcpRequest(req, res, { directory: isMcpDirectoryMode() })
 }
 
 /**

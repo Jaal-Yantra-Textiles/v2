@@ -295,6 +295,9 @@ export async function dispatchMcpTool(
         )
       }
       publishableKey = resolved
+    } else if (!publishableKey && ctx.tenant.defaultStore && ctx.tenant.resolveKey) {
+      publishableKey =
+        (await ctx.tenant.resolveKey(ctx.tenant.defaultStore)) ?? undefined
     }
     if (!publishableKey) {
       return fail(

@@ -7,9 +7,10 @@
  * and stamps the "partner" surface.
  */
 import { Server } from "@modelcontextprotocol/sdk/server/index.js"
-import { buildMcpServer } from "../../../../lib/mcp-core"
+import { buildMcpServer, isWithheldInDirectory } from "../../../../lib/mcp-core"
 import { PARTNER_MCP_TOOLS } from "./registry"
 import type { PartnerMcpContext } from "./dispatch"
+import { PARTNER_OPEN_WORLD_TOOLS } from "./open-world"
 
 const SERVER_INFO = { name: "jyt-partner", version: "0.1.0" } as const
 
@@ -20,11 +21,23 @@ const INSTRUCTIONS =
   "`dry_run` flag to preview the request (and, for writes, the current object) " +
   "without executing. Sensitive/destructive tools (deletes, resets) require an " +
   "explicit `confirm: true` — surface them to the user for approval rather than " +
-  "confirming on their behalf. Start by calling get_partner_profile."
+  "confirming on their behalf. Start by calling get_partner_profile. For a job " +
+  "that takes several steps (making a design, shipping an order, a quote, a " +
+  "return, getting paid), call list_recipes and follow the one that fits."
 
-export function buildPartnerMcpServer(ctx: PartnerMcpContext): Server {
-  return buildMcpServer({ ...ctx, surface: "partner" }, PARTNER_MCP_TOOLS, {
+export function buildPartnerMcpServer(
+  ctx: PartnerMcpContext,
+  opts: { directory?: boolean } = {}
+): Server {
+  // Withheld tools are left out of the list the server is built from, so a call
+  // by name is refused too, not only hidden.
+  const tools = opts.directory
+    ? PARTNER_MCP_TOOLS.filter((t) => !isWithheldInDirectory(t.name))
+    : PARTNER_MCP_TOOLS
+  return buildMcpServer({ ...ctx, surface: "partner" }, tools, {
     serverInfo: SERVER_INFO,
     instructions: INSTRUCTIONS,
+    openWorldTools: PARTNER_OPEN_WORLD_TOOLS,
+    omitContextArg: opts.directory,
   })
 }

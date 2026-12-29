@@ -191,6 +191,11 @@ export type McpContext = {
   tenant?: {
     /** Publishable key used when no `store` argument is supplied. */
     defaultKey?: string
+    /**
+     * `store` value to resolve when neither a key nor a `store` was given.
+     * Without it a zero-config connection fails on every tool.
+     */
+    defaultStore?: string
     /** Resolve a `store` argument (handle/domain/id) to a publishable key. */
     resolveKey?: (storeArg: string) => Promise<string | null>
     /** Message returned when no key can be resolved and one is required. */

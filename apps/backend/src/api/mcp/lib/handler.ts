@@ -15,6 +15,7 @@
 import { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import {
   handleMcpJsonRpc,
+  isMcpDirectoryMode,
   mcpMethodNotAllowed as coreMcpMethodNotAllowed,
   resolveLoopbackBaseUrl,
 } from "../../../lib/mcp-core"
@@ -66,6 +67,8 @@ export async function handleMcpRequest(
     // True on the open /mcp mount when writes exist but aren't reachable here —
     // lets the server tell agents to use the keyed /store/mcp mount instead.
     writesEnabledGlobally,
+    // Only the open /mcp door is listed; a validated key means /store/mcp.
+    directory: !hasValidatedKey && isMcpDirectoryMode(),
     observe: makeMcpLedgerSink(req.scope, { type: "storefront" }),
   })
 

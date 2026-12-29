@@ -11,7 +11,11 @@
  *  - Every `tool` is a name in PARTNER_MCP_TOOLS. The unit spec fails on a
  *    name that is not there, so a renamed tool cannot leave a dead step.
  *  - Every step whose tool is `sensitive` (or a DELETE) carries
- *    `confirm_with_partner`. The spec checks that too.
+ *    `confirm_with_partner`. The spec checks that too, and the same for a
+ *    write that messages someone, books a courier or publishes, whatever its
+ *    row says (`annotations.ts` lists those).
+ *  - The JYT Partner plugin's skills (`plugins/jyt-partner`) are generated from
+ *    this file. After editing it run `pnpm plugins:build` in apps/backend.
  *  - A step says only what its registry row says. Do not describe behaviour
  *    here that the tool's own description does not promise.
  *  - Plain short English. The reader may relay these words to the partner.
@@ -36,6 +40,12 @@ export type PartnerRecipeStep = {
    * step that messages someone, spends money or moves stock.
    */
   confirm_with_partner?: string
+  /** The arguments this step sends. The spec checks each is one the tool takes. */
+  args?: string[]
+  /** Which value in the answer a later step needs. */
+  use_next?: string
+  /** What to do when the call is refused. */
+  if_refused?: string
 }
 
 export type PartnerRecipe = {
@@ -360,6 +370,836 @@ export const PARTNER_RECIPES: PartnerRecipe[] = [
     ],
     done_when:
       "get_run_stage shows what arrived as counted in, or the pieces as sent on to the next maker.",
+  },
+  {
+    name: "create_a_design",
+    title: "Make a new design, from the idea to what it costs",
+    when_to_use:
+      "The partner has an idea or photos and wants it as a design with sizes, colours, materials and a cost. For getting it made by others afterwards, follow get_a_design_made.",
+    before_you_start: [
+      "Ask what it is, what it is made of, the sizes and the colours. Leave out what the partner does not know yet. Never make up a measurement.",
+      "Photos must be uploaded in the partner app first (Media). This connection cannot upload a file.",
+      "Nobody is messaged by this recipe. The design stays the partner's own.",
+    ],
+    steps: [
+      {
+        tool: "list_designs",
+        why: "Check the partner has not already made this design.",
+        args: ["q"],
+        needs: ["Words from the design's name."],
+      },
+      {
+        tool: "create_design",
+        why: "Save the design with everything known so far.",
+        args: [
+          "name",
+          "description",
+          "product_type",
+          "size_sets",
+          "colors",
+          "designer_notes",
+        ],
+        needs: [
+          "A name, and what it is (stole, saree, kurta).",
+          "Each size with its measurements, and each colour, if the partner knows them.",
+        ],
+        writes: true,
+        use_next: "`design.id` is the designId in every step below.",
+        if_refused:
+          "Read which field it names, ask the partner for that one thing, and send it again.",
+      },
+      {
+        tool: "list_media",
+        why: "Find the partner's uploaded photos.",
+        args: ["q", "file_type"],
+        only_if: "The partner has photos.",
+        use_next: "The id of each file is the `id` for attach_media.",
+      },
+      {
+        tool: "attach_media",
+        why: "Put one photo on the design. Repeat for each. Mark one as the main picture.",
+        args: ["id", "target_type", "target_id", "is_thumbnail"],
+        only_if: "The partner has photos.",
+        needs: ["target_type is 'design' and target_id is the design id."],
+        writes: true,
+      },
+      {
+        tool: "list_raw_materials",
+        why: "Look for each material by name.",
+        args: ["q"],
+        needs: ["What it is made of."],
+        use_next: "The inventory item id is `inventory_item_id` in the next step.",
+      },
+      {
+        tool: "add_design_material",
+        why: "Put one material on the design with the amount ONE piece needs. Repeat for each. If it is not in the list, send it as a new `material` instead.",
+        args: ["designId", "inventory_item_id", "material", "planned_quantity"],
+        needs: [
+          "The amount for one piece, in the material's own unit.",
+          "For a new material: its name, unit and what the partner pays for it.",
+        ],
+        writes: true,
+        if_refused:
+          "A material that belongs to someone else is refused. Add it as a new material the partner holds.",
+      },
+      {
+        tool: "recalculate_design_cost",
+        why: "Work out what one piece costs.",
+        args: ["designId", "production_cost"],
+        needs: ["What the work costs for one piece, if the partner knows it."],
+        writes: true,
+      },
+      {
+        tool: "get_design_cost",
+        why: "Read the cost back: material, work and the total. An empty cost means a material has no checked price yet. Say so, and never read it as free.",
+        args: ["designId"],
+      },
+      {
+        tool: "get_design",
+        why: "Read the whole design back to the partner: sizes, colours, photos.",
+        args: ["designId"],
+      },
+    ],
+    done_when:
+      "get_design shows the name, sizes, colours and photos the partner gave, and they have seen the cost. To have it made, go on with get_a_design_made.",
+  },
+  {
+    name: "ship_a_customer_order",
+    title: "Ship a customer's order",
+    when_to_use:
+      "A customer bought from the partner's store and the parcel is ready: check the address, choose a courier, get the label, and tell the customer it is on its way.",
+    before_you_start: [
+      "Have the PACKED parcel weighed. Couriers charge by weight, and a wrong weight is billed again later.",
+      "Do not call create_order_fulfillment first. book_order_label makes the fulfilment itself, and doing both can book two parcels.",
+      "Booking twice costs twice. After any error or timeout read the order again before trying again.",
+      "For an order another seller took and the partner only ships, use list_seller_shipments, not this recipe.",
+    ],
+    steps: [
+      {
+        tool: "get_order",
+        why: "Check what is being sent, that it is paid, and the address: name, phone, street, city, PIN and country. Stop if a fulfilment that is not cancelled already has a tracking number.",
+        args: ["id"],
+        needs: ["The order. list_orders finds it by number or name."],
+        use_next: "`order.id` is the id in every step below.",
+      },
+      {
+        tool: "list_missing_hs_codes",
+        why: "See whether an item in this order has no customs (HS) code.",
+        args: ["id"],
+        only_if: "The parcel goes to another country.",
+        needs: ["The store id, from list_stores."],
+      },
+      {
+        tool: "bulk_set_hs_codes",
+        why: "Save the missing codes at the level the list suggests.",
+        args: ["id", "assignments"],
+        only_if: "An item in this order has no HS code.",
+        needs: ["The code for each item. Propose one, and let the partner decide."],
+        writes: true,
+        confirm_with_partner:
+          "Show each item and its code. Say that the code is printed on customs papers and a wrong one can hold the parcel.",
+      },
+      {
+        tool: "list_order_courier_rates",
+        why: "Get each courier's price and days for this parcel.",
+        args: ["id", "weight_grams", "length_cm", "width_cm", "height_cm"],
+        needs: ["The packed weight in grams, and the box size if known."],
+        use_next: "The chosen courier's id is `preferred_courier_id` in the next step.",
+        if_refused:
+          "It names what is missing, usually a pickup address or a PIN. Fix that first.",
+      },
+      {
+        tool: "book_order_label",
+        why: "Book the courier and get the label and tracking number.",
+        args: ["id", "preferred_courier_id", "weight_grams", "dimensions_cm"],
+        needs: ["The courier the partner chose, with the same weight as the prices."],
+        writes: true,
+        confirm_with_partner:
+          "Show the courier, the price, the weight, and the name and address it goes to. Say that this books a real parcel and costs that amount.",
+        use_next:
+          "`shiprocket_label.fulfillment_id` is the fulfillmentId below. Give the partner `label_url` to print.",
+        if_refused:
+          "Nothing was booked when it says so in words: fix what it names. On a timeout or an unclear error, call get_order first and book again only if there is no tracking number.",
+      },
+      {
+        tool: "book_order_pickup",
+        why: "Ask the courier to collect it.",
+        args: ["id", "fulfillmentId", "pickup_date", "pickup_time"],
+        only_if: "The partner is not dropping it off and wants a pickup time.",
+        needs: ["The day and time."],
+        writes: true,
+        confirm_with_partner: "Show the day, the time and the pickup address.",
+      },
+      {
+        tool: "create_fulfillment_shipment",
+        why: "Mark the order shipped. This is what emails the customer the tracking link.",
+        args: ["id", "fulfillmentId", "no_notification"],
+        needs: ["The parcel is packed and labelled."],
+        writes: true,
+        confirm_with_partner:
+          "Show the tracking number and the customer's email. Say that the customer is emailed now.",
+      },
+      {
+        tool: "get_fulfillment_tracking",
+        why: "Read the tracking number and link back.",
+        args: ["id", "fulfillmentId"],
+      },
+    ],
+    done_when:
+      "get_order shows the order as shipped with one tracking number, and the partner has the label.",
+  },
+  {
+    name: "send_goods_for_a_jyt_order",
+    title: "Send goods for a JYT order, with a label",
+    when_to_use:
+      "JYT (or a maker through JYT) ordered goods from the partner, and they are ready to send: record what is going, and book the courier.",
+    before_you_start: [
+      "Count what is packed. It may be less than was ordered.",
+      "One courier booking at a time. A second one is refused while the first is not picked up.",
+      "Sending is not being paid. Payment follows what the receiver counts. See get_paid.",
+    ],
+    steps: [
+      {
+        tool: "get_inventory_order",
+        why: "Check the order: its lines, amounts, where it goes, its status, and any courier already booked.",
+        args: ["orderId"],
+        needs: ["The order. list_inventory_orders finds it."],
+        use_next: "`id` is the orderId below. Each line's id is used in complete_inventory_order.",
+      },
+      {
+        tool: "start_inventory_order",
+        why: "Say the partner has taken the order on. A courier cannot be booked before that.",
+        args: ["orderId"],
+        only_if: "It has not been started yet.",
+        writes: true,
+      },
+      {
+        tool: "get_inventory_order_shiprocket_rates",
+        why: "Get courier prices for the packed weight.",
+        args: ["orderId", "weight_grams", "length", "breadth", "height"],
+        needs: ["The packed weight in grams, and the box size."],
+        use_next: "The chosen courier's id is `preferred_courier_id` in the next step.",
+        if_refused:
+          "If it says the source location has no PIN code, the place the goods leave from has no full address. The partner completes it in the app, or asks JYT to set it.",
+      },
+      {
+        tool: "create_inventory_order_shipment",
+        why: "Book the courier and get the label and tracking number.",
+        args: [
+          "orderId",
+          "preferred_courier_id",
+          "weight_grams",
+          "dimensions_cm",
+          "pickup_date",
+          "pickup_time",
+          "declared_value",
+          "eway_bill",
+        ],
+        needs: [
+          "The chosen courier, weight and box size.",
+          "The value of the goods in the parcel. Above 50,000 rupees a GST e-way bill number is needed.",
+        ],
+        writes: true,
+        confirm_with_partner:
+          "Show the courier, price, weight, pickup address and where it goes. Say that this books a real pickup.",
+        if_refused:
+          "If it says a booking is already open, use that one. If it says the order is not in progress, start it first. After a timeout read get_inventory_order before trying again.",
+      },
+      {
+        tool: "complete_inventory_order",
+        why: "Record how much of each line was sent.",
+        args: ["orderId", "lines", "tracking_number"],
+        needs: ["The amount packed for each line, as counted."],
+        writes: true,
+        confirm_with_partner:
+          "Show the amount for each line. Say that JYT counts the goods when they arrive, and that count is what gets paid.",
+      },
+      {
+        tool: "get_inventory_order",
+        why: "Read it back: the status, the tracking number and the label.",
+        args: ["orderId"],
+      },
+    ],
+    done_when:
+      "get_inventory_order shows the shipment with its tracking number, and the amounts sent on each line.",
+  },
+  {
+    name: "ship_for_another_seller",
+    title: "Ship an order another seller took",
+    when_to_use:
+      "Another seller's store sold something the partner makes, and the partner sends it straight to the buyer.",
+    before_you_start: [
+      "Read who pays for the work first. When the seller pays the partner directly, book the label only after the money has arrived.",
+      "Weigh the packed parcel.",
+    ],
+    steps: [
+      {
+        tool: "list_seller_shipments",
+        why: "Find the order, its items, where it goes, what the partner earns and who pays.",
+        use_next: "The order's id is the orderId below.",
+      },
+      {
+        tool: "accept_seller_shipment",
+        why: "Tell the seller the partner will pack it.",
+        args: ["orderId"],
+        only_if: "Its status is new.",
+        writes: true,
+        confirm_with_partner: "Show the items and the pay. Say that the seller sees it as accepted.",
+      },
+      {
+        tool: "book_seller_shipment_label",
+        why: "Book the courier and get the label.",
+        args: ["orderId", "carrier", "weight_grams", "dimensions_cm"],
+        only_if: "`can_book` is true.",
+        needs: ["The packed weight, and the courier.", "If the seller pays directly: that the money has arrived in full."],
+        writes: true,
+        confirm_with_partner:
+          "Show the courier, the weight and the buyer's address. If the seller pays directly, ask: have you been paid in full? Booking tells the seller and JYT that you have.",
+        if_refused:
+          "If the seller's balance does not cover the courier, nothing was booked. The seller has to top up.",
+      },
+      {
+        tool: "get_seller_shipment",
+        why: "Read the label and tracking number back.",
+        args: ["orderId"],
+      },
+    ],
+    done_when: "get_seller_shipment shows a label and a tracking number.",
+  },
+  {
+    name: "tell_a_maker_something",
+    title: "Tell a maker something about a job",
+    when_to_use:
+      "The partner wants a maker to know something: a corrected detail, fabric or pieces on the way, or that a stuck job is moving to someone else.",
+    before_you_start: [
+      "JYT messages makers when something happens on the job. There is no way to send a maker a free message, a reminder or a change of date from here. If the news fits none of these steps, say so, and do not pretend it was sent.",
+      "Do only the one step that fits the news.",
+      "The words the maker reads are the ones in the step. Show them to the partner first.",
+    ],
+    steps: [
+      {
+        tool: "list_estimate_requests",
+        why: "Find the design's jobs, who has each one, and whether a price is still being asked for.",
+        args: ["designId"],
+        needs: ["The design, from list_designs."],
+        use_next: "The request id and the job (run) id are used below.",
+      },
+      {
+        tool: "amend_estimate_request",
+        why: "The details of the ask were wrong or incomplete.",
+        only_if: "No maker has sent a price on it yet.",
+        needs: ["The request id and the corrected details."],
+        writes: true,
+        confirm_with_partner:
+          "Show what will change. Say that each maker asked gets a notice that the ask changed.",
+      },
+      {
+        tool: "send_material_to_maker",
+        why: "The partner's own material is going to the maker. The maker is told it is on its way.",
+        only_if: "The partner is sending their own material for the job.",
+        needs: ["The job id, the material, how much, and courier or by hand."],
+        writes: true,
+        confirm_with_partner:
+          "Show the material, the amount and the maker. Say that this moves stock and can book a real courier.",
+      },
+      {
+        tool: "send_pieces_to_next_stage",
+        why: "Finished pieces are going to the next maker. That maker is told.",
+        only_if: "The partner made a stage and its pieces are finished.",
+        needs: ["The job id, how many pieces, and courier or by hand."],
+        writes: true,
+        confirm_with_partner:
+          "Show the pieces and the next maker. Say that the maker is told and a real courier can be booked.",
+      },
+      {
+        tool: "swap_job_maker",
+        why: "The job has not moved for 10 days and the partner wants someone else to finish it. Both makers are told.",
+        args: ["id", "new_maker_id", "reason"],
+        only_if: "The maker has made no progress for 10 days.",
+        needs: ["The job id, the new maker's id (from search_makers), and the reason."],
+        writes: true,
+        confirm_with_partner:
+          "Show the old maker, the new maker and the reason. Say that both are messaged, and the first maker keeps the pay for pieces already made.",
+        if_refused: "It says how long is left before a job can be moved.",
+      },
+      {
+        tool: "list_estimate_requests",
+        why: "Read the job back and check the change is there.",
+        args: ["designId"],
+      },
+    ],
+    done_when:
+      "The one step that fits was done and shows on the job, or the partner was told plainly that nothing was sent.",
+  },
+  {
+    name: "do_a_job_as_a_maker",
+    title: "Do a job I was given, from yes to finished",
+    when_to_use:
+      "The partner was given a job (a production run) and wants to accept it, record the material used, and close it with the count and the price.",
+    before_you_start: [
+      "The counts come from the partner. Never fill in the ordered number as the made number.",
+      "Closing a job cannot be undone.",
+    ],
+    steps: [
+      {
+        tool: "get_production_run",
+        why: "Read the job: what, how many, by when, at what price, and which materials it may use.",
+        args: ["id"],
+        needs: ["The job. list_production_runs finds it."],
+        use_next: "`id` is the job id below. Material ids are used in log_production_run_consumption.",
+      },
+      {
+        tool: "accept_production_run",
+        why: "Take the job.",
+        args: ["id"],
+        only_if: "It is waiting for an answer. If the partner does not want it, use decline_production_run instead.",
+        writes: true,
+        confirm_with_partner: "Show the design, the pieces, the price and the date. Say that this is a promise to make it.",
+      },
+      {
+        tool: "start_production_run",
+        why: "Say that work has begun.",
+        args: ["id"],
+        only_if: "Work has begun and it is not marked started.",
+        writes: true,
+        if_refused: "It says what the job is waiting for, for example material that has not been counted in.",
+      },
+      {
+        tool: "log_production_run_consumption",
+        why: "Record each material used.",
+        args: ["id", "inventoryItemId", "quantity", "unitOfMeasure"],
+        only_if: "Material was used.",
+        needs: ["The real amount used, wastage included."],
+        writes: true,
+        if_refused: "A material that is not on the job's list is refused. Use one that is.",
+      },
+      {
+        tool: "finish_production_run",
+        why: "Say that the making is done.",
+        args: ["id"],
+        only_if: "All the work is done.",
+        writes: true,
+      },
+      {
+        tool: "complete_production_run",
+        why: "Close the job with the good pieces, the failed ones and the price.",
+        args: [
+          "id",
+          "produced_quantity",
+          "rejected_quantity",
+          "rejection_reason",
+          "partner_cost_estimate",
+          "cost_type",
+          "allow_shortfall",
+          "notes",
+          "produced_output",
+        ],
+        needs: [
+          "How many good pieces, and how many failed and why.",
+          "The price, and whether it is for one piece or for the whole job.",
+          "For several sizes or colours: how many good pieces of each.",
+        ],
+        writes: true,
+        confirm_with_partner:
+          "Read back the good count, the failed count and the price, saying clearly 'per piece' or 'for the whole job'. Say that this closes the job for good.",
+        if_refused:
+          "If it says pieces are missing, ask the partner what happened to them. Only then send allow_shortfall with their reason in notes.",
+      },
+      {
+        tool: "get_production_run",
+        why: "Read the counts and the price back.",
+        args: ["id"],
+      },
+    ],
+    done_when:
+      "get_production_run shows the job as completed with the counts the partner gave. To ask for the money, follow get_paid.",
+  },
+  {
+    name: "get_paid",
+    title: "Ask JYT to pay me",
+    when_to_use:
+      "The partner finished work or delivered goods and wants to be paid, or asks what they are still owed.",
+    before_you_start: [
+      "Goods can be claimed only up to what the receiver has counted in, not what was sent.",
+      "One claim for each piece of work. Look at open claims first.",
+      "This is a request. JYT checks it, then pays to the account already on file. Never ask for bank details here.",
+    ],
+    steps: [
+      {
+        tool: "list_payment_submissions",
+        why: "See claims already made. JYT often prepares a Draft when a job completes, and that one should be sent, not a new one.",
+        args: ["status", "limit"],
+        use_next: "A Draft's id is the submissionId for submit_payment_submission.",
+      },
+      {
+        tool: "submit_payment_submission",
+        why: "Send the prepared claim.",
+        args: ["submissionId", "notes"],
+        only_if: "There is a Draft for this work. Then skip to the last step.",
+        writes: true,
+        confirm_with_partner: "Show what it is for and the amount.",
+      },
+      {
+        tool: "list_payable_runs",
+        why: "Find finished work that is not claimed yet, with what it is worth.",
+        use_next:
+          "`design_id` goes in design_ids, `run_id` in production_run_ids. When cost_type is 'total' send `amount` in cost_overrides. When it is 'per_unit' send unit_amount in unit_amounts and payable_quantity in quantities.",
+      },
+      {
+        tool: "list_payable_inventory_orders",
+        why: "Find delivered goods that are not claimed yet, with what was received and what remains.",
+        use_next: "The order's id is `inventory_order_id` in inventory_order_lines.",
+      },
+      {
+        tool: "create_payment_submission",
+        why: "Ask for the money.",
+        args: [
+          "design_ids",
+          "production_run_ids",
+          "quantities",
+          "unit_amounts",
+          "cost_overrides",
+          "inventory_order_lines",
+          "notes",
+        ],
+        only_if: "There is something to claim and no Draft or open claim covers it.",
+        writes: true,
+        confirm_with_partner:
+          "Show each line with its amount, and the total. Say that this goes to JYT to be checked and paid.",
+        if_refused:
+          "It says why: already claimed, more than was received, or the design is not approved yet. Tell the partner that reason. Do not send a different number to get past it.",
+      },
+      {
+        tool: "get_payment_submission",
+        why: "Read the claim back with its total and status.",
+        args: ["submissionId"],
+      },
+    ],
+    done_when:
+      "get_payment_submission shows the claim as Pending with the amount the partner agreed.",
+  },
+  {
+    name: "list_a_product_for_sale",
+    title: "Put a product in my shop",
+    when_to_use:
+      "The partner wants to sell something in their store: name, photos, options, price, stock and customs code.",
+    before_you_start: [
+      "Ask for the price in each currency the store sells in. Never choose a price for the partner.",
+      "A new product is a draft with no stock. Nothing is in the shop until the last write.",
+    ],
+    steps: [
+      {
+        tool: "list_stores",
+        why: "Find the store, its currencies and its stock location.",
+        use_next: "`id` is the store id below. `default_location_id` is the locationId for stock.",
+      },
+      {
+        tool: "list_media",
+        why: "Find the uploaded product photos.",
+        args: ["q"],
+        only_if: "The partner has photos.",
+        use_next: "Use each file's address in the product's `images`.",
+      },
+      {
+        tool: "create_product",
+        why: "Save the product as a draft, with its options and a price for each variant.",
+        args: ["store_id", "product"],
+        needs: ["Title, description, the choices a buyer makes (size, colour), and a price for each."],
+        writes: true,
+        confirm_with_partner: "Show the title, the variants and every price with its currency.",
+        use_next:
+          "`product.id` is the productId below. Each variant's inventory item id is used for stock.",
+        if_refused: "It names the field. Correct that one and send it again.",
+      },
+      {
+        tool: "list_missing_hs_codes",
+        why: "Find which level needs the customs (HS) code.",
+        args: ["id"],
+        only_if: "The store sells to other countries.",
+        use_next: "Use its `suggested_target` in the next step.",
+      },
+      {
+        tool: "bulk_set_hs_codes",
+        why: "Save the HS code.",
+        args: ["id", "assignments"],
+        only_if: "The product has no HS code and the store sells to other countries.",
+        writes: true,
+        confirm_with_partner: "Show the code and what it covers. Say that it is printed on customs papers.",
+      },
+      {
+        tool: "set_inventory_level",
+        why: "Set how many are in stock. Repeat for each variant.",
+        args: ["id", "locationId", "stocked_quantity"],
+        needs: ["The real number on the shelf for each variant."],
+        writes: true,
+      },
+      {
+        tool: "get_store_product",
+        why: "Read the draft back to the partner before buyers can see it.",
+        args: ["id", "productId"],
+      },
+      {
+        tool: "update_store_product",
+        why: "Put it in the shop, by setting product.status to 'published'.",
+        args: ["id", "productId", "product"],
+        writes: true,
+        confirm_with_partner: "Show the title, price and stock. Say that buyers can order it at once.",
+      },
+      {
+        tool: "get_store_product",
+        why: "Read it back: published, with the right price and stock.",
+        args: ["id", "productId"],
+      },
+    ],
+    done_when: "get_store_product shows it as published with the price the partner gave.",
+  },
+  {
+    name: "take_a_return",
+    title: "Take a return and refund the customer",
+    when_to_use:
+      "A customer is sending something back: open the return, count it when it arrives, and give the money back.",
+    before_you_start: [
+      "Money goes back last, after the goods are counted, unless the partner decides otherwise.",
+      "JYT does not write to the customer about the return. The partner tells them where to send it.",
+      "If refund_payment is not offered on this connection, stop before it and say the refund is made in the partner app, on the order.",
+    ],
+    steps: [
+      {
+        tool: "get_order",
+        why: "Check what was bought, what was sent, and what was paid.",
+        args: ["id"],
+        needs: ["The order. list_orders finds it."],
+        use_next: "Each item's id is used in `items`. The paid amount and the payment id are used for the refund.",
+      },
+      {
+        tool: "list_returns",
+        why: "Check that no return is open on this order already.",
+        args: ["order_id"],
+      },
+      {
+        tool: "create_return",
+        why: "Open the return.",
+        args: ["order_id", "description"],
+        writes: true,
+        confirm_with_partner: "Show the order and what is coming back.",
+        use_next: "`return.id` is the id in the return steps below.",
+      },
+      {
+        tool: "add_return_items",
+        why: "Put the items and how many on it.",
+        args: ["id", "items"],
+        needs: ["Which items, and how many. Only what was sent can come back."],
+        writes: true,
+        if_refused: "Use cancel_return_request to drop the opened return, so the order is free again.",
+      },
+      {
+        tool: "confirm_return",
+        why: "Make the return, so the order expects the goods.",
+        args: ["id"],
+        writes: true,
+        confirm_with_partner: "Show the items and the number of each.",
+      },
+      {
+        tool: "start_return_receipt",
+        why: "Open the count.",
+        args: ["id"],
+        only_if: "The goods have arrived. Until then stop here and come back later.",
+        writes: true,
+      },
+      {
+        tool: "add_received_return_items",
+        why: "Record what came back and can be sold again.",
+        args: ["id", "items"],
+        only_if: "The goods have arrived.",
+        needs: ["What the partner counted."],
+        writes: true,
+      },
+      {
+        tool: "confirm_return_receipt",
+        why: "Finish the count. The pieces go back in stock and the order's total drops.",
+        args: ["id"],
+        only_if: "The goods have arrived.",
+        writes: true,
+        confirm_with_partner: "Show the count. Say that it goes back into stock.",
+      },
+      {
+        tool: "get_order",
+        why: "Read how much is now owed to the customer, and the payment id.",
+        args: ["id"],
+      },
+      {
+        tool: "refund_payment",
+        why: "Give the money back.",
+        args: ["id", "amount", "note"],
+        needs: ["The payment id, and the exact amount."],
+        writes: true,
+        confirm_with_partner:
+          "Show the customer, the exact amount with its currency, and the payment it goes back to. Say that it cannot be taken back.",
+        if_refused:
+          "Do not try again with another amount. Call get_order to see whether the money already went back.",
+      },
+    ],
+    done_when:
+      "get_return shows the goods as received, and get_order shows the refund the partner agreed to.",
+  },
+  {
+    name: "quote_a_customer",
+    title: "Send a customer a quote",
+    when_to_use:
+      "A business buyer wants a price for a number of pieces, delivered. The partner wants to send a quote the buyer can accept.",
+    before_you_start: [
+      "A quote is a promise. It fixes the prices and emails the buyer at once.",
+      "Ask for the buyer's email, country and PIN or postal code. Delivery cannot be worked out without them.",
+    ],
+    steps: [
+      {
+        tool: "list_quotable_designs",
+        why: "Find the item, and check that it can be quoted.",
+        args: ["q"],
+        needs: ["What the buyer wants, and how many."],
+        use_next: "Use the design_id or the variant_id in `lines`.",
+      },
+      {
+        tool: "check_quote_readiness",
+        why: "Work out the price, the delivery and the tax without sending anything. It lists every problem at once.",
+        args: [
+          "lines",
+          "destination_country_code",
+          "destination_postal_code",
+          "destination_city",
+          "currency_code",
+        ],
+        if_refused: "Fix each problem it lists, then check again. Do not go on while one is left.",
+      },
+      {
+        tool: "mint_quote",
+        why: "Fix the prices and email the buyer.",
+        args: [
+          "buyer_email",
+          "recipient_name",
+          "recipient_company",
+          "lines",
+          "destination_country_code",
+          "destination_postal_code",
+          "destination_city",
+          "currency_code",
+          "deposit_pct",
+          "ttl_days",
+          "partner_note",
+        ],
+        needs: ["The buyer's email and name, the deposit, and how many days the quote stays open."],
+        writes: true,
+        confirm_with_partner:
+          "Show the buyer's email, each line with its price, delivery, tax, the total, the deposit and the last day. Say that the buyer is emailed now.",
+        use_next: "The quote's id is the id below.",
+        if_refused: "Nothing was sent. Fix what it names.",
+      },
+      {
+        tool: "get_quote",
+        why: "Read the quote back, and later see whether the buyer opened or accepted it.",
+        args: ["id"],
+      },
+    ],
+    done_when:
+      "get_quote shows the quote with the agreed total. If a mistake is found, use revoke_quote, with the partner's yes, before making a new one.",
+  },
+  {
+    name: "order_stock_from_a_maker",
+    title: "Buy stock from a maker",
+    when_to_use:
+      "The partner has an agreement with a maker and wants more pieces sent to their own address.",
+    before_you_start: [
+      "This works only for items the partner already has an agreement for. India only for now.",
+      "It spends money: the maker's price for each piece, and the courier from the JYT balance.",
+    ],
+    steps: [
+      {
+        tool: "list_maker_stock_orders",
+        why: "See what can be bought, the price for one piece, who pays the maker, and stock already on its way.",
+        use_next: "An entry in `items` gives the item_id and unit_price.",
+      },
+      {
+        tool: "get_jyt_balance",
+        why: "Check that the balance covers it.",
+      },
+      {
+        tool: "order_stock_from_maker",
+        why: "Place the order.",
+        args: ["item_id", "quantity", "to", "reference"],
+        needs: ["How many, and the full address with a phone number."],
+        writes: true,
+        confirm_with_partner:
+          "Show the item, how many, the price for one, the total, who pays the maker, and the address.",
+        if_refused: "Nothing was ordered. Fix what it names.",
+      },
+      {
+        tool: "list_maker_stock_orders",
+        why: "Read the order back. 'awaiting_funds' means the maker has not been told yet. The partner has to top up in the partner app.",
+      },
+      {
+        tool: "set_inventory_level",
+        why: "Add the pieces to the partner's stock. It is not added by itself.",
+        args: ["id", "locationId", "stocked_quantity"],
+        only_if: "The pieces have arrived and the partner has counted them.",
+        needs: ["The new total on the shelf, not only the pieces that came."],
+        writes: true,
+      },
+    ],
+    done_when:
+      "list_maker_stock_orders shows the order, and the partner knows whether it is waiting for money.",
+  },
+  {
+    name: "change_the_shop_front",
+    title: "Change how my shop looks, safely",
+    when_to_use:
+      "The partner wants to change their shop's front page, header, footer, colours or words.",
+    before_you_start: [
+      "Every change is saved as a draft first. The live shop changes only in the publish step.",
+      "One idea at a time. Small changes are easy to check and to undo.",
+    ],
+    steps: [
+      {
+        tool: "get_storefront_shell",
+        why: "Read the shop as it is, with the id of every block.",
+        use_next: "`latest_version` is based_on in the next step. Remember which version is live, to go back to.",
+      },
+      {
+        tool: "describe_storefront_shell",
+        why: "Read which blocks, settings and operations are allowed.",
+        args: ["elements"],
+      },
+      {
+        tool: "apply_storefront_shell_ops",
+        why: "Try the change with preview: true. Nothing is saved.",
+        args: ["based_on", "ops", "preview"],
+        needs: ["What to change, in the partner's words."],
+        writes: true,
+        if_refused: "It names the operation and the field. Correct only that and send the whole list again.",
+      },
+      {
+        tool: "apply_storefront_shell_ops",
+        why: "Save the same change as a draft, without preview.",
+        args: ["based_on", "ops", "note"],
+        writes: true,
+        use_next: "The new version number is `version` for the publish step.",
+        if_refused: "If the shop changed in the meantime, read get_storefront_shell again and use its newest version.",
+      },
+      {
+        tool: "publish_storefront_shell",
+        why: "Make the draft the live shop.",
+        args: ["version"],
+        only_if: "The partner said to publish it.",
+        writes: true,
+        confirm_with_partner:
+          "Say in plain words what changes, and name anything in `not_drawn_yet`. Say that every visitor sees it at once.",
+      },
+      {
+        tool: "get_storefront_shell",
+        why: "Read the live version back.",
+      },
+    ],
+    done_when:
+      "get_storefront_shell shows the new version as live, or as a draft if the partner chose to wait. To undo, use restore_storefront_shell_version with the earlier version, then publish again.",
   },
 ]
 

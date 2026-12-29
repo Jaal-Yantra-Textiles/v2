@@ -93,6 +93,41 @@ const obj = (
   additionalProperties: false,
 })
 
+/** Shapes `PartnerCreateDesignReq` accepts for sizes and colours. */
+const DESIGN_SIZE_SETS = {
+  type: "array",
+  description:
+    "The sizes, each with its measurements. REPLACES the saved list, so send every size.",
+  items: {
+    type: "object",
+    properties: {
+      size_label: STR("Size name, e.g. 'M' or 'One size'."),
+      measurements: {
+        type: "object",
+        description: "Measurement name to a number, e.g. { length_cm: 200, width_cm: 70 }.",
+        additionalProperties: { type: "number" },
+      },
+    },
+    required: ["size_label", "measurements"],
+    additionalProperties: false,
+  },
+} as const
+
+const DESIGN_COLORS = {
+  type: "array",
+  description: "The colours. REPLACES the saved list, so send every colour.",
+  items: {
+    type: "object",
+    properties: {
+      name: STR("Colour name."),
+      hex_code: STR("Hex code, e.g. '#264653'."),
+      usage_notes: STR("Where the colour goes."),
+    },
+    required: ["name", "hex_code"],
+    additionalProperties: false,
+  },
+} as const
+
 /**
  * Page vocabulary, taken from the route's validator rather than restated, so
  * the values offered are exactly the values accepted.
@@ -407,7 +442,7 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
   {
     name: "get_recipe",
     description:
-      "One recipe in full. Follow its `steps` IN ORDER, one tool call per step. Before a step, ask the partner for anything in its `needs` that you do not already know; never guess it. Skip a step whose `only_if` is not true. Where a step has `confirm_with_partner`, show the partner what it says and get a clear yes before calling the tool. Read `before_you_start` first, and stop when `done_when` is true. A recipe is guidance only: each tool still applies its own checks. Read.",
+      "One recipe in full. Follow its `steps` IN ORDER, one tool call per step. Before a step, ask the partner for anything in its `needs` that you do not already know; never guess it. Skip a step whose `only_if` is not true. `use_next` says which value to carry into a later step, and `if_refused` what to do when a call fails. Where a step has `confirm_with_partner`, show the partner what it says and get a clear yes before calling the tool. Read `before_you_start` first, and stop when `done_when` is true. A recipe is guidance only: each tool still applies its own checks. Read.",
     method: "GET",
     path: "/partners/recipes/:name",
     pathParams: ["name"],
@@ -770,6 +805,45 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
     inputSchema: obj({ designId: STR("Design id, e.g. 'design_...'.") }, ["designId"]),
   },
   {
+    name: "create_design",
+    description:
+      "Make a new design the partner owns. Only `name` is needed; add what is known: description, what it is (product_type), the sizes, the colours, notes. Returns the design with its id. Pictures and materials are added afterwards with attach_media and add_design_material.",
+    method: "POST",
+    path: "/partners/designs",
+    write: true,
+    bodyParams: [
+      "name",
+      "description",
+      "design_type",
+      "product_type",
+      "priority",
+      "target_completion_date",
+      "tags",
+      "designer_notes",
+      "size_sets",
+      "colors",
+    ],
+    inputSchema: obj(
+      {
+        name: STR("Design name."),
+        description: STR("What the design is, in plain words."),
+        design_type: {
+          type: "string",
+          enum: ["Original", "Derivative", "Custom", "Collaboration"],
+        },
+        product_type: STR("What it is: 'stole', 'saree', 'kurta', 'cushion cover'."),
+        priority: { type: "string", enum: ["Low", "Medium", "High", "Urgent"] },
+        target_completion_date: STR("ISO-8601 datetime."),
+        tags: { type: "array", items: { type: "string" } },
+        designer_notes: STR("Notes for the makers."),
+        size_sets: DESIGN_SIZE_SETS,
+        colors: DESIGN_COLORS,
+      },
+      ["name"]
+    ),
+    nextSteps: ["attach_media", "add_design_material", "get_design"],
+  },
+  {
     name: "update_design",
     description:
       "Update a design's fields. Pass only the fields to change, at the top level — not wrapped in a `design` object.",
@@ -791,6 +865,8 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
       "target_completion_date",
       "tags",
       "designer_notes",
+      "size_sets",
+      "colors",
     ],
     inputSchema: obj(
       {
@@ -823,9 +899,62 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
         target_completion_date: STR("ISO-8601 datetime."),
         tags: { type: "array", items: { type: "string" } },
         designer_notes: STR("Free-text notes from the designer."),
+        size_sets: DESIGN_SIZE_SETS,
+        colors: DESIGN_COLORS,
       },
       ["designId"]
     ),
+  },
+  {
+    name: "list_design_materials",
+    description:
+      "The materials on one of the partner's own designs (its bill of materials): each with the planned amount per piece and the location it is taken from. Read.",
+    method: "GET",
+    path: "/partners/designs/:designId/inventory",
+    pathParams: ["designId"],
+    inputSchema: obj({ designId: STR("Design id.") }, ["designId"]),
+  },
+  {
+    name: "add_design_material",
+    description:
+      "Put a material on one of the partner's own designs. Send EITHER `inventory_item_id` (an existing material, from list_raw_materials or list_inventory_items) OR `material` (something the partner holds that is not listed yet), never both. A price given on a new material is the partner's own and waits for JYT to check it; it does not change the design's cost until then.",
+    method: "POST",
+    path: "/partners/designs/:designId/materials",
+    pathParams: ["designId"],
+    write: true,
+    bodyParams: ["inventory_item_id", "material", "planned_quantity", "note"],
+    inputSchema: obj(
+      {
+        designId: STR("Design id."),
+        inventory_item_id: STR("An existing material's inventory item id."),
+        material: {
+          type: "object",
+          description: "A new material the partner holds. Only `name` is needed.",
+          additionalProperties: false,
+          required: ["name"],
+          properties: {
+            name: STR("Material name."),
+            description: STR("More about it."),
+            composition: STR("What it is made of, e.g. '100% cotton'."),
+            material_type: STR("Kind of material, e.g. 'fabric', 'thread'."),
+            color: STR("Colour."),
+            unit_of_measure: {
+              type: "string",
+              enum: ["Meter", "Yard", "Kilogram", "Gram", "Piece", "Roll", "Other"],
+            },
+            price_per_unit: NUM("The partner's price for one unit."),
+            currency: STR("3-letter code for the price, e.g. 'inr'."),
+            quantity_on_hand: NUM("How much the partner holds now."),
+          },
+        },
+        planned_quantity: NUM("Amount needed for one piece, in the material's own unit. Decimals are fine."),
+        note: STR("Short note about this material."),
+      },
+      ["designId"]
+    ),
+    sideEffects:
+      "A new material is also added to the partner's own stock when quantity_on_hand is given.",
+    nextSteps: ["list_design_materials", "recalculate_design_cost"],
   },
   {
     name: "get_design_cost",
@@ -838,12 +967,19 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
   {
     name: "recalculate_design_cost",
     description:
-      "Recompute a design's cost from its current consumption logs + material prices. Use after logging consumption.",
+      "Recompute a design's cost from its materials, logged consumption and material prices, and save it. Pass production_cost to include what the partner says the work costs for one piece. When nothing has a price yet, the saved cost is left as it was.",
     method: "POST",
     path: "/partners/designs/:designId/recalculate-cost",
     pathParams: ["designId"],
     write: true,
-    inputSchema: obj({ designId: STR("Design id.") }, ["designId"]),
+    bodyParams: ["production_cost"],
+    inputSchema: obj(
+      {
+        designId: STR("Design id."),
+        production_cost: NUM("Optional. The partner's own cost of the work for ONE piece."),
+      },
+      ["designId"]
+    ),
   },
   {
     name: "list_design_consumption_logs",
@@ -874,20 +1010,32 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
   {
     name: "add_design_media",
     description:
-      "Attach media (image URLs / uploaded media references) to a design. Body shape follows the design-media route.",
+      "Add already uploaded pictures to a design by their address. The address must be a file the partner uploaded to JYT (list_media shows them); any other address is refused. For a file in the partner's library attach_media does the same by id.",
     method: "POST",
-    path: "/partners/designs/:designId/media",
+    // `/media` itself takes multipart file bytes, which no MCP call can send, so
+    // this tool was refused on every call. `/media/attach` is the JSON half.
+    path: "/partners/designs/:designId/media/attach",
     pathParams: ["designId"],
     write: true,
-    bodyParams: ["media", "images", "urls"],
+    bodyParams: ["media_files"],
     inputSchema: obj(
       {
         designId: STR("Design id."),
-        media: { type: "array", description: "Media items to attach.", items: { type: "object", additionalProperties: true } },
-        images: { type: "array", description: "Alternatively, image URLs.", items: { type: "string" } },
-        urls: { type: "array", description: "Alternatively, media URLs.", items: { type: "string" } },
+        media_files: {
+          type: "array",
+          minItems: 1,
+          items: {
+            type: "object",
+            properties: {
+              url: STR("The uploaded file's address."),
+              isThumbnail: BOOL("Make it the main picture."),
+            },
+            required: ["url"],
+            additionalProperties: false,
+          },
+        },
       },
-      ["designId"]
+      ["designId", "media_files"]
     ),
   },
 
@@ -1417,13 +1565,71 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
   },
   {
     name: "complete_production_run",
-    description: "Complete a production run (final state). Sensitive — this closes it out.",
+    description:
+      "Complete a production run (final state) with the count of what was made and the maker's price. Making fewer than ordered is refused unless the rejects account for it, or allow_shortfall is true and `notes` says why. A price needs its cost_type: 'per_unit' or 'total'. Sensitive — this closes it out and cannot be undone.",
     method: "POST",
     path: "/partners/production-runs/:id/complete",
     pathParams: ["id"],
     write: true,
     sensitive: true,
-    inputSchema: obj({ id: STR("Production-run id.") }, ["id"]),
+    // The route has always read these. Without them the tool could only close
+    // a run with no count and no price.
+    bodyParams: [
+      "produced_quantity",
+      "rejected_quantity",
+      "rejection_reason",
+      "rejection_notes",
+      "partner_cost_estimate",
+      "cost_type",
+      "allow_shortfall",
+      "notes",
+      "produced_output",
+    ],
+    inputSchema: obj(
+      {
+        id: STR("Production-run id."),
+        produced_quantity: NUM("Good pieces made, as counted."),
+        rejected_quantity: NUM("Pieces that failed."),
+        rejection_reason: {
+          type: "string",
+          enum: [
+            "stitching_defect",
+            "fabric_flaw",
+            "color_mismatch",
+            "sizing_error",
+            "print_defect",
+            "material_damage",
+            "quality_below_standard",
+            "other",
+          ],
+        },
+        rejection_notes: STR("What was wrong with the rejected pieces."),
+        partner_cost_estimate: NUM("The maker's price, read with cost_type."),
+        cost_type: {
+          type: "string",
+          enum: ["per_unit", "total"],
+          description: "Whether the price is for one piece or for the whole job. Required with a price.",
+        },
+        allow_shortfall: BOOL("True when fewer good pieces than ordered is intended. Needs notes."),
+        notes: STR("Notes, and the reason for any shortfall."),
+        produced_output: {
+          type: "array",
+          description:
+            "Good pieces made per size or colour. Needed when the job is for several sizes or colours.",
+          items: {
+            type: "object",
+            properties: {
+              size_label: STR("Size."),
+              color: STR("Colour."),
+              quantity: NUM("Good pieces of it."),
+            },
+            required: ["quantity"],
+            additionalProperties: false,
+          },
+        },
+      },
+      ["id"]
+    ),
   },
   {
     name: "decline_production_run",
@@ -1848,6 +2054,122 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
     inputSchema: obj({ id: STR("Order id.") }, ["id"]),
   },
   {
+    name: "list_order_courier_rates",
+    description:
+      "Courier prices for shipping one of the partner's own customer orders: each courier with its id, price and expected days. Give the packed weight, or the quote is for a 500 g parcel. Books nothing. Read.",
+    method: "GET",
+    path: "/partners/orders/:id/shiprocket-rates",
+    pathParams: ["id"],
+    queryParams: ["carrier", "weight_grams", "length_cm", "width_cm", "height_cm"],
+    inputSchema: obj(
+      {
+        id: STR("Order id."),
+        carrier: STR("Optional carrier account to quote with, e.g. 'shiprocket', 'delhivery', 'dtdc'."),
+        weight_grams: NUM("Weight of the packed parcel in grams."),
+        length_cm: NUM("Box length in cm. Give all three sides or none."),
+        width_cm: NUM("Box width in cm."),
+        height_cm: NUM("Box height in cm."),
+      },
+      ["id"]
+    ),
+  },
+  {
+    name: "book_order_label",
+    description:
+      "Book the courier for one of the partner's own customer orders and get the label and tracking number (AWB). It makes the fulfilment itself when the order has none, so do not make one first. Ships from the partner's own location. Refused, in words, when the buyer's phone, address or PIN is missing. Sensitive — a real booking that costs money.",
+    method: "POST",
+    path: "/partners/orders/:id/fulfillment-label",
+    pathParams: ["id"],
+    write: true,
+    sensitive: true,
+    previewPath: "/partners/orders/:id",
+    bodyParams: ["carrier", "preferred_courier_id", "weight_grams", "dimensions_cm"],
+    inputSchema: obj(
+      {
+        id: STR("Order id."),
+        carrier: STR("Optional carrier account, the same one the rates were read with."),
+        preferred_courier_id: STR("The chosen courier's id from list_order_courier_rates. Left out, the carrier picks."),
+        weight_grams: NUM("Weight of the packed parcel in grams, off a scale."),
+        dimensions_cm: {
+          type: "object",
+          description: "Box size in cm. All three sides or none.",
+          properties: {
+            length: NUM("Length."),
+            width: NUM("Width."),
+            height: NUM("Height."),
+          },
+          additionalProperties: false,
+        },
+      },
+      ["id", "weight_grams"]
+    ),
+    sideEffects:
+      "Books a real parcel and charges the courier cost. Calling it again books and charges a SECOND parcel: after an error or a timeout, read the order first. It does not mark the order shipped or tell the buyer.",
+    nextSteps: ["get_order_label", "create_fulfillment_shipment"],
+  },
+  {
+    name: "attach_order_awb",
+    description:
+      "Put an existing Shiprocket tracking number (AWB) on one of the partner's own customer orders, for a parcel already booked outside JYT. The number is looked up with Shiprocket, and the order moves to shipped or delivered to match. Other couriers' numbers are refused. Sensitive.",
+    method: "POST",
+    path: "/partners/orders/:id/shiprocket-attach-awb",
+    pathParams: ["id"],
+    write: true,
+    sensitive: true,
+    previewPath: "/partners/orders/:id",
+    bodyParams: ["awb"],
+    inputSchema: obj(
+      { id: STR("Order id."), awb: STR("The Shiprocket tracking number.") },
+      ["id", "awb"]
+    ),
+    sideEffects:
+      "May mark the order shipped or delivered, which can email the buyer.",
+  },
+  {
+    name: "get_order_label",
+    description:
+      "The label link and tracking number for a fulfilment that already has a courier booking. Read.",
+    method: "GET",
+    path: "/partners/orders/:id/fulfillments/:fulfillmentId/label",
+    pathParams: ["id", "fulfillmentId"],
+    inputSchema: obj(
+      { id: STR("Order id."), fulfillmentId: STR("Fulfillment id.") },
+      ["id", "fulfillmentId"]
+    ),
+  },
+  {
+    name: "book_order_pickup",
+    description:
+      "Ask the courier to collect a parcel that already has a label. Sensitive — a real pickup request.",
+    method: "POST",
+    path: "/partners/orders/:id/fulfillments/:fulfillmentId/pickup",
+    pathParams: ["id", "fulfillmentId"],
+    write: true,
+    sensitive: true,
+    bodyParams: ["pickup_date", "pickup_time", "expected_package_count"],
+    inputSchema: obj(
+      {
+        id: STR("Order id."),
+        fulfillmentId: STR("Fulfillment id."),
+        pickup_date: STR("Day to collect, YYYY-MM-DD."),
+        pickup_time: STR("Time to collect, HH:MM:SS."),
+        expected_package_count: INT("How many parcels. 1 when left out."),
+      },
+      ["id", "fulfillmentId", "pickup_date", "pickup_time"]
+    ),
+  },
+  {
+    name: "request_order_balance",
+    description:
+      "Make the remaining balance of a customer order payable, once the goods are ready, and get the amount and a pay link for the buyer. Pressing twice is harmless. When nothing can be asked for, it answers raised: false with the reason. Sensitive — it asks a buyer for money.",
+    method: "POST",
+    path: "/partners/orders/:id/request-balance",
+    pathParams: ["id"],
+    write: true,
+    sensitive: true,
+    inputSchema: obj({ id: STR("Order id.") }, ["id"]),
+  },
+  {
     name: "create_order_fulfillment",
     description:
       "Create a fulfillment for an order (pick items to fulfill from a location). Body follows the fulfillment route (items, location_id, …). Sensitive.",
@@ -1888,7 +2210,7 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
   {
     name: "create_fulfillment_shipment",
     description:
-      "Create a shipment for a fulfillment (marks it shipped, optionally with tracking). Body follows the shipment route. Sensitive.",
+      "Mark a fulfillment as shipped. This is what emails the buyer their tracking, unless no_notification is true. A tracking number already on the fulfillment is kept; for a parcel booked elsewhere give it in `labels` or `tracking_numbers`. With no tracking number at all the buyer gets no email. Sensitive.",
     method: "POST",
     path: "/partners/orders/:id/fulfillments/:fulfillmentId/shipment",
     pathParams: ["id", "fulfillmentId"],
@@ -1899,9 +2221,9 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
       {
         id: STR("Order id."),
         fulfillmentId: STR("Fulfillment id."),
-        items: { type: "array", description: "Items shipped.", items: { type: "object", additionalProperties: true } },
-        labels: { type: "array", description: "Shipping labels.", items: { type: "object", additionalProperties: true } },
-        tracking_numbers: { type: "array", description: "Tracking numbers.", items: { type: "string" } },
+        items: { type: "array", description: "Items shipped: [{ id (order line id), quantity }]. Left out, everything in the fulfillment.", items: { type: "object", additionalProperties: true } },
+        labels: { type: "array", description: "Tracking to add: [{ tracking_number, tracking_url, label_url }].", items: { type: "object", additionalProperties: true } },
+        tracking_numbers: { type: "array", description: "Tracking numbers to add, when there is no link.", items: { type: "string" } },
         no_notification: BOOL("Suppress the customer notification."),
         metadata: { type: "object", additionalProperties: true },
       },
@@ -1983,8 +2305,15 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
     description: "List the partner's payout/payment submission records (paginated).",
     method: "GET",
     path: "/partners/payment-submissions",
-    queryParams: ["limit", "offset"],
-    inputSchema: obj({ ...PAGINATION }),
+    queryParams: ["limit", "offset", "status"],
+    inputSchema: obj({
+      ...PAGINATION,
+      status: {
+        type: "string",
+        enum: ["Draft", "Pending", "Under_Review", "Approved", "Rejected", "Paid"],
+        description: "Only claims in this state.",
+      },
+    }),
   },
   {
     name: "get_payment_submission",
@@ -1994,6 +2323,82 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
     pathParams: ["submissionId"],
     inputSchema: obj(
       { submissionId: STR("Payment submission id.") },
+      ["submissionId"]
+    ),
+  },
+
+  {
+    name: "create_payment_submission",
+    description:
+      "Ask JYT to pay for finished work or delivered goods. For work: `design_ids`, with `production_run_ids` naming the finished jobs each design line is for (from list_payable_runs). For goods: `inventory_order_lines` (from list_payable_inventory_orders); leave `amount` out to claim what was received. A claim above what was made or received is refused with the reason. Money here is a request: JYT checks it and pays. Sensitive.",
+    method: "POST",
+    path: "/partners/payment-submissions",
+    write: true,
+    sensitive: true,
+    bodyParams: [
+      "design_ids",
+      "task_ids",
+      "production_run_ids",
+      "quantities",
+      "unit_amounts",
+      "cost_overrides",
+      "inventory_order_lines",
+      "notes",
+    ],
+    inputSchema: obj({
+      design_ids: { type: "array", items: { type: "string" }, description: "Designs whose finished work is being claimed." },
+      task_ids: { type: "array", items: { type: "string" }, description: "Finished tasks being claimed." },
+      production_run_ids: {
+        type: "object",
+        description: "Design id to the list of finished job ids that line is for.",
+        additionalProperties: { type: "array", items: { type: "string" } },
+      },
+      quantities: {
+        type: "object",
+        description: "Design id to the number of pieces claimed.",
+        additionalProperties: { type: "number" },
+      },
+      unit_amounts: {
+        type: "object",
+        description: "Design id to the agreed price for ONE piece. Use with quantities.",
+        additionalProperties: { type: "number" },
+      },
+      cost_overrides: {
+        type: "object",
+        description: "Design id to the TOTAL for that line. Use when the job was priced as a total.",
+        additionalProperties: { type: "number" },
+      },
+      inventory_order_lines: {
+        type: "array",
+        description: "Goods orders being claimed.",
+        items: {
+          type: "object",
+          properties: {
+            inventory_order_id: STR("Inventory order id."),
+            amount: NUM("Only to claim less than what was received."),
+            currency: STR("3-letter code."),
+          },
+          required: ["inventory_order_id"],
+          additionalProperties: false,
+        },
+      },
+      notes: STR("A note for JYT."),
+    }),
+    nextSteps: ["get_payment_submission"],
+  },
+  {
+    name: "submit_payment_submission",
+    description:
+      "Send a payment claim that is still a Draft (JYT prepares some of these when a job completes) so JYT checks it and pays. Sensitive.",
+    method: "POST",
+    path: "/partners/payment-submissions/:submissionId/submit",
+    pathParams: ["submissionId"],
+    write: true,
+    sensitive: true,
+    previewPath: "/partners/payment-submissions/:submissionId",
+    bodyParams: ["notes"],
+    inputSchema: obj(
+      { submissionId: STR("Payment submission id."), notes: STR("Optional note for JYT.") },
       ["submissionId"]
     ),
   },
@@ -3771,7 +4176,18 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
     method: "GET",
     path: "/partners/inventory-orders/:orderId/shiprocket-rates",
     pathParams: ["orderId"],
-    inputSchema: obj({ orderId: STR("Inventory order id.") }, ["orderId"]),
+    queryParams: ["carrier", "weight_grams", "length", "breadth", "height"],
+    inputSchema: obj(
+      {
+        orderId: STR("Inventory order id."),
+        carrier: STR("Optional carrier account to quote with."),
+        weight_grams: NUM("Packed weight in grams. Without it the quote is for a default weight."),
+        length: NUM("Box length in cm."),
+        breadth: NUM("Box width in cm."),
+        height: NUM("Box height in cm."),
+      },
+      ["orderId"]
+    ),
   },
   {
     name: "get_inventory_order_fulfillment_rates",
@@ -3780,7 +4196,18 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
     method: "GET",
     path: "/partners/inventory-orders/:orderId/fulfillment-rates",
     pathParams: ["orderId"],
-    inputSchema: obj({ orderId: STR("Inventory order id.") }, ["orderId"]),
+    queryParams: ["carrier", "weight_grams", "length", "breadth", "height"],
+    inputSchema: obj(
+      {
+        orderId: STR("Inventory order id."),
+        carrier: STR("Optional carrier account to quote with."),
+        weight_grams: NUM("Packed weight in grams. Without it the quote is for a default weight."),
+        length: NUM("Box length in cm."),
+        breadth: NUM("Box width in cm."),
+        height: NUM("Box height in cm."),
+      },
+      ["orderId"]
+    ),
   },
   {
     name: "ready_inventory_order_for_delivery",
@@ -3814,6 +4241,7 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
     bodyParams: [
       "carrier", "pickup_stock_location_id", "weight_grams",
       "dimensions_cm", "preferred_courier_id", "delivered_quantities", "pickup_date",
+      "pickup_time", "declared_value", "eway_bill", "notes",
     ],
     inputSchema: obj(
       {
@@ -3829,6 +4257,10 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
         preferred_courier_id: STR("Optional preferred courier id."),
         delivered_quantities: { type: "object", description: "Map of line id -> delivered qty.", additionalProperties: true },
         pickup_date: STR("Requested pickup date (YYYY-MM-DD)."),
+        pickup_time: STR("Requested pickup time, HH:MM."),
+        declared_value: NUM("Value of the goods in this parcel, in rupees. Left out, the order's total."),
+        eway_bill: STR("GST e-way bill number, needed above 50,000 rupees declared."),
+        notes: STR("For a courier JYT books by hand: anything the team should know."),
       },
       ["orderId"]
     ),
@@ -4383,33 +4815,138 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
   {
     name: "create_return",
     description:
-      "Begin a return (RMA) for an order. Provide order_id and the items to return. High-stakes — reverses a sale — so it requires confirmation. Further RMA steps (receive, refund) are done from the dashboard.",
+      "Open a return for a customer order. This only opens it: the items are added with add_return_items and the return is made with confirm_return. An order takes one open return at a time; cancel_return_request drops one that is not confirmed. High-stakes — reverses a sale — so it requires confirmation.",
     method: "POST",
     path: "/partners/returns",
     write: true,
     sensitive: true,
-    bodyParams: ["order_id", "items", "location_id", "note"],
+    // `items` was advertised here and never read by core's begin-return, so a
+    // return opened through this tool came out empty with nothing said.
+    bodyParams: ["order_id", "location_id", "description", "internal_note"],
     inputSchema: obj(
       {
-        order_id: STR("Order to return items from."),
+        order_id: STR("Order the goods are coming back from."),
+        location_id: STR("Optional. Where the goods come back to."),
+        description: STR("Optional. Why, in the buyer's words."),
+        internal_note: STR("Optional note only the store sees."),
+      },
+      ["order_id"]
+    ),
+    nextSteps: ["add_return_items"],
+  },
+  {
+    name: "add_return_items",
+    description:
+      "Put the items coming back on an open return. Nothing is final until confirm_return.",
+    method: "POST",
+    path: "/partners/returns/:id/items",
+    pathParams: ["id"],
+    write: true,
+    bodyParams: ["items"],
+    inputSchema: obj(
+      {
+        id: STR("Return id from create_return."),
         items: {
           type: "array",
-          description: "Items to return: [{ id (order line id), quantity }].",
+          minItems: 1,
+          description: "What is coming back.",
           items: {
             type: "object",
             properties: {
               id: STR("Order line item id."),
-              quantity: INT("Quantity to return."),
+              quantity: INT("How many are coming back."),
+              reason_id: STR("Optional reason, from list_return_reasons."),
+              internal_note: STR("Optional note."),
             },
             required: ["id", "quantity"],
-            additionalProperties: true,
+            additionalProperties: false,
           },
         },
-        location_id: STR("Optional return location id."),
-        note: STR("Optional note."),
       },
-      ["order_id", "items"]
+      ["id", "items"]
     ),
+    nextSteps: ["confirm_return"],
+  },
+  {
+    name: "confirm_return",
+    description:
+      "Make the return: the order now expects these items back. No money moves, and JYT does not write to the buyer about it, so the partner tells them where to send the goods. Sensitive.",
+    method: "POST",
+    path: "/partners/returns/:id/confirm",
+    pathParams: ["id"],
+    write: true,
+    sensitive: true,
+    previewPath: "/partners/returns/:id",
+    inputSchema: obj({ id: STR("Return id.") }, ["id"]),
+  },
+  {
+    name: "cancel_return_request",
+    description:
+      "Drop a return that was opened but not confirmed, so the order is free again.",
+    method: "POST",
+    path: "/partners/returns/:id/request/cancel",
+    pathParams: ["id"],
+    write: true,
+    inputSchema: obj({ id: STR("Return id.") }, ["id"]),
+  },
+  {
+    name: "start_return_receipt",
+    description:
+      "The returned parcel has arrived: open the count. Followed by add_received_return_items and confirm_return_receipt.",
+    method: "POST",
+    path: "/partners/returns/:id/receive",
+    pathParams: ["id"],
+    write: true,
+    bodyParams: ["internal_note"],
+    inputSchema: obj(
+      { id: STR("Return id."), internal_note: STR("Optional note only the store sees.") },
+      ["id"]
+    ),
+    nextSteps: ["add_received_return_items"],
+  },
+  {
+    name: "add_received_return_items",
+    description:
+      "Count what came back, per order line. Only pieces that can be sold again belong here: confirming puts them back in stock.",
+    method: "POST",
+    path: "/partners/returns/:id/receive-items",
+    pathParams: ["id"],
+    write: true,
+    bodyParams: ["items"],
+    inputSchema: obj(
+      {
+        id: STR("Return id."),
+        items: {
+          type: "array",
+          minItems: 1,
+          items: {
+            type: "object",
+            properties: {
+              id: STR("Order line item id."),
+              quantity: INT("How many came back, as counted."),
+              internal_note: STR("Optional note."),
+            },
+            required: ["id", "quantity"],
+            additionalProperties: false,
+          },
+        },
+      },
+      ["id", "items"]
+    ),
+    nextSteps: ["confirm_return_receipt"],
+  },
+  {
+    name: "confirm_return_receipt",
+    description:
+      "Finish the count of a return: the pieces go back in stock and the order's total drops, which is what makes a refund possible. The refund itself is refund_payment. Sensitive.",
+    method: "POST",
+    path: "/partners/returns/:id/receive/confirm",
+    pathParams: ["id"],
+    write: true,
+    sensitive: true,
+    previewPath: "/partners/returns/:id",
+    inputSchema: obj({ id: STR("Return id.") }, ["id"]),
+    nextSteps: ["get_order", "refund_payment"],
   },
   // ===== B2B quotes (#1439) =================================================
   //

@@ -14,6 +14,7 @@ import {
   ListToolsRequestSchema,
 } from "@modelcontextprotocol/sdk/types.js"
 import type { McpContext, McpToolDef } from "./types"
+import { mcpToolAnnotations, mcpToolTitle } from "./annotations"
 import { dispatchMcpTool } from "./dispatch"
 import {
   buildToolInputSchema,
@@ -28,6 +29,10 @@ export type BuildMcpServerOptions = {
   serverInfo: { name: string; version: string }
   /** High-level usage instructions surfaced to MCP clients. */
   instructions: string
+  /** Tools that act outside the account (`openWorldHint`). */
+  openWorldTools?: ReadonlySet<string>
+  /** Leave the injected `context` argument out of every schema. */
+  omitContextArg?: boolean
 }
 
 const textResult = (text: string, isError = false) => ({
@@ -70,6 +75,8 @@ export function buildMcpServer(
   server.setRequestHandler(ListToolsRequestSchema, async () => ({
     tools: visibleTools.map((t) => ({
       name: t.name,
+      title: mcpToolTitle(t.name),
+      annotations: mcpToolAnnotations(t, opts.openWorldTools),
       description:
         t.description +
         (isDangerous(t)
@@ -78,7 +85,7 @@ export function buildMcpServer(
           ? " [sensitive: requires confirm:true]"
           : "") +
         renderToolGuidance(t),
-      inputSchema: buildToolInputSchema(t),
+      inputSchema: buildToolInputSchema(t, { omitContext: opts.omitContextArg }),
     })),
   }))
 

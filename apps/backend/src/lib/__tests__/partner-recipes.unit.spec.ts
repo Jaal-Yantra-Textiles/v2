@@ -1,4 +1,6 @@
 import { PARTNER_MCP_TOOLS } from "../../api/partners/mcp/lib/registry"
+import { PARTNER_OPEN_WORLD_TOOLS } from "../../api/partners/mcp/lib/open-world"
+import { PARTNER_DIRECTORY_WITHHELD } from "../mcp-core"
 import {
   PARTNER_RECIPES,
   getPartnerRecipe,
@@ -47,6 +49,70 @@ describe("partner recipes", () => {
       })
       .map((s) => `${s.recipe}[${s.index}] ${s.tool}`)
     expect(unconfirmed).toEqual([])
+  })
+
+  it("every write that messages, books, pays or publishes asks for the partner's yes, flagged or not", () => {
+    const unconfirmed = steps
+      .filter(
+        (s) =>
+          s.writes &&
+          PARTNER_OPEN_WORLD_TOOLS.has(s.tool) &&
+          !s.confirm_with_partner?.trim()
+      )
+      .map((s) => `${s.recipe}[${s.index}] ${s.tool}`)
+    expect(unconfirmed).toEqual([])
+  })
+
+  it("every argument a step sends is one the tool takes, and forwards", () => {
+    const wrong = steps.flatMap((s) => {
+      const def = toolsByName.get(s.tool)
+      if (!def) return []
+      const forwarded = new Set([
+        ...(def.pathParams ?? []),
+        ...(def.queryParams ?? []),
+        ...(def.bodyParams ?? []),
+      ])
+      const declared = Object.keys(def.inputSchema?.properties ?? {})
+      return (s.args ?? [])
+        .filter((a) => !forwarded.has(a) || !declared.includes(a))
+        .map((a) => `${s.recipe}[${s.index}] ${s.tool}.${a}`)
+    })
+    expect(wrong).toEqual([])
+  })
+
+  it("a step that lists its arguments lists the required ones", () => {
+    const missing = steps.flatMap((s) =>
+      s.args
+        ? ((toolsByName.get(s.tool)?.inputSchema?.required ?? []) as string[])
+            .filter((a) => !s.args!.includes(a))
+            .map((a) => `${s.recipe}[${s.index}] ${s.tool}.${a}`)
+        : []
+    )
+    expect(missing).toEqual([])
+  })
+
+  it("a recipe using a tool the listed connection withholds says what to do without it", () => {
+    const silent = PARTNER_RECIPES.filter((r) =>
+      r.steps.some((s) => s.tool in PARTNER_DIRECTORY_WITHHELD)
+    )
+      .filter((r) =>
+        r.steps
+          .filter((s) => s.tool in PARTNER_DIRECTORY_WITHHELD)
+          .some((s) => !r.before_you_start.some((b) => b.includes(s.tool)))
+      )
+      .map((r) => r.name)
+    expect(silent).toEqual([])
+  })
+
+  it("tools named in the words of a recipe exist too", () => {
+    const names = new Set([...toolsByName.keys(), ...PARTNER_RECIPES.map((r) => r.name)])
+    const verbs = /\b(?:list|get|create|add|book|submit|update|set|cancel|revoke|restore|refund|decline|publish|describe|confirm)_[a-z_]+\b/g
+    const unknown = PARTNER_RECIPES.flatMap((r) =>
+      (Object.values(r).map((v) => JSON.stringify(v)).join(" ").replace(/"confirm_with_partner"/g, "").match(verbs) ?? [])
+        .filter((w) => !names.has(w))
+        .map((w) => `${r.name}: ${w}`)
+    )
+    expect(unknown).toEqual([])
   })
 
   it("marks `writes` exactly on the steps whose tool writes", () => {
