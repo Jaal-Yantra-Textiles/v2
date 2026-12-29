@@ -4181,7 +4181,8 @@
         "insureHint": "Only Delhivery can insure. While this is on, the maker can't book another courier.",
         "saved": "Delivery saved",
         "setByProducer": "Set by the producer. Ask them if this needs to change.",
-        "unnamedPlace": "Next location"
+        "unnamedPlace": "Next location",
+        "notMoved": "Nothing has been sent yet. When the pieces leave you, record where they went."
       },
       "quality": {
         "heading": "Quality",

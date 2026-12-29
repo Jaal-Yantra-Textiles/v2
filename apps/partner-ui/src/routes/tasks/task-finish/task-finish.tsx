@@ -5,6 +5,7 @@ import { useParams } from "react-router-dom"
 import { RouteDrawer, useRouteModal } from "../../../components/modals"
 import { Skeleton } from "../../../components/common/skeleton"
 import { useFinishPartnerAssignedTask, usePartnerAssignedTask } from "../../../hooks/api/partner-assigned-tasks"
+import { usePartnerSettings } from "../../../hooks/api/partner-settings"
 import { usePartnerStores } from "../../../hooks/api/partner-stores"
 import { taskCostPayload, taskCurrency } from "../../../lib/task-currency"
 
@@ -32,9 +33,10 @@ const TaskFinishContent = () => {
   const { mutateAsync, isPending } = useFinishPartnerAssignedTask(id || "")
   const { task, isLoading: taskLoading } = usePartnerAssignedTask(id || "", { enabled: !!id })
   const { stores, isLoading: storesLoading } = usePartnerStores()
-  const currency = taskCurrency(task, stores)
+  const { partner, isLoading: partnerLoading } = usePartnerSettings()
+  const currency = taskCurrency(task, stores, partner?.currency_code)
   // The task's own currency settles it; the store is only asked when it has none.
-  const currencyLoading = taskLoading || (!task?.cost_currency && storesLoading)
+  const currencyLoading = taskLoading || (!task?.cost_currency && (storesLoading || partnerLoading))
 
   const handleFinish = async () => {
     if (!id) {

@@ -1,6 +1,6 @@
 /**
  * The currency a task's cost is written in: the task's own, else the store's
- * default. Null when neither is known: the server then uses the partner's.
+ * default, else (a maker with no store) the partner's. Null when none is known.
  */
 const clean = (code: unknown): string | null => {
   const value = typeof code === "string" ? code.trim().toLowerCase() : ""
@@ -11,12 +11,13 @@ type StoreCurrency = { currency_code?: string | null; is_default?: boolean | nul
 
 export const taskCurrency = (
   task: { cost_currency?: string | null } | null | undefined,
-  stores: Array<Record<string, any>> | null | undefined
+  stores: Array<Record<string, any>> | null | undefined,
+  partnerCurrency?: string | null
 ): string | null => {
   const own = clean(task?.cost_currency)
   if (own) return own
   const listed = ((stores?.[0]?.supported_currencies ?? []) as StoreCurrency[]).filter(Boolean)
-  return clean((listed.find((c) => c?.is_default) ?? listed[0])?.currency_code)
+  return clean((listed.find((c) => c?.is_default) ?? listed[0])?.currency_code) ?? clean(partnerCurrency)
 }
 
 /** What the finish form sends. No cost typed: nothing, so no currency is stamped. */

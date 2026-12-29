@@ -205,9 +205,7 @@ export const GoodsTransferSection = ({ runId, isCompleted }: Props) => {
         <ListSkeleton rows={1} className="" />
       ) : transfers.length === 0 ? (
         <Text size="small" className="text-ui-fg-subtle">
-          This run's output hasn't moved. Record where it goes next — a
-          finishing or QC partner, a packaging warehouse, or into stock — so the
-          customer leg ships from where the goods actually are.
+          {t("partner.workOrders.pieces.notMoved")}
         </Text>
       ) : (
         <div className="flex flex-col gap-y-2">

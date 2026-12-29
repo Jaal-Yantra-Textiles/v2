@@ -173,6 +173,13 @@ setupSharedTestSuite(() => {
       const onlyRuns = await asksOf(maker, "run_to_accept")
       expect(onlyRuns.asks.map((a) => a.kind)).toEqual(["run_to_accept"])
 
+      // JYT's own step is not the partner's to do, so it is never asked of them.
+      const taskSvc: any = getContainer().resolve("tasks")
+      await taskSvc.updateTasks({ id: taskId, done_by: "jyt" })
+      expect((await asksOf(maker)).asks.find((a) => a.resource_id === taskId)).toBeUndefined()
+      await taskSvc.updateTasks({ id: taskId, done_by: null })
+      expect((await asksOf(maker)).asks.find((a) => a.resource_id === taskId)).toBeDefined()
+
       // Acting removes the row: accept the run, finish the task.
       await api.post(`/partners/production-runs/${run.id}/accept`, {}, maker.headers)
       const runs: any = getContainer().resolve(PRODUCTION_RUNS_MODULE)

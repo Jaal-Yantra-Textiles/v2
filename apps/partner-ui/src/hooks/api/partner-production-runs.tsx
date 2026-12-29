@@ -144,6 +144,7 @@ export const usePartnerProductionRun = (
   return {
     ...data,
     production_run: data?.production_run,
+    unified_order_id: data?.unified_order_id,
     tasks: data?.tasks ?? data?.production_run?.tasks ?? [],
     ...rest,
   }

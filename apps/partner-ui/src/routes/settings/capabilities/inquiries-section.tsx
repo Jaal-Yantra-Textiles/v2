@@ -135,7 +135,7 @@ export const InquiriesSection = () => {
               </div>
             </div>
 
-            <div className="flex shrink-0 items-center gap-3">
+            <div className="flex flex-wrap items-center gap-2 md:shrink-0 md:flex-nowrap md:gap-3 [&>*]:shrink-0">
               {row.kind === "estimate" && (
                 <Badge size="2xsmall" color="purple">
                   Estimate request

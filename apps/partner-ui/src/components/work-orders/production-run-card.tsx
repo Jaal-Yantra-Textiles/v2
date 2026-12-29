@@ -32,7 +32,8 @@ import { ownPendingTasks } from "../../lib/task-row"
 import { useRunStage } from "../../hooks/api/partner-run-stages"
 import { useRunQuality } from "../../hooks/api/partner-run-quality"
 import { openReworkTaskId } from "../../lib/run-quality"
-import { durationBetween, formatCost, getTargetDateStatus, runCostCurrency, runStatusColor } from "../../lib/run-formatting"
+import { durationBetween, getTargetDateStatus, runCostCurrency, runStatusColor } from "../../lib/run-formatting"
+import { money } from "../../lib/payment-submission-money"
 import { ProgressStepper } from "./run-progress-stepper"
 import { TimelineItem } from "./run-timeline-item"
 import { InfoBanner } from "./run-info-banner"
@@ -363,7 +364,7 @@ export const ProductionRunCard = ({
       )}
 
       {/* Inline tips — stage-specific workflow help */}
-      {!isCancelled && !isCompleted && (
+      {(canAccept || canStart || canComplete || (canFinish && consumptionCount === 0)) && (
         <div className="px-6 py-2">
           {canAccept && (
             <Alert variant="info" dismissible>
@@ -529,14 +530,14 @@ export const ProductionRunCard = ({
                   Cost ({run.cost_type === "per_unit" ? "per unit" : "total"}):
                 </Text>
                 <Text size="xsmall" weight="plus">
-                  {formatCost(run.partner_cost_estimate, runCostCurrency(run, design as any))}
+                  {money(run.partner_cost_estimate, runCostCurrency(run, design as any))}
                   {/* #3095 — what you are paid: the pieces made, never more
                       than were ordered (the same figure as your payout). */}
                   {run.cost_type === "per_unit" && run.produced_quantity
                     ? (() => {
                         const ordered = Number(run.quantity) || 0
                         const billed = ordered > 0 ? Math.min(run.produced_quantity, ordered) : run.produced_quantity
-                        return ` × ${billed} = ${formatCost(Math.round(run.partner_cost_estimate * billed * 100) / 100, runCostCurrency(run, design as any))}`
+                        return ` × ${billed} = ${money(Math.round(run.partner_cost_estimate * billed * 100) / 100, runCostCurrency(run, design as any))}`
                       })()
                     : ""
                   }

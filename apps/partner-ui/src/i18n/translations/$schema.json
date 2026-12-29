@@ -15676,6 +15676,9 @@
                 },
                 "unnamedPlace": {
                   "type": "string"
+                },
+                "notMoved": {
+                  "type": "string"
                 }
               },
               "required": [
@@ -15726,7 +15729,8 @@
                 "insureHint",
                 "saved",
                 "setByProducer",
-                "unnamedPlace"
+                "unnamedPlace",
+                "notMoved"
               ],
               "additionalProperties": false
             },

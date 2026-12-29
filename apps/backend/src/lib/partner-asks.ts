@@ -28,6 +28,8 @@ import { balanceHeldForQualityCheck } from "../modules/inventory_orders/lib/purc
 import { PARTNER_QUOTE_MODULE } from "../modules/partner-quote"
 import { PRODUCTION_RUNS_MODULE } from "../modules/production_runs"
 import { TASKS_MODULE } from "../modules/tasks"
+import { withoutRunParents } from "./run-parent-task"
+import { isJytTask } from "./task-done-by"
 
 export type PartnerAskKind =
   | "run_to_accept"
@@ -356,7 +358,7 @@ async function billsToPay(container: any, partnerId: string, now: Date): Promise
 
 const OPEN_TASK = new Set(["pending", "assigned", "accepted", "in_progress"])
 
-/** A task assigned to this partner that is still open. */
+/** A task assigned to this partner that is still open: not JYT's own step, nor the task that only groups a run's steps. */
 async function tasks(container: any, partnerId: string, now: Date): Promise<PartnerAsk[]> {
   const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
   const { data } = await query.graph({ entity: "partner", fields: ["id", "tasks.id"], filters: { id: partnerId } })
@@ -364,8 +366,8 @@ async function tasks(container: any, partnerId: string, now: Date): Promise<Part
   if (!ids.length) return []
   const svc: any = container.resolve(TASKS_MODULE)
   const rows: any[] = await svc.listTasks({ id: ids }, { take: 200, order: { created_at: "DESC" } })
-  return rows
-    .filter((t) => OPEN_TASK.has(String(t.status)))
+  return withoutRunParents(rows)
+    .filter((t) => OPEN_TASK.has(String(t.status)) && !isJytTask(t))
     .slice(0, MAX_PER_KIND)
     .map((t) =>
       ask(now, {

@@ -16,6 +16,8 @@ describe("the currency a task's cost is written in", () => {
   })
   it("is never guessed", () => {
     expect(taskCurrency({}, [])).toBeNull()
+    expect(taskCurrency({}, [], "EUR")).toBe("eur")
+    expect(taskCurrency({}, store(["inr", true]), "eur")).toBe("inr")
     expect(taskCurrency(undefined, undefined)).toBeNull()
     expect(taskCurrency({}, [{ supported_currencies: null }])).toBeNull()
   })
