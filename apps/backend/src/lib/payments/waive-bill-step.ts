@@ -68,7 +68,7 @@ export async function waiveNextBillStep(
   }
   const step = stepOf(bill, payments)
   if (!step) throw new MedusaError(MedusaError.Types.NOT_ALLOWED, NOTHING_TO_WAIVE)
-  if (!input.whole && step.kind === "balance" && balanceHeldForQualityCheck(bill.jobs ?? [])) {
+  if (!input.whole && step.kind === "balance" && balanceHeldForQualityCheck(bill.jobs ?? [], bill)) {
     throw new MedusaError(MedusaError.Types.NOT_ALLOWED, WAIVE_HELD_FOR_QUALITY_CHECK)
   }
 

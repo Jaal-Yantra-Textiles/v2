@@ -17,6 +17,14 @@ import { inventoryItemsQueryKeys } from "./inventory"
  */
 export const jytMaterialsQueryKeys = queryKeysFactory("partner-jyt-materials" as const)
 
+/** Fabric and making as one price; read again whenever a design's fabric changes. */
+export const finishedPriceQueryKeys = queryKeysFactory("partner-finished-design-price" as const)
+
+const refreshLines = () => {
+  queryClient.invalidateQueries({ queryKey: jytMaterialsQueryKeys.all })
+  queryClient.invalidateQueries({ queryKey: finishedPriceQueryKeys.all })
+}
+
 export type JytMaterial = {
   id: string
   title: string
@@ -86,6 +94,8 @@ export type JytMaterialLine = {
   maker: { id: string; name: string | null } | null
   shortfall_quantity?: number | null
   pay_link?: string | null
+  /** On one bill with the maker's work: paid there, not here. */
+  paid_with_making?: boolean
   /** What `pay_link` asks for. */
   pay_amount?: number | null
   /** The work was cancelled after some fabric was cut: only the cut metres are paid for. */
@@ -122,7 +132,7 @@ export const useAttachJytMaterial = (
         { method: "POST", body }
       ),
     onSuccess: (data, variables, onMutateResult, context) => {
-      queryClient.invalidateQueries({ queryKey: jytMaterialsQueryKeys.all })
+      refreshLines()
       options?.onSuccess?.(data, variables, onMutateResult, context)
     },
   })
@@ -156,7 +166,7 @@ export const useWithdrawJytMaterial = (
         { method: "DELETE" }
       ),
     onSuccess: (data, variables, onMutateResult, context) => {
-      queryClient.invalidateQueries({ queryKey: jytMaterialsQueryKeys.all })
+      refreshLines()
       options?.onSuccess?.(data, variables, onMutateResult, context)
     },
   })
@@ -234,7 +244,7 @@ export const useReceiveIncomingJytMaterial = (
         body,
       }),
     onSuccess: (data, variables, onMutateResult, context) => {
-      queryClient.invalidateQueries({ queryKey: jytMaterialsQueryKeys.all })
+      refreshLines()
       // The count is stock at the maker's warehouse: the inventory screen must re-read.
       queryClient.invalidateQueries({ queryKey: inventoryItemsQueryKeys.all })
       options?.onSuccess?.(data, variables, onMutateResult, context)

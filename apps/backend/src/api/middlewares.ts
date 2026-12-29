@@ -8680,6 +8680,12 @@ export default defineMiddlewares({
       method: "GET",
       middlewares: [authenticate("partner", ["session", "bearer"])],
     },
+    // One price for the finished design: fabric and making (founder 2026-12-29).
+    {
+      matcher: "/partners/designs/:designId/finished-price",
+      method: "GET",
+      middlewares: [authenticate("partner", ["session", "bearer"])],
+    },
     // #2947 — several stages sent together from one form. NOT under
     // /estimate-requests/…: the `:requestId` matcher below would also match it
     // and run the amend validator on this body.

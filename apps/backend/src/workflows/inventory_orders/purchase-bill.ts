@@ -203,7 +203,7 @@ export const openPurchaseBillPaymentStep = createStep(
       throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "This bill is already paid.")
     }
     // #2753 QC — a maker's job: the balance waits until the producer has checked the work.
-    if (step.kind === "balance" && balanceHeldForQualityCheck(bill.jobs ?? [])) {
+    if (step.kind === "balance" && balanceHeldForQualityCheck(bill.jobs ?? [], bill)) {
       throw new MedusaError(MedusaError.Types.NOT_ALLOWED, BALANCE_HELD_FOR_QUALITY_CHECK)
     }
 
@@ -260,7 +260,12 @@ export const openPurchaseBillPaymentStep = createStep(
       amount: step.amount,
       kind: step.kind,
       // #2753 S2e — a bill for a maker's job, not materials.
-      what: bill.metadata?.source === "estimate_job" ? "a maker's job" : undefined,
+      what:
+        bill.metadata?.source !== "estimate_job"
+          ? undefined
+          : bill.first_payment_amount != null
+            ? "a finished design, fabric and making"
+            : "a maker's job",
     })
     if (link.url) {
       await svc.updatePurchaseBillPayments({
@@ -281,7 +286,7 @@ export const openPurchaseBillPaymentStep = createStep(
  * bill. Each now runs under a lock; the second waits, then reuses what the
  * first made. The lock is released on failure by the step's compensation.
  */
-const BILL_LOCK = { timeout: 30, ttl: 120 }
+export const BILL_LOCK = { timeout: 30, ttl: 120 }
 
 export const createPurchaseBillWorkflow = createWorkflow(
   "create-purchase-bill-workflow",

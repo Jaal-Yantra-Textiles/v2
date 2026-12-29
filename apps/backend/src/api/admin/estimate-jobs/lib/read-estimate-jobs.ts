@@ -135,7 +135,7 @@ async function shape(container: any, jobs: any[]) {
             paid: billPaidSoFar(payments),
             waived: billWaivedSoFar(payments),
             due_now: due,
-            balance_on_hold: due?.kind === "balance" && balanceHeldForQualityCheck([j]),
+            balance_on_hold: due?.kind === "balance" && balanceHeldForQualityCheck([j], bill),
             refund_due: billRefundDue(bill, payments, adjustments),
             open_link: open
               ? { payment_id: open.id, kind: open.kind, amount: Number(open.amount), url: open.payu_link ?? null, created_at: open.created_at }

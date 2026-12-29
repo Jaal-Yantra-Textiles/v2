@@ -30,6 +30,8 @@ export const POST = async (
       payment_mode: body.payment_mode,
       deposit_pct: body.deposit_pct,
       task_template_ids: body.task_template_ids ?? null,
+      jyt_material_line_ids: body.jyt_material_line_ids ?? null,
+      purchase_ids: body.purchase_ids ?? null,
     },
   })
 

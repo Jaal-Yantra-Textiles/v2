@@ -21156,9 +21156,6 @@
                 "days_other": {
                   "type": "string"
                 },
-                "deposit": {
-                  "type": "string"
-                },
                 "confirm": {
                   "type": "string"
                 },
@@ -21176,6 +21173,66 @@
                 },
                 "how3": {
                   "type": "string"
+                },
+                "how4": {
+                  "type": "string"
+                },
+                "how5": {
+                  "type": "string"
+                },
+                "fabric": {
+                  "type": "string"
+                },
+                "fabricText": {
+                  "type": "string"
+                },
+                "fabricUnread": {
+                  "type": "string"
+                },
+                "notTied": {
+                  "type": "string"
+                },
+                "paid": {
+                  "type": "string"
+                },
+                "partPaid": {
+                  "type": "string"
+                },
+                "onAccount": {
+                  "type": "string"
+                },
+                "making": {
+                  "type": "string"
+                },
+                "fabricTotal": {
+                  "type": "string"
+                },
+                "perPiece": {
+                  "type": "string"
+                },
+                "perPieceAll": {
+                  "type": "string"
+                },
+                "payNow": {
+                  "type": "string"
+                },
+                "payDeposit": {
+                  "type": "string"
+                },
+                "payNowText": {
+                  "type": "string"
+                },
+                "payDepositText": {
+                  "type": "string"
+                },
+                "payDepositFabricText": {
+                  "type": "string"
+                },
+                "laterStage": {
+                  "type": "string"
+                },
+                "moreStages": {
+                  "type": "string"
                 }
               },
               "required": [
@@ -21187,13 +21244,32 @@
                 "time",
                 "days_one",
                 "days_other",
-                "deposit",
                 "confirm",
                 "sameSteps",
                 "how",
                 "how1",
                 "how2",
-                "how3"
+                "how3",
+                "how4",
+                "how5",
+                "fabric",
+                "fabricText",
+                "fabricUnread",
+                "notTied",
+                "paid",
+                "partPaid",
+                "onAccount",
+                "making",
+                "fabricTotal",
+                "perPiece",
+                "perPieceAll",
+                "payNow",
+                "payDeposit",
+                "payNowText",
+                "payDepositText",
+                "payDepositFabricText",
+                "laterStage",
+                "moreStages"
               ],
               "additionalProperties": false
             },
@@ -21364,6 +21440,15 @@
                     "awaiting_reassignment"
                   ],
                   "additionalProperties": false
+                },
+                "finished": {
+                  "type": "string"
+                },
+                "finishedNoPiece": {
+                  "type": "string"
+                },
+                "bill": {
+                  "type": "string"
                 }
               },
               "required": [
@@ -21391,7 +21476,10 @@
                 "balanceLater",
                 "viewJob",
                 "state",
-                "job"
+                "job",
+                "finished",
+                "finishedNoPiece",
+                "bill"
               ],
               "additionalProperties": false
             },
@@ -21541,6 +21629,19 @@
               },
               "required": ["words", "readAll", "look", "note"],
               "additionalProperties": false
+            },
+            "fabricBill": {
+              "type": "object",
+              "properties": {
+                "onBill": {
+                  "type": "string"
+                },
+                "pay": {
+                  "type": "string"
+                }
+              },
+              "required": ["onBill", "pay"],
+              "additionalProperties": false
             }
           },
           "required": [
@@ -21588,7 +21689,8 @@
             "changeAsk",
             "fabricMaker",
             "versions",
-            "answer"
+            "answer",
+            "fabricBill"
           ],
           "additionalProperties": false
         },
@@ -23229,6 +23331,82 @@
             "send"
           ],
           "additionalProperties": false
+        },
+        "purchaseBill": {
+          "type": "object",
+          "properties": {
+            "making_one": {
+              "type": "string"
+            },
+            "making_other": {
+              "type": "string"
+            },
+            "fabric": {
+              "type": "string"
+            },
+            "from": {
+              "type": "string"
+            },
+            "sentTo": {
+              "type": "string"
+            },
+            "jyt": {
+              "type": "string"
+            },
+            "offBill": {
+              "type": "string"
+            },
+            "total": {
+              "type": "string"
+            },
+            "paid": {
+              "type": "string"
+            },
+            "due": {
+              "type": "string"
+            },
+            "later": {
+              "type": "string"
+            },
+            "clubbedWaiting": {
+              "type": "string"
+            },
+            "clubbed": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "making_one",
+            "making_other",
+            "fabric",
+            "from",
+            "sentTo",
+            "jyt",
+            "offBill",
+            "total",
+            "paid",
+            "due",
+            "later",
+            "clubbedWaiting",
+            "clubbed"
+          ],
+          "additionalProperties": false
+        },
+        "purchaseCreate": {
+          "type": "object",
+          "properties": {
+            "design": {
+              "type": "string"
+            },
+            "noDesign": {
+              "type": "string"
+            },
+            "designText": {
+              "type": "string"
+            }
+          },
+          "required": ["design", "noDesign", "designText"],
+          "additionalProperties": false
         }
       },
       "required": [
@@ -23256,7 +23434,9 @@
         "makerStock",
         "expectedPay",
         "orderPayout",
-        "workMessages"
+        "workMessages",
+        "purchaseBill",
+        "purchaseCreate"
       ],
       "additionalProperties": false
     },

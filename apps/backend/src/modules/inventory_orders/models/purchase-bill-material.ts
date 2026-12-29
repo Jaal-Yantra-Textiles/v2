@@ -75,6 +75,8 @@ const PurchaseBillMaterial = model.define("inventory_purchase_bill_material", {
   /** A free replacement of fabric that failed JYT's quality check: the line it replaces. */
   replaces_line_id: model.text().nullable(),
   bill: model.belongsTo(() => PurchaseBill, { mappedBy: "materials" }),
+  /** The line's own bill, while it sits on a shared one with a maker's job: it goes back there if the acceptance is withdrawn. */
+  origin_bill_id: model.text().nullable(),
   metadata: model.json().nullable(),
 });
 

@@ -31,7 +31,7 @@ import { stageSteps } from "../../../../../lib/design-next-step"
 import { canChangeAsk } from "../../../../../lib/estimate-request-draft"
 import { deriveDesignSizes, normalizeColorPalette } from "../../../../../lib/design-spec"
 import { summarizeMoodboardScene } from "../../../../../lib/moodboard-scene"
-import { PayEstimateButton, stageAnchorId, useEstimateActions } from "../design-estimates-section"
+import { FinishedLine, PayEstimateButton, stageAnchorId, useEstimateActions } from "../design-estimates-section"
 import { DesignVersionsDrawer } from "../design-versions-drawer"
 import { EstimateDrawer } from "../estimate-drawer"
 import { scrollToStage, useDesignNextStep } from "../design-next-step-section"
@@ -551,7 +551,7 @@ const StageCard = ({
   onTogglePanel,
 }: StageCardProps) => {
   const { t } = useTranslation()
-  const { onAccept, onWithdraw, accepting, withdrawing, acceptModal } = useEstimateActions(designId)
+  const { onAccept, onWithdraw, accepting, withdrawing, acceptModal, finishedOf } = useEstimateActions(designId)
   const [checking, setChecking] = useState(false)
   const [reading, setReading] = useState<MakerEstimate | null>(null)
   const makerName = (e: MakerEstimate) => (
@@ -671,6 +671,7 @@ const StageCard = ({
                     ? t("partner.designs.board.work.turnedDown")
                     : t("partner.designs.board.work.notTaken")}
                 </div>
+                <FinishedLine quote={finishedOf(e)} currency={e.currency_code} />
               </div>
               {firm &&
                 (blocked ? (

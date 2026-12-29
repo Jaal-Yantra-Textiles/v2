@@ -100,5 +100,12 @@ export const PartnerAcceptEstimateReq = z.object({
   deposit_pct: z.number().int().min(1).max(99).optional(),
   /** The maker's steps, task template ids in order (JYT's or yours). Leave out for the defaults. */
   task_template_ids: z.array(z.string().min(1)).min(1).max(30).optional(),
+  /**
+   * Fabric to pay for on the SAME bill: this design's unpaid JYT material
+   * lines, and your unpaid purchases from other partners (they are then sent
+   * straight to this maker). With a deposit, all of the fabric is due now.
+   */
+  jyt_material_line_ids: z.array(z.string().min(1)).max(50).optional(),
+  purchase_ids: z.array(z.string().min(1)).max(50).optional(),
 })
 export type PartnerAcceptEstimateReq = z.infer<typeof PartnerAcceptEstimateReq>

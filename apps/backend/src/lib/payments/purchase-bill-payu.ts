@@ -3,8 +3,9 @@ import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
 import { createPayuLink } from "../../api/admin/lib/create-payu-link"
 import { verifiedTxnIsFor, verifyPayuTransaction, type VerifyResult } from "../../api/store/payu/lib/verify-payment"
 import { ORDER_INVENTORY_MODULE } from "../../modules/inventory_orders"
-import { nextBillStatus } from "../../modules/inventory_orders/lib/purchase-bill"
+import { billReleased, nextBillStatus } from "../../modules/inventory_orders/lib/purchase-bill"
 import { startBillJobs } from "../../workflows/design-inquiries/start-estimate-job"
+import { cancelOpenBillPayment } from "./cancel-open-bill-payment"
 import { activateBillMaterials, billsWithWaitingJobs } from "../jyt-materials"
 import { sendInventoryOrderToPartnerWorkflow } from "../../workflows/inventory_orders/send-to-partner"
 import { verifyBalanceLinkViaOneApi } from "./payu-balance"
@@ -32,6 +33,21 @@ export const billPaymentIdFromLinkRef = (udf1: unknown): string | null => {
   if (!s.startsWith(PURCHASE_BILL_LINK_PREFIX)) return null
   const id = s.slice(PURCHASE_BILL_LINK_PREFIX.length).trim()
   return id || null
+}
+
+/**
+ * The bill money on this one belongs to now. Fabric that moved onto a shared
+ * bill left its own bill `cancelled` with `merged_into_bill_id`; a payment
+ * that still lands on the old link pays the shared bill, so it is neither lost
+ * nor asked for twice. Null when there is no live bill to put it on.
+ */
+export async function liveBillFor(container: any, billId: string): Promise<{ id: string } | null> {
+  const svc: any = container.resolve(ORDER_INVENTORY_MODULE)
+  let bill = await svc.retrievePurchaseBill(billId).catch(() => null)
+  for (let i = 0; i < 5 && bill?.status === "cancelled" && bill.merged_into_bill_id; i++) {
+    bill = await svc.retrievePurchaseBill(bill.merged_into_bill_id).catch(() => null)
+  }
+  return bill && bill.status !== "cancelled" ? bill : null
 }
 
 /** Never throws: a missing link is a returned reason, and the payment row still exists. */
@@ -118,6 +134,11 @@ export type SettleResult = {
 export async function sendBillOrdersToSuppliers(container: any, billId: string): Promise<string[]> {
   const logger: any = container.resolve(ContainerRegistrationKeys.LOGGER)
   const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
+  // A clubbed bill sends nothing until its whole first payment is in.
+  const owner = await (container.resolve(ORDER_INVENTORY_MODULE) as any)
+    .retrievePurchaseBill(billId, { relations: ["payments", "adjustments"] })
+    .catch(() => null)
+  if (owner && owner.first_payment_amount != null && !billReleased(owner, owner.payments ?? [], owner.adjustments ?? [])) return []
   const { data } = await query.graph({
     entity: "inventory_orders",
     fields: ["id", "status", "supplier_partner_id", "partner_assignment_id", "metadata", "partner.id"],
@@ -185,7 +206,8 @@ export async function settlePurchaseBillPayment(
   if (!payment) {
     return { settled: false, payment_id: paymentId, bill_id: null, reason: "payment_not_found", sent_order_ids: [] }
   }
-  const billId: string = payment.bill_id
+  let billId: string = payment.bill_id
+  let movedFrom: string | null = null
 
   if (payment.status === "paid") {
     // PayU sends the webhook twice. Recording again would double the money;
@@ -198,8 +220,12 @@ export async function settlePurchaseBillPayment(
   const lateOnCancelled = payment.status === "cancelled"
   if (lateOnCancelled) {
     logger?.warn?.(`[purchase-bill] PayU webhook for CANCELLED payment=${paymentId} (txn ${txnid}) — verifying`)
-    const owner = await svc.retrievePurchaseBill(billId).catch(() => null)
-    if (!owner || owner.status === "cancelled") {
+    const owner = await liveBillFor(container, billId)
+    if (owner && owner.id !== billId) {
+      movedFrom = billId
+      billId = owner.id
+    }
+    if (!owner) {
       // A withdrawn bill owes nothing; money on it is a refund for a person to send.
       await alertAdmin(
         container,
@@ -276,10 +302,10 @@ export async function settlePurchaseBillPayment(
   let won: any
   try {
     won = await pg.raw(
-      `update inventory_purchase_bill_payment set status = 'paid', payu_txnid = ?, paid_at = now(), updated_at = now()
+      `update inventory_purchase_bill_payment set status = 'paid', bill_id = ?, payu_txnid = ?, paid_at = now(), updated_at = now()
         where id = ? and deleted_at is null and status ${lateOnCancelled ? "= 'cancelled'" : "not in ('paid', 'cancelled')"}
         returning id`,
-      [paidTxnid, paymentId]
+      [billId, paidTxnid, paymentId]
     )
   } catch (e: any) {
     if (String(e?.code) === "23505") {
@@ -294,15 +320,22 @@ export async function settlePurchaseBillPayment(
     throw e
   }
   if (!(won?.rows ?? []).length) {
+    // Switched off while PayU was answering (its fabric moved to another bill,
+    // or the link was replaced): the money is real, so take the late path once.
+    const now = await svc.retrievePurchaseBillPayment(paymentId).catch(() => null)
+    if (!lateOnCancelled && now?.status === "cancelled") return settlePurchaseBillPayment(container, paymentId, payload, deps)
     return { settled: true, payment_id: paymentId, bill_id: billId, reason: "already_paid", sent_order_ids: [] }
   }
   if (lateOnCancelled) {
     await alertAdmin(
       container,
       "PayU payment on a switched-off link — recorded",
-      `Payment ${paymentId} (txn ${paidTxnid ?? txnid}, ₹${expected}) on bill ${billId} arrived on a link that had been switched off. PayU confirmed it, so it is recorded on the bill. Check the bill: anything paid beyond what is owed shows as refund due.`
+      `Payment ${paymentId} (txn ${paidTxnid ?? txnid}, ₹${expected}) on bill ${billId} arrived on a link that had been switched off. PayU confirmed it, so it is recorded on the bill${movedFrom ? ` (its fabric had moved there from bill ${movedFrom})` : ""}. Check the bill: anything paid beyond what is owed shows as refund due.`
     )
   }
+
+  // The shared bill's open link still asks for money that has just come in.
+  if (movedFrom) await cancelOpenBillPayment(container, billId, "money arrived on the fabric's earlier link").catch(() => null)
 
   const bill = await svc.retrievePurchaseBill(billId, { relations: ["payments", "adjustments"] })
   await svc.updatePurchaseBills({ id: billId, status: nextBillStatus(bill, bill.payments ?? [], bill.adjustments ?? []) })
