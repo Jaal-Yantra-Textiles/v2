@@ -5882,6 +5882,27 @@
       "keep": "Keep it",
       "cancelled": "Order cancelled",
       "notCancelled": "It is too late to cancel this order."
+    },
+    "orderPayout": {
+      "total": "You receive",
+      "rows": {
+        "goods": "Items, before tax",
+        "maker_pay": "Maker's pay",
+        "refunded": "Refunded to the buyer",
+        "fee": "JYT store fee",
+        "shipping": "Courier cost above what the buyer paid",
+        "store_credit": "Your store credit used"
+      },
+      "note": {
+        "cancelled": "This order was cancelled, so nothing is paid for it.",
+        "own": "The buyer paid into your own account, so JYT pays nothing for it.",
+        "recover": "You were already paid {{paid}}. {{recover}} comes off your next payout.",
+        "paid": "This is already on a payout.",
+        "part_paid": "{{paid}} of this is already on a payout.",
+        "awaiting_delivery": "It can be paid out 7 days after delivery.",
+        "return_window": "It can be paid out from {{date}}.",
+        "ready": "It is ready to be paid out."
+      }
     }
   },
   "layout": {

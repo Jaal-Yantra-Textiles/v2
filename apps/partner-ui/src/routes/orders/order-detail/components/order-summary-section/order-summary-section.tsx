@@ -65,6 +65,7 @@ import { getTotalCaptured } from "../../../../../lib/payment"
 import { getLoyaltyPlugin } from "../../../../../lib/plugins"
 import { getReturnableQuantity } from "../../../../../lib/rma"
 import { CopyPaymentLink } from "../copy-payment-link/copy-payment-link"
+import { OrderPayout } from "./order-payout"
 import ReturnInfoPopover from "./return-info-popover"
 import ShippingInfoPopover from "./shipping-info-popover"
 import { formatPercentage } from "../../../../../lib/percentage-helpers.ts"
@@ -1313,6 +1314,11 @@ const PartnerPayout = ({ order }: { order: AdminOrder }) => {
     return null
   }
 
+  if (data?.payout) {
+    return <OrderPayout payout={data.payout} />
+  }
+
+  // Not a sale JYT pays out: the charges are shown, but no total is promised.
   const shipping = fee.shipping
   // Several boxes → itemise. The customer-paid comparison below only makes
   // sense against a single parcel's freight, so it is dropped in that case.
@@ -1449,15 +1455,6 @@ const PartnerPayout = ({ order }: { order: AdminOrder }) => {
           </Text>
         </div>
       )}
-
-      <div className="text-ui-fg-base flex items-center justify-between border-t border-dashed pt-2">
-        <Text size="small" leading="compact" weight="plus">
-          You will receive
-        </Text>
-        <Text size="small" leading="compact" weight="plus">
-          {getStylizedAmount(fee.net_payout, fee.currency_code)}
-        </Text>
-      </div>
     </div>
   )
 }

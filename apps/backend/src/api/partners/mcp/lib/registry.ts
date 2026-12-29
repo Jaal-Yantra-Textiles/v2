@@ -1841,7 +1841,7 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
   },
   {
     name: "get_order_partner_fee",
-    description: "Get the partner fee / payout breakdown for an order.",
+    description: "Get the partner fee and payout for an order. `payout.amount` (INR) is what JYT pays the partner for it, after refunds; `payout.to_recover` is what comes off a later payout.",
     method: "GET",
     path: "/partners/orders/:id/partner-fee",
     pathParams: ["id"],

@@ -22464,6 +22464,88 @@
             "notCancelled"
           ],
           "additionalProperties": false
+        },
+        "orderPayout": {
+          "type": "object",
+          "properties": {
+            "total": {
+              "type": "string"
+            },
+            "rows": {
+              "type": "object",
+              "properties": {
+                "goods": {
+                  "type": "string"
+                },
+                "maker_pay": {
+                  "type": "string"
+                },
+                "refunded": {
+                  "type": "string"
+                },
+                "fee": {
+                  "type": "string"
+                },
+                "shipping": {
+                  "type": "string"
+                },
+                "store_credit": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "goods",
+                "maker_pay",
+                "refunded",
+                "fee",
+                "shipping",
+                "store_credit"
+              ],
+              "additionalProperties": false
+            },
+            "note": {
+              "type": "object",
+              "properties": {
+                "cancelled": {
+                  "type": "string"
+                },
+                "own": {
+                  "type": "string"
+                },
+                "recover": {
+                  "type": "string"
+                },
+                "paid": {
+                  "type": "string"
+                },
+                "part_paid": {
+                  "type": "string"
+                },
+                "awaiting_delivery": {
+                  "type": "string"
+                },
+                "return_window": {
+                  "type": "string"
+                },
+                "ready": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "cancelled",
+                "own",
+                "recover",
+                "paid",
+                "part_paid",
+                "awaiting_delivery",
+                "return_window",
+                "ready"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": ["total", "rows", "note"],
+          "additionalProperties": false
         }
       },
       "required": [
@@ -22488,7 +22570,8 @@
         "jytBalance",
         "stepTemplates",
         "media",
-        "makerStock"
+        "makerStock",
+        "orderPayout"
       ],
       "additionalProperties": false
     },
