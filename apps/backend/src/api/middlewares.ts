@@ -514,7 +514,7 @@ import {
   PartnerAttachMaterialReq,
   PartnerPostLocalMaterialReq,
 } from "./partners/inventory-items/raw-materials/validators";
-import { AdminDecidePartnerPriceReq } from "./admin/inventory-items/[id]/rawmaterials/validators";
+import { AdminSetMaterialSupplyReq, AdminDecidePartnerPriceReq } from "./admin/inventory-items/[id]/rawmaterials/validators";
 import { ListInventoryCatalogQuerySchema } from "./admin/inventory-items/catalog/validators";
 import { BulkImportSchema } from "./admin/inventory-items/bulk-import/validators";
 import { partnerAdminParityRoutes } from "./partners/admin-parity-middlewares";
@@ -3396,6 +3396,11 @@ export default defineMiddlewares({
         authenticate("partner", ["session", "bearer"]),
         validateAndTransformBody(wrapSchema(PartnerAttachMaterialReq)),
       ],
+    },
+    {
+      matcher: "/admin/inventory-items/:id/rawmaterials/:rawMaterialId/supply",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(AdminSetMaterialSupplyReq))],
     },
     {
       matcher: "/admin/inventory-items/:id/rawmaterials/:rawMaterialId/partner-price",

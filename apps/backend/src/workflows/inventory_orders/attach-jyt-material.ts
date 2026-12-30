@@ -31,6 +31,7 @@ import {
   priceJytMaterial,
   producerCurrency,
   q6,
+  unitCostFor,
 } from "../../modules/inventory_orders/lib/jyt-material"
 import { PARTNER_MODULE } from "../../modules/partner"
 import { openPurchaseBillPaymentStep } from "./purchase-bill"
@@ -76,6 +77,10 @@ type AttachPlan = {
   quantity: number
   per_piece_quantity: number | null
   unit_cost: number
+  list_unit_cost: number | null
+  pack_size: number | null
+  pack_discount_percent: number | null
+  pack_discount_from_supplier: boolean | null
   fee_bps: number
   gst_bps: number
   cost_amount: number
@@ -127,7 +132,9 @@ const validateAttachStep = createStep(
     if (makerId) await resolveMakerWarehouse(container, makerId)
 
     const cfg = jytMaterialConfig()
-    const price = priceJytMaterial({ unit_cost: offer.unit_cost, quantity, fee_bps: cfg.fee_bps, gst_bps: cfg.gst_bps })
+    // Whole packs at the pack price. Worked out here from the stock and the metres, never sent in.
+    const { unit_cost, packs } = unitCostFor({ unit_cost: offer.unit_cost, quantity, pack: offer.pack, available: offer.available_quantity })
+    const price = priceJytMaterial({ unit_cost, quantity, fee_bps: cfg.fee_bps, gst_bps: cfg.gst_bps })
     if (!(price.amount > 0)) {
       throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "This quantity comes to nothing to pay. Enter a larger quantity.")
     }
@@ -160,7 +167,11 @@ const validateAttachStep = createStep(
       maker_partner_id: makerId,
       quantity,
       per_piece_quantity: input.per_piece_quantity ? q6(input.per_piece_quantity) : null,
-      unit_cost: offer.unit_cost,
+      unit_cost,
+      list_unit_cost: packs ? offer.unit_cost : null,
+      pack_size: packs ? offer.pack!.size : null,
+      pack_discount_percent: packs ? offer.pack!.discount_percent : null,
+      pack_discount_from_supplier: packs ? offer.pack_from_supplier : null,
       fee_bps: cfg.fee_bps,
       gst_bps: cfg.gst_bps,
       ...price,
@@ -199,6 +210,10 @@ const billMaterialStep = createStep(
       quantity: plan.quantity,
       planned_total_added: false,
       unit_cost: plan.unit_cost,
+      list_unit_cost: plan.list_unit_cost,
+      pack_size: plan.pack_size,
+      pack_discount_percent: plan.pack_discount_percent,
+      pack_discount_from_supplier: plan.pack_discount_from_supplier,
       fee_bps: plan.fee_bps,
       gst_bps: plan.gst_bps,
       cost_amount: plan.cost_amount,

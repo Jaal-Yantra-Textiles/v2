@@ -52,6 +52,11 @@ export const GET = async (req: AuthenticatedMedusaRequest, res: MedusaResponse) 
       freight_actual_amount: l.freight_actual_amount == null ? null : Number(l.freight_actual_amount),
       freight_absorbed_by_jyt:
         l.freight_actual_amount == null ? null : Math.round((Number(l.freight_actual_amount) - Number(l.freight_amount ?? 0)) * 100) / 100,
+      /** Whole packs at the SUPPLIER's discount: what JYT owes them less for these packs, before tax. */
+      supplier_pack_discount:
+        l.pack_discount_from_supplier && l.list_unit_cost != null
+          ? Math.round((Number(l.list_unit_cost) - Number(l.unit_cost)) * Number(l.quantity) * 100) / 100
+          : null,
       leftover_earmark_id: l.leftover_earmark_id ?? null,
       leftover_review: l.metadata?.leftover_review ?? null,
       cancel_review: l.metadata?.cancel_review ?? null,

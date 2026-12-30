@@ -1,5 +1,7 @@
 import { z } from "@medusajs/framework/zod";
 
+import { MAX_PACK_DISCOUNT_PERCENT } from "../../../../../modules/inventory_orders/lib/jyt-material"
+
 const materialTypeSchema = z.object({
   name: z.string().min(1, "Name is required"),
   description: z.string().optional(),
@@ -92,3 +94,21 @@ export const AdminDecidePartnerPriceReq = z.object({
   note: z.string().trim().max(500).optional(),
 })
 export type AdminDecidePartnerPriceReq = z.infer<typeof AdminDecidePartnerPriceReq>
+
+/** Who makes a material and its price for whole packs (…/:rawMaterialId/supply). */
+export const AdminSetMaterialSupplyReq = z
+  .object({
+    supplier_partner_id: z.string().trim().min(1).nullish(),
+    pack: z
+      .object({
+        size: z.number().positive().max(10000),
+        discount_percent: z.number().positive().max(MAX_PACK_DISCOUNT_PERCENT),
+        /** Said on purpose every time: it decides what JYT owes the supplier. */
+        from_supplier: z.boolean(),
+      })
+      .strict()
+      .nullish(),
+  })
+  .strict()
+  .refine((b) => b.supplier_partner_id !== undefined || b.pack !== undefined, { message: "Send supplier_partner_id, pack, or both." })
+export type AdminSetMaterialSupplyReq = z.infer<typeof AdminSetMaterialSupplyReq>

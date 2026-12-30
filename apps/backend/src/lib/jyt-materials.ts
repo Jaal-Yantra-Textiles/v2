@@ -13,6 +13,7 @@ import {
   cutSettlementPaymentCase,
   earmarkedKeysByRun,
   holdLapsed,
+  jytPack,
   isLiveLine,
   jytMaterialConfig,
   lineHeldQuantity,
@@ -32,6 +33,7 @@ import {
   whyNotOffered,
   withdrawRefusal,
   type CutSettlementPaymentCase,
+  type JytPack,
   type MaterialJobHold,
   type QualityRemedy,
 } from "../modules/inventory_orders/lib/jyt-material"
@@ -87,6 +89,9 @@ const MATERIAL_FIELDS = [
   "raw_materials.width",
   "raw_materials.unit_cost",
   "raw_materials.cost_currency",
+  "raw_materials.pack_size",
+  "raw_materials.pack_discount_percent",
+  "raw_materials.pack_discount_from_supplier",
   "raw_materials.media",
 ]
 
@@ -122,6 +127,10 @@ export type JytOffer = {
   location_id: string
   earmark_id: string | null
   unit_cost: number
+  /** The price for whole packs; null = none. */
+  pack: JytPack | null
+  /** Who gives the pack discount. Staff only: never shown to a producer. */
+  pack_from_supplier: boolean
   available_quantity: number
   item: any
 }
@@ -191,7 +200,7 @@ export async function listJytOffers(
     if (!item || whyNotOffered(rm)) continue
     const available = availableToAttach({ stocked: l.stocked_quantity, reserved: l.reserved_quantity })
     if (available <= 0) continue
-    offers.push({ ...base(item, rm), source: "jyt_location", location_id: l.location_id, earmark_id: null, unit_cost: Number(rm.unit_cost), available_quantity: available })
+    offers.push({ ...base(item, rm), source: "jyt_location", location_id: l.location_id, earmark_id: null, unit_cost: Number(rm.unit_cost), pack: jytPack(rm), pack_from_supplier: rm.pack_discount_from_supplier === true, available_quantity: available })
   }
   for (const e of earmarks) {
     const item = itemById.get(e.inventory_item_id)
@@ -202,7 +211,8 @@ export async function listJytOffers(
     if (whyNotOffered(priced)) continue
     const available = remaining.get(e.id) ?? 0
     if (available <= 0) continue
-    offers.push({ ...base(item, rm), source: "earmark", location_id: e.location_id, earmark_id: e.id, unit_cost: Number(priced.unit_cost), available_quantity: available })
+    // No pack price on cloth already at a maker: nobody can say those packs are still whole.
+    offers.push({ ...base(item, rm), source: "earmark", location_id: e.location_id, earmark_id: e.id, unit_cost: Number(priced.unit_cost), pack: null, pack_from_supplier: false, available_quantity: available })
   }
   return offers.sort((a, b) => a.title.localeCompare(b.title))
 }
@@ -250,6 +260,8 @@ export async function listJytMaterials(container: any, producerPartnerId: string
         minimum_quantity: minimumAttachQuantity({ unit: o.unit, available: o.available_quantity }),
         fee_bps: cfg.fee_bps,
         gst_bps: cfg.gst_bps,
+        /** The price for whole packs; null = none. */
+        pack: o.pack,
       },
     }
   })
@@ -1419,6 +1431,10 @@ export function toMaterialLineView(line: any, extra: { bill?: any; maker_name?: 
     accepted_quantity: line.accepted_quantity == null ? null : Number(line.accepted_quantity),
     held_quantity: isLiveLine(line) ? lineHeldQuantity(line) : 0,
     unit_cost: Number(line.unit_cost),
+    /** Sold as whole packs: the pack, and the normal price per unit. */
+    pack: line.pack_size
+      ? { size: Number(line.pack_size), discount_percent: Number(line.pack_discount_percent), list_unit_cost: Number(line.list_unit_cost) }
+      : null,
     fee_bps: line.fee_bps,
     gst_bps: line.gst_bps,
     cost_amount: Number(line.cost_amount),
@@ -1605,7 +1621,7 @@ export async function closeRunLeftovers(
           holder_partner_id: run.partner_id,
           held_for_partner_id: null,
           quantity,
-          unit_cost: Number(line.unit_cost),
+          unit_cost: Number(line.list_unit_cost ?? line.unit_cost),
           note: `Left over after run ${runId} (design ${run.design_id}): JYT's again.`,
           created_by: opts.by ?? "system",
         })
@@ -2232,7 +2248,7 @@ async function finishCutSettlement(container: any, lineId: string): Promise<stri
         holder_partner_id: holderPartnerId,
         held_for_partner_id: null,
         quantity: released,
-        unit_cost: Number(line.unit_cost),
+        unit_cost: Number(line.list_unit_cost ?? line.unit_cost),
         note: `Not cut when the work on design ${line.design_id} was cancelled: JYT's again.`,
         created_by: record.by ?? "system",
       })

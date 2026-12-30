@@ -1692,6 +1692,53 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
       "approve writes unit_cost + cost_currency on the raw material, which moves the cost of every design using it.",
     nextSteps: ["list_partner_material_prices"],
   },
+  {
+    name: "get_material_supply",
+    description:
+      "Read who makes a raw material (the partner staff set; null = worked out from the purchase orders) and its price for whole packs: `pack` {size, discount_percent, from_supplier, unit_cost}, null = no pack price. Read.",
+    method: "GET",
+    path: "/admin/inventory-items/:id/rawmaterials/:rawMaterialId/supply",
+    pathParams: ["id", "rawMaterialId"],
+    inputSchema: obj(
+      { id: STR("Inventory item id."), rawMaterialId: STR("Raw material id.") },
+      ["id", "rawMaterialId"]
+    ),
+    nextSteps: ["set_material_supply"],
+  },
+  {
+    name: "set_material_supply",
+    description:
+      "Say who makes a raw material, and set its price for whole packs. Sensitive: requires confirm:true. " +
+      "`supplier_partner_id`: the partner who makes it; producers see the name on their cost plan; null clears it. " +
+      "`pack`: {size: the real length of one pack in the material's unit, 11.8 is fine; discount_percent: off the material's price for whole packs only, max 50; from_supplier: true when the SUPPLIER gives the discount, so JYT owes them that much less for those packs too, false when JYT gives it}; null clears it. " +
+      "Producers see and pay the new price from now on. Nothing already taken, ordered or billed changes. Leave out what should stay.",
+    method: "POST",
+    path: "/admin/inventory-items/:id/rawmaterials/:rawMaterialId/supply",
+    previewPath: "/admin/inventory-items/:id/rawmaterials/:rawMaterialId/supply",
+    pathParams: ["id", "rawMaterialId"],
+    bodyParams: ["supplier_partner_id", "pack"],
+    write: true,
+    sensitive: true,
+    inputSchema: obj(
+      {
+        id: STR("Inventory item id."),
+        rawMaterialId: STR("Raw material id."),
+        supplier_partner_id: { type: ["string", "null"], description: "The partner who makes it. null = clear." },
+        pack: {
+          type: ["object", "null"],
+          description: "The price for whole packs. null = no pack price.",
+          properties: {
+            size: { type: "number", description: "Length of one pack, in the material's unit." },
+            discount_percent: { type: "number", description: "Percent off for whole packs, up to 50." },
+            from_supplier: { type: "boolean", description: "true = the supplier gives the discount; false = JYT does." },
+          },
+          required: ["size", "discount_percent", "from_supplier"],
+        },
+      },
+      ["id", "rawMaterialId"]
+    ),
+    nextSteps: ["get_material_supply"],
+  },
   // ── Inbox (#2377 S3): company email, read by the assistant and turned
   // into records. The first action: a shop's order confirmation becomes
   // inventory items + an inventory order.
@@ -2546,7 +2593,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
   {
     name: "list_jyt_material_lines",
     description:
-      "List JYT's own material lines on producers' bills (#2990): fabric a producer attached to a design. Each row: status (awaiting_payment · active · lapsed · cancelled · closed), terms (prepaid · on_account), quantity / accepted / consumed / leftover, cost, fee and GST apart, freight billed (half) next to the actual freight and what JYT absorbed, a leftover_review flag, a cancel_review flag (cut fabric on cancelled work, not settled yet), any cut_settlement (cut metres paid for, the rest back to JYT) and any quality_failure. needs_look 'true' = only lines waiting for a person. Read.",
+      "List JYT's own material lines on producers' bills (#2990): fabric a producer attached to a design. Each row: status (awaiting_payment · active · lapsed · cancelled · closed), terms (prepaid · on_account), quantity / accepted / consumed / leftover, cost, fee and GST apart, `pack` when whole packs were sold at the pack price and `supplier_pack_discount` (what JYT owes the supplier less for them), freight billed (half) next to the actual freight and what JYT absorbed, a leftover_review flag, a cancel_review flag (cut fabric on cancelled work, not settled yet), any cut_settlement (cut metres paid for, the rest back to JYT) and any quality_failure. needs_look 'true' = only lines waiting for a person. Read.",
     method: "GET",
     path: "/admin/purchase-bill-materials",
     queryParams: ["design_id", "producer_partner_id", "maker_partner_id", "status", "needs_look", "limit", "offset"],

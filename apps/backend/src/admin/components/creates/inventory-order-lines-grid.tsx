@@ -1,5 +1,5 @@
 import { Controller, UseFormReturn, useWatch } from "react-hook-form";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ColumnDef } from "../../lib/legacy-table";
 import { createDataGridHelper } from "../data-grid/helpers/create-data-grid-column-helper";
 import { DataGrid } from "../data-grid/data-grid";
@@ -10,6 +10,7 @@ import { Combobox } from "../inputs/combobox/combobox";
 import { InventoryItem, RawMaterial } from "../../hooks/api/raw-materials";
 import { MaterialItemModal } from "../inventory-orders/material-item-modal";
 import { ThumbnailPreview } from "../common/thumbnail-preview";
+import { supplierUnitPrice } from "../../lib/supplier-pack-price";
 import { firstMediaUrl } from "../../lib/utils/first-media-url";
 
 type PickerOption = { label: string; value: string; keywords?: string; disabled?: boolean };
@@ -339,13 +340,11 @@ export const InventoryOrderLinesGrid = <T extends { id: string; title?: string; 
    * currency, so prices[0] mixes INR with USD). Null when the item has no
    * readable price, so the buyer's 0 stands rather than being overwritten.
    */
-  const existingPriceFor = (itemId: string): number | null => {
+  const existingPriceFor = (itemId: string, quantity?: unknown): number | null => {
     const item = inventoryItemMap.get(itemId)
     if (!item) return null
-    const unitCost = item.raw_materials?.unit_cost
-    if (unitCost != null && Number.isFinite(Number(unitCost))) {
-      return Number(unitCost)
-    }
+    const unitCost = supplierUnitPrice(item.raw_materials ?? {}, quantity)
+    if (unitCost != null) return unitCost
     const variant = (item.variants ?? [])[0]
     const prices = variant?.prices ?? []
     const inr = prices.find(
@@ -356,6 +355,27 @@ export const InventoryOrderLinesGrid = <T extends { id: string; title?: string; 
       ? Number(match.amount)
       : null
   }
+
+  /**
+   * The supplier's price for whole packs follows the quantity, as long as the
+   * price is still the one filled in for the last quantity. A price typed by
+   * hand is never touched, nor is a line that was already there.
+   */
+  const lastQuantities = useRef(new Map<string, unknown>())
+  useEffect(() => {
+    watchedLines.forEach((line, index) => {
+      const itemId = line?.inventory_item_id
+      if (!itemId) return
+      const known = lastQuantities.current.has(itemId)
+      const before = lastQuantities.current.get(itemId)
+      lastQuantities.current.set(itemId, line.quantity)
+      if (!known || before === line.quantity) return
+      const next = existingPriceFor(itemId, line.quantity)
+      if (next != null && next !== Number(line.price) && Number(line.price) === existingPriceFor(itemId, before)) {
+        form.setValue(`order_lines.${index}.price`, next, { shouldDirty: true })
+      }
+    })
+  }, [watchedLines])
 
   const columns: ColumnDef<InventoryOrderLine>[] = [
     columnHelper.column({
@@ -407,7 +427,7 @@ export const InventoryOrderLinesGrid = <T extends { id: string; title?: string; 
             loading={loading}
             onSearch={onSearchItems}
             onItemPick={(itemId) => {
-              const price = existingPriceFor(itemId)
+              const price = existingPriceFor(itemId, lineAt(rowIndex)?.quantity)
               if (price != null) {
                 form.setValue(`order_lines.${rowIndex}.price`, price)
               }
