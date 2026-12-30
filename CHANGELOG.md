@@ -1,3 +1,10 @@
+## [13.208.1](https://github.com/Jaal-Yantra-Textiles/v2/compare/v13.208.0...v13.208.1) (2026-12-30)
+
+
+### Bug Fixes
+
+* **quotes:** the quote page takes off the deposit already paid, as accepting does ([#2984](https://github.com/Jaal-Yantra-Textiles/v2/issues/2984)) ([#3199](https://github.com/Jaal-Yantra-Textiles/v2/issues/3199)) ([636e0d6](https://github.com/Jaal-Yantra-Textiles/v2/commit/636e0d61e25bc75e9ab02ec9017d6358e95c0381))
+
 # [13.208.0](https://github.com/Jaal-Yantra-Textiles/v2/compare/v13.207.0...v13.208.0) (2026-12-30)
 
 
