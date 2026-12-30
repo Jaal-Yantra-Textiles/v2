@@ -2286,6 +2286,30 @@
       "updated_at"
     ]
   },
+  "InventoryMaterialAsk (modules/inventory_orders/models/material-ask.ts)": {
+    "file": "modules/inventory_orders/models/material-ask.ts",
+    "fields": [
+      "answer",
+      "answered_at",
+      "answered_by",
+      "closed_at",
+      "closed_by",
+      "created_at",
+      "deleted_at",
+      "design_id",
+      "fabric",
+      "id",
+      "inventory_item_id",
+      "needed_by",
+      "note",
+      "partner_id",
+      "quantity",
+      "raw_quantity",
+      "status",
+      "unit",
+      "updated_at"
+    ]
+  },
   "InventoryMaterialEarmark (modules/inventory_orders/models/material-earmark.ts)": {
     "file": "modules/inventory_orders/models/material-earmark.ts",
     "fields": [

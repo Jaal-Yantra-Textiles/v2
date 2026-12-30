@@ -59,8 +59,15 @@ export type JytMaterial = {
   }
 }
 
+/** A JYT fabric you cannot take now: none free, or no price yet. You can ask for it. */
+export type JytAskMaterial = Pick<JytMaterial, "id" | "title" | "thumbnail" | "photos" | "unit" | "color" | "composition" | "width"> & {
+  why: "no_stock" | "no_price"
+}
+
 export type JytMaterialsResponse = {
   materials: JytMaterial[]
+  /** Absent on older servers, which take no questions. */
+  ask?: JytAskMaterial[]
   count: number
   available: boolean
   reason: string | null

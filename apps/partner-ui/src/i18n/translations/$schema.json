@@ -22022,6 +22022,9 @@
                 },
                 "finish": {
                   "type": "string"
+                },
+                "payOnDesign": {
+                  "type": "string"
                 }
               },
               "required": [
@@ -22066,7 +22069,8 @@
                 "doneToPay",
                 "another",
                 "takeFromJyt",
-                "finish"
+                "finish",
+                "payOnDesign"
               ],
               "additionalProperties": false
             },
@@ -22177,6 +22181,92 @@
                 "cancelledLine"
               ],
               "additionalProperties": false
+            },
+            "askJyt": {
+              "type": "object",
+              "properties": {
+                "heading": {
+                  "type": "string"
+                },
+                "hint": {
+                  "type": "string"
+                },
+                "other": {
+                  "type": "string"
+                },
+                "ask": {
+                  "type": "string"
+                },
+                "why": {
+                  "type": "object",
+                  "properties": {
+                    "no_stock": {
+                      "type": "string"
+                    },
+                    "no_price": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["no_stock", "no_price"],
+                  "additionalProperties": false
+                },
+                "fabric": {
+                  "type": "string"
+                },
+                "fabricExample": {
+                  "type": "string"
+                },
+                "quantity": {
+                  "type": "string"
+                },
+                "neededBy": {
+                  "type": "string"
+                },
+                "note": {
+                  "type": "string"
+                },
+                "back": {
+                  "type": "string"
+                },
+                "send": {
+                  "type": "string"
+                },
+                "sent": {
+                  "type": "string"
+                },
+                "asked": {
+                  "type": "string"
+                },
+                "open": {
+                  "type": "string"
+                },
+                "answered": {
+                  "type": "string"
+                },
+                "close": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "heading",
+                "hint",
+                "other",
+                "ask",
+                "why",
+                "fabric",
+                "fabricExample",
+                "quantity",
+                "neededBy",
+                "note",
+                "back",
+                "send",
+                "sent",
+                "asked",
+                "open",
+                "answered",
+                "close"
+              ],
+              "additionalProperties": false
             }
           },
           "required": [
@@ -22227,7 +22317,8 @@
             "answer",
             "fabricBill",
             "takeFabric",
-            "sample"
+            "sample",
+            "askJyt"
           ],
           "additionalProperties": false
         },

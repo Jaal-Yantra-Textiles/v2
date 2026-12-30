@@ -166,6 +166,33 @@ export const SAMPLE_DECIDED_TEMPLATE = {
   ),
 }
 
+export const MATERIAL_ANSWERED_TEMPLATE_KEY = "partner-material-answered"
+
+/** To a producer, when JYT answers their question about fabric. */
+export const MATERIAL_ANSWERED_TEMPLATE = {
+  template_key: MATERIAL_ANSWERED_TEMPLATE_KEY,
+  name: "Partner — JYT answered about a fabric",
+  template_type: "partner",
+  from: UPDATES_FROM_EMAIL,
+  is_active: true,
+  locale: "en",
+  subject: "JYT answered about {{{fabric}}}",
+  variables: {
+    greet_name: "Producer's first name",
+    fabric: "The fabric asked about",
+    amount: "How much they asked for, with its unit",
+    answer: "What JYT answered",
+    open_url: "Portal page where they add the fabric (signed-in)",
+    current_year: "Year",
+  },
+  html_content: wrap(
+    h1("We have an answer about your fabric") +
+      p("Hello {{greet_name}}, you asked us for {{amount}} of <strong>{{fabric}}</strong>.") +
+      p("{{answer}}") +
+      button("{{open_url}}", "Open it")
+  ),
+}
+
 const day = (d: Date) =>
   d.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Kolkata" })
 
@@ -305,9 +332,12 @@ async function emailPartner(
       | typeof ESTIMATE_ANSWERED_TEMPLATE
       | typeof ESTIMATE_CANCELLED_TEMPLATE
       | typeof SAMPLE_DECIDED_TEMPLATE
+      | typeof MATERIAL_ANSWERED_TEMPLATE
     data: (greetName: string | null) => Record<string, any>
     trigger_type: string
+    /** What the email is about: a request, unless `resource_type` says otherwise. */
     inquiry_id: string
+    resource_type?: string
     key: string
   }
 ): Promise<string[]> {
@@ -343,7 +373,7 @@ async function emailPartner(
         // No receiver_id: the partner's bell lists every row addressed to them,
         // and this moment already has its own bell row.
         trigger_type: input.trigger_type,
-        resource_type: "design_inquiry",
+        resource_type: input.resource_type ?? "design_inquiry",
         resource_id: input.inquiry_id,
         idempotency_key: `${input.key}:${email}`,
         data: {
@@ -464,4 +494,27 @@ export const emailMakerSampleDecided = (
     trigger_type: "sample_decided",
     inquiry_id: f.inquiry_id,
     key: `sample-decided:${f.decision_id}:${f.inquiry_id}`,
+  })
+
+/** Tell a producer what JYT answered about a fabric. Once per answer. */
+export const emailPartnerMaterialAnswer = (
+  container: any,
+  partnerId: string,
+  f: { ask_id: string; answered_at: Date; fabric: string; amount: string; answer: string; path: string }
+): Promise<string[]> =>
+  emailPartner(container, {
+    partner_id: partnerId,
+    template: MATERIAL_ANSWERED_TEMPLATE,
+    data: (name) => ({
+      greet_name: oneLine(name) || "there",
+      fabric: oneLine(f.fabric),
+      amount: f.amount,
+      answer: f.answer,
+      open_url: `${portal()}${f.path}`,
+      current_year: String(new Date().getFullYear()),
+    }),
+    trigger_type: "material_ask_answered",
+    inquiry_id: f.ask_id,
+    resource_type: "material_ask",
+    key: `material-ask-answered:${f.ask_id}:${f.answered_at.getTime()}`,
   })

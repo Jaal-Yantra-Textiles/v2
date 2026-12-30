@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next"
 
 import {
   AttachJytMaterialPayload,
+  JytAskMaterial,
   JytMaterial,
   JytMaterialLine,
   JytMaterialsResponse,
@@ -15,17 +16,33 @@ import {
 import { neededFor, takeNow } from "../../lib/material-need"
 import { money } from "../../lib/payment-submission-money"
 
-const UNIT: Record<string, string> = { Meter: "m", Yard: "yd", Kilogram: "kg", Gram: "g", Piece: "pc", Roll: "roll" }
+const UNIT: Record<string, string> = {
+  Meter: "m",
+  Yard: "yd",
+  Kilogram: "kg",
+  Gram: "g",
+  Piece: "pc",
+  Roll: "roll",
+}
 export const shortUnit = (unit: string | null | undefined) => (unit && UNIT[unit]) || "unit"
 const amount = (n: number) => String(Math.round(n * 1000) / 1000)
 const percent = (bps: number) => `${(bps / 100).toLocaleString("en-IN")}%`
 
 /** Photo, name, price and what is left: how a JYT fabric looks everywhere it can be taken. */
-export const JytMaterialFace = ({ m, wide, children }: { m: JytMaterial; wide?: boolean; children?: ReactNode }) => {
+export const JytMaterialFace = ({
+  m,
+  wide,
+  children,
+}: {
+  m: JytMaterial | JytAskMaterial
+  wide?: boolean
+  children?: ReactNode
+}) => {
   const { t } = useTranslation()
   const unit = shortUnit(m.unit)
-  const minimum = m.jyt.minimum_quantity ?? null
-  const wholeOnly = minimum !== null && minimum >= m.jyt.available_quantity
+  const offer = "jyt" in m ? m : null
+  const minimum = offer?.jyt.minimum_quantity ?? null
+  const wholeOnly = !!offer && minimum !== null && minimum >= offer.jyt.available_quantity
   const details = [m.color, m.composition, m.width ? `${m.width}"` : null].filter(Boolean).join(" · ")
   return (
     <div
@@ -33,7 +50,11 @@ export const JytMaterialFace = ({ m, wide, children }: { m: JytMaterial; wide?: 
         "sm:flex-row": wide,
       })}
     >
-      <div className={clx("bg-ui-bg-subtle aspect-[4/3] w-full shrink-0", { "sm:w-56": wide })}>
+      <div
+        className={clx("bg-ui-bg-subtle aspect-[4/3] w-full shrink-0", {
+          "sm:w-56": wide,
+        })}
+      >
         {m.photos.length ? (
           <img src={m.photos[0]} alt={m.title} loading="lazy" className="h-full w-full object-cover" />
         ) : (
@@ -54,25 +75,42 @@ export const JytMaterialFace = ({ m, wide, children }: { m: JytMaterial; wide?: 
             </Text>
           ) : null}
         </div>
-        <Text size="small" weight="plus">
-          {money(m.unit_price, "inr")}
-          <span className="text-ui-fg-subtle font-normal"> / {unit} {t("partner.designs.takeFabric.plusFee")}</span>
-        </Text>
-        <div className="flex flex-wrap gap-1">
-          <Badge size="2xsmall">
-            {t("partner.designs.takeFabric.available", { amount: amount(m.jyt.available_quantity), unit })}
+        {offer ? (
+          <>
+            <Text size="small" weight="plus">
+              {money(offer.unit_price, "inr")}
+              <span className="text-ui-fg-subtle font-normal">
+                {" "}
+                / {unit} {t("partner.designs.takeFabric.plusFee")}
+              </span>
+            </Text>
+            <div className="flex flex-wrap gap-1">
+              <Badge size="2xsmall">
+                {t("partner.designs.takeFabric.available", {
+                  amount: amount(offer.jyt.available_quantity),
+                  unit,
+                })}
+              </Badge>
+              {minimum !== null ? (
+                <Badge size="2xsmall">
+                  {t(`partner.designs.takeFabric.${wholeOnly ? "wholeOnly" : "minimum"}`, {
+                    amount: amount(minimum),
+                    unit,
+                  })}
+                </Badge>
+              ) : null}
+              {offer.jyt.at_maker ? (
+                <Badge size="2xsmall" color="green">
+                  {t("partner.designs.takeFabric.atMaker")}
+                </Badge>
+              ) : null}
+            </div>
+          </>
+        ) : (
+          <Badge size="2xsmall" className="w-fit">
+            {t(`partner.designs.askJyt.why.${(m as JytAskMaterial).why}`)}
           </Badge>
-          {minimum !== null ? (
-            <Badge size="2xsmall">
-              {t(`partner.designs.takeFabric.${wholeOnly ? "wholeOnly" : "minimum"}`, { amount: amount(minimum), unit })}
-            </Badge>
-          ) : null}
-          {m.jyt.at_maker ? (
-            <Badge size="2xsmall" color="green">
-              {t("partner.designs.takeFabric.atMaker")}
-            </Badge>
-          ) : null}
-        </div>
+        )}
         {children}
       </div>
     </div>
@@ -108,7 +146,8 @@ export const TakeJytMaterialForm = ({
   onCancel: () => void
 }) => {
   const { t } = useTranslation()
-  const tt = (key: string, values?: Record<string, unknown>) => t(`partner.designs.takeFabric.${key}` as any, values as any) as unknown as string
+  const tt = (key: string, values?: Record<string, unknown>) =>
+    t(`partner.designs.takeFabric.${key}` as any, values as any) as unknown as string
   const id = useId()
   const unit = shortUnit(m.unit)
   const [designId, setDesignId] = useState(fixedDesignId ?? "")
@@ -133,7 +172,10 @@ export const TakeJytMaterialForm = ({
   const problem = tooMuch
     ? tt("onlyLeft", { amount: amount(available), unit })
     : belowMinimum
-    ? tt(minimum! >= available ? "takeAll" : "smallest", { amount: amount(minimum!), unit })
+    ? tt(minimum! >= available ? "takeAll" : "smallest", {
+        amount: amount(minimum!),
+        unit,
+      })
     : null
 
   const attach = async () => {
@@ -142,7 +184,11 @@ export const TakeJytMaterialForm = ({
       inventory_item_id: m.id,
       quantity,
       ...(Number(perPiece) > 0 ? { per_piece_quantity: Number(perPiece) } : {}),
-      ...(m.jyt.earmark_id ? { earmark_id: m.jyt.earmark_id } : m.jyt.location_id ? { location_id: m.jyt.location_id } : {}),
+      ...(m.jyt.earmark_id
+        ? { earmark_id: m.jyt.earmark_id }
+        : m.jyt.location_id
+        ? { location_id: m.jyt.location_id }
+        : {}),
       // A trusted account whose attach does not fit on account pays now;
       // unsaid, the server would refuse it.
       ...(terms.on_account?.enabled && payment.terms === "prepaid" ? { terms: "prepaid" as const } : {}),
@@ -202,7 +248,12 @@ export const TakeJytMaterialForm = ({
       </div>
       {needed > 0 ? (
         <Text size="small" className="text-ui-fg-subtle">
-          {tt("sum", { per: amount(Number(perPiece)), pieces: amount(Number(pieces)), total: amount(needed), unit })}{" "}
+          {tt("sum", {
+            per: amount(Number(perPiece)),
+            pieces: amount(Number(pieces)),
+            total: amount(needed),
+            unit,
+          })}{" "}
           {tt("left", { amount: amount(available), unit })}
         </Text>
       ) : null}
@@ -213,7 +264,11 @@ export const TakeJytMaterialForm = ({
         </Text>
       ) : typed === null && suggested && suggested.why !== "needed" ? (
         <Text size="xsmall" className="text-ui-fg-subtle">
-          {tt(suggested.why === "minimum" ? "whyMinimum" : "whyShort", { amount: amount(suggested.amount), needed: amount(needed), unit })}
+          {tt(suggested.why === "minimum" ? "whyMinimum" : "whyShort", {
+            amount: amount(suggested.amount),
+            needed: amount(needed),
+            unit,
+          })}
         </Text>
       ) : null}
       {quantity > 0 && !problem ? (
@@ -237,11 +292,16 @@ export const TakeJytMaterialForm = ({
           <Text size="xsmall" className="text-ui-fg-subtle">
             {payment.terms === "on_account"
               ? payment.limit !== null
-                ? tt("owedOfLimit", { owed: money(payment.owed_after, "inr"), limit: money(payment.limit, "inr") })
+                ? tt("owedOfLimit", {
+                    owed: money(payment.owed_after, "inr"),
+                    limit: money(payment.limit, "inr"),
+                  })
                 : tt("owed", { owed: money(payment.owed_after, "inr") })
               : `${
                   payment.why === "over_limit"
-                    ? `${tt("overLimit", { room: money(payment.room ?? 0, "inr") })} `
+                    ? `${tt("overLimit", {
+                        room: money(payment.room ?? 0, "inr"),
+                      })} `
                     : payment.why === "limit_not_set"
                     ? `${tt("noLimitYet")} `
                     : ""

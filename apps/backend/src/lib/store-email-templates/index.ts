@@ -75,6 +75,8 @@ export const NOT_IN_STORE_SET: Readonly<Record<string, string>> = {
   "partner-enquiry-invite": "JYT partner portal",
   "partner-estimate-answered": "JYT makers and producers",
   "partner-estimate-cancelled": "JYT makers and producers",
+  "partner-material-answered": "JYT makers and producers",
+  "material-ask-to-jyt": "to JYT staff, written in code (not a template row)",
   "partner-estimate-request": "JYT makers and producers",
   "partner-monthly-bill": "JYT bills partners",
   "partner-plan-renewal-reminder": "JYT partner plans",

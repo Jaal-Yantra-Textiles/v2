@@ -5787,7 +5787,8 @@
         "doneToPay": "Set aside for your design",
         "another": "Take another fabric",
         "takeFromJyt": "Take from JYT",
-        "finish": "Done"
+        "finish": "Done",
+        "payOnDesign": "It is kept for you for a few days. Pay for it on the design's page."
       },
       "sample": {
         "badge": "Sample, then {{count}} pieces",
@@ -5815,6 +5816,28 @@
         "cancelReason": "Why (optional, the makers read this)",
         "cancelled": "Request cancelled. The makers have been told.",
         "cancelledLine": "Cancelled: {{count}} × {{work}}."
+      },
+      "askJyt": {
+        "heading": "Need another fabric?",
+        "hint": "Ask us and we will tell you if we can get it, and the price. Asking costs nothing and sets nothing aside.",
+        "other": "Ask for another fabric",
+        "ask": "Ask JYT",
+        "why": {
+          "no_stock": "None in stock now",
+          "no_price": "Price on request"
+        },
+        "fabric": "Which fabric",
+        "fabricExample": "e.g. indigo handloom cotton, light",
+        "quantity": "How much in total ({{unit}})",
+        "neededBy": "Needed by (optional)",
+        "note": "Anything to add (optional)",
+        "back": "Back",
+        "send": "Send",
+        "sent": "Sent to JYT. You will get a notification and an email when we answer.",
+        "asked": "{{amount}} {{unit}} of {{fabric}}",
+        "open": "Waiting for JYT",
+        "answered": "Answered",
+        "close": "Close"
       }
     },
     "terms": {

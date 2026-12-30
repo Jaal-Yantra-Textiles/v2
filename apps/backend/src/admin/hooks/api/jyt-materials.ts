@@ -223,3 +223,36 @@ export const useReleaseMaterialEarmark = () => {
     onSuccess: () => invalidate(),
   })
 }
+
+export type AdminMaterialAsk = {
+  id: string
+  partner_id: string
+  partner_name: string | null
+  design_id: string | null
+  design_name: string | null
+  fabric: string
+  quantity: number
+  unit: string
+  needed_by: string | null
+  note: string | null
+  status: "open" | "answered" | "closed"
+  answer: string | null
+  created_at: string
+}
+
+/** Fabric producers asked us for. */
+export const useMaterialAsks = (params: { status?: string; limit: number; offset: number }) => {
+  const { data, ...rest } = useQuery<{ asks: AdminMaterialAsk[]; count: number }, FetchError>({
+    queryKey: jytMaterialQueryKeys.list({ asks: true, ...params }),
+    queryFn: () => sdk.client.fetch(`/admin/purchase-bill-materials/asks`, { method: "GET", query: params }),
+  })
+  return { ...rest, asks: data?.asks ?? [], count: data?.count ?? 0 }
+}
+
+export const useUpdateMaterialAsk = (id: string) => {
+  const invalidate = useInvalidate()
+  return useMutation<{ ask: AdminMaterialAsk }, FetchError, { answer?: string; close?: boolean }>({
+    mutationFn: (body) => sdk.client.fetch(`/admin/purchase-bill-materials/asks/${id}`, { method: "POST", body }),
+    onSuccess: () => invalidate(),
+  })
+}

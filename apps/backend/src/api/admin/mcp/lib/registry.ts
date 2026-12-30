@@ -2562,6 +2562,41 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     nextSteps: ["record_jyt_material_quality_failure", "close_jyt_material_leftover", "settle_jyt_material_cut_fabric"],
   },
   {
+    name: "list_material_asks",
+    description:
+      "Producers asking JYT for fabric that is not on our shelf or has no price: who, which fabric, how much, by when, for which design, their note and our answer. status open = waiting for us. Read.",
+    method: "GET",
+    path: "/admin/purchase-bill-materials/asks",
+    queryParams: ["status", "partner_id", "limit", "offset"],
+    inputSchema: obj({
+      status: STR("open | answered | closed. Leave out for all."),
+      partner_id: STR("Only this producer."),
+      limit: NUM("Rows, max 200."),
+      offset: NUM("Skip."),
+    }),
+    nextSteps: ["answer_material_ask"],
+  },
+  {
+    name: "answer_material_ask",
+    description:
+      "Answer a producer's question about fabric, or close it. Sensitive: the answer is sent to the producer by notification and email, so show the admin the exact words first. It holds no fabric and sets no price: to let them take the fabric, add the stock and its unit cost first.",
+    method: "POST",
+    path: "/admin/purchase-bill-materials/asks/:askId",
+    pathParams: ["askId"],
+    bodyParams: ["answer", "close"],
+    write: true,
+    sensitive: true,
+    inputSchema: obj(
+      {
+        askId: STR("The question's id, mask_...."),
+        answer: STR("What the producer reads."),
+        close: { type: "boolean", description: "true = close it. With no answer, the producer is not told." },
+      },
+      ["askId"]
+    ),
+    nextSteps: ["list_material_asks"],
+  },
+  {
     name: "settle_jyt_material_cut_fabric",
     description:
       "Work was cancelled after some of a producer's JYT fabric was already cut (#2990, founder 2026-12-21): the producer pays for the CUT metres only, at the line's own unit cost + JYT fee + GST; the uncut rest goes back to JYT (held at the maker as JYT's, for nobody). Sensitive: requires confirm:true. ALWAYS call with preview:true first and show the admin: metres cut, metres released, old amount, new amount, credit. " +
