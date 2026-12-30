@@ -70,6 +70,7 @@ const buildScope = (cart: any, schedule: any) => {
       if (key === ContainerRegistrationKeys.LINK) return link
       if (key === Modules.PAYMENT) return paymentService
       if (key === "payment_schedule") return schedules
+      if (key === "partnerQuote") return undefined
       throw new Error(`unexpected resolve(${key})`)
     },
   }

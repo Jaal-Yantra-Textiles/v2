@@ -17,6 +17,7 @@ import { PARTNER_MODULE } from "../../src/modules/partner"
 import { PARTNER_CAPABILITY_MODULE } from "../../src/modules/partner_capability"
 import { PARTNER_QUOTE_MODULE } from "../../src/modules/partner-quote"
 import { depositEnv, giveWebsite, openShop } from "../helpers/buying-request-world"
+import { completeCartFromExternalPayment } from "../../src/api/store/payu/lib/complete-from-external"
 import { createAdminUser, getAuthHeaders } from "../helpers/create-admin-user"
 import { markSystemSessionPaidOutOfBand } from "../helpers/pick-payment-provider"
 import { mintBody, setupQuoteFixture, type QuoteFixture } from "../helpers/setup-quote-fixture"
@@ -863,14 +864,17 @@ setupSharedTestSuite(() => {
       const next = await again(b)
       await accept(next.token)
       expect(await sessionsOf(old)).toHaveLength(1)
-      // PayU answers, as its webhook does for a paid link.
-      await leaveOpen(old, { provider_id: "pp_system_default", data: JSON.stringify({ external_payment: { source: "payu_link" } }) })
-      const { type, order } = await ok(complete(old))
-      expect(type).toBe("order")
+      // The money arrives: this is what PayU's webhook for a paid link runs.
+      await leaveOpen(old, { provider_id: "pp_system_default" })
+      process.env.PAYU_LINK_COMPLETE_PROVIDER = "pp_system_default"
+      const { order_id } = await completeCartFromExternalPayment(container(), old, { source: "payu_link" }).finally(() => {
+        delete process.env.PAYU_LINK_COMPLETE_PROVIDER
+      })
+      expect(order_id).toBeTruthy()
       let told: any[] = []
       for (let i = 0; i < 40 && !told.length; i++) {
         await pause(250)
-        told = await (container().resolve(Modules.NOTIFICATION) as any).listNotifications({ idempotency_key: `replaced-quote-order:${order.id}` })
+        told = await (container().resolve(Modules.NOTIFICATION) as any).listNotifications({ idempotency_key: `replaced-quote-order:${order_id}` })
       }
       expect(told).toHaveLength(1)
       expect(told[0]).toMatchObject({ channel: "feed", data: { title: "An order was paid on a replaced quote" } })
