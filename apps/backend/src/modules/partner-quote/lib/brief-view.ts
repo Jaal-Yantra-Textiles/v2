@@ -320,7 +320,12 @@ export const buildBriefView = async (
   const brief = (data as any[])[0]
   if (!brief) return null
 
-  const options = [...(brief.options ?? [])].sort(byPosition)
+  // A hidden style is out of the buyer's answer entirely: its steps, prices and
+  // workshops, and the questions only it asks. Staff still see it, marked.
+  const options = [...(brief.options ?? [])]
+    .filter((o: any) => opts.audience === "admin" || !o.hidden)
+    .sort(byPosition)
+  const shownOptionIds = new Set<string>(options.map((o: any) => o.id))
   const choices = options.flatMap((o: any) => (o.steps ?? []).flatMap((s: any) => s.choices ?? []))
 
   const partnerIds = [...new Set<string>([brief.partner_id, ...choices.map((c: any) => c.partner_id)])]
@@ -411,6 +416,13 @@ export const buildBriefView = async (
   const briefCurrency = String(brief.currency_code ?? "").toLowerCase()
 
   const questions = [...(brief.questions ?? [])].sort(byPosition)
+  /** The styles that ask this question; null = every style. */
+  const scopeOf = (q: any): string[] | null => {
+    const ids = Array.isArray(q.option_ids) && q.option_ids.length ? (q.option_ids as string[]) : null
+    return ids && opts.audience === "buyer" ? ids.filter((id) => shownOptionIds.has(id)) : ids
+  }
+  // An empty scope would read as "every style" on her page, so the question goes.
+  const asked = questions.filter((q: any) => scopeOf(q)?.length !== 0)
   const quantity = quantityAnswer(questions)
   const deadlineRaw = questions.find((q: any) => q.key === "deadline")?.answer
   const deadlineAnswer = typeof deadlineRaw === "string" ? deadlineRaw : null
@@ -492,6 +504,7 @@ export const buildBriefView = async (
       title: o.title,
       description: o.description ?? null,
       buyer_selected: !!o.buyer_selected,
+      ...(opts.audience === "admin" ? { hidden: !!o.hidden } : {}),
       steps,
       estimate: estimateOption(counted, brief.currency_code, quantity),
       timeline: timelineOption(counted as any, brief.sample_days ?? null, deadlineAnswer, now),
@@ -550,7 +563,7 @@ export const buildBriefView = async (
     expires_at: brief.expires_at ?? null,
     estimate_disclaimer: ESTIMATE_DISCLAIMER,
     options: optionViews,
-    questions: questions.map((q: any) => ({
+    questions: asked.map((q: any) => ({
       id: q.id,
       key: q.key,
       label: q.label,
@@ -558,7 +571,7 @@ export const buildBriefView = async (
       kind: q.kind,
       options: Array.isArray(q.options) ? q.options : null,
       required: !!q.required,
-      option_ids: Array.isArray(q.option_ids) && q.option_ids.length ? q.option_ids : null,
+      option_ids: scopeOf(q),
       answer: q.answer ?? null,
     })),
     updates: [...(brief.updates ?? [])]

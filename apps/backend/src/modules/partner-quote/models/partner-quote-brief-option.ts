@@ -21,6 +21,9 @@ const PartnerQuoteBriefOption = model.define("partner_quote_brief_option", {
   story: model.text().nullable(),
   position: model.number().default(0),
 
+  /** Off the buyer's page entirely; staff still see it, and can show it again. */
+  hidden: model.boolean().default(false),
+
   /** Set by the buyer on the brief page. */
   buyer_selected: model.boolean().default(false),
 

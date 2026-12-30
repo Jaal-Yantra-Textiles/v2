@@ -126,6 +126,20 @@ export const usePartnerRates = (partnerId: string | null, enabled = true) =>
     enabled: !!partnerId && enabled,
   })
 
+/** One style of a brief: title, description, hidden or shown. */
+export const useUpdateBriefOption = (briefId: string) => {
+  const qc = useQueryClient()
+  return useMutation<
+    { brief: AdminBrief },
+    FetchError,
+    { optionId: string; title?: string; description?: string | null; hidden?: boolean }
+  >({
+    mutationFn: ({ optionId, ...body }) =>
+      sdk.client.fetch(`/admin/quote-briefs/${briefId}/options/${optionId}`, { method: "POST", body }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: briefQueryKeys.detail(briefId) }),
+  })
+}
+
 /** Attach / swap / clear the rate on one choice (null = "we'll confirm"). */
 export const useUpdateBriefChoice = (briefId: string) => {
   const qc = useQueryClient()

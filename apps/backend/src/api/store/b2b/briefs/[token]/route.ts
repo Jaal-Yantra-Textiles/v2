@@ -89,8 +89,17 @@ export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
   }
 
   const options = await service.listPartnerQuoteBriefOptions({ brief_id: brief.id })
-  const optionIds = new Set<string>(options.map((o: any) => o.id))
+  // Staff can take a style off a live brief; a page opened before that must not
+  // still pick it, or change its steps.
+  const shown = options.filter((o: any) => !o.hidden)
+  const optionIds = new Set<string>(shown.map((o: any) => o.id))
   if (body.selected_option_ids) {
+    if (body.selected_option_ids.some((id) => options.some((o: any) => o.id === id && o.hidden))) {
+      throw new MedusaError(
+        MedusaError.Types.INVALID_DATA,
+        "The style you had open is no longer offered. Reload the page to see the current one."
+      )
+    }
     const bad = body.selected_option_ids.filter((id) => !optionIds.has(id))
     if (bad.length) throw new MedusaError(MedusaError.Types.INVALID_DATA, `Unknown option(s): ${bad.join(", ")}`)
   }
@@ -140,7 +149,7 @@ export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
     for (const [stepId, included] of Object.entries(body.step_included)) {
       wanted.set(extraKey(stepById.get(stepId)), !!included)
     }
-    const siblings = await service.listPartnerQuoteBriefSteps({ option_id: [...optionIds], optional: true })
+    const siblings = await service.listPartnerQuoteBriefSteps({ option_id: options.map((o: any) => o.id), optional: true })
     for (const s of siblings) {
       if (sent.has(s.id)) continue
       const included = wanted.get(extraKey(s))
@@ -152,7 +161,7 @@ export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
   }
 
   if (body.submit) {
-    const selected = body.selected_option_ids ?? options.filter((o: any) => o.buyer_selected).map((o: any) => o.id)
+    const selected = body.selected_option_ids ?? shown.filter((o: any) => o.buyer_selected).map((o: any) => o.id)
     // A question for another style is hidden from her, so it can't block her.
     const missing = missingRequired(questions, selected)
     if (missing.length) {
@@ -168,7 +177,7 @@ export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
   if (body.selected_option_ids) {
     const chosen = new Set(body.selected_option_ids)
     await service.updatePartnerQuoteBriefOptions(
-      options.map((o: any) => ({ id: o.id, buyer_selected: chosen.has(o.id) }))
+      shown.map((o: any) => ({ id: o.id, buyer_selected: chosen.has(o.id) }))
     )
   }
   if (body.submit) {

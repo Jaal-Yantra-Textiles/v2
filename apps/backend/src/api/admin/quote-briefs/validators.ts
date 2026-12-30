@@ -101,6 +101,19 @@ export const AdminUpdateQuoteBriefChoiceReq = z
   })
 export type AdminUpdateQuoteBriefChoiceReqType = z.infer<typeof AdminUpdateQuoteBriefChoiceReq>
 
+/** Change one style (option) of an existing brief. Omitted fields are left as they are. */
+export const AdminUpdateQuoteBriefOptionReq = z
+  .object({
+    title: z.string().trim().min(1).max(200).optional(),
+    description: z.string().trim().max(2000).nullable().optional(),
+    /** true = off the buyer's page entirely; false = shown again. */
+    hidden: z.boolean().optional(),
+  })
+  .refine((b) => Object.values(b).some((v) => v !== undefined), {
+    message: "Send at least one of title, description, hidden",
+  })
+export type AdminUpdateQuoteBriefOptionReqType = z.infer<typeof AdminUpdateQuoteBriefOptionReq>
+
 /** Add a step to one option of an existing brief. Same link, same answers. */
 export const AdminAddQuoteBriefStepReq = StepSchema.extend({
   /** 0-based slot among the option's steps; omit = last. */

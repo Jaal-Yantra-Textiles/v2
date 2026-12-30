@@ -1,4 +1,4 @@
-import { ArrowPath, ChatBubbleLeftRight, CurrencyDollar, Link as LinkIcon, PencilSquare, Plus } from "@medusajs/icons"
+import { ArrowPath, ChatBubbleLeftRight, CurrencyDollar, Eye, EyeSlash, Link as LinkIcon, PencilSquare, Plus } from "@medusajs/icons"
 import {
   Badge,
   Container,
@@ -7,7 +7,9 @@ import {
   StatusBadge,
   Text,
   createDataTableColumnHelper,
+  toast,
   useDataTable,
+  usePrompt,
 } from "@medusajs/ui"
 import { useMemo, useState } from "react"
 import { UIMatch, useParams } from "react-router-dom"
@@ -15,7 +17,7 @@ import { UIMatch, useParams } from "react-router-dom"
 import { ActionMenu } from "../../../../components/common/action-menu"
 import { TwoColumnPage } from "../../../../components/pages/two-column-pages"
 import { TwoColumnPageSkeleton } from "../../../../components/table/skeleton"
-import { AdminBrief, useQuoteBrief } from "../../../../hooks/api/quote-briefs"
+import { AdminBrief, useQuoteBrief, useUpdateBriefOption } from "../../../../hooks/api/quote-briefs"
 import { BRIEF_STATUS } from "../page"
 import {
   AddWorkshopDrawer,
@@ -25,6 +27,8 @@ import {
   IssueLinkDrawer,
   PostUpdateDrawer,
   StatusDrawer,
+  StyleDrawer,
+  StyleTarget,
 } from "./brief-drawers"
 
 /**
@@ -64,6 +68,7 @@ const BriefPage = () => {
   const [drawer, setDrawer] = useState<null | "link" | "status" | "update">(null)
   const [rateTarget, setRateTarget] = useState<ChoiceTarget | null>(null)
   const [addTarget, setAddTarget] = useState<AddWorkshopTarget | null>(null)
+  const [styleTarget, setStyleTarget] = useState<StyleTarget | null>(null)
   const [link, setLink] = useState<string | null>(null)
 
   if (isLoading) return <TwoColumnPageSkeleton mainSections={3} sidebarSections={2} />
@@ -126,7 +131,16 @@ const BriefPage = () => {
 
           {/* ---- one card per style: a DataTable of step × workshop ---- */}
           {b.options.map((o: any) => (
-            <OptionTable key={o.id} option={o} ratesLocked={ratesLocked} onEditRate={setRateTarget} onAddWorkshop={setAddTarget} />
+            <OptionTable
+              key={o.id}
+              briefId={b.id}
+              option={o}
+              lastShown={b.options.filter((x: any) => !x.hidden).length === 1}
+              ratesLocked={ratesLocked}
+              onEditRate={setRateTarget}
+              onAddWorkshop={setAddTarget}
+              onEditStyle={setStyleTarget}
+            />
           ))}
 
           {/* ---- her answers ---- */}
@@ -192,6 +206,7 @@ const BriefPage = () => {
 
       <ChoiceRateDrawer briefId={b.id} target={rateTarget} onClose={() => setRateTarget(null)} />
       <AddWorkshopDrawer briefId={b.id} target={addTarget} onClose={() => setAddTarget(null)} />
+      <StyleDrawer briefId={b.id} target={styleTarget} onClose={() => setStyleTarget(null)} />
       <IssueLinkDrawer brief={b} open={drawer === "link"} onClose={() => setDrawer(null)} onIssued={setLink} />
       <StatusDrawer brief={b} open={drawer === "status"} onClose={() => setDrawer(null)} />
       <PostUpdateDrawer briefId={b.id} open={drawer === "update"} onClose={() => setDrawer(null)} />
@@ -208,16 +223,94 @@ type WorkshopRow = {
 
 const rowHelper = createDataTableColumnHelper<WorkshopRow>()
 
-const OptionTable = ({
+/** Edit a style's words, or take it off the buyer's page and put it back. */
+const StyleMenu = ({
+  briefId,
   option: o,
+  lastShown,
+  locked,
+  onEdit,
+}: {
+  briefId: string
+  option: any
+  lastShown: boolean
+  locked: boolean
+  onEdit: (t: StyleTarget) => void
+}) => {
+  const update = useUpdateBriefOption(briefId)
+  const prompt = usePrompt()
+  const lockedTooltip = "This brief is quoted or closed; its styles no longer change."
+
+  const setHidden = async (hidden: boolean) => {
+    if (hidden) {
+      const ok = await prompt({
+        title: `Hide "${o.title}"?`,
+        description: "The buyer no longer sees this style on their page. Nothing is deleted and you can show it again.",
+        confirmText: "Hide",
+        variant: "confirmation",
+      })
+      if (!ok) return
+    }
+    update.mutate(
+      { optionId: o.id, hidden },
+      {
+        onSuccess: () => toast.success(hidden ? "Hidden from the buyer" : "The buyer sees this style again"),
+        onError: (e) => toast.error(e.message),
+      }
+    )
+  }
+
+  return (
+    <ActionMenu
+      groups={[
+        {
+          actions: [
+            {
+              icon: <PencilSquare />,
+              label: "Edit style",
+              disabled: locked,
+              disabledTooltip: lockedTooltip,
+              onClick: () => onEdit({ id: o.id, title: o.title, description: o.description }),
+            },
+            o.hidden
+              ? {
+                  icon: <Eye />,
+                  label: "Show to the buyer",
+                  disabled: locked || update.isPending,
+                  disabledTooltip: lockedTooltip,
+                  onClick: () => setHidden(false),
+                }
+              : {
+                  icon: <EyeSlash />,
+                  label: "Hide from the buyer",
+                  disabled: locked || lastShown || update.isPending,
+                  disabledTooltip: locked ? lockedTooltip : "This is the only style the buyer sees.",
+                  onClick: () => setHidden(true),
+                },
+          ],
+        },
+      ]}
+    />
+  )
+}
+
+const OptionTable = ({
+  briefId,
+  option: o,
+  lastShown,
   ratesLocked,
   onEditRate,
   onAddWorkshop,
+  onEditStyle,
 }: {
+  briefId: string
   option: any
+  /** The only style the buyer still sees: it cannot be hidden. */
+  lastShown: boolean
   ratesLocked: boolean
   onEditRate: (t: ChoiceTarget) => void
   onAddWorkshop: (t: AddWorkshopTarget) => void
+  onEditStyle: (t: StyleTarget) => void
 }) => {
   const rows = useMemo<WorkshopRow[]>(
     () =>
@@ -342,6 +435,11 @@ const OptionTable = ({
                   Buyer's pick
                 </Badge>
               )}
+              {o.hidden && (
+                <Badge size="2xsmall" color="orange">
+                  Hidden from the buyer
+                </Badge>
+              )}
             </div>
             <Text size="small" className="text-ui-fg-subtle">
               {o.estimate?.per_piece_high > 0
@@ -351,6 +449,7 @@ const OptionTable = ({
                 : "No estimate yet"}
             </Text>
           </div>
+          <StyleMenu briefId={briefId} option={o} lastShown={lastShown} locked={ratesLocked} onEdit={onEditStyle} />
         </DataTable.Toolbar>
         <DataTable.Table emptyState={{ empty: { heading: "No steps" } }} />
       </DataTable>

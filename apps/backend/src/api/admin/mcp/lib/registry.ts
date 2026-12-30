@@ -10678,6 +10678,29 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     nextSteps: ["get_quote_brief"],
   },
   {
+    name: "update_quote_brief_option",
+    description:
+      "Change ONE style (option) of an existing brief: its title, its description, or whether the buyer sees it (hidden:true = off their page entirely, with its steps, prices and the questions only it asks; hidden:false = back again, nothing is deleted). Same link; every answer stays; sends nothing. Hiding is REFUSED for the last style shown, and for the one the buyer picked unless exactly one other is left, which then becomes the pick. Refused once the brief is quoted/closed. Style ids (qbopt_...) from get_quote_brief. Sensitive: requires confirm:true.",
+    method: "POST",
+    path: "/admin/quote-briefs/:id/options/:optionId",
+    pathParams: ["id", "optionId"],
+    write: true,
+    sensitive: true,
+    bodyParams: ["title", "description", "hidden"],
+    inputSchema: obj(
+      {
+        id: STR("Brief id."),
+        optionId: STR("Style id (qbopt_...) from get_quote_brief."),
+        title: STR("New style title."),
+        description: STR("The text under the title; null clears."),
+        hidden: BOOL("true = take the style off the buyer's page; false = show it again."),
+      },
+      ["id", "optionId"]
+    ),
+    sideEffects: "The buyer sees the change on their next view. Sends nothing.",
+    nextSteps: ["get_quote_brief"],
+  },
+  {
     name: "update_quote_brief_step",
     description:
       "Change ONE step of an existing brief, or hide it (hidden:true = off her page, out of the estimate; reversible): its label, the note the buyer reads, its days, qty_per_piece, or the fibre inside its price (fibre_material_id = a raw material priced per kg, e.g. pashmina yarn; fibre_grams = grams per piece) for the 'what's in the price' breakdown. Omitted fields stay; null clears. Same link; her answers and picks stay; sends nothing. Refused once the brief is quoted/closed. Step ids from get_quote_brief. Sensitive: requires confirm:true.",
