@@ -4103,6 +4103,7 @@
       "created_at",
       "deleted_at",
       "description",
+      "hidden",
       "id",
       "position",
       "steps",

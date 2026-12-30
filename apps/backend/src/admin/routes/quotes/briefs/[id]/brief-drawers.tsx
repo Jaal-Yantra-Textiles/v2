@@ -10,6 +10,7 @@ import {
   usePartnerRates,
   usePostBriefUpdate,
   useUpdateBriefChoice,
+  useUpdateBriefOption,
   useUpdateQuoteBrief,
 } from "../../../../hooks/api/quote-briefs"
 import { BRIEF_STATUS } from "../page"
@@ -456,6 +457,74 @@ export const StatusDrawer = ({ brief, open, onClose }: { brief: AdminBrief; open
                 {
                   onSuccess: () => {
                     toast.success("Status updated")
+                    onClose()
+                  },
+                  onError: (e) => toast.error(e.message),
+                }
+              )
+            }
+          >
+            Save
+          </Button>
+        </Drawer.Footer>
+      </Drawer.Content>
+    </Drawer>
+  )
+}
+
+export type StyleTarget = { id: string; title: string; description: string | null }
+
+/** A style's title and the text under it. */
+export const StyleDrawer = ({ briefId, target, onClose }: { briefId: string; target: StyleTarget | null; onClose: () => void }) => {
+  const update = useUpdateBriefOption(briefId)
+  const [title, setTitle] = useState("")
+  const [description, setDescription] = useState("")
+  useEffect(() => {
+    if (!target) return
+    setTitle(target.title)
+    setDescription(target.description ?? "")
+  }, [target])
+
+  return (
+    <Drawer open={!!target} onOpenChange={(o) => !o && onClose()}>
+      <Drawer.Content>
+        <Drawer.Header>
+          <Drawer.Title>Edit style</Drawer.Title>
+        </Drawer.Header>
+        <Drawer.Body className="flex flex-col gap-y-4">
+          <div className="flex flex-col gap-y-2">
+            <Label size="small" weight="plus" htmlFor="style-title">
+              Title
+            </Label>
+            <Input id="style-title" size="small" value={title} onChange={(e) => setTitle(e.target.value)} />
+          </div>
+          <div className="flex flex-col gap-y-2">
+            <Label size="small" weight="plus" htmlFor="style-description">
+              Description
+            </Label>
+            <Textarea id="style-description" rows={5} value={description} onChange={(e) => setDescription(e.target.value)} />
+          </div>
+          <Text size="small" className="text-ui-fg-subtle">
+            The buyer sees this on their next visit. Nothing is sent.
+          </Text>
+        </Drawer.Body>
+        <Drawer.Footer>
+          <Drawer.Close asChild>
+            <Button variant="secondary" size="small">
+              Cancel
+            </Button>
+          </Drawer.Close>
+          <Button
+            size="small"
+            isLoading={update.isPending}
+            disabled={!title.trim()}
+            onClick={() =>
+              target &&
+              update.mutate(
+                { optionId: target.id, title: title.trim(), description: description.trim() || null },
+                {
+                  onSuccess: () => {
+                    toast.success("Style saved")
                     onClose()
                   },
                   onError: (e) => toast.error(e.message),
