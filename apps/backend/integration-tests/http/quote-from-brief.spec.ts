@@ -497,15 +497,18 @@ setupSharedTestSuite(() => {
     it("🔴 a draft that could not be removed is still sent only once", async () => {
       const b = await ready()
       const stuck = jest.spyOn(quotes(), "deleteQuoteWithLines").mockRejectedValue(new Error("no"))
+      const log = jest.spyOn(container().resolve(ContainerRegistrationKeys.LOGGER) as any, "error")
       let first: any
       try {
         first = await post(`${b.url}/mint`, {})
         expect(first.status).toBe(201)
+        expect(log.mock.calls.map(([m]) => String(m))).toContain(`[quote] draft ${b.draft_id} was sent but could not be removed: no`)
         for (const res of [await post(`${b.url}/mint`, {}), await patch(b.url, { partner_note: "x" }), await get(b.url)]) {
           expect([res.status, res.data.message]).toEqual([400, "This draft was already sent as a quote."])
         }
       } finally {
         stuck.mockRestore()
+        log.mockRestore()
       }
       expect((await quotes().listPartnerQuotes({ brief_id: b.id, status: "active" })).map((q: any) => q.id)).toEqual([first.data.quote.id])
       // The next quote starts from a fresh draft.
@@ -780,6 +783,19 @@ setupSharedTestSuite(() => {
       expect(await sessionsOf(old)).toEqual([])
       expect((await ok(get(`/store/carts/${old}/quote-terms`, store))).quote_terms.replaced).toBe(true)
       await says(await startPaying(old), REPLACED)
+      // PayU's own two ways to start a payment. Neither reaches PayU here: the check comes first.
+      const env = { PAYU_CLIENT_ID: "x", PAYU_CLIENT_SECRET: "x", PAYU_MERCHANT_ID: "x" }
+      const had = { ...process.env }
+      Object.assign(process.env, env)
+      try {
+        await says(await post("/store/payu/payment-link", { cart_id: old }, store), REPLACED)
+        await says(await post("/store/payu/intent", { cart_id: old }, store), REPLACED)
+      } finally {
+        for (const k of Object.keys(env)) {
+          if (had[k] === undefined) delete process.env[k]
+          else process.env[k] = had[k]
+        }
+      }
       // A session that slipped in: the cash provider would say yes to it without any money.
       const { data } = await query().graph({ entity: "cart", fields: ["payment_collection.*"], filters: { id: old } })
       const { id: collection, amount, currency_code } = data[0].payment_collection
