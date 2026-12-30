@@ -236,10 +236,9 @@ export const adjustQuote = async (
     }
     // The landed total is the number the buyer reads; it must move with its
     // parts rather than being recomputed by whoever renders next.
-    const subtotal = Number(quote.quoted_subtotal ?? 0)
-    const tax = Number(quote.quoted_tax_total ?? 0)
-    update.quoted_landed_total =
-      subtotal + Number(freightChange.to ?? 0) + tax
+    // 🔑 Goods plus freight, without the tax, as the mint writes it (see
+    // `QuoteMoney.landed_total`): every reader adds the tax itself.
+    update.quoted_landed_total = Number(quote.quoted_subtotal ?? 0) + Number(freightChange.to ?? 0)
   }
 
   if (changes.some((c) => c.field === "partner_note")) {
