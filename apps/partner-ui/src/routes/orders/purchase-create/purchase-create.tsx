@@ -26,19 +26,26 @@ import { JytMaterialsSection } from "./jyt-materials-section"
  * at the listed price and stays editable, because the purchase carries the
  * price agreed with the supplier. Nothing reaches the supplier until you pay.
  */
-export const PurchaseCreate = () => (
-  <RouteFocusModal>
-    <RouteFocusModal.Header>
-      <RouteFocusModal.Title asChild>
-        <Heading>Buy handwoven material</Heading>
-      </RouteFocusModal.Title>
-      <RouteFocusModal.Description className="sr-only">
-        Order materials from another partner
-      </RouteFocusModal.Description>
-    </RouteFocusModal.Header>
-    <PurchaseForm />
-  </RouteFocusModal>
-)
+export const PurchaseCreate = () => {
+  // Opened from a design (?design=<id>): closing goes back to that design, not
+  // to the purchases list the partner never opened.
+  const [searchParams] = useSearchParams()
+  const designId = searchParams.get("design")
+
+  return (
+    <RouteFocusModal prev={designId ? `/designs/${encodeURIComponent(designId)}` : ".."}>
+      <RouteFocusModal.Header>
+        <RouteFocusModal.Title asChild>
+          <Heading>Buy handwoven material</Heading>
+        </RouteFocusModal.Title>
+        <RouteFocusModal.Description className="sr-only">
+          Order materials from another partner
+        </RouteFocusModal.Description>
+      </RouteFocusModal.Header>
+      <PurchaseForm />
+    </RouteFocusModal>
+  )
+}
 
 type Line = { quantity: number; price: number }
 
@@ -180,9 +187,16 @@ const PurchaseForm = () => {
               </Button>
             </div>
           ) : !has_warehouse ? (
-            <div className="max-w-[560px]">
-              <DeliveryAddressForm />
-            </div>
+            <>
+              {/* JYT's fabric goes to the maker, so it needs no address of your own. */}
+              <JytMaterialsSection />
+              <div className="flex max-w-[560px] flex-col gap-y-3">
+                <Text size="small" className="text-ui-fg-subtle">
+                  To buy from other partners, add your delivery address first.
+                </Text>
+                <DeliveryAddressForm />
+              </div>
+            </>
           ) : (
             <>
               <div className="flex flex-col gap-3 md:flex-row md:items-center">

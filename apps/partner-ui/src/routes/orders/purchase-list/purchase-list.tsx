@@ -9,7 +9,6 @@ import {
   usePartnerPurchases,
   usePurchaseSuppliers,
 } from "../../../hooks/api/partner-purchases"
-import { DeliveryAddressForm } from "../common/delivery-address-form"
 import { formatMoney, purchaseStatusBadge } from "../common/purchase-format"
 
 /**
@@ -62,8 +61,16 @@ export const PurchaseList = () => {
             </Button>
           </div>
         ) : !eligibilityPending && !has_warehouse ? (
-          <div className="max-w-[560px] px-6 py-4">
-            <DeliveryAddressForm />
+          // The form itself lives in the "create" pop-up. Showing it here too put
+          // the same form behind the pop-up, so closing it looked like nothing happened.
+          <div className="px-6 py-4">
+            <Text size="small" weight="plus">Add your delivery address</Text>
+            <Text size="small" className="text-ui-fg-subtle">
+              Other partners need to know where to send what you buy. Fabric from JYT for a design does not need it.
+            </Text>
+            <Button size="small" variant="secondary" className="mt-3" asChild>
+              <Link to="create">Add address or take JYT fabric</Link>
+            </Button>
           </div>
         ) : null}
 
