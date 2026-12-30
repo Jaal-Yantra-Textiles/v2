@@ -181,6 +181,8 @@ export const PATCH = async (req: MedusaRequest, res: MedusaResponse) => {
     "ddp_fee_total",
     "duty_basis",
     "quoted_shipping_option_id",
+    "delivery_included",
+    "courier_cost_estimate",
   ] as const
 
   const patch: Record<string, unknown> = {}

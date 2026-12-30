@@ -134,6 +134,13 @@ const PartnerQuote = model.define("partner_quote", {
    */
   quoted_freight_basis: model.text().nullable(),
   quoted_landed_total: model.bigNumber().nullable(),
+  /**
+   * Staff put delivery inside the price: freight is 0 on purpose. A 0 without
+   * this flag means nothing was quoted (`lib/quote-delivery.ts`).
+   */
+  delivery_included: model.boolean().default(false),
+  /** What staff expect the courier to cost us. 🔴 Staff only: never in a buyer's or a partner's response. */
+  courier_cost_estimate: model.bigNumber().nullable(),
   // Total consignment weight the frozen freight was quoted against. Which
   // LEVEL each line's weight came from is on the line, because a basket can
   // mix a variant-weighted item with a product-weighted one.

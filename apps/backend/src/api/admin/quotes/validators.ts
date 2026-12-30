@@ -5,6 +5,22 @@ import {
   PartnerMintQuoteShape,
   QuoteReadinessShape,
 } from "../../partners/quotes/validators"
+import { deliveryProblem } from "../../../modules/partner-quote/lib/quote-delivery"
+
+/**
+ * Staff only, so they are here and not on the partner's shape. A plain
+ * `freight_override_amount: 0` stays refused: free delivery is said in words.
+ */
+const DeliveryFields = {
+  delivery_included: z.boolean().optional(),
+  /** What we expect the courier to cost us, in the quote currency. Staff only. */
+  courier_cost_estimate: z.number().positive().nullish(),
+}
+
+const deliveryRefinement = (body: any, ctx: z.RefinementCtx) => {
+  const message = deliveryProblem(body)
+  if (message) ctx.addIssue({ code: "custom", message, path: ["delivery_included"] })
+}
 
 /**
  * The admin mint body (#1389 S5).
@@ -26,7 +42,10 @@ export const AdminMintQuoteReq = PartnerMintQuoteShape.extend({
   partner_id: z.string().min(1),
   /** A buyer's request from this partner's shop (#2984) that this quote answers. */
   enquiry_id: z.string().min(1).optional(),
-}).superRefine(dutyUndertakingRefinement)
+  ...DeliveryFields,
+})
+  .superRefine(dutyUndertakingRefinement)
+  .superRefine(deliveryRefinement)
 
 export type AdminMintQuoteReqType = z.infer<typeof AdminMintQuoteReq>
 
@@ -37,7 +56,10 @@ export type AdminMintQuoteReqType = z.infer<typeof AdminMintQuoteReq>
  */
 export const AdminQuoteReadinessReq = QuoteReadinessShape.extend({
   partner_id: z.string().min(1),
-}).superRefine(dutyUndertakingRefinement)
+  delivery_included: DeliveryFields.delivery_included,
+})
+  .superRefine(dutyUndertakingRefinement)
+  .superRefine(deliveryRefinement)
 
 export type AdminQuoteReadinessReqType = z.infer<typeof AdminQuoteReadinessReq>
 
@@ -75,6 +97,7 @@ export const AdminCreateQuoteDraftReq = z.object({
   buyer_tax_id_type: z.string().nullish(),
   partner_note: z.string().nullish(),
   ttl_days: z.number().int().positive().nullish(),
+  ...DeliveryFields,
   /**
    * 🔑 `nullish`, and read with `??` at the far end — never `||`. A 0% deposit
    * is a real commercial term, and `||` would send it as "unset", which the

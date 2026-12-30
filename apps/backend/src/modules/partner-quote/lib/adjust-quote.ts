@@ -177,6 +177,13 @@ export const adjustQuote = async (
     )
   }
 
+  if (quote.delivery_included && adjustment.freight_amount != null) {
+    throw new MedusaError(
+      MedusaError.Types.NOT_ALLOWED,
+      "Delivery is included in this quote's price. Send a new quote to charge for it."
+    )
+  }
+
   const changes = diffAdjustment(quote, adjustment)
   if (!changes.length) {
     // Idempotent, and honest: saving a form nobody edited must not stamp an

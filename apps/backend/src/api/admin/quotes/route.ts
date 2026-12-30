@@ -228,6 +228,8 @@ export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
       // still computed, because they are what make the number checkable.
       freight_override_amount: body.freight_override_amount ?? null,
       freight_basis: body.freight_basis ?? null,
+      delivery_included: body.delivery_included ?? false,
+      courier_cost_estimate: body.courier_cost_estimate ?? null,
       ttl_days: body.ttl_days,
       // The agreed deposit share (#1439 S11). `?? null` and never `?? 30`:
       // the fallback chain lives in one place (`resolveDepositPct`), and a

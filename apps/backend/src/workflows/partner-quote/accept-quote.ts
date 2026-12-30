@@ -654,6 +654,7 @@ const assertCartMatchesQuoteStep = createStep(
         // The frozen freight stands in, so the view cannot re-rate the lane and
         // disagree with the option the cart is actually charged.
         freight_override_amount: Number(quote.quoted_freight ?? 0) || null,
+        delivery_included: quote.delivery_included ?? false,
         now: input.now ? new Date(input.now) : new Date(),
       })
       expectedSubtotal = Number(view?.live?.subtotal ?? view?.quoted?.subtotal ?? 0)

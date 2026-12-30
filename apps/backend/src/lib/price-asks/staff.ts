@@ -301,6 +301,8 @@ async function reviseQuoteOnce(
       ddp_fee_total: quote.quoted_ddp_fee_total == null ? null : Number(quote.quoted_ddp_fee_total),
       // The freight the buyer has already seen. Only the price moves.
       freight_override_amount: Number(quote.quoted_freight) > 0 ? Number(quote.quoted_freight) : null,
+      delivery_included: quote.delivery_included ?? false,
+      courier_cost_estimate: quote.courier_cost_estimate == null ? null : Number(quote.courier_cost_estimate),
       freight_basis: Number(quote.quoted_freight) > 0 ? quote.quoted_freight_basis ?? "Same as on the earlier quote" : null,
       ttl_days: input.ttl_days ?? undefined,
       deposit_pct: quote.deposit_pct,

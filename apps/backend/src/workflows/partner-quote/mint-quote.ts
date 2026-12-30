@@ -121,6 +121,10 @@ export type MintQuoteInput = {
    * weight" and the stored option is flat at any weight.
    */
   freight_override_amount?: number | null
+  /** Staff only: delivery is inside the price, so freight is 0 on purpose. */
+  delivery_included?: boolean
+  /** Staff only: what we expect the courier to cost us. Kept on the row, shown to no buyer or partner. */
+  courier_cost_estimate?: number | null
   /** Who quoted it and on what basis. Evidence, like `duty_basis`. */
   freight_basis?: string | null
   ttl_days?: number
@@ -388,6 +392,7 @@ const validateQuoteReadinessStep = createStep(
        * that was already correct.
        */
       freight_override_amount: input.freight_override_amount ?? null,
+      delivery_included: input.delivery_included ?? false,
       check_catalogue: false,
     })
 
@@ -438,6 +443,7 @@ const buildAndFreezeStep = createStep(
       // shown has to be supplied here before it is frozen.
       freight_override_amount: input.freight_override_amount ?? null,
       freight_basis: input.freight_basis ?? null,
+      delivery_included: input.delivery_included ?? false,
       now: payload.now,
     })
 
@@ -477,6 +483,18 @@ const buildAndFreezeStep = createStep(
         `The quote could not be priced${
           view.live_error ? `: ${view.live_error}` : ""
         }. Nothing was written — a quote whose numbers we cannot stand behind must not be sent.`
+      )
+    }
+
+    /**
+     * The accepted cart needs a lane for its freight, at 0 too. A hand-typed
+     * amount can still be sent without one; here the buyer would be told
+     * delivery is included and then could not accept.
+     */
+    if (input.delivery_included && !view.freight?.chosen?.shipping_option_id) {
+      throw new MedusaError(
+        MedusaError.Types.INVALID_DATA,
+        "Delivery cannot be included yet: this store has no delivery option for that country in this currency. Add one to the store first. Nothing was written."
       )
     }
 
@@ -1033,6 +1051,8 @@ const persistQuoteStep = createStep(
       // stored tier as a human's figure.
       quoted_freight_source: input.view.freight?.overridden ? "manual" : "estimated",
       quoted_freight_basis: input.mint.freight_basis ?? null,
+      delivery_included: input.mint.delivery_included ?? false,
+      courier_cost_estimate: input.mint.courier_cost_estimate ?? null,
       // The agreed deposit share. Null when the partner did not name one, which
       // is not the same as 0 — see `resolveDepositPct`.
       deposit_pct:

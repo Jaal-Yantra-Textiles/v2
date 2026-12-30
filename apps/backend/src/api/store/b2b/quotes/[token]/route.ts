@@ -137,6 +137,7 @@ export const GET = async (req: MedusaRequest, res: MedusaResponse) => {
       quote.quoted_freight_source === "manual"
         ? Number(quote.quoted_freight ?? 0) || null
         : null,
+    delivery_included: quote.delivery_included ?? false,
     freight_basis: quote.quoted_freight_basis ?? null,
     now: new Date(),
   })
