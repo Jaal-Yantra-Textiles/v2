@@ -3,6 +3,7 @@ import { createTaxRegionsWorkflow } from "@medusajs/medusa/core-flows"
 
 import { recheckInGstSlabJob } from "../../src/api/admin/ops/maintenance-jobs/recheck-in-gst-slab-job"
 import { createAdminUser, getAuthHeaders } from "../helpers/create-admin-user"
+import { markSystemSessionPaidOutOfBand } from "../helpers/pick-payment-provider"
 import { mintBody, setupQuoteFixture, type QuoteFixture } from "../helpers/setup-quote-fixture"
 import { getSharedTestEnv, setupSharedTestSuite } from "./shared-test-setup"
 
@@ -116,6 +117,8 @@ setupSharedTestSuite(() => {
       )
       const id = made.data.cart.id
       if (promo) await api.post(`/store/carts/${id}/promotions`, { promo_codes: [promo] }, store)
+      // Medusa works GST out before it puts the coupon on, so ask for it again.
+      if (promo) await api.post(`/store/carts/${id}/taxes`, {}, store)
       await api.post(`/store/carts/${id}/shipping-methods`, { option_id: shop.shippingOptionId }, store)
       return id as string
     }
@@ -175,12 +178,11 @@ setupSharedTestSuite(() => {
       await mark(marked.id)
       const code = `LESS500${n}${Date.now()}`
       await api.post(
-        "/admin/promotions",
+        "/partners/promotions",
         {
           code,
           type: "standard",
           status: "active",
-          is_automatic: false,
           is_tax_inclusive: true,
           application_method: {
             type: "fixed",
@@ -191,7 +193,7 @@ setupSharedTestSuite(() => {
             currency_code: "inr",
           },
         },
-        admin
+        { headers: shop.headers }
       )
       const full = await rates("cart", await cartOf([plain, marked]))
       expect([full.of(plain.variant), full.of(marked.variant)]).toEqual([[18], [5]])
@@ -239,6 +241,7 @@ setupSharedTestSuite(() => {
         { provider_id: "pp_system_default" },
         store
       )
+      await markSystemSessionPaidOutOfBand(getContainer(), pc.data.payment_collection.id)
       const placed = await api.post(`/store/carts/${cartId}/complete`, {}, store)
       expect(placed.data.type).toBe("order")
       const orderId = placed.data.order.id
@@ -304,11 +307,13 @@ setupSharedTestSuite(() => {
       expect(staffRoute.status).toBe(401)
       await settle(
         api.post(
-          `/partners/products/${shawl.id}`,
+          `/partners/stores/${shop.storeId}/products/${shawl.id}`,
           { metadata: { handmade: true, is_confirmed: true, handmade_shawl: true } },
           mine
         )
       )
+      const written = await api.get(`/admin/products/${shawl.id}?fields=metadata`, admin)
+      expect(written.data.product.metadata).toMatchObject({ handmade: true })
       await still18()
 
       // Somebody else's product is not theirs to talk about.

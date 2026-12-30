@@ -559,6 +559,8 @@ export const buildBriefView = async (
     fx,
     sample_quantity: brief.sample_quantity ?? null,
     sample_days: brief.sample_days ?? null,
+    /** The shop words its price notes by this. */
+    delivery_included: brief.delivery_included === true,
     submitted_at: brief.submitted_at ?? null,
     expires_at: brief.expires_at ?? null,
     estimate_disclaimer: ESTIMATE_DISCLAIMER,

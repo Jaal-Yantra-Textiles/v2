@@ -10,7 +10,7 @@ export const GET = async (req: MedusaRequest, res: MedusaResponse) => {
   res.json({ brief })
 }
 
-/** Title / intro / sample size / status / the quote it became. */
+/** Title / intro / sample size / delivery included / status / the quote it became. */
 export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
   const service: any = req.scope.resolve(PARTNER_QUOTE_MODULE)
   const existing = await service.retrievePartnerQuoteBrief(req.params.id).catch(() => null)

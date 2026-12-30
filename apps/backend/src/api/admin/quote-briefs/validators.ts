@@ -73,6 +73,8 @@ export const AdminUpdateQuoteBriefReq = z.object({
   intro: z.string().optional().nullable(),
   sample_quantity: z.number().int().positive().optional().nullable(),
   sample_days: z.number().int().positive().max(365).optional().nullable(),
+  /** The prices already include delivery: the shop page says so, and that tax is added. */
+  delivery_included: z.boolean().optional(),
   status: z.enum(["draft", "open", "submitted", "sampling", "quoted", "closed"]).optional(),
   quote_id: z.string().optional().nullable(),
 })

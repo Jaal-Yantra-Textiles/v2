@@ -4,10 +4,12 @@ import {
   Container,
   DataTable,
   Heading,
+  Label,
   StatusBadge,
+  Switch,
   Text,
-  createDataTableColumnHelper,
   toast,
+  createDataTableColumnHelper,
   useDataTable,
   usePrompt,
 } from "@medusajs/ui"
@@ -17,7 +19,7 @@ import { UIMatch, useParams } from "react-router-dom"
 import { ActionMenu } from "../../../../components/common/action-menu"
 import { TwoColumnPage } from "../../../../components/pages/two-column-pages"
 import { TwoColumnPageSkeleton } from "../../../../components/table/skeleton"
-import { AdminBrief, useQuoteBrief, useUpdateBriefOption } from "../../../../hooks/api/quote-briefs"
+import { AdminBrief, useQuoteBrief, useUpdateBriefOption, useUpdateQuoteBrief } from "../../../../hooks/api/quote-briefs"
 import { BriefColour, briefAnswerText, colourText } from "../../../../../lib/brief-answer-text"
 import { BRIEF_STATUS } from "../page"
 import {
@@ -528,6 +530,37 @@ const OptionTable = ({
   )
 }
 
+/** Which words the buyer's page uses under a price. Off = "Freight and taxes not included". */
+const DeliveryIncludedRow = ({ brief: b }: { brief: AdminBrief }) => {
+  const update = useUpdateQuoteBrief(b.id)
+  return (
+    <div className="flex items-center justify-between gap-x-4 px-6 py-4">
+      <div>
+        <Label htmlFor="delivery-included" size="small" weight="plus" className="text-ui-fg-subtle">
+          Delivery included
+        </Label>
+        <Text size="small" className="text-ui-fg-subtle">
+          {b.delivery_included ? "The page says delivery is included and tax is added." : "The page says freight and taxes are extra."}
+        </Text>
+      </div>
+      <Switch
+        id="delivery-included"
+        checked={!!b.delivery_included}
+        disabled={update.isPending}
+        onCheckedChange={(delivery_included) =>
+          update.mutate(
+            { delivery_included },
+            {
+              onSuccess: () => toast.success("Saved"),
+              onError: (e) => toast.error("Could not save", { description: e.message }),
+            }
+          )
+        }
+      />
+    </div>
+  )
+}
+
 const BuyerCard = ({ brief: b }: { brief: AdminBrief }) => (
   <Container className="divide-y p-0">
     <SectionHeader title="Buyer" />
@@ -536,6 +569,7 @@ const BuyerCard = ({ brief: b }: { brief: AdminBrief }) => (
     <Row label="Email" value={b.buyer_email} />
     <Row label="Ships to" value={String(b.destination_country_code || "").toUpperCase()} />
     <Row label="Samples" value={b.sample_quantity ? `${b.sample_quantity} pcs${b.sample_days ? ` in ${b.sample_days} days` : ""}` : null} />
+    <DeliveryIncludedRow brief={b} />
     <Row label="Link" value={b.has_link ? `Issued${b.expires_at ? `, expires ${new Date(b.expires_at).toLocaleDateString()}` : ""}` : "Not issued"} />
     <Row label="CRM" value={b.crm_opportunity_id ? <Badge size="2xsmall" color="green">{b.crm_opportunity_id}</Badge> : null} />
   </Container>

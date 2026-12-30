@@ -10585,13 +10585,13 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
   {
     name: "update_quote_brief",
     description:
-      "Change a brief's title, intro, sample size/days, status or the quote it became. Partial. Keeps the same buyer link. Partners are changed with add_quote_brief_partner / update_quote_brief_choice instead. Sensitive: requires confirm:true.",
+      "Change a brief's title, intro, sample size/days, whether delivery is included in the price, status or the quote it became. Partial. Keeps the same buyer link. Partners are changed with add_quote_brief_partner / update_quote_brief_choice instead. Sensitive: requires confirm:true.",
     method: "POST",
     path: "/admin/quote-briefs/:id",
     pathParams: ["id"],
     write: true,
     sensitive: true,
-    bodyParams: ["title", "intro", "sample_quantity", "sample_days", "status", "quote_id"],
+    bodyParams: ["title", "intro", "sample_quantity", "sample_days", "delivery_included", "status", "quote_id"],
     inputSchema: obj(
       {
         id: STR("Brief id."),
@@ -10599,6 +10599,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
         intro: STR("New intro."),
         sample_quantity: INT("Pieces in the sample run."),
         sample_days: INT("Days to make the samples."),
+        delivery_included: BOOL("true = the prices already include delivery: the buyer's page says delivery is included and tax is added, instead of 'Freight and taxes not included'. Default false. Set it only when the rates really cover delivery."),
         status: { type: "string", enum: ["draft", "open", "submitted", "sampling", "quoted", "closed"], description: "Moving past draft needs a link (open_quote_brief) first. 'quoted'/'closed' freeze the partners and rates." },
         quote_id: STR("The quote this brief became."),
       },

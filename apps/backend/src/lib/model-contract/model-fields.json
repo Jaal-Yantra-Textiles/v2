@@ -4085,6 +4085,7 @@
       "currency_code",
       "customer_id",
       "deleted_at",
+      "delivery_included",
       "destination_country_code",
       "expires_at",
       "id",
