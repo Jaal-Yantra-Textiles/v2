@@ -17,6 +17,8 @@ export type PriceAsk = {
   basis: AskBasis
   currency_code: string
   note: string | null
+  /** An earlier ask exists and this one came without its token: maybe someone else with the link. */
+  unproven: boolean
   status: "open" | "replaced" | "revised" | "declined"
   /** On a quote, or sent along with the buying request. */
   from: "quote" | "request"
@@ -52,7 +54,7 @@ export type RevisionAnswer = {
 export const usePriceAsks = (about: { quote_id?: string; enquiry_id?: string }) =>
   useQuery({
     queryKey: priceAskQueryKeys.list(about),
-    queryFn: () => sdk.client.fetch<{ price_asks: PriceAsk[]; count: number }>("/admin/price-asks", { query: about }),
+    queryFn: () => sdk.client.fetch<{ price_asks: PriceAsk[]; count: number }>("/admin/price-asks", { query: { ...about, limit: 100 } }),
     enabled: !!(about.quote_id || about.enquiry_id),
   })
 

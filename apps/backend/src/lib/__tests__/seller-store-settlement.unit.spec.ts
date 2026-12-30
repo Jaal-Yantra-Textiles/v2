@@ -7,6 +7,8 @@ import {
   shippingShortfall,
 } from "../seller-store-settlement"
 
+import { collectedSplit } from "../payments/collected-by"
+
 const NOW = new Date("2026-12-20T00:00:00.000Z")
 
 const item = (over: any = {}) => ({
@@ -84,6 +86,22 @@ describe("settleStoreSale", () => {
   it("paid into the seller's own account: seller_collected", () => {
     const own = order({ payment_collections: [{ payments: [{ data: { partner_merchant_key: "k" } }] }] })
     expect(settle(own).status).toBe("seller_collected")
+  })
+
+  it("a deposit JYT took before the order counts as JYT's part, not as nothing", () => {
+    const paid = (data: any, amount: number) => [{ payments: [{ data, amount, captured_at: "2026-12-01", refunds: [] }] }]
+    const deposit = { held_deposit: { jyt: 2000, seller: 0 } }
+    // The rest (13125 - 2000) went into the seller's own account.
+    const own = settle(order({ payment_collections: paid({ partner_merchant_key: "k" }, 11125), ...deposit }))
+    expect(own).toMatchObject({ status: "payable", collected_by: "jyt", seller_has: 11125, amount: 1375 })
+    // All of it is with JYT: the same as a sale without a deposit.
+    expect(settle(order({ payment_collections: paid({}, 11125), ...deposit }))).toMatchObject({ seller_has: 0, amount: 12500 })
+    // The other way round, the deposit is the seller's part.
+    const theirs = settle(order({ payment_collections: paid({}, 11125), held_deposit: { jyt: 0, seller: 2000 } }))
+    expect(theirs).toMatchObject({ seller_has: 2000, amount: 10500 })
+    // Cash still to be collected is not hidden by a deposit that is larger.
+    const cod = [{ payments: [{ provider_id: "pp_system_default", data: {}, amount: 1000 }] }]
+    expect(collectedSplit(order({ payment_collections: cod, held_deposit: { jyt: 2000, seller: 0 } }))).toEqual({ by: "jyt", jyt: 3000, seller: 0 })
   })
 
   it("a non-INR sale is converted at the given rate", () => {

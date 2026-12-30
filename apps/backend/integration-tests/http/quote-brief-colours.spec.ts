@@ -104,7 +104,7 @@ setupSharedTestSuite(() => {
 
       const kind = await call(
         `/admin/quote-briefs/${brief.id}/questions/${q(brief, "colours").id}`,
-        { kind: "colours", label: "New label" },
+        { kind: "number", label: "New label" },
         headers
       )
       expect(kind.status).toBe(400)
@@ -123,6 +123,29 @@ setupSharedTestSuite(() => {
       const off = await call(`/admin/quote-briefs/${brief.id}/questions/${q(brief, "finish").id}`, { allow_custom: false }, headers)
       expect(off.status).toBe(400)
       expect(off.data.message).toContain("Rolled edge")
+    })
+
+    it("takes plain text for the default colours question, as the shop page before the picker sends it", async () => {
+      const { brief } = await ok(
+        "/admin/quote-briefs",
+        {
+          partner_id: seed.partnerId,
+          title: `Default questions ${Date.now()}`,
+          destination_country_code: "in",
+          currency_code: "inr",
+          buyer_email: `old-page-${Date.now()}@example.com`,
+          options: [{ title: "Plain", steps: [{ label: "Woven", choices: [{ partner_id: seed.partnerId }] }] }],
+        },
+        headers
+      )
+      expect(q(brief, "colours").kind).toBe("colours")
+      const { url } = await ok(`/admin/quote-briefs/${brief.id}/open`, {}, headers)
+      const token = String(url).split("/briefs/")[1]
+      const sent = await answer(token, { quantity: 4, colours: " Ink blue and undyed " }, { selected_option_ids: [brief.options[0].id], submit: true })
+      expect([sent.status, q(sent.data.brief, "colours").answer]).toEqual([200, "Ink blue and undyed"])
+      const [row] = await (getContainer().resolve(PARTNER_QUOTE_MODULE) as any).listPartnerQuoteBriefs({ id: brief.id })
+      const [note] = await (getContainer().resolve(CRM_MODULE) as any).listCrmNotes({ related_id: row.crm_opportunity_id })
+      expect(note.body).toContain("Ink blue and undyed")
     })
 
     it("adds a question in the asked slot, on the same link, and keeps her answers", async () => {
@@ -169,7 +192,7 @@ setupSharedTestSuite(() => {
       const { brief, token } = await openBrief()
       await ok(`/admin/quote-briefs/${brief.id}/questions/${q(brief, "colours").id}`, { kind: "colours" }, headers)
       const bad: any[] = [
-        "maroon",
+        7,
         [{ name: "Ink" }, { hex: "red" }],
         [{ name: "<script>alert(1)</script>" }],
         [{ hex: "#6b1f2a", quantity: -2 }],

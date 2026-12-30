@@ -28,9 +28,18 @@ export const REQUEST_RECEIVED_TEMPLATE = {
   ),
 }
 
+/** We asked for the refund and nobody has confirmed it: never says that the money is back. */
+export const DEPOSIT_REFUND_REQUESTED_TEMPLATE = {
+  template_key: "buying-request-deposit-refund-requested",
+  subject: "We are returning your {{amount}} deposit",
+  html_content: wrap(
+    `<p>Hi {{name}},</p><p>{{reason}}</p><p>We asked the payment company to return your {{amount}} deposit to the card or account you paid with. You get another email from us once they confirm it.</p><p>Request: {{title}}</p>`
+  ),
+}
+
 export const DEPOSIT_REFUNDED_TEMPLATE = {
   template_key: "buying-request-deposit-refunded",
-  subject: "Your {{amount}} deposit is on its way back",
+  subject: "Your {{amount}} deposit was returned",
   html_content: wrap(
     `<p>Hi {{name}},</p><p>{{reason}}</p><p>We have returned your {{amount}} deposit to the card or account you paid with. Banks usually show it within 5 to 7 working days.</p><p>Request: {{title}}</p>`
   ),
@@ -143,19 +152,18 @@ export async function tellBuyerReceived(container: MedusaContainer, deposit: any
   )
 }
 
-export async function tellBuyerRefunded(
-  container: MedusaContainer,
-  deposit: any,
-  enquiry: any,
-  reason: RefundReason,
-  paymentId: string
-) {
-  const data = await base(container, deposit, enquiry)
-  await sendTemplate(
-    container,
-    DEPOSIT_REFUNDED_TEMPLATE,
-    enquiry.for_customer_email,
-    { ...data, reason: REFUND_REASONS[reason].replace("{{shop_name}}", data.shop_name) },
-    `buying-request-refunded:${paymentId}`
-  )
-}
+const tellBuyerOfRefund =
+  (template: { template_key: string; subject: string; html_content: string }, key: string) =>
+  async (container: MedusaContainer, deposit: any, enquiry: any, reason: RefundReason, paymentId: string) => {
+    const data = await base(container, deposit, enquiry)
+    await sendTemplate(
+      container,
+      template,
+      enquiry.for_customer_email,
+      { ...data, reason: REFUND_REASONS[reason].replace("{{shop_name}}", data.shop_name) },
+      `${key}:${paymentId}`
+    )
+  }
+
+export const tellBuyerRefundRequested = tellBuyerOfRefund(DEPOSIT_REFUND_REQUESTED_TEMPLATE, "buying-request-refund-requested")
+export const tellBuyerRefunded = tellBuyerOfRefund(DEPOSIT_REFUNDED_TEMPLATE, "buying-request-refunded")

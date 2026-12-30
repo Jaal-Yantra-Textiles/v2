@@ -182,7 +182,7 @@ setupSharedTestSuite(() => {
       expect(answers[0].status === 200 || (answers[1] as any).status === 200).toBe(true)
       const deposit = await asha.until(() => asha.depositOf(id), (d) => d.status === "refunded")
       expect(deposit).toMatchObject({ status: "refunded", refund_reason: "declined" })
-      expect(env.state.refunds).toEqual([{ mihpayid: `mih_${session.data.txnid}`, amount: "5000.00", key: "it_payu_key" }])
+      expect(env.state.refunds).toEqual([expect.objectContaining({ mihpayid: `mih_${session.data.txnid}`, amount: "5000.00", key: "it_payu_key" })])
       expect((await asha.enquiryOf(id)).status).toBe("closed")
 
       // A late copy of the webhook and the job change nothing.

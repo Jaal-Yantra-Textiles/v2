@@ -49,6 +49,8 @@ export async function describeAsk(container: MedusaContainer, ask: any) {
     id: ask.id as string,
     ...figure,
     note: ask.note ?? null,
+    /** There was an earlier ask and this one came without its token: maybe not the same person. */
+    unproven: ask.is_unproven === true,
     status: (replaced ? "revised" : ask.status) as string,
     from: (ask.quote_id ? "quote" : "request") as "quote" | "request",
     quote_id: ask.quote_id ?? null,
@@ -144,6 +146,12 @@ async function closeAsk(
     answered_by: answer.actor,
   }
   await askModule(container).updatePartnerQuotePriceAsks(values)
+  if (answer.status === "revised" && ask.enquiry_id) {
+    // The new price also answers what they had in mind on the request itself.
+    const open: any[] = await askModule(container).listPartnerQuotePriceAsks({ enquiry_id: ask.enquiry_id, quote_id: null, status: "open" }, { select: ["id"] })
+    const rest = open.filter((a) => a.id !== ask.id).map((a) => ({ ...values, id: a.id, reply_note: null }))
+    if (rest.length) await askModule(container).updatePartnerQuotePriceAsks(rest)
+  }
   if (!email) return false
   const [enquiry] = ask.enquiry_id ? await askModule(container).listPartnerQuoteEnquiries({ id: ask.enquiry_id }, { take: 1 }) : []
   const live = quote && effectiveQuoteStatus(quote, new Date()) === "active"

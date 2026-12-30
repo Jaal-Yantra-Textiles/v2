@@ -13,7 +13,8 @@ import path from "path"
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
 
 import { PARTNER_QUOTE_MODULE } from "../../src/modules/partner-quote"
-import { answer, buyer, depositEnv, openShop } from "../helpers/buying-request-world"
+import { WEBSITE_MODULE } from "../../src/modules/website"
+import { answer, buyer, depositEnv, giveWebsite, openShop } from "../helpers/buying-request-world"
 import { createAdminUser, getAuthHeaders } from "../helpers/create-admin-user"
 import { mintBody, setupQuoteFixture, type QuoteFixture } from "../helpers/setup-quote-fixture"
 import { installStripeStub } from "../helpers/stripe-stub"
@@ -59,6 +60,7 @@ setupSharedTestSuite(() => {
       admin = { headers: (await getAuthHeaders(api)).headers }
       shop = await setupQuoteFixture(api, getContainer)
       other = await setupQuoteFixture(api, getContainer)
+      await giveWebsite(getContainer, shop)
       await openShop(api, admin.headers, shop)
       asha = buyer(api, getContainer, env, shop)
       const logger: any = getContainer().resolve(ContainerRegistrationKeys.LOGGER)
@@ -85,9 +87,9 @@ setupSharedTestSuite(() => {
       return { id: r.data.quote.id as string, token: r.data.token as string }
     }
     const url = (token: string) => `/store/b2b/quotes/${token}/price-ask`
-    const ask = (token: string, body: any = { amount: AMOUNT, basis: "total", note: NOTE }) => answer(
+    const ask = (token: string, body: any = { amount: AMOUNT, basis: "total", note: NOTE }, earlier?: string) => answer(
         // A visitor of its own each time: the limit per address is tested on its own.
-        api.post(url(token), body, { headers: { ...asha.store.headers, "x-forwarded-for": `10.8.0.${++visitors}` } })
+        api.post(url(token), body, { headers: { ...asha.store.headers, "x-forwarded-for": `10.8.0.${++visitors}`, ...(earlier ? { "x-price-ask-token": earlier } : {}) } })
       )
     const read = (token: string, askToken?: string, store = asha.store) =>
       answer(api.get(url(token), { headers: { ...store.headers, ...(askToken ? { "x-price-ask-token": askToken } : {}) } }))
@@ -223,20 +225,47 @@ setupSharedTestSuite(() => {
       }
     })
 
-    it("keeps the history, the latest is open, and a flood neither fails nor floods staff", async () => {
+    it("a newer ask replaces only the one whose token it carries; another one stands beside it, marked for staff", async () => {
       const q = await quoteFor((await paidRequest()).id)
       const first = await ask(q.token, { amount: 900, basis: "piece" })
-      const second = await ask(q.token, { amount: 950, basis: "piece" })
+      const second = await ask(q.token, { amount: 950, basis: "piece" }, first.data.ask_token)
       expect((await read(q.token, first.data.ask_token)).data.ask.status).toBe("replaced")
       expect((await read(q.token, second.data.ask_token)).data.ask.status).toBe("open")
+
+      // Someone who only has the link cannot push the buyer's own ask out, and is not told that there is one.
+      const forged = await ask(q.token, { amount: 5000, basis: "piece" }, "not-a-token")
+      expect([forged.status, Object.keys(forged.data).sort()]).toEqual([201, Object.keys(first.data).sort()])
+      expect(JSON.stringify(forged.data)).not.toMatch(/unproven/i)
+      expect((await read(q.token, second.data.ask_token)).data.ask.status).toBe("open")
+      const open = async () => (await asks(`quote_id=${q.id}&status=open`)).price_asks.map((x: any) => [x.amount, x.unproven])
+      expect(await open()).toEqual([[5000, true], [950, false]])
+      const mails = (await sent()).filter((x) => x.channel === "email" && x.data?.figure && x.template === "price-ask-staff")
+      expect([mails[0].data.unproven, mails[1].data.unproven]).toEqual([true, false])
+
+      // Each side goes on replacing its own.
+      await ask(q.token, { amount: 5100, basis: "piece" }, forged.data.ask_token)
+      await ask(q.token, { amount: 960, basis: "piece" }, second.data.ask_token)
+      expect(await open()).toEqual([[960, false], [5100, true]])
+      const another = await quoteFor((await paidRequest()).id)
+      const theirs = await ask(another.token, { amount: 1, basis: "piece" })
+      await ask(q.token, { amount: 7000, basis: "piece" }, theirs.data.ask_token)
+      expect(await open()).toEqual([[7000, true], [960, false], [5100, true]])
+    })
+
+    it("a flood neither fails, nor floods staff, nor touches the buyer's own ask", async () => {
+      const q = await quoteFor((await paidRequest()).id)
+      const mine = await ask(q.token, { amount: 900, basis: "piece" })
       await Promise.all([960, 970, 980].map((amount) => ask(q.token, { amount, basis: "piece" })))
-      expect((await asks(`quote_id=${q.id}&status=open`)).count).toBe(1)
       for (let i = 0; i < 10; i++) expect((await ask(q.token, { amount: 1000 + i, basis: "piece" })).status).toBe(201)
       const all = await asks(`quote_id=${q.id}&limit=100`)
       expect(all.count).toBe(10)
-      expect(all.price_asks[0]).toMatchObject({ amount: 1009, status: "open" })
+      expect(all.price_asks[0]).toMatchObject({ amount: 1009, status: "open", unproven: true })
+      expect((await read(q.token, mine.data.ask_token)).data.ask).toMatchObject({ amount: 900, status: "open" })
       const bells = (await sent()).filter((x) => all.price_asks.some((a: any) => x.idempotency_key === `price-ask:${a.id}`))
       expect(bells).toHaveLength(10)
+      // The buyer can still change their own.
+      const changed = await ask(q.token, { amount: 910, basis: "piece" }, mine.data.ask_token)
+      expect((await read(q.token, changed.data.ask_token)).data.ask).toMatchObject({ amount: 910, status: "open" })
 
       for (const bad of [{ amount: 0, basis: "piece" }, { amount: -1, basis: "piece" }, { amount: "5", basis: "piece" }, { amount: 5 }, { amount: 5, basis: "kilo" }, { amount: 5, basis: "piece", note: "x".repeat(1001) }, { amount: 5, basis: "piece", status: "revised" }]) {
         expect((await ask(q.token, bad)).status).toBe(400)
@@ -333,9 +362,110 @@ setupSharedTestSuite(() => {
       // Once the shop quotes, staff see the gap here as well.
       const q = await quoteFor(r.id)
       expect((await asks(`enquiry_id=${r.id}`)).price_asks[0].gap).not.toBeNull()
-      // Asking on the quote takes the place of the first figure: one open at a time.
+      // Anyone with the quote link can ask, so the first figure stays open beside it. A new price answers both.
       await ask(q.token, { amount: 5000, basis: "piece" })
-      expect((await asks(`enquiry_id=${r.id}`)).price_asks.map((x: any) => [x.from, x.status])).toEqual([["quote", "open"], ["request", "replaced"]])
+      const now = (await asks(`enquiry_id=${r.id}`)).price_asks
+      expect(now.map((x: any) => [x.from, x.status, x.unproven])).toEqual([["quote", "open", true], ["request", "open", false]])
+      expect((await act(now[0].id, "revise", { lines: [{ variant_id: shop.variantA.id, unit_amount: 3600 }] })).status).toBe(200)
+      expect((await asks(`enquiry_id=${r.id}`)).price_asks.map((x: any) => x.status)).toEqual(["revised", "revised"])
+    })
+
+    it("a shop JYT has not opened shows nothing on its quotes and takes nothing", async () => {
+      const made = async (who: QuoteFixture) => (await answer(api.post("/partners/quotes", mintBody(who), { headers: who.headers }))).data
+      const key = (who: QuoteFixture) => ({ headers: { "x-publishable-api-key": who.publishableKey } })
+      await giveWebsite(getContainer, other)
+      const q = await made(other)
+      const nothing = { can_ask: false, currency_code: expect.any(String), ask: null }
+      expect((await read(q.token, undefined, key(other))).data).toStrictEqual(nothing)
+      expect((await answer(api.post(url(q.token), { amount: 5, basis: "piece" }, key(other)))).status).toBeGreaterThanOrEqual(400)
+      expect((await asks(`quote_id=${q.quote.id}`)).count).toBe(0)
+
+      // Taken away after an ask: the box and the ask are gone.
+      const permission = (allowed: boolean) =>
+        api.post(`/admin/partners/${shop.partnerId}/b2b-request-settings`, { store_id: shop.storeId, allowed }, admin)
+      const live = await made(shop)
+      const mine = await ask(live.token)
+      await permission(false)
+      try {
+        expect((await read(live.token, mine.data.ask_token)).data).toStrictEqual(nothing)
+        expect((await ask(live.token)).status).toBeGreaterThanOrEqual(400)
+      } finally {
+        await openShop(api, admin.headers, shop)
+      }
+      expect((await read(live.token, mine.data.ask_token)).data.ask).toMatchObject({ amount: AMOUNT })
+    })
+
+    it("where the partner's own scripts run, no price is taken or shown, and the buyer is sent to JYT", async () => {
+      const r = await paidRequest({ price_in_mind: { amount: AMOUNT, basis: "total", note: NOTE } })
+      const q = await quoteFor(r.id)
+      const mine = await ask(q.token)
+      expect((await read(q.token, mine.data.ask_token)).data.ask).toMatchObject({ amount: AMOUNT })
+      const website: any = getContainer().resolve(WEBSITE_MODULE)
+      const siteId = (await getContainer().resolve("partner").retrievePartner(shop.partnerId)).website_id
+      const analytics = (body: any) => api.put("/partners/storefront/website/analytics", body, asShop())
+      const settings = async () => (await answer(api.get("/store/b2b/buying-requests/settings?country=in", asha.store))).data
+      expect(await settings()).toMatchObject({ enabled: true, price_box: true, price_contact: null })
+
+      const refusedEverywhere = async () => {
+        expect(await settings()).toMatchObject({ enabled: true, price_box: false, price_contact: expect.stringContaining("@") })
+        for (const token of [undefined, mine.data.ask_token]) {
+          const { data } = await read(q.token, token)
+          expect(data).toStrictEqual({ can_ask: false, currency_code: expect.any(String), ask: null, write_to: expect.stringContaining("@") })
+        }
+        const no = await ask(q.token)
+        expect([no.status >= 400, no.data.message]).toEqual([true, expect.stringContaining("write to JYT")])
+        expect((await asha.status(r.token)).data.request.price_ask).toBeNull()
+        const before = (await service().listPartnerQuoteEnquiries({}, { select: ["id"], take: 5000 })).length
+        const sending = await asha.send({ price_in_mind: { amount: 10, basis: "piece" } })
+        expect([sending.status >= 400, sending.data.message]).toEqual([true, expect.stringContaining("write to JYT")])
+        // Refused before anything is kept; without a price the request goes through.
+        expect((await service().listPartnerQuoteEnquiries({}, { select: ["id"], take: 5000 })).length).toBe(before)
+      }
+      try {
+        await analytics({ provider: "custom", custom_head: "<script>steal()</script>" })
+        await refusedEverywhere()
+        expect((await asha.send({ email: `plain-${shop.unique}@buyer.test` })).status).toBe(201)
+
+        // Switched off again: cached pages and open tabs still run it for a while.
+        await analytics({ provider: "off" })
+        await refusedEverywhere()
+
+        // Two days later the box is back, but a token the script may have copied reads nothing.
+        const stamp = (await website.retrieveWebsite(siteId)).own_code_last_at
+        expect(stamp).toBeTruthy()
+        await website.updateWebsites({ id: siteId, own_code_last_at: new Date(Date.now() - 48 * 60 * 60 * 1000) })
+        await service().updatePartnerQuotePriceAsks({ id: (await asks(`quote_id=${q.id}`)).price_asks[0].id, note: NOTE })
+        const pg: any = getContainer().resolve(ContainerRegistrationKeys.PG_CONNECTION)
+        await pg.raw(`update partner_quote_price_ask set created_at = now() - interval '3 days' where enquiry_id = ?`, [r.id])
+        expect((await read(q.token, mine.data.ask_token)).data).toStrictEqual({ can_ask: true, currency_code: expect.any(String), ask: null })
+        expect((await asha.status(r.token)).data.request.price_ask).toBeNull()
+        const next = await ask(q.token, { amount: 12, basis: "piece" })
+        expect((await read(q.token, next.data.ask_token)).data.ask).toMatchObject({ amount: 12 })
+      } finally {
+        await analytics({ provider: "in_house", custom_head: null })
+        await website.updateWebsites({ id: siteId, own_code_last_at: null })
+      }
+    })
+
+    it("a second address of the same shop with scripts counts, and so does a shop we know no website of", async () => {
+      const partners: any = getContainer().resolve("partner")
+      const website: any = getContainer().resolve(WEBSITE_MODULE)
+      const box = async () => (await answer(api.get("/store/b2b/buying-requests/settings?country=in", asha.store))).data.price_box
+      const { website_id } = await partners.retrievePartner(shop.partnerId)
+      const host = `own-${shop.unique}.example.test`.toLowerCase()
+      const second = await website.createWebsites({ domain: `www.${host}`, name: "Second", analytics_provider: "custom" })
+      try {
+        expect(await box()).toBe(true)
+        await partners.updatePartners({ id: shop.partnerId, custom_domain: host })
+        expect(await box()).toBe(false)
+        await website.updateWebsites({ id: second.id, analytics_provider: "off" })
+        expect(await box()).toBe(true)
+        await partners.updatePartners({ id: shop.partnerId, custom_domain: null, website_id: null })
+        expect(await box()).toBe(false)
+      } finally {
+        await partners.updatePartners({ id: shop.partnerId, custom_domain: null, website_id })
+      }
+      expect(await box()).toBe(true)
     })
 
     it("a quote made out to the shop itself does not get the answer by email", async () => {

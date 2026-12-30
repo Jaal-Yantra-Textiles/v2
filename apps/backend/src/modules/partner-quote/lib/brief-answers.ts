@@ -171,6 +171,12 @@ export const validateBriefAnswer = (q: BriefQuestionLike, raw: unknown, current?
       return picked.size ? [...picked.values()] : null
     }
     case "colours": {
+      // Typed in one box by a shop page from before the colour picker: kept as typed.
+      if (typeof raw === "string") {
+        const s = raw.trim()
+        if (s.length > 500) refuse("too long")
+        return s || null
+      }
       if (!Array.isArray(raw)) return refuse("expected a list of colours")
       if (raw.length > BRIEF_COLOUR_MAX_COUNT) return refuse(`up to ${BRIEF_COLOUR_MAX_COUNT} colours`)
       const colours = raw.map((x) => readColour(x, refuse)).filter((c): c is BriefColour => !!c)

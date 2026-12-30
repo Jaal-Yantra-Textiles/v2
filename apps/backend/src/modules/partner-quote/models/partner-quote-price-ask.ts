@@ -28,6 +28,12 @@ const PartnerQuotePriceAsk = model
     currency_code: model.text(),
     note: model.text().nullable(),
 
+    /**
+     * There was an earlier ask and this one did not carry its token. The quote
+     * link can be forwarded, so it may not be from the same person.
+     */
+    is_unproven: model.boolean().default(false),
+
     status: model.enum(["open", "replaced", "revised", "declined"]).default("open"),
     /** What JYT answered the buyer. */
     reply_note: model.text().nullable(),

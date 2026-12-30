@@ -47,6 +47,6 @@ export const depositNote = (d: EnquiryDeposit): string => {
     case "refund_failed":
       return `Not returned yet${why ? ` (${why})` : ""}. The payment provider said: ${d.refund_error ?? "no reason"}.`
     default:
-      return "On its way back to the buyer."
+      return `Refund asked for${why ? `: ${why}` : ""}. It counts as returned once the payment provider confirms it. We ask every hour.`
   }
 }

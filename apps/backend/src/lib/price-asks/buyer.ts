@@ -6,6 +6,7 @@ import { assertQuoteVisibleToCaller } from "../../modules/partner-quote/lib/quot
 import { generateQuoteToken, hashQuoteToken, quoteUnusableReason } from "../../modules/partner-quote/lib/token"
 import type { AskBasis } from "./figures"
 import { tellStaffOfAsk } from "./notice"
+import { PRICE_CONTACT, shopIsAllowed, shopPrivacy, WRITE_TO_JYT } from "./private-shop"
 
 /**
  * The buyer's side of "Ask for a different price" (#2984).
@@ -47,18 +48,41 @@ const askByToken = async (container: MedusaContainer, askToken: unknown, quoteId
   return ask && ask.quote_id === quoteId ? ask : null
 }
 
+type Offer = "ask" | "write" | "none"
+
+/** What this quote offers its buyer: the box, JYT's address, or nothing at all. */
+async function offerOn(container: MedusaContainer, quote: any): Promise<{ offer: Offer; hiddenBefore: Date | null; readable: boolean }> {
+  const none = { offer: "none" as const, hiddenBefore: null, readable: false }
+  // A shop JYT has not opened for this shows nothing new on its quotes.
+  if (!(await shopIsAllowed(container, quote.store_id, quote.partner_id))) return none
+  const shop = await shopPrivacy(container, quote.partner_id)
+  return { offer: !canAsk(quote) ? "none" : shop.open ? "ask" : "write", hiddenBefore: shop.hiddenBefore, readable: shop.open }
+}
+
+const isReadable = (ask: any, shop: { readable: boolean; hiddenBefore: Date | null }) =>
+  shop.readable && (!shop.hiddenBefore || new Date(ask.created_at) > shop.hiddenBefore)
+
 export async function readAsk(req: any, token: string, askToken: unknown) {
   const quote = await quoteOfLink(req, token)
+  const shop = await offerOn(req.scope, quote)
   const ask = await askByToken(req.scope, askToken, quote.id)
-  return { can_ask: canAsk(quote), currency_code: quote.currency_code as string, ask: ask ? askForBuyer(ask) : null }
+  return {
+    can_ask: shop.offer === "ask",
+    currency_code: quote.currency_code as string,
+    ask: ask && isReadable(ask, shop) ? askForBuyer(ask) : null,
+    // Said for the shop as a whole, never because of an ask.
+    ...(shop.offer === "write" ? { write_to: PRICE_CONTACT } : {}),
+  }
 }
 
 /** Rows kept per quote and day. Past this the newest is overwritten, and the answer does not change. */
 const KEEP_PER_DAY = 10
 
-export async function saveAsk(req: any, token: string, input: AskInput) {
+export async function saveAsk(req: any, token: string, input: AskInput, earlierToken?: unknown) {
   const quote = await quoteOfLink(req, token)
-  if (!canAsk(quote)) {
+  const { offer } = await offerOn(req.scope, quote)
+  if (offer === "write") throw new MedusaError(MedusaError.Types.NOT_ALLOWED, WRITE_TO_JYT)
+  if (offer !== "ask") {
     throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "This quote is no longer open, so its price cannot be changed.")
   }
   const { raw, hash } = generateQuoteToken()
@@ -69,9 +93,10 @@ export async function saveAsk(req: any, token: string, input: AskInput) {
     currency_code: quote.currency_code,
     token_hash: hash,
   }
+  const earlier = await askByToken(req.scope, earlierToken, quote.id)
   const { ask, tell } = await (req.scope.resolve(Modules.LOCKING) as any).execute(
     `price-ask:${quote.id}`,
-    () => keepAsk(service(req.scope), quote, values),
+    () => keepAsk(service(req.scope), quote, values, earlier?.id ?? null),
     { timeout: 10 }
   )
   if (tell) {
@@ -84,26 +109,41 @@ export async function saveAsk(req: any, token: string, input: AskInput) {
   return { can_ask: true, currency_code: quote.currency_code as string, ask: askForBuyer(ask), ask_token: raw }
 }
 
-/** `tell` is false once a day's rows are used up, so nobody can flood staff from a link. */
-async function keepAsk(asks: any, quote: any, values: Record<string, unknown>): Promise<{ ask: any; tell: boolean }> {
-  const recent: any[] = await asks.listPartnerQuotePriceAsks(
-    { quote_id: quote.id, created_at: { $gte: new Date(Date.now() - 24 * 60 * 60 * 1000) } },
+/**
+ * An ask takes the place of the one its token belongs to, and of no other:
+ * whoever holds the link could otherwise wipe out what the buyer wrote. Asks
+ * without that token stand beside the open ones, marked for staff. The answer
+ * to the browser is the same either way.
+ *
+ * `tell` is false once a day's rows are used up, so nobody can flood staff from a link.
+ */
+async function keepAsk(
+  asks: any,
+  quote: any,
+  values: Record<string, unknown>,
+  earlierId: string | null
+): Promise<{ ask: any; tell: boolean }> {
+  const all: any[] = await asks.listPartnerQuotePriceAsks(
+    // What they had in mind when they sent the request counts as an earlier one.
+    { $or: [{ quote_id: quote.id }, ...(quote.enquiry_id ? [{ enquiry_id: quote.enquiry_id, quote_id: null }] : [])] },
     { order: { created_at: "DESC" } }
   )
-  if (recent.length >= KEEP_PER_DAY && recent[0].status === "open") {
-    return { ask: await asks.updatePartnerQuotePriceAsks({ id: recent[0].id, ...values }), tell: false }
+  const own = all.find((a) => a.id === earlierId)
+  const today = all.filter((a) => a.quote_id && Date.now() - +new Date(a.created_at) < 24 * 60 * 60 * 1000)
+  if (today.length >= KEEP_PER_DAY) {
+    // Written over: the sender's own open one, else one that was not proven either.
+    const spare = own ? (own.status === "open" ? own : null) : today.find((a) => a.is_unproven && a.status === "open")
+    if (spare) return { ask: await asks.updatePartnerQuotePriceAsks({ id: spare.id, ...values }), tell: false }
   }
-  await replaceOpen(asks, { quote_id: quote.id })
-  // What they had in mind when they sent the request is now out of date.
-  if (quote.enquiry_id) await replaceOpen(asks, { enquiry_id: quote.enquiry_id, quote_id: null })
-  const ask = await asks.createPartnerQuotePriceAsks({ ...values, quote_id: quote.id, enquiry_id: quote.enquiry_id ?? null, store_id: quote.store_id })
+  if (own?.status === "open") await asks.updatePartnerQuotePriceAsks({ id: own.id, status: "replaced" })
+  const ask = await asks.createPartnerQuotePriceAsks({
+    ...values,
+    quote_id: quote.id,
+    enquiry_id: quote.enquiry_id ?? null,
+    store_id: quote.store_id,
+    is_unproven: own ? own.is_unproven === true : all.length > 0,
+  })
   return { ask, tell: true }
-}
-
-/** The latest one is the open one; the earlier ones stay as history. */
-async function replaceOpen(asks: any, filters: Record<string, unknown>) {
-  const open: any[] = await asks.listPartnerQuotePriceAsks({ ...filters, status: "open" }, { select: ["id"] })
-  if (open.length) await asks.updatePartnerQuotePriceAsks(open.map((a) => ({ id: a.id, status: "replaced" })))
 }
 
 /** "Price you have in mind", sent with a buying request. The request's own token reads it back. */
@@ -123,12 +163,13 @@ export async function saveAskOfRequest(
 }
 
 /** For the buyer's own request page only: it is behind a token the shop never has. */
-export async function askOfRequest(container: MedusaContainer, enquiryId: string) {
+export async function askOfRequest(container: MedusaContainer, enquiryId: string, partnerId: string) {
+  const shop = await shopPrivacy(container, partnerId)
   const [ask] = await service(container).listPartnerQuotePriceAsks(
     { enquiry_id: enquiryId, quote_id: null },
     { take: 1, order: { created_at: "DESC" } }
   )
-  return ask ? askForBuyer(ask) : null
+  return ask && isReadable(ask, { readable: shop.open, hiddenBefore: shop.hiddenBefore }) ? askForBuyer(ask) : null
 }
 
 /** The request was paid for and sent: staff hear the price they had in mind, if any. Safe to repeat. */

@@ -10743,14 +10743,14 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
   {
     name: "list_price_asks",
     description:
-      "The prices buyers asked JYT for on a quote, or had in mind when they sent a request, newest first: the amount (`basis` piece or total), their note, what they were quoted and the gap. CONFIDENTIAL to JYT: never put the amount, the note, or the fact that a buyer asked into anything a partner reads (a message, a task, a quote note, a WhatsApp). Read.",
+      "The prices buyers asked JYT for on a quote, or had in mind when they sent a request, newest first: the amount (`basis` piece or total), their note, what they were quoted and the gap. Several can be open at once: `unproven: true` means an earlier ask exists and this one came from another browser, so anyone with the quote link may have sent it; check with the buyer before answering. CONFIDENTIAL to JYT: never put the amount, the note, or the fact that a buyer asked into anything a partner reads (a message, a task, a quote note, a WhatsApp). Read.",
     method: "GET",
     path: "/admin/price-asks",
     queryParams: ["quote_id", "enquiry_id", "status", "limit", "offset"],
     inputSchema: obj({
       quote_id: STR("Only about this quote, and the request it answers."),
       enquiry_id: STR("Only about this buying request."),
-      status: STR("'open' | 'replaced' (the buyer sent a newer one) | 'revised' | 'declined'."),
+      status: STR("'open' | 'replaced' (the same browser sent a newer one) | 'revised' | 'declined'."),
       limit: INT("Max rows (default 20, max 100)."),
       offset: INT("Pagination offset."),
     }),

@@ -1,5 +1,5 @@
 import { ChatBubbleLeftRight, CheckCircle, PencilSquare, XCircle } from "@medusajs/icons"
-import { Container, Heading, StatusBadge, Text } from "@medusajs/ui"
+import { Badge, Container, Heading, StatusBadge, Text, Tooltip } from "@medusajs/ui"
 import { useState } from "react"
 import { Link } from "react-router-dom"
 
@@ -10,7 +10,8 @@ import { money } from "./status"
 
 /**
  * The price a buyer asked JYT for (#2984), on the quote and on the request.
- * Shown only when there is one. Nothing here is ever shown to the shop.
+ * Shown only when there is one. Several can be open: anyone with the quote link
+ * can send one, so none pushes another out. Nothing here is ever shown to the shop.
  */
 const STATUS = {
   open: { label: "Waiting for us", color: "orange" },
@@ -30,12 +31,86 @@ const gapText = (ask: PriceAsk) => {
   return `${now}: ${money(Math.abs(difference), ask.currency_code)} (${Math.abs(percent)}%) ${difference > 0 ? "less" : "more"}.`
 }
 
-type Open = null | "revise" | "shop" | "declined" | "revised"
+type Outcome = "revise" | "shop" | "declined" | "revised"
+
+const AskRow = ({ ask, about }: { ask: PriceAsk; about: { quote_id?: string } }) => {
+  const [open, setOpen] = useState<Outcome | null>(null)
+  const status = STATUS[ask.status]
+  const canAnswer = ask.status === "open"
+  const canPrice = canAnswer && !!ask.quote && !ask.quote.accepted
+  const close = () => setOpen(null)
+
+  return (
+    <div className="flex items-start justify-between gap-x-2 px-6 py-4" data-testid="price-ask-row">
+      <div className="flex min-w-0 flex-col items-start gap-y-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <Text size="large" weight="plus">
+            {askedText(ask, ask.currency_code)}
+          </Text>
+          <StatusBadge color={status.color}>{status.label}</StatusBadge>
+          {ask.unproven && canAnswer ? (
+            <Tooltip content="There was an earlier price request, and this one came from another browser. Anyone with the quote link can send one. Check with the buyer before you answer.">
+              <Badge size="2xsmall" color="red" data-testid="price-ask-unproven">
+                Check who sent it
+              </Badge>
+            </Tooltip>
+          ) : null}
+        </div>
+        <Text size="small" className="text-ui-fg-subtle">
+          {gapText(ask)}
+        </Text>
+        {ask.note ? (
+          <Text size="small" className="whitespace-pre-wrap break-words">
+            “{ask.note}”
+          </Text>
+        ) : null}
+        <Text size="xsmall" className="text-ui-fg-muted">
+          {ask.from === "request" ? "Sent with the request" : "Asked on the quote"} on {new Date(ask.created_at).toLocaleDateString()}
+          {ask.shop_asked_at
+            ? `. We asked the shop on ${new Date(ask.shop_asked_at).toLocaleDateString()}${
+                ask.shop_asked ? `, naming ${askedText(ask.shop_asked, ask.quote?.currency_code ?? ask.currency_code)}` : ""
+              }.`
+            : ""}
+        </Text>
+        {ask.reply_note ? (
+          <Text size="small" className="text-ui-fg-subtle">
+            We wrote: “{ask.reply_note}”
+          </Text>
+        ) : null}
+        {ask.revised_quote_id && ask.revised_quote_id !== about.quote_id ? (
+          <Link to={`/quotes/${ask.revised_quote_id}`} className="txt-compact-small text-ui-fg-interactive hover:underline">
+            Open the new quote
+          </Link>
+        ) : null}
+      </div>
+      {canAnswer ? (
+        <ActionMenu
+          groups={[
+            {
+              actions: [
+                ...(canPrice
+                  ? [
+                      { icon: <PencilSquare />, label: "Send a new price", onClick: () => setOpen("revise") },
+                      { icon: <ChatBubbleLeftRight />, label: "Ask the shop for a better price", onClick: () => setOpen("shop") },
+                      { icon: <CheckCircle />, label: "I changed the quote myself", onClick: () => setOpen("revised") },
+                    ]
+                  : []),
+                { icon: <XCircle />, label: "Say no", onClick: () => setOpen("declined") },
+              ],
+            },
+          ]}
+        />
+      ) : null}
+      {open === "revise" ? <ReviseDrawer ask={ask} onClose={close} /> : null}
+      {open === "shop" ? <AskShopDrawer ask={ask} onClose={close} /> : null}
+      {open === "declined" || open === "revised" ? <AnswerDrawer ask={ask} outcome={open} onClose={close} /> : null}
+    </div>
+  )
+}
 
 export const PriceAskCard = (about: { quote_id?: string; enquiry_id?: string }) => {
   const { data, isError } = usePriceAsks(about)
-  const [open, setOpen] = useState<Open>(null)
-  const [latest, ...older] = data?.price_asks ?? []
+  const asks = data?.price_asks ?? []
 
   if (isError) {
     return (
@@ -46,73 +121,23 @@ export const PriceAskCard = (about: { quote_id?: string; enquiry_id?: string }) 
       </Container>
     )
   }
-  if (!latest) return null
-  const status = STATUS[latest.status]
-  const canAnswer = latest.status === "open"
-  const canPrice = canAnswer && !!latest.quote && !latest.quote.accepted
+  if (!asks.length) return null
+  // Every open one needs an answer. With none open, the last answer is shown.
+  const open = asks.filter((a) => a.status === "open")
+  const shown = open.length ? open : asks.slice(0, 1)
+  const older = asks.filter((a) => !shown.includes(a))
 
   return (
     <Container className="divide-y p-0" data-testid="price-ask-card">
-      <div className="flex items-start justify-between gap-x-2 px-6 py-4">
-        <div>
-          <Heading level="h2">Price the buyer asked for</Heading>
-          <Text size="small" className="text-ui-fg-subtle">
-            Only JYT sees this. Do not tell the shop.
-          </Text>
-        </div>
-        {canAnswer ? (
-          <ActionMenu
-            groups={[
-              {
-                actions: [
-                  ...(canPrice
-                    ? [
-                        { icon: <PencilSquare />, label: "Send a new price", onClick: () => setOpen("revise") },
-                        { icon: <ChatBubbleLeftRight />, label: "Ask the shop for a better price", onClick: () => setOpen("shop") },
-                        { icon: <CheckCircle />, label: "I changed the quote myself", onClick: () => setOpen("revised") },
-                      ]
-                    : []),
-                  { icon: <XCircle />, label: "Say no", onClick: () => setOpen("declined") },
-                ],
-              },
-            ]}
-          />
-        ) : null}
-      </div>
-      <div className="flex flex-col items-start gap-y-2 px-6 py-4">
-        <div className="flex flex-wrap items-center gap-2">
-          <Text size="large" weight="plus">
-            {askedText(latest, latest.currency_code)}
-          </Text>
-          <StatusBadge color={status.color}>{status.label}</StatusBadge>
-        </div>
+      <div className="px-6 py-4">
+        <Heading level="h2">{shown.length > 1 ? "Prices asked for on this quote" : "Price the buyer asked for"}</Heading>
         <Text size="small" className="text-ui-fg-subtle">
-          {gapText(latest)}
+          Only JYT sees this. Do not tell the shop.
         </Text>
-        {latest.note ? (
-          <Text size="small" className="whitespace-pre-wrap break-words">
-            “{latest.note}”
-          </Text>
-        ) : null}
-        <Text size="xsmall" className="text-ui-fg-muted">
-          {latest.from === "request" ? "Sent with the request" : "Asked on the quote"} on {new Date(latest.created_at).toLocaleDateString()}
-          {latest.shop_asked_at
-            ? `. We asked the shop on ${new Date(latest.shop_asked_at).toLocaleDateString()}${
-                latest.shop_asked ? `, naming ${askedText(latest.shop_asked, latest.quote?.currency_code ?? latest.currency_code)}` : ""
-              }.`
-            : ""}
-        </Text>
-        {latest.reply_note ? (
-          <Text size="small" className="text-ui-fg-subtle">
-            We wrote: “{latest.reply_note}”
-          </Text>
-        ) : null}
-        {latest.revised_quote_id && latest.revised_quote_id !== about.quote_id ? (
-          <Link to={`/quotes/${latest.revised_quote_id}`} className="txt-compact-small text-ui-fg-interactive hover:underline">
-            Open the new quote
-          </Link>
-        ) : null}
       </div>
+      {shown.map((a) => (
+        <AskRow key={a.id} ask={a} about={about} />
+      ))}
       {older.length ? (
         <div className="flex flex-col gap-y-1 px-6 py-4">
           <Text size="xsmall" weight="plus" className="text-ui-fg-muted">
@@ -125,10 +150,6 @@ export const PriceAskCard = (about: { quote_id?: string; enquiry_id?: string }) 
           ))}
         </div>
       ) : null}
-
-      {open === "revise" ? <ReviseDrawer ask={latest} onClose={() => setOpen(null)} /> : null}
-      {open === "shop" ? <AskShopDrawer ask={latest} onClose={() => setOpen(null)} /> : null}
-      {open === "declined" || open === "revised" ? <AnswerDrawer ask={latest} outcome={open} onClose={() => setOpen(null)} /> : null}
     </Container>
   )
 }

@@ -64,6 +64,7 @@ import {
 } from "./dropship-supplier-pay"
 import { applyRate, fetchExchangeRate } from "./fx/exchange-rate"
 import { SHIPPING_BILLED_FROM } from "./partner-bill"
+import { withHeldDeposits } from "./buying-requests/order-deposit"
 import { COLLECTED_BY_FIELDS, collectedSplit, jytPaysMaker, type CollectedSplit } from "./payments/collected-by"
 import { pickupCashHolders } from "./pickup-cash"
 import { ORDER_CREDIT_FIELDS, creditUseByOrder } from "./store-credit/redemptions"
@@ -595,6 +596,7 @@ export async function listStoreSaleSettlements(
   })
   const live = (orders || []).filter((o: any) => o && o.status !== "canceled" && !o.canceled_at)
   if (!live.length) return []
+  await withHeldDeposits(container, live)
 
   const productIds = Array.from(
     new Set(live.flatMap((o: any) => (o.items || []).map((i: any) => i.product_id)).filter(Boolean))

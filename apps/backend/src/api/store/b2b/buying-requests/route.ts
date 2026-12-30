@@ -3,6 +3,7 @@ import { MedusaError } from "@medusajs/framework/utils"
 
 import { buyerRequestView } from "../../../../lib/buying-requests/buyer-view"
 import { askOfRequest } from "../../../../lib/price-asks/buyer"
+import { shopPrivacy, WRITE_TO_JYT } from "../../../../lib/price-asks/private-shop"
 import { createBuyingRequest, depositByToken, readRequest } from "../../../../lib/buying-requests/create"
 import { callingShop, publicOffer, shopTakesRequests } from "../../../../lib/buying-requests/settings"
 import type { StoreCreateBuyingRequestType } from "./validators"
@@ -23,6 +24,9 @@ export const POST = async (req: MedusaRequest<StoreCreateBuyingRequestType>, res
     throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "This shop does not take buying requests.")
   }
   const body = req.validatedBody
+  if (body.price_in_mind && !(await shopPrivacy(req.scope, shop.partner.id)).open) {
+    throw new MedusaError(MedusaError.Types.NOT_ALLOWED, WRITE_TO_JYT)
+  }
   const { lines, offer } = await readRequest(req.scope, shop, body)
   if (!offer) {
     throw new MedusaError(
@@ -40,5 +44,5 @@ export const POST = async (req: MedusaRequest<StoreCreateBuyingRequestType>, res
   }
   const { token } = await createBuyingRequest(req.scope, shop, { lines, offer }, body)
   const found = await depositByToken(req.scope, shop, token)
-  res.status(201).json({ request: buyerRequestView(found!.deposit, found!.enquiry, await askOfRequest(req.scope, found!.enquiry.id)), token })
+  res.status(201).json({ request: buyerRequestView(found!.deposit, found!.enquiry, await askOfRequest(req.scope, found!.enquiry.id, shop.partner.id)), token })
 }

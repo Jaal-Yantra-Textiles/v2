@@ -332,7 +332,7 @@ describe("changing a question that has an answer (#2608)", () => {
   const q = (over: any) => ({ key: "k", label: "Q", kind: "text", ...over })
   it("fits only when the stored answer stays exactly as it is", () => {
     expect(answerFits(q({ kind: "long_text" }), "maroon")).toBe(true)
-    expect(answerFits(q({ kind: "colours" }), "maroon")).toBe(false)
+    expect(answerFits(q({ kind: "colours" }), "maroon")).toBe(true)
     expect(answerFits(q({ kind: "colours" }), null)).toBe(true)
     expect(answerFits(q({ kind: "colours" }), [])).toBe(true)
     expect(answerFits(q({ kind: "text" }), 7)).toBe(false)

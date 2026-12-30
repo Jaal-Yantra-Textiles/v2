@@ -28,5 +28,5 @@ export const GET = async (req: MedusaRequest, res: MedusaResponse) => {
       )
     }
   }
-  res.json({ request: buyerRequestView(found.deposit, found.enquiry, await askOfRequest(req.scope, found.enquiry.id)) })
+  res.json({ request: buyerRequestView(found.deposit, found.enquiry, await askOfRequest(req.scope, found.enquiry.id, shop.partner.id)) })
 }

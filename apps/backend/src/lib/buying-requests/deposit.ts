@@ -16,8 +16,9 @@ import {
 import { clockQuotesOf } from "../../modules/partner-quote/lib/deposit-clock"
 import { notifySuppliersOfEnquiry } from "../enquiry-supplier-notice"
 import { PAYMENT_SCHEDULE_MODULE } from "../../modules/payment_schedule"
+import { getPayuRefunds, partnerPayuCreds, payuRefundOutcome } from "../payments/payu-refund"
 import { tellStaffOfRequestAsk } from "../price-asks/buyer"
-import { shopName, tellBuyerReceived, tellBuyerRefunded, tellRequestStaff } from "./notice"
+import { shopName, tellBuyerReceived, tellBuyerRefundRequested, tellBuyerRefunded, tellRequestStaff } from "./notice"
 
 /**
  * The money side of a buying request from a shop (#2984).
@@ -63,46 +64,105 @@ async function arrivedPayments(container: MedusaContainer, deposit: any): Promis
     .sort((a, b) => +new Date(a.captured_at) - +new Date(b.captured_at))
 }
 
-/** Send one payment back in full. True only when our refund row says it went through. */
-async function returnPayment(container: MedusaContainer, paymentId: string): Promise<{ ok: true } | { ok: false; error: string }> {
+type Returned = { state: "done" | "pending" } | { state: "failed"; error: string }
+
+/**
+ * Send one payment back in full, or see what became of the last try.
+ *
+ * 🔴 PayU says yes to a refund it has only queued, and may still fail it days
+ * later. So with PayU our own refund row is not the answer: PayU is asked, and
+ * until it says the money is back this is `pending`.
+ */
+async function returnPayment(container: MedusaContainer, paymentId: string): Promise<Returned> {
   const payments: any = container.resolve(Modules.PAYMENT)
   try {
-    const payment = await payments.retrievePayment(paymentId, { relations: ["refunds"] })
+    let payment = await payments.retrievePayment(paymentId, { relations: ["refunds"] })
     const amount = Number(payment.amount)
     const back = (p: any) =>
       ((p.refunds ?? []) as any[])
         .filter((r) => !r.status || r.status === "succeeded")
         .reduce((sum, r) => sum + Number(r.amount), 0)
     // Staff may have refunded it by hand already.
-    if (back(payment) + 0.005 >= amount) return { ok: true }
-    // The fixed key makes a second try the SAME refund, never another one.
-    const after = await payments.refundPayment({
-      payment_id: paymentId,
-      amount,
-      idempotency_key: `enquiry-deposit-refund:${paymentId}`,
-      note: "Buying request deposit",
-    })
-    return back(after) + 0.005 >= amount ? { ok: true } : { ok: false, error: "the provider did not confirm the refund" }
+    if (back(payment) + 0.005 < amount) {
+      // The fixed key makes a second try the SAME refund, never another one.
+      payment = await payments.refundPayment({
+        payment_id: paymentId,
+        amount,
+        idempotency_key: `enquiry-deposit-refund:${paymentId}`,
+        note: "Buying request deposit",
+      })
+    }
+    if (back(payment) + 0.005 < amount) return { state: "failed", error: "the provider did not confirm the refund" }
+    if (!/^pp_payu/.test(String(payment.provider_id))) return { state: "done" }
+
+    const outcome = await payuSays(container, payment, amount)
+    if (outcome !== "failed") return { state: outcome }
+    // Our row says it went through and it did not: without this, the next try would find nothing to do.
+    const rows = (payment.refunds as any[]).filter((r) => !r.status || r.status === "succeeded").map((r) => r.id)
+    await payments.updateRefunds(rows.map((id) => ({ id, status: "failed" })))
+    await payments.softDeleteRefunds(rows)
+    return { state: "failed", error: "PayU took the refund, but it failed afterwards" }
   } catch (e: any) {
-    return { ok: false, error: String(e?.message ?? e).slice(0, 300) }
+    return { state: "failed", error: String(e?.message ?? e).slice(0, 300) }
   }
 }
 
-/** Call inside the deposit's lock, on a deposit that holds money. */
-async function refundLocked(container: MedusaContainer, deposit: any, enquiry: any, reason: RefundReason): Promise<boolean> {
+/** Never throws: when PayU cannot be asked, the refund is not confirmed yet, no more and no less. */
+async function payuSays(container: MedusaContainer, payment: any, amount: number): Promise<"done" | "pending" | "failed"> {
+  try {
+    const env = process.env
+    const own = env.PAYU_MERCHANT_KEY && env.PAYU_MERCHANT_SALT
+    const creds = partnerPayuCreds(payment.data) ?? (own ? { key: env.PAYU_MERCHANT_KEY!, salt: env.PAYU_MERCHANT_SALT!, mode: env.PAYU_MODE } : null)
+    if (!creds || !payment.data?.mihpayid) return "pending"
+    return payuRefundOutcome(await getPayuRefunds(creds, String(payment.data.mihpayid)), amount, payment.data.refund_id)
+  } catch (e: any) {
+    log(container).warn(`[buying-request] payment ${payment.id}: PayU did not say how the refund stands: ${e?.message ?? e}`)
+    return "pending"
+  }
+}
+
+/** PayU usually finishes in a day or two. After this, a person looks. */
+const REFUND_WARN_MS = 2 * 24 * 60 * 60 * 1000
+
+/**
+ * Call inside the deposit's lock, on a deposit that holds money. False when
+ * the refund failed. True does not mean the money is back: the deposit stays
+ * `refunding` until that is confirmed, and the hourly job asks again.
+ */
+async function refundLocked(container: MedusaContainer, deposit: any, enquiry: any, reason: RefundReason, now = new Date()): Promise<boolean> {
   await update(container, { id: deposit.id, status: "refunding", refund_reason: reason })
   // Closed first: nobody should start a quote on money that is going back.
   if (enquiry.status === "open" && reason !== "order_cancelled" && reason !== "not_creditable") {
     await quotes(container).updatePartnerQuoteEnquiries({ id: enquiry.id, status: "closed" })
   }
   const out = await returnPayment(container, deposit.payment_id)
-  if (out.ok) {
+  if (out.state === "done") {
     await update(container, { id: deposit.id, status: "refunded", refunded_at: new Date(), refund_error: null })
     await tellBuyerRefunded(container, deposit, enquiry, reason, deposit.payment_id)
     return true
   }
+  if (out.state === "pending") {
+    const since = deposit.refund_requested_at ? new Date(deposit.refund_requested_at) : now
+    const slow = !deposit.refund_warned_at && now.getTime() - since.getTime() > REFUND_WARN_MS
+    await update(container, {
+      id: deposit.id,
+      refund_error: null,
+      refund_requested_at: since,
+      ...(slow ? { refund_warned_at: now } : {}),
+    })
+    await tellBuyerRefundRequested(container, deposit, enquiry, reason, deposit.payment_id)
+    if (slow) {
+      await tellRequestStaff(
+        container,
+        "A deposit refund is taking long",
+        `${enquiry.title}: PayU took the refund to ${enquiry.for_customer_email} on ${since.toISOString().slice(0, 10)} and has not confirmed it. Check it in the PayU dashboard. We go on asking every hour.`,
+        `buying-request-refund-slow:${deposit.id}`
+      )
+    }
+    return true
+  }
   const attempts = Number(deposit.refund_attempts ?? 0) + 1
-  await update(container, { id: deposit.id, status: "refund_failed", refund_error: out.error, refund_attempts: attempts })
+  await update(container, { id: deposit.id, status: "refund_failed", refund_error: out.error, refund_attempts: attempts, refund_requested_at: null, refund_warned_at: null })
   log(container).error(`[buying-request] deposit ${deposit.id}: refund failed (try ${attempts}): ${out.error}`)
   if (attempts === 1 || attempts === MAX_REFUND_TRIES) {
     await tellRequestStaff(
@@ -177,14 +237,15 @@ export async function confirmEnquiryDeposit(container: MedusaContainer, depositI
     // Paid twice (two tabs, card and PayU): the extra payment goes back.
     for (const extra of paid.filter((p) => p.id !== deposit.payment_id)) {
       const out = await returnPayment(container, extra.id)
-      if (!out.ok) {
-        await tellRequestStaff(
-          container,
-          "A buying request deposit was paid twice",
-          `${enquiry.title}: the second payment ${extra.id} could not be refunded: ${out.error}`,
-          `buying-request-paid-twice:${extra.id}`
-        )
-      }
+      if (out.state === "done") continue
+      await tellRequestStaff(
+        container,
+        "A buying request deposit was paid twice",
+        out.state === "failed"
+          ? `${enquiry.title}: the second payment ${extra.id} could not be refunded: ${out.error}`
+          : `${enquiry.title}: we asked PayU to return the second payment ${extra.id}. Check in the PayU dashboard tomorrow that it went through.`,
+        `buying-request-paid-twice:${extra.id}:${out.state}`
+      )
     }
     return { deposit, enquiry, fresh }
   })
@@ -488,7 +549,7 @@ export async function sweepEnquiryDeposits(container: MedusaContainer, now = new
         const { deposit, enquiry } = await readDeposit(container, d.id)
         if (!["refunding", "refund_failed"].includes(deposit.status)) return
         out.retried++
-        await refundLocked(container, deposit, enquiry, (deposit.refund_reason ?? "staff") as RefundReason)
+        await refundLocked(container, deposit, enquiry, (deposit.refund_reason ?? "staff") as RefundReason, now)
       })
     })
   }

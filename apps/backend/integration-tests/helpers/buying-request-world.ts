@@ -1,6 +1,7 @@
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
 
 import { PARTNER_QUOTE_MODULE } from "../../src/modules/partner-quote"
+import { WEBSITE_MODULE } from "../../src/modules/website"
 import type { QuoteFixture } from "./setup-quote-fixture"
 
 /**
@@ -21,7 +22,8 @@ const ENV: Record<string, string> = {
   ENCRYPTION_KEY: process.env.ENCRYPTION_KEY || Buffer.alloc(32, 7).toString("base64"),
 }
 
-export type PayuRefundCall = { mihpayid: string; amount: string; key: string }
+/** `status` is what PayU says about it now, `null` when it does not list it. */
+export type PayuRefundCall = { mihpayid: string; amount: string; key: string; token: string; status: string | null }
 
 export function depositEnv() {
   const saved = Object.fromEntries(Object.keys(ENV).map((k) => [k, process.env[k]]))
@@ -29,7 +31,12 @@ export function depositEnv() {
   const realFetch = global.fetch
   /** What PayU says it was paid: txnid → amount and its own `udf1`. */
   const paid = new Map<string, { amount: number; udf1: string }>()
-  const state = { refunds: [] as PayuRefundCall[], refundsFail: false, rate: 0.018 as number | null }
+  /**
+   * `refundStatus` is where PayU says a new refund stands at once. In life that
+   * is "queued" for hours; most specs are not about that, so it is "success".
+   * `answerLost`: PayU takes the refund and the answer never arrives.
+   */
+  const state = { refunds: [] as PayuRefundCall[], refundsFail: false, refundStatus: "success" as string | null, answerLost: false, rate: 0.018 as number | null }
 
   const json = (body: unknown, status = 200) =>
     new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } })
@@ -48,8 +55,17 @@ export function depositEnv() {
         const form = new URLSearchParams(String(init?.body ?? ""))
         if (form.get("command") === "cancel_refund_transaction") {
           if (state.refundsFail) return json({ status: 0, msg: "Refund not possible right now", error_code: 105 })
-          state.refunds.push({ mihpayid: form.get("var1")!, amount: form.get("var3")!, key: form.get("key")! })
+          const token = form.get("var2")!
+          if (state.refunds.some((r) => r.token === token)) return json({ status: 0, msg: "Token already used", error_code: 106 })
+          state.refunds.push({ mihpayid: form.get("var1")!, amount: form.get("var3")!, key: form.get("key")!, token, status: state.refundStatus })
+          if (state.answerLost) throw new Error("socket hang up")
           return json({ status: 1, msg: "Refund Request Queued", error_code: 102, request_id: `rq_${state.refunds.length}` })
+        }
+        if (form.get("command") === "check_action_status") {
+          const id = form.get("var1")!
+          const rows = state.refunds.filter((x) => x.mihpayid === id && x.status !== null)
+          const actions = rows.map((x, i) => [`rq_${i}`, { action: "refund", request_id: `rq_${i}`, token: x.token, amt: x.amount, status: x.status }])
+          return json({ status: 1, transaction_details: { [id]: Object.fromEntries(actions) } })
         }
         const txn = form.get("var1") || ""
         const hit = paid.get(txn)
@@ -100,6 +116,14 @@ export function requestBody(shop: QuoteFixture, over: Record<string, any> = {}) 
     country_code: "in",
     ...over,
   }
+}
+
+/** The shop's own website, as provisioning makes one. Without it no private price is taken. */
+export async function giveWebsite(getContainer: () => any, shop: QuoteFixture) {
+  const container = getContainer()
+  const website = await container.resolve(WEBSITE_MODULE).createWebsites({ domain: `${shop.unique}.shop.test`.toLowerCase(), name: "Test shop" })
+  await container.resolve("partner").updatePartners({ id: shop.partnerId, website_id: website.id })
+  return website.id as string
 }
 
 /** JYT opens the shop, its partner switches it on, both providers in the shop's region. */

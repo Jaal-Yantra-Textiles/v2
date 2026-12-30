@@ -43,5 +43,5 @@ export const POST = async (req: MedusaRequest<StoreBuyingRequestFileType>, res: 
     { timeout: 60 }
   )
   const after = (await depositByToken(req.scope, shop, req.params.token))!
-  res.status(201).json({ request: buyerRequestView(after.deposit, after.enquiry, await askOfRequest(req.scope, after.enquiry.id)) })
+  res.status(201).json({ request: buyerRequestView(after.deposit, after.enquiry, await askOfRequest(req.scope, after.enquiry.id, shop.partner.id)) })
 }

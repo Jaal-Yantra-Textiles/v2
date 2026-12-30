@@ -10,6 +10,7 @@ import { readShippingCharges } from "../modules/partner_billing/shipping-ledger"
 import { JYT_LINK_MODULE } from "../modules/jyt_link"
 import { linkShipmentsForBill } from "./jyt-link-bill"
 import { paymentCollectedBy } from "./dropship-supplier-pay"
+import { withHeldDeposits } from "./buying-requests/order-deposit"
 import { COLLECTED_BY_FIELDS } from "./payments/collected-by"
 import { pickupCashHolders } from "./pickup-cash"
 import { onPartnerBillPaid } from "./partner-bill-payment"
@@ -191,6 +192,7 @@ export async function runPartnerBills(
             })
           ).data || []
         : []
+      await withHeldDeposits(container, orders)
       const byOrder = new Map(orders.map((o: any) => [String(o.id), o]))
       const pickupCash = await pickupCashHolders(container, orderIds)
       const fees: BillFeeRow[] = feeRows.map((f) => {

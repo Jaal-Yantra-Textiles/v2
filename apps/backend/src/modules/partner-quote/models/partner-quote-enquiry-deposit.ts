@@ -53,6 +53,10 @@ const PartnerQuoteEnquiryDeposit = model
     refund_reason: model.text().nullable(),
     refund_error: model.text().nullable(),
     refund_attempts: model.number().default(0),
+    /** The provider took our refund request; the money is not confirmed back yet. */
+    refund_requested_at: model.dateTime().nullable(),
+    /** Staff were told that it takes too long. */
+    refund_warned_at: model.dateTime().nullable(),
     refunded_at: model.dateTime().nullable(),
   })
   .indexes([

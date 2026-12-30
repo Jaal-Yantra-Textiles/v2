@@ -31,6 +31,7 @@ import {
   toStripeMinorUnits,
 } from "./lib/fee"
 import { providerAmount } from "../../lib/payments/provider-amount"
+import { callersRefundKey } from "../../lib/payments/refund-key"
 
 type StripeConnectOptions = {
   // Platform Stripe secret (JYT's own account) — owns the connected accounts.
@@ -232,22 +233,43 @@ class StripeConnectPaymentProviderService extends AbstractPaymentProvider<Stripe
     }
   }
 
+  /**
+   * Refund once per key. Stripe forgets a key after a day and repeats a failed
+   * answer for it, so the refunds on the payment are read first: one of ours
+   * that did not fail is the answer, and each failed one gives the next try a
+   * key of its own.
+   */
+  private async refundOnce(stripe: any, params: any, account: Record<string, any>, key: string): Promise<any> {
+    const { data } = await stripe.refunds.list({ payment_intent: params.payment_intent, limit: 100 }, account)
+    const ours = ((data ?? []) as any[]).filter((r) => r?.metadata?.refund_key === key)
+    const dead = (r: any) => r.status === "failed" || r.status === "canceled"
+    const live = ours.find((r) => !dead(r))
+    if (live) return live
+    const attempt = ours.length
+    return stripe.refunds.create(
+      { ...params, metadata: { refund_key: key } },
+      { ...account, idempotencyKey: attempt ? `${key}:${attempt}` : key }
+    )
+  }
+
   async refundPayment(input: RefundPaymentInput): Promise<RefundPaymentOutput> {
     const stripe = await this.getStripe()
     const id = input.data?.id as string
     const currency = (input.data?.currency as string) || "eur"
     const refundApplicationFee = this.options_.refundApplicationFee ?? true
 
-    const refund = await stripe.refunds.create(
-      {
-        payment_intent: id,
-        amount: toStripeMinorUnits(providerAmount(input.amount), currency),
-        // Direct-charge refund: also hand back the platform fee so the partner
-        // isn't out-of-pocket for it.
-        ...(refundApplicationFee ? { refund_application_fee: true } : {}),
-      },
-      this.accountOpts(input.data?.connect_account_id as string)
-    )
+    const account = this.accountOpts(input.data?.connect_account_id as string)
+    const params = {
+      payment_intent: id,
+      amount: toStripeMinorUnits(providerAmount(input.amount), currency),
+      // Direct-charge refund: also hand back the platform fee so the partner
+      // isn't out-of-pocket for it.
+      ...(refundApplicationFee ? { refund_application_fee: true } : {}),
+    }
+    const key = callersRefundKey(input.context?.idempotency_key)
+    const refund = key
+      ? await this.refundOnce(stripe, params, account, key)
+      : await stripe.refunds.create(params, account)
     return {
       data: { ...input.data, refund_id: refund.id, refunded: true },
     }

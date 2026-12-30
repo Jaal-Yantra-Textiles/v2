@@ -8,6 +8,7 @@ import { completeCartWorkflow, createTaxRegionsWorkflow } from "@medusajs/medusa
 
 import { installStripeStub, stripeFake } from "../helpers/stripe-stub"
 import { depositPaidBeforeOrder, sweepEnquiryDeposits } from "../../src/lib/buying-requests/deposit"
+import { listStoreSaleSettlements } from "../../src/lib/seller-store-settlement"
 import { createAdminUser, getAuthHeaders } from "../helpers/create-admin-user"
 import { FULL_DEPOSIT, answer, buyer, depositEnv, openShop } from "../helpers/buying-request-world"
 import { mintBody, setupQuoteFixture, type QuoteFixture } from "../helpers/setup-quote-fixture"
@@ -165,6 +166,21 @@ setupSharedTestSuite(() => {
       const billing: any = getContainer().resolve("partner_billing")
       const fee = await asha.until(() => billing.findFeeForOrder(orderId), (f) => Boolean(f))
       expect(Number((fee as any).order_total)).toBeCloseTo(Number(order.total) + FULL_DEPOSIT, 2)
+
+      // JYT has the deposit whoever took the rest. Were that forgotten, a sale
+      // paid into the shop's own account would read as "nothing for JYT to pay".
+      const sale = async () => (await listStoreSaleSettlements(getContainer(), shop.partnerId, { orderId, includePending: true, includePaid: true }))[0]
+      expect(await sale()).toMatchObject({ collected_by: "jyt", seller_has: 0 })
+      const payments: any = getContainer().resolve(Modules.PAYMENT)
+      const [payment] = await payments.listPayments({ payment_collection_id: collectionId })
+      await payments.updatePayment({ id: payment.id, data: { ...payment.data, partner_merchant_key: "shop_key" } })
+      const mixed = await sale()
+      expect(mixed.collected_by).toBe("jyt")
+      expect(mixed.status).not.toBe("seller_collected")
+      expect(mixed.seller_has).toBeCloseTo(Number(payment.amount), 0)
+      // Never more than what JYT holds: the deposit.
+      expect(mixed.amount).toBeLessThanOrEqual(FULL_DEPOSIT)
+      await payments.updatePayment({ id: payment.id, data: payment.data })
 
       // It belongs to an order now: staff cancel that instead.
       const no = await answer(api.post(`/admin/quote-enquiries/${id}/refund-deposit`, {}, { headers: admin }))

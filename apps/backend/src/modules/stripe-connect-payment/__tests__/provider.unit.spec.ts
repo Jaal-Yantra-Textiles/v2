@@ -11,6 +11,7 @@ const mockCapture = jest.fn()
 const mockRetrieve = jest.fn()
 const mockRefund = jest.fn()
 const mockUpdate = jest.fn()
+const mockRefundList = jest.fn()
 
 jest.mock("stripe", () => ({
   __esModule: true,
@@ -21,7 +22,7 @@ jest.mock("stripe", () => ({
       retrieve: mockRetrieve,
       update: mockUpdate,
     },
-    refunds: { create: mockRefund },
+    refunds: { create: mockRefund, list: mockRefundList },
   })),
 }))
 
@@ -137,6 +138,43 @@ describe("StripeConnectPaymentProvider — capture/refund re-scope to the accoun
       amount: 1000, // €10.00
       refund_application_fee: true,
     })
+    expect(options).toEqual({ stripeAccount: "acct_partner1" })
+  })
+})
+
+describe("StripeConnectPaymentProvider — one refund per key", () => {
+  const input = (idempotency_key?: string): any => ({
+    amount: 50,
+    data: { id: "pi_1", currency: "eur", connect_account_id: "acct_partner1" },
+    context: idempotency_key ? { idempotency_key } : undefined,
+  })
+  beforeEach(() => mockRefund.mockResolvedValue({ id: "re_new", status: "succeeded" }))
+
+  it("sends the caller's key to Stripe, on the partner's account", async () => {
+    mockRefundList.mockResolvedValue({ data: [{ id: "re_other", status: "succeeded", metadata: {} }] })
+    await makeService().refundPayment(input("deposit:1"))
+    expect(mockRefundList).toHaveBeenCalledWith({ payment_intent: "pi_1", limit: 100 }, { stripeAccount: "acct_partner1" })
+    expect(mockRefund).toHaveBeenCalledWith(
+      expect.objectContaining({ payment_intent: "pi_1", amount: 5000, metadata: { refund_key: "deposit:1" } }),
+      { stripeAccount: "acct_partner1", idempotencyKey: "deposit:1" }
+    )
+  })
+  it.each(["succeeded", "pending", "requires_action"])("one of ours that is %s is the answer: nothing new is sent", async (status) => {
+    mockRefundList.mockResolvedValue({ data: [{ id: "re_old", status, metadata: { refund_key: "deposit:1" } }] })
+    const out: any = await makeService().refundPayment(input("deposit:1"))
+    expect(out.data.refund_id).toBe("re_old")
+    expect(mockRefund).not.toHaveBeenCalled()
+  })
+  it("a failed one is tried again under a new key, or Stripe would repeat the failure", async () => {
+    mockRefundList.mockResolvedValue({ data: [{ id: "re_old", status: "failed", metadata: { refund_key: "deposit:1" } }] })
+    await makeService().refundPayment(input("deposit:1"))
+    expect(mockRefund.mock.calls[0][1]).toMatchObject({ idempotencyKey: "deposit:1:1" })
+  })
+  it.each([undefined, "ref_01ABC"])("without a caller's key (%s) it works as before", async (key) => {
+    await makeService().refundPayment(input(key))
+    expect(mockRefundList).not.toHaveBeenCalled()
+    const [params, options] = mockRefund.mock.calls[0]
+    expect(params).toEqual({ payment_intent: "pi_1", amount: 5000, refund_application_fee: true })
     expect(options).toEqual({ stripeAccount: "acct_partner1" })
   })
 })

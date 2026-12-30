@@ -22,7 +22,7 @@ const STAFF_TEMPLATE = {
   template_key: "price-ask-staff",
   subject: "{{who}} asks for a different price",
   html_content: wrapEmail(
-    `<p><strong>{{who}}</strong> asks for <strong>{{figure}}</strong>.</p>{{#if note}}<p style="white-space:pre-line">{{note}}</p>{{/if}}<p>Only JYT sees this. Do not forward it to the shop.</p><p><a href="{{url}}">Open it in admin</a></p>`
+    `<p><strong>{{who}}</strong> asks for <strong>{{figure}}</strong>.</p>{{#if note}}<p style="white-space:pre-line">{{note}}</p>{{/if}}{{#if unproven}}<p><strong>Check with the buyer before you answer.</strong> There was an earlier price request, and this one came from another browser. Anyone with the quote link can send one.</p>{{/if}}<p>Only JYT sees this. Do not forward it to the shop.</p><p><a href="{{url}}">Open it in admin</a></p>`
   ),
 }
 
@@ -52,7 +52,7 @@ export async function tellStaffOfAsk(
     container,
     STAFF_TEMPLATE,
     process.env.ADMIN_NOTIFY_EMAIL || ORDER_DESK_EMAIL,
-    { who: about.who, figure, note: ask.note ?? null, url: `${admin}/app${about.path}` },
+    { who: about.who, figure, note: ask.note ?? null, unproven: ask.is_unproven === true, url: `${admin}/app${about.path}` },
     `price-ask-staff:${ask.id}`
   )
 }
