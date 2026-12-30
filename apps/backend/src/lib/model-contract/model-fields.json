@@ -4011,7 +4011,10 @@
       "accepted_at",
       "accepted_cart_id",
       "adjusted_at",
+      "agreed_gst_rate",
       "balance_trigger",
+      "brief_fingerprint",
+      "brief_id",
       "buyer_partner_id",
       "buyer_tax_id",
       "buyer_tax_id_type",
@@ -4081,6 +4084,7 @@
   "PartnerQuoteBrief (modules/partner-quote/models/partner-quote-brief.ts)": {
     "file": "modules/partner-quote/models/partner-quote-brief.ts",
     "fields": [
+      "balance_trigger",
       "buyer_email",
       "created_at",
       "created_by",
@@ -4090,6 +4094,7 @@
       "customer_id",
       "deleted_at",
       "delivery_included",
+      "deposit_pct",
       "destination_country_code",
       "expires_at",
       "gst_rate",
@@ -4350,9 +4355,13 @@
   "PartnerQuoteLine (modules/partner-quote/models/partner-quote-line.ts)": {
     "file": "modules/partner-quote/models/partner-quote-line.ts",
     "fields": [
+      "agreed_unit_amount",
+      "charged_once",
       "created_at",
       "deleted_at",
       "design_id",
+      "handmade_shawl",
+      "hs_code",
       "id",
       "metadata",
       "note",
@@ -4368,9 +4377,12 @@
       "quoted_unit_amount",
       "quoted_unit_weight_grams",
       "quoted_weight_source",
+      "raw_agreed_unit_amount",
       "raw_override_input_amount",
       "raw_quoted_subtotal",
       "raw_quoted_unit_amount",
+      "size",
+      "title",
       "updated_at",
       "variant_id"
     ]

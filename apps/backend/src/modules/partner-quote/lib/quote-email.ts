@@ -13,6 +13,8 @@
  * notification provider.
  */
 
+import { splitDeposit } from "../../payment_schedule/lib/split"
+
 /** What the template's `variables` block declares. Nothing more, nothing less. */
 export type QuoteEmailData = {
   recipient_name: string
@@ -35,6 +37,11 @@ export type QuoteEmailData = {
    */
   total_quantity: number
   expires_on: string
+  /** The quote's price covers delivery. False = freight is a line of its own on the quote. */
+  delivery_included: boolean
+  /** The deposit as money, and as a share. Null when the quote names none or its tax is not known. */
+  amount_to_pay_now: string | null
+  deposit_pct: number | null
   current_year: number
 }
 
@@ -109,6 +116,25 @@ export function formatQuoteDestination(input: {
   return city || country || "your destination"
 }
 
+/**
+ * PURE: what the buyer pays when they accept, or null when we cannot say.
+ *
+ * A share of what the cart charges, tax included, as on the quote page. No
+ * deposit named on the quote means the partner's own terms decide at accept,
+ * so the email leaves the amount to the page rather than guess it.
+ */
+export function quoteAmountToPayNow(q: {
+  deposit_pct?: number | null
+  quoted_landed_total?: unknown
+  quoted_tax_total?: unknown
+  quoted_tax_inclusive?: boolean | null
+}): number | null {
+  if (q.deposit_pct == null || !(Number(q.deposit_pct) > 0)) return null
+  if (q.quoted_landed_total == null || q.quoted_tax_total == null || q.quoted_tax_inclusive == null) return null
+  const gross = Number(q.quoted_landed_total) + (q.quoted_tax_inclusive ? 0 : Number(q.quoted_tax_total))
+  return gross > 0 ? splitDeposit(gross, q.deposit_pct).deposit_amount : null
+}
+
 /** The expiry the quote was minted with, never one recomputed here. */
 export function formatQuoteExpiry(expiresAt: Date | string | null | undefined): string | null {
   if (!expiresAt) return null
@@ -140,6 +166,10 @@ export function buildQuoteEmailData(input: {
     destination_city?: string | null
     destination_country_code?: string | null
     expires_at?: Date | string | null
+    delivery_included?: boolean | null
+    deposit_pct?: number | null
+    quoted_tax_total?: unknown
+    quoted_tax_inclusive?: boolean | null
   }
   partnerName?: string | null
   quoteUrl: string
@@ -149,6 +179,7 @@ export function buildQuoteEmailData(input: {
   now: Date
 }): QuoteEmailData {
   const q = input.quote
+  const payNow = quoteAmountToPayNow(q)
 
   return {
     // A company is a worse greeting than a person and a better one than
@@ -169,6 +200,9 @@ export function buildQuoteEmailData(input: {
     line_count: input.lineCount,
     total_quantity: input.totalQuantity,
     expires_on: formatQuoteExpiry(q.expires_at ?? null) ?? "the date shown on your quote",
+    delivery_included: q.delivery_included === true,
+    amount_to_pay_now: formatQuoteMoney(payNow, q.currency_code ?? null),
+    deposit_pct: payNow === null ? null : Number(q.deposit_pct),
     current_year: input.now.getUTCFullYear(),
   }
 }

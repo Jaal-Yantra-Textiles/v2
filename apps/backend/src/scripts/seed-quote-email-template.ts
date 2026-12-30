@@ -27,13 +27,21 @@ export const QUOTE_TEMPLATE_DEFINITION = {
   <div style="padding:32px;">
     <p style="color:#18181B;font-size:16px;font-weight:500;margin:0;">Hi {{recipient_name}},</p>
     <p style="color:#52525B;font-size:14px;line-height:1.6;margin:12px 0;">
-      Your quote for {{total_quantity}} piece(s) across {{line_count}} line(s) is ready to view. The link below shows your prices, the freight to {{destination}}, and the landed total.
+      Your quote for {{total_quantity}} pieces is ready.{{#if delivery_included}} The price includes delivery to {{destination}}.{{/if}} Open it to see every price{{#unless delivery_included}}, the delivery to {{destination}}{{/unless}} and the total.
     </p>
     <div style="background:#FAFAFA;border:1px solid #E4E4E7;border-radius:8px;padding:20px;margin:20px 0;">
-      <p style="color:#71717A;font-size:12px;margin:0 0 4px;text-transform:uppercase;letter-spacing:0.05em;">Landed total</p>
+      <p style="color:#71717A;font-size:12px;margin:0 0 4px;text-transform:uppercase;letter-spacing:0.05em;">Total</p>
       <p style="color:#18181B;font-size:24px;font-weight:600;margin:0;">{{landed_total}}</p>
-      <p style="color:#71717A;font-size:12px;margin:8px 0 0;">Includes freight to {{destination}}.</p>
+      <p style="color:#71717A;font-size:12px;margin:8px 0 0;">{{#if delivery_included}}Includes delivery to {{destination}}.{{else}}With delivery to {{destination}}.{{/if}}</p>
+      {{#if amount_to_pay_now}}<p style="color:#18181B;font-size:14px;margin:12px 0 0;">To pay now: <strong>{{amount_to_pay_now}}</strong> ({{deposit_pct}}% deposit)</p>{{/if}}
     </div>
+    <p style="color:#18181B;font-size:14px;font-weight:600;margin:24px 0 8px;">How to buy</p>
+    <ol style="color:#52525B;font-size:14px;line-height:1.6;margin:0;padding-left:20px;">
+      <li>Open your quote and check the pieces and prices.</li>
+      <li>Accept it and fill in your delivery address.</li>
+      <li>{{#if amount_to_pay_now}}Pay {{amount_to_pay_now}} online. We ask for the rest later.{{else}}Pay online. The page shows the amount.{{/if}}</li>
+      <li>We confirm your order by email.</li>
+    </ol>
     <div style="text-align:center;margin:24px 0;">
       <a href="{{quote_url}}" style="display:inline-block;background:#27272A;color:#FFFFFF;text-decoration:none;padding:10px 24px;border-radius:8px;font-weight:500;font-size:14px;">View your quote</a>
     </div>
@@ -58,6 +66,9 @@ export const QUOTE_TEMPLATE_DEFINITION = {
     total_quantity: "Total PIECES across every line — what a buyer means by \"items\"",
     // Passed in, never computed here — see the header.
     expires_on: "Human-readable expiry date, from the quote's expires_at",
+    delivery_included: "true when the price covers delivery; use it with {{#if}}",
+    amount_to_pay_now: "The deposit as money, tax included. Empty when the quote names none",
+    deposit_pct: "The deposit in percent, with amount_to_pay_now",
     current_year: "Current year (e.g. 2026)",
   },
 }

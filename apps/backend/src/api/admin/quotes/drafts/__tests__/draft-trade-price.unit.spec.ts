@@ -10,12 +10,12 @@ jest.mock("../../../../../modules/partner-quote", () => ({
 }))
 
 /**
- * The mint handler is stubbed: this suite is about the BODY it is handed, which
+ * The mint is stubbed: this suite is about the BODY it is handed, which
  * is the layer the negotiated price died at. What the workflow then does with a
  * `discount_percent` is `line-override`'s own suite.
  */
-const mintQuote = jest.fn(async (_req: any, res: any) => res.status(201).json({ quote: {} }))
-jest.mock("../../route", () => ({ POST: (...args: any[]) => (mintQuote as any)(...args) }))
+const mintQuote = jest.fn(async (..._args: any[]) => ({ quote: {} }))
+jest.mock("../../../../../lib/quotes/mint-for-partner", () => ({ mintQuoteForPartner: (...args: any[]) => mintQuote(...args) }))
 
 import { PATCH } from "../[id]/route"
 import { POST as mintDraft } from "../[id]/mint/route"
@@ -27,6 +27,8 @@ const scope = {
   resolve: (key: string) =>
     key === "query"
       ? { graph }
+      : key === "locking"
+      ? { execute: (_key: string, job: () => unknown) => job() }
       : ({
     retrievePartnerQuote,
     updatePartnerQuotes,
@@ -154,7 +156,7 @@ describe("the draft rail carries a per-line trade price", () => {
 
     await mintDraft(makeReq({}), makeRes())
 
-    const body = mintQuote.mock.calls[0][0].validatedBody
+    const body = mintQuote.mock.calls[0][1]
     expect(body.lines[0].override_unit_amount).toBe(1200)
     expect(body.lines[0].unit_weight_grams).toBe(115)
     expect("discount_percent" in body.lines[0]).toBe(false)
@@ -174,7 +176,7 @@ describe("the draft rail carries a per-line trade price", () => {
 
     await mintDraft(makeReq({}), makeRes())
 
-    const body = mintQuote.mock.calls[0][0].validatedBody
+    const body = mintQuote.mock.calls[0][1]
     expect(body.lines[0].discount_percent).toBe(12.5)
     expect("override_unit_amount" in body.lines[0]).toBe(false)
   })
@@ -199,7 +201,7 @@ describe("the draft rail carries a per-line trade price", () => {
 
     await mintDraft(makeReq({}), makeRes())
 
-    const line = mintQuote.mock.calls[0][0].validatedBody.lines[0]
+    const line = mintQuote.mock.calls[0][1].lines[0]
     expect("override_unit_amount" in line).toBe(false)
     expect("discount_percent" in line).toBe(false)
     expect("unit_weight_grams" in line).toBe(false)

@@ -10386,11 +10386,12 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
      * would put the rehearsal behind the confirm rail — which is how an
      * assistant ends up skipping the preflight and minting blind.
      */
-    bodyParams: [...QUOTE_MINT_READINESS_BODY_PARAMS, "partner_id"],
+    bodyParams: [...QUOTE_MINT_READINESS_BODY_PARAMS, "partner_id", "delivery_included"],
     inputSchema: obj(
       {
         ...quoteReadinessSchemaProps(),
         partner_id: STR("The partner being quoted for. Required on this surface."),
+        delivery_included: BOOL("true = the price covers delivery, so no freight is charged. Not together with freight_override_amount."),
       },
       ["partner_id", "lines", "destination_country_code", "currency_code"]
     ),
@@ -10407,10 +10408,12 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     path: "/admin/quotes",
     write: true,
     sensitive: true,
-    bodyParams: [...QUOTE_MINT_BODY_PARAMS, "partner_id", "enquiry_id"],
+    bodyParams: [...QUOTE_MINT_BODY_PARAMS, "partner_id", "enquiry_id", "delivery_included", "courier_cost_estimate"],
     inputSchema: obj(
       {
         ...quoteMintSchemaProps(),
+        delivery_included: BOOL("true = the price covers delivery: the buyer is charged no freight and the quote says so. Not together with freight_override_amount."),
+        courier_cost_estimate: NUM("What we expect the courier to cost us, in the quote currency. Staff only: neither the buyer nor the partner ever sees it. Only with delivery_included."),
         enquiry_id: STR(
           "Set it when this answers a buyer's request from that partner's shop (list_quote_enquiries, from_shop: true): the buyer's deposit then waits for this quote and comes off it. The buyer's address is taken from the request."
         ),
@@ -10591,7 +10594,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     pathParams: ["id"],
     write: true,
     sensitive: true,
-    bodyParams: ["title", "intro", "sample_quantity", "sample_days", "delivery_included", "gst_rate", "status", "quote_id"],
+    bodyParams: ["title", "intro", "sample_quantity", "sample_days", "delivery_included", "gst_rate", "deposit_pct", "balance_trigger", "status", "quote_id"],
     inputSchema: obj(
       {
         id: STR("Brief id."),
@@ -10601,12 +10604,34 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
         sample_days: INT("Days to make the samples."),
         delivery_included: BOOL("true = the prices already include delivery: the buyer's page says delivery is included and tax is added, instead of 'Freight and taxes not included'. Default false. Set it only when the rates really cover delivery."),
         gst_rate: NUM("GST in percent, shown as its own line on a style with parts. null = the page says tax is added and names no number. Never guess it."),
+        deposit_pct: INT("Deposit in percent for this buyer, put on the quote made from the brief. null = the partner's usual terms."),
+        balance_trigger: { type: "string", enum: ["dispatch", "sample_approved", "manual"], description: "What makes the rest due. Default: before dispatch." },
         status: { type: "string", enum: ["draft", "open", "submitted", "sampling", "quoted", "closed"], description: "Moving past draft needs a link (open_quote_brief) first. 'quoted'/'closed' freeze the partners and rates." },
         quote_id: STR("The quote this brief became."),
       },
       ["id"]
     ),
     sideEffects: "The buyer sees the change on her next view. Sends nothing.",
+  },
+  {
+    name: "make_quote_from_brief",
+    description:
+      "Fill a DRAFT quote from a brief the buyer has sent: one line per kind of piece with the colours and answers, one per cost charged once, plus the GST rate, deposit and buyer. Answers with draft_id and to_check (prices that are missing, unconfirmed or depend on the maker). One draft per brief: a second call returns the same one. Staff then check it, fill in the weights and mint it in the admin (/quotes/drafts/<draft_id>). Sensitive: requires confirm:true.",
+    method: "POST",
+    path: "/admin/quote-briefs/:id/quote",
+    pathParams: ["id"],
+    write: true,
+    sensitive: true,
+    bodyParams: ["refill"],
+    inputSchema: obj(
+      {
+        id: STR("Brief id."),
+        refill: BOOL("true = take the buyer's latest answers into the draft that is already open. Prices typed on the draft are replaced."),
+      },
+      ["id"]
+    ),
+    sideEffects: "Creates a draft only staff can see. Sends nothing and freezes no price.",
+    nextSteps: ["get_quote_brief"],
   },
 
   // ===== Producer enquiries (#2856) ========================================
