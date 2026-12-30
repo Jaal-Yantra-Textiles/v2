@@ -5132,6 +5132,22 @@
         "doneKicker": "Done",
         "kickerStage": "{{kicker}}, stage {{stage}} of {{stages}}",
         "chipDone": "{{step}}, done",
+        "quotes": {
+          "heading": "Prices from makers",
+          "stage": "Stage {{n}}. {{work}}",
+          "sample": "For the sample",
+          "unit": "a {{unit}}",
+          "total_one": "{{total}} for {{count}} piece",
+          "total_other": "{{total}} for {{count}} pieces",
+          "totalOnly": "{{total}} in all",
+          "setup": "{{amount}} of it is a one-time setup fee",
+          "fabricNotIncluded": "Fabric is not in this price",
+          "fabricIncluded": "Fabric is in this price",
+          "open": "Read the full price",
+          "waiting_one": "{{count}} more maker has not answered yet.",
+          "waiting_other": "{{count}} more makers have not answered yet.",
+          "seeAbove": "See the prices"
+        },
         "tiles": {
           "photoAlt": "Reference photo {{n}}",
           "openPhoto": "Open reference photo {{n}}",
@@ -5152,7 +5168,8 @@
           "moodboardOpen": "Open the moodboard",
           "moodboardStart": "Start a moodboard",
           "moodboardCount": "{{frames}} frames, {{elements}} other pieces.",
-          "moodboardEmpty": "Collect references in one place."
+          "moodboardEmpty": "Collect references in one place.",
+          "openMaterial": "Open the photo of {{name}}"
         },
         "work": {
           "heading": "The work",

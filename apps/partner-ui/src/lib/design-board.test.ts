@@ -4,6 +4,7 @@ import {
   BoardInput,
   MAX_MATERIAL_TILES,
   boardMoney,
+  boardQuotes,
   boardRegions,
   boardTiles,
   formatMaterialQuantity,
@@ -232,7 +233,7 @@ describe("the view switch is remembered", () => {
 })
 
 describe("where the tiles sit", () => {
-  it("the first photo leads; every other tile packs beside it, none lost", () => {
+  it("pictures on the grid, first photo first; words under them; none lost", () => {
     const tiles = boardTiles({
       ...empty,
       photos: [{ id: "a", url: "u1" }, { id: "b", url: "u2" }],
@@ -240,14 +241,44 @@ describe("where the tiles sit", () => {
       sizes: [{ label: "M" }],
       notes: "Side slits.",
     })
-    const { lead, rest } = boardRegions(tiles)
-    expect(lead.map((t) => t.kind)).toEqual(["photo"])
-    expect(lead[0]).toMatchObject({ hero: true })
-    expect(rest.map((t) => t.kind)).toEqual(["material", "photo", "sizes", "notes", "moodboard"])
-    expect(lead.length + rest.length).toBe(tiles.length)
+    const { pictures, facts } = boardRegions(tiles)
+    expect(pictures.map((t) => t.kind)).toEqual(["photo", "material", "photo"])
+    expect(pictures[0]).toMatchObject({ hero: true })
+    expect(facts.map((t) => t.kind)).toEqual(["sizes", "notes", "moodboard"])
     const bare = boardRegions(boardTiles(empty))
-    expect(bare.lead.map((t) => t.kind)).toEqual(["add_photo"])
-    expect(bare.rest.map((t) => t.kind)).toEqual(["moodboard"])
+    expect(bare.pictures.map((t) => t.kind)).toEqual(["add_photo"])
+    expect(bare.facts.map((t) => t.kind)).toEqual(["moodboard"])
+  })
+})
+
+describe("the makers' prices at the top", () => {
+  const est = (state: string, total: number | null, over = {}) => ({ state, total, quantity: 10, currency_code: "inr", ...over })
+  const stage = (estimates: ReturnType<typeof est>[], sources?: Array<string | undefined>) => ({
+    request: { facets: { materials: sources?.map((source) => ({ source })) }, estimates },
+  })
+
+  it("only a price that can be chosen now; none while waiting, and none once a maker is chosen", () => {
+    expect(boardQuotes([])).toEqual([])
+    expect(boardQuotes([stage([est("awaiting", null)]), stage([est("expired", 900)]), stage([est("firm", null)])])).toEqual([])
+    expect(boardQuotes([stage([est("accepted", 900), est("firm", 800)])])).toEqual([])
+    const [q] = boardQuotes([stage([est("firm", 900), est("awaiting", null), est("declined", null)])])
+    expect(q).toMatchObject({ lowest: null, waiting: 1, fabric: null })
+    expect(q.quotes).toHaveLength(1)
+  })
+
+  it("names the lowest only among prices for the same pieces in the same money", () => {
+    expect(boardQuotes([stage([est("firm", 900), est("firm", 800)])])[0].lowest).toBe(800)
+    expect(boardQuotes([stage([est("firm", 900), est("firm", 800, { quantity: 5 })])])[0].lowest).toBeNull()
+    expect(boardQuotes([stage([est("firm", 900), est("firm", 800, { currency_code: "aud" })])])[0].lowest).toBeNull()
+  })
+
+  it("says fabric is not in the price only when the request says who brings all of it", () => {
+    const fabric = (sources?: Array<string | undefined>) => boardQuotes([stage([est("firm", 1)], sources)])[0].fabric
+    expect(fabric(["jyt", "own"])).toBe("not_included")
+    expect(fabric(["maker"])).toBe("included")
+    expect(fabric(["maker", "jyt"])).toBeNull()
+    expect(fabric(["jyt", undefined])).toBeNull()
+    expect(fabric()).toBeNull()
   })
 })
 
