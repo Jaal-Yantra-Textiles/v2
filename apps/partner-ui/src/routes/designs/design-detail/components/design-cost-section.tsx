@@ -56,7 +56,8 @@ export const DesignCostSection = ({ design }: Props) => {
 
   const handleRecalc = async () => {
     const trimmed = prodInput.trim()
-    let production_cost: number | undefined
+    // Emptied by hand takes the figure away; untouched leaves it.
+    let production_cost: number | null | undefined = touched.current ? null : undefined
     if (trimmed !== "") {
       const n = Number(trimmed)
       if (!Number.isFinite(n) || n < 0) {

@@ -4,6 +4,7 @@ import { UseMutationOptions, useMutation, useQuery } from "@tanstack/react-query
 import { sdk } from "../../lib/client"
 import { queryClient } from "../../lib/query-client"
 import { queryKeysFactory } from "../../lib/query-key-factory"
+import { type JytPack, unitCostFor } from "../../lib/jyt-pack"
 import type { JytCutSettlement } from "../../lib/jyt-material-line"
 import { inventoryItemsQueryKeys } from "./inventory"
 
@@ -54,6 +55,8 @@ export type JytMaterial = {
      * Optional: older servers do not send it.
      */
     minimum_quantity?: number | null
+    /** Whole packs cost less a metre. Absent on older servers. */
+    pack?: JytPack | null
     fee_bps: number
     gst_bps: number
   }
@@ -153,12 +156,19 @@ export const useAttachJytMaterial = (
  * What the attach will cost, worked out the way the server does (the server's
  * figure is the one billed): cost, fee on the cost, GST on both.
  */
-export const previewJytPrice = (unitCost: number, quantity: number, feeBps: number, gstBps: number) => {
+export const previewJytPrice = (
+  listUnitCost: number,
+  quantity: number,
+  feeBps: number,
+  gstBps: number,
+  stock?: { pack?: JytPack | null; available: number }
+) => {
+  const { unit_cost: unitCost, packs } = unitCostFor(listUnitCost, quantity, stock?.pack, stock?.available)
   const r2 = (v: number) => Math.round(v * 100) / 100
   const cost = r2(unitCost * quantity)
   const fee = r2((cost * feeBps) / 10000)
   const gst = r2(((cost + fee) * gstBps) / 10000)
-  return { cost, fee, gst, total: Math.round(cost + fee + gst) }
+  return { cost, fee, gst, total: Math.round(cost + fee + gst), packs }
 }
 
 export { howJytAttachIsPaid, previewIncomingCount } from "../../lib/jyt-material-line"

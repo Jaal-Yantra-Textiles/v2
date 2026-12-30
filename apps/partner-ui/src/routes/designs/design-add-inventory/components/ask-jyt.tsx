@@ -20,17 +20,19 @@ const today = () => {
 export const AskJytForm = ({
   designId,
   material,
+  defaultQuantity,
   onDone,
 }: {
   designId: string
   material: JytAskMaterial | null
+  defaultQuantity?: string | null
   onDone: () => void
 }) => {
   const tt = useText()
   const id = useId()
   const unit = shortUnit(material ? material.unit : "Meter")
   const [fabric, setFabric] = useState("")
-  const [quantity, setQuantity] = useState("")
+  const [quantity, setQuantity] = useState(Number(defaultQuantity) > 0 ? String(Number(defaultQuantity)) : "")
   const [neededBy, setNeededBy] = useState("")
   const [note, setNote] = useState("")
   const { mutateAsync, isPending } = useCreateMaterialAsk()

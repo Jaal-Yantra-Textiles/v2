@@ -132,6 +132,7 @@ export const TakeJytMaterialForm = ({
   designs,
   defaultPerPiece,
   defaultPieces,
+  defaultQuantity,
   onTaken,
   onCancel,
 }: {
@@ -142,6 +143,8 @@ export const TakeJytMaterialForm = ({
   designs?: { id: string; name: string }[]
   defaultPerPiece?: number | null
   defaultPieces?: number | null
+  /** The amount to take when it is not the whole sum: some is already taken, or whole packs. */
+  defaultQuantity?: number | null
   onTaken: (line: JytMaterialLine | null) => void
   onCancel: () => void
 }) => {
@@ -154,7 +157,7 @@ export const TakeJytMaterialForm = ({
   const [perPiece, setPerPiece] = useState(Number(defaultPerPiece) > 0 ? String(defaultPerPiece) : "")
   const [pieces, setPieces] = useState(String(Number(defaultPieces) > 0 ? defaultPieces : 1))
   // Null = the amount follows the sum; typed = it is hers.
-  const [typed, setTyped] = useState<string | null>(null)
+  const [typed, setTyped] = useState<string | null>(Number(defaultQuantity) > 0 ? amount(Number(defaultQuantity)) : null)
   const { mutateAsync, isPending } = useAttachJytMaterial()
 
   const available = m.jyt.available_quantity
@@ -164,7 +167,8 @@ export const TakeJytMaterialForm = ({
   const quantity = typed !== null ? Number(typed) || 0 : suggested?.amount ?? 0
   const belowMinimum = minimum !== null && quantity > 0 && quantity + 1e-9 < minimum
   const tooMuch = quantity > available + 1e-9
-  const price = previewJytPrice(m.unit_price, quantity, terms.fee_bps, terms.gst_bps)
+  const price = previewJytPrice(m.unit_price, quantity, terms.fee_bps, terms.gst_bps, { pack: m.jyt.pack, available })
+  const pack = m.jyt.pack
   // Said before confirming: on account, or paid now.
   const payment = howJytAttachIsPaid(terms.on_account, price.total)
   const target = !designs ? fixedDesignId ?? "" : designs.some((d) => d.id === designId) ? designId : ""
@@ -271,11 +275,16 @@ export const TakeJytMaterialForm = ({
           })}
         </Text>
       ) : null}
+      {pack && !price.packs ? (
+        <Text size="xsmall" className="text-ui-fg-subtle">
+          {tt("packHint", { size: amount(pack.size), percent: pack.discount_percent, unit })}
+        </Text>
+      ) : null}
       {quantity > 0 && !problem ? (
         <div className="bg-ui-bg-subtle flex flex-col gap-y-1 rounded-md px-3 py-2">
           {(
             [
-              [tt("material"), price.cost],
+              [price.packs ? tt("materialPacks", { count: price.packs, percent: pack?.discount_percent }) : tt("material"), price.cost],
               [tt("fee", { percent: percent(terms.fee_bps) }), price.fee],
               [tt("gst", { percent: percent(terms.gst_bps) }), price.gst],
             ] as [string, number][]
