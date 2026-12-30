@@ -290,6 +290,7 @@ const MakeQuoteButton = ({ brief: b }: { brief: AdminBrief }) => {
     <Button
       size="small"
       variant="secondary"
+      className="shrink-0 whitespace-nowrap"
       isLoading={make.isPending}
       onClick={() =>
         make.mutate(

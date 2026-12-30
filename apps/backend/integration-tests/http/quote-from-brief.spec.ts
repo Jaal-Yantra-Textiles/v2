@@ -15,11 +15,15 @@ import { DESIGN_MODULE } from "../../src/modules/designs"
 import { PARTNER_MODULE } from "../../src/modules/partner"
 import { PARTNER_CAPABILITY_MODULE } from "../../src/modules/partner_capability"
 import { PARTNER_QUOTE_MODULE } from "../../src/modules/partner-quote"
+import { depositEnv, giveWebsite, openShop } from "../helpers/buying-request-world"
 import { createAdminUser, getAuthHeaders } from "../helpers/create-admin-user"
 import { markSystemSessionPaidOutOfBand } from "../helpers/pick-payment-provider"
 import { mintBody, setupQuoteFixture, type QuoteFixture } from "../helpers/setup-quote-fixture"
+import { installStripeStub } from "../helpers/stripe-stub"
 import { getSharedTestEnv, setupSharedTestSuite } from "./shared-test-setup"
 
+installStripeStub()
+const env = depositEnv()
 jest.setTimeout(400_000)
 
 setupSharedTestSuite(() => {
@@ -284,6 +288,31 @@ setupSharedTestSuite(() => {
       const second = (await ok(post(`${url}/mint`, {}))).quote
       expect((await quotes().retrievePartnerQuote(first.id)).status).toBe("superseded")
       expect((await get(b.at)).data.brief).toMatchObject({ status: "quoted", quote_id: second.id })
+    })
+
+    it("a new price after the buyer asked for one keeps the brief, the delivery and the pieces", async () => {
+      env.install()
+      try {
+        await giveWebsite(getContainer, seed)
+        await openShop(api, admin.headers, seed)
+        const b = await ready()
+        await ok(patch(b.url, { courier_cost_estimate: 640 }))
+        const first = await ok(post(`${b.url}/mint`, {}))
+        await ok(post(`/store/b2b/quotes/${first.token}/price-ask`, { amount: 60000, basis: "total", note: "Our limit" }, store))
+        const [ask] = (await ok(get(`/admin/price-asks?quote_id=${first.quote.id}&status=open`))).price_asks
+        const line = ask.quote.lines.find((l: any) => l.quantity === 20)
+        const { revision } = await ok(post(`/admin/price-asks/${ask.id}/revise`, { lines: [{ variant_id: line.variant_id, unit_amount: 3000 }] }))
+        const next = await quotes().retrievePartnerQuote(revision.quote_id)
+        expect(next).toMatchObject({ brief_id: b.id, delivery_included: true, deposit_pct: 50, status: "active" })
+        expect([Number(next.quoted_freight), Number(next.courier_cost_estimate)]).toEqual([0, 640])
+        expect((await get(b.at)).data.brief).toMatchObject({ status: "quoted", quote_id: next.id })
+        expect((await quotes().retrievePartnerQuote(first.quote.id)).status).toBe("superseded")
+        const page = (await ok(get(`/store/b2b/quotes/${revision.token}`, store))).quote
+        expect(page).toMatchObject({ quantities_fixed: true, delivery_included: true })
+        expect(page.compare.explanation).toBe("The price has not changed since this quote was sent.")
+      } finally {
+        env.restore()
+      }
     })
 
     it("🔴 takes an agreed price nowhere else", async () => {

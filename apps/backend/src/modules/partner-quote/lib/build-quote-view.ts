@@ -1597,6 +1597,7 @@ export async function buildQuoteView(
           String(input.destination_country_code).toUpperCase()
     ),
     expires_in_days: input.quote ? daysUntilExpiry(lifecycle, input.now) : null,
+    delivery_included: input.delivery_included,
   })
 
   const compare = compareQuote({
@@ -1610,6 +1611,7 @@ export async function buildQuoteView(
     days_until_expiry: input.quote
       ? daysUntilExpiry(lifecycle, input.now)
       : null,
+    delivery_included: input.delivery_included,
   })
 
   return {
