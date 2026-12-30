@@ -12,8 +12,8 @@ import { KeyboundForm } from "../../../components/utilities/keybound-form"
 import { useUpdateProductVariantsBatch } from "../../../hooks/api/products"
 import { useRegions } from "../../../hooks/api/regions"
 import { usePartnerStores } from "../../../hooks/api/partner-stores"
-import { castNumber } from "../../../lib/cast-number"
 import { sdk } from "../../../lib/client"
+import { buildPriceSave, pricesByCell } from "../../../lib/variant-price-grid"
 import {
   FxAutoMetadataMap,
   VariantPricingForm,
@@ -52,7 +52,7 @@ export const PricingEdit = ({
       return {}
     }
 
-    return regions.reduce((acc, reg) => {
+    return regions.reduce<Record<string, string>>((acc, reg) => {
       acc[reg.id] = reg.currency_code
       return acc
     }, {})
@@ -73,12 +73,9 @@ export const PricingEdit = ({
     const result: FxAutoMetadataMap = {}
     variants.forEach((variant: any, idx: number) => {
       const byKey: Record<string, FxPriceMetadata> = {}
-      ;(variant.prices ?? []).forEach((price: any) => {
-        const meta = price?.fx_price_meta as FxPriceMetadata | undefined
-        if (!meta) return
-        const key = price.rules?.region_id ?? price.currency_code
-        if (!key) return
-        byKey[key] = meta
+      Object.entries(pricesByCell<any>(variant.prices)).forEach(([key, price]) => {
+        const meta = price.fx_price_meta as FxPriceMetadata | undefined
+        if (meta) byKey[key] = meta
       })
       if (Object.keys(byKey).length) result[idx] = byKey
     })
@@ -102,9 +99,7 @@ export const PricingEdit = ({
         string,
         { id: string; amount: number; hasFxMeta: boolean }
       > = {}
-      ;(variant.prices ?? []).forEach((price: any) => {
-        const key = price.rules?.region_id ?? price.currency_code
-        if (!key) return
+      Object.entries(pricesByCell<any>(variant.prices)).forEach(([key, price]) => {
         byKey[key] = {
           id: price.id,
           amount: Number(price.amount),
@@ -120,14 +115,9 @@ export const PricingEdit = ({
     defaultValues: {
       variants: variants?.map((variant: any) => ({
         title: variant.title,
-        prices: (variant.prices ?? []).reduce((acc: any, price: any) => {
-          if (price.rules?.region_id) {
-            acc[price.rules.region_id] = price.amount
-          } else if (price.currency_code) {
-            acc[price.currency_code] = price.amount
-          }
-          return acc
-        }, {}),
+        prices: Object.fromEntries(
+          Object.entries(pricesByCell<any>(variant.prices)).map(([key, price]) => [key, price.amount])
+        ),
       })) as any,
     },
 
@@ -135,59 +125,32 @@ export const PricingEdit = ({
   })
 
   const handleSubmit = form.handleSubmit(async (values) => {
+    if (!variants) return
+
     // Collect price ids whose underlying row was auto-converted AND
     // whose amount the partner just changed — these need their
     // fx_price_meta marker detached so daily re-rate leaves them
     // alone going forward.
     const fxMetasToDetach: string[] = []
 
-    const reqData = values.variants.map((variant, ind) => ({
-      id: variants[ind].id,
-      prices: Object.entries(variant.prices || {})
-        .filter(
-          ([_, value]) => value !== "" && typeof value !== "undefined" // deleted cells
-        )
-        .map(([currencyCodeOrRegionId, value]: any) => {
-          const regionId = currencyCodeOrRegionId.startsWith("reg_")
-            ? currencyCodeOrRegionId
-            : undefined
-          const currencyCode = currencyCodeOrRegionId.startsWith("reg_")
-            ? regionsCurrencyMap[regionId]
-            : currencyCodeOrRegionId
-
-          let existingId = undefined
-
-          if (regionId) {
-            existingId = variants?.[ind]?.prices?.find(
-              (p) => p.rules["region_id"] === regionId
-            )?.id
-          } else {
-            existingId = variants?.[ind]?.prices?.find(
-              (p) =>
-                p.currency_code === currencyCode &&
-                Object.keys(p.rules ?? {}).length === 0
-            )?.id
-          }
-
-          const amount = castNumber(value)
-
-          const initial = initialPricesByKey[ind]?.[currencyCodeOrRegionId]
-          if (
-            initial?.hasFxMeta &&
-            existingId &&
-            initial.amount !== amount
-          ) {
-            fxMetasToDetach.push(existingId)
-          }
-
-          return {
-            id: existingId,
-            currency_code: currencyCode,
-            amount,
-            ...(regionId ? { rules: { region_id: regionId } } : {}),
-          }
-        }),
-    }))
+    const reqData = values.variants.map((variant, ind) => {
+      const prices = buildPriceSave(
+        variants[ind].prices as any,
+        variant.prices,
+        regionsCurrencyMap
+      )
+      const autoConverted = new Map(
+        Object.values(initialPricesByKey[ind] ?? {})
+          .filter((p) => p.hasFxMeta)
+          .map((p) => [p.id, p.amount])
+      )
+      prices.forEach(({ id, amount }) => {
+        if (id && autoConverted.has(id) && autoConverted.get(id) !== amount) {
+          fxMetasToDetach.push(id)
+        }
+      })
+      return { id: variants[ind].id, prices }
+    })
 
     await mutateAsync(reqData, {
       onSuccess: async () => {
