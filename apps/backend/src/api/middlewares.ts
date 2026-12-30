@@ -341,6 +341,7 @@ import {
 import { BulkHsCodesSchema } from "./admin/customs/hs-codes/validators";
 import { BulkUpdateProductsSchema } from "./admin/products/bulk-update/validators";
 import { BulkProductSpecReq } from "./admin/products/spec-bulk/validators";
+import { SetVariantPricesSchema } from "./admin/products/[id]/variants/[variant_id]/prices/validators";
 import {
   CreateExportLutSchema,
   SetRegisteredAddressSchema,
@@ -4500,6 +4501,12 @@ export default defineMiddlewares({
       matcher: "/admin/customs/hs-codes",
       method: "POST",
       middlewares: [validateAndTransformBody(wrapSchema(BulkHsCodesSchema))],
+    },
+    // Set some of a variant's prices and keep the rest (#1966).
+    {
+      matcher: "/admin/products/:id/variants/:variant_id/prices",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(SetVariantPricesSchema))],
     },
     // Bulk product / variant / inventory editing. The one path that can turn
     // inventory tracking ON for an existing variant — core only ever turns it

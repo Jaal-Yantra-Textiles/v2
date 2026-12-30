@@ -114,7 +114,7 @@ const DELIBERATELY_OMITTED: Record<string, Record<string, string>> = {
   },
   "admin:update_product_variant": {
     id: "path param, not a body field",
-    prices: "use the pricing tools; a price write here would bypass the FX fanout",
+    prices: "set_variant_prices is the tool for this; a price write here bypasses the FX fanout",
     options: "option writes go through the product tools",
     variant_rank: "ordering is a UI concern",
     ean: "as partner",
