@@ -177,7 +177,10 @@ export const DesignInventoryBomSection = ({ design }: Props) => {
                 )}
 
                 <Text size="xsmall" className="text-ui-fg-muted">
-                  {t("partner.designs.bom.planned")}: {line.planned_quantity ?? "—"}
+                  {t("partner.designs.bom.perPiece", { defaultValue: "For one piece" })}:{" "}
+                  {Number(line.planned_quantity) > 0
+                    ? line.planned_quantity
+                    : t("partner.designs.bom.notGiven", { defaultValue: "not given" })}
                   {line.consumed_quantity != null
                     ? `  ·  ${t("partner.designs.bom.consumed")}: ${line.consumed_quantity}`
                     : ""}

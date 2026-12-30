@@ -114,7 +114,10 @@ export const useJytMaterials = (options?: { enabled?: boolean }) => {
 export type AttachJytMaterialPayload = {
   design_id: string
   inventory_item_id: string
+  /** The total taken. */
   quantity: number
+  /** What one piece needs, saved on the design. */
+  per_piece_quantity?: number
   location_id?: string
   earmark_id?: string
   /** Sent as `prepaid` when a trusted account's attach does not fit on account. */

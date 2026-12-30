@@ -273,6 +273,21 @@ describe("computeCostBreakdown", () => {
       expect(result.breakdown.production_cost_source).toBe("sample_run")
     })
 
+    it("is never exact while nobody said how much one piece needs", () => {
+      const at = (quantity_given?: boolean) =>
+        computeCostBreakdown({
+          ...base,
+          adminEstimate: null,
+          materials: orderHistoryMaterials.map((m) => ({ ...m, quantity_given })),
+          hasExactMaterialCosts: true,
+          actualProductionCost: 40,
+          actualProductionCostFromSample: false,
+        }).confidence
+      expect(at(true)).toBe("exact")
+      expect(at(undefined)).toBe("exact")
+      expect(at(false)).toBe("estimated")
+    })
+
     it("a real production run still outranks it and reads as an actual run", () => {
       // The fallback must not weaken the normal path: an actual run's cost is
       // unchanged in both value and label.

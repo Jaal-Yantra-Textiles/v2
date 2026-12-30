@@ -105,12 +105,15 @@ export async function POST(
     }
   }
 
+  const assumed = (result.breakdown?.materials ?? []).filter((m) => m.quantity_given === false).map((m) => m.name)
   res.status(200).json({
     cost_estimate: result,
     /** Stated explicitly so a 200 cannot be read as "the design was updated". */
     persisted: !foundNothing,
     message: foundNothing
       ? "No cost could be estimated — this design has no bill of materials and no cost history. The stored cost was left unchanged."
-      : `Cost recalculated: ${result.total_estimated} (${result.confidence})`,
+      : `Cost recalculated: ${result.total_estimated} (${result.confidence})${
+          assumed.length ? `. How much one piece needs is not given for ${assumed.join(", ")}, so 1 was counted. Add it for a true cost.` : ""
+        }`,
   })
 }

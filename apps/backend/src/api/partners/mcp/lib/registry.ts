@@ -6220,14 +6220,15 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
     method: "POST",
     path: "/partners/designs/:designId/jyt-materials",
     pathParams: ["designId"],
-    bodyParams: ["inventory_item_id", "quantity", "location_id", "earmark_id", "maker_partner_id", "terms"],
+    bodyParams: ["inventory_item_id", "quantity", "per_piece_quantity", "location_id", "earmark_id", "maker_partner_id", "terms"],
     write: true,
     sensitive: true,
     inputSchema: obj(
       {
         designId: STR("Your design id."),
         inventory_item_id: STR("The material (iitem_...) from list_jyt_materials."),
-        quantity: NUM("How much, in the material's own unit."),
+        quantity: NUM("How much to take IN TOTAL, in the material's own unit."),
+        per_piece_quantity: NUM("How much ONE piece needs, same unit. Saved on the design for its cost estimate. Leave out if not known; never put the total here."),
         location_id: STR("Which JYT warehouse to take it from, when the material is at more than one."),
         earmark_id: STR("For JYT fabric already held for you at a maker's warehouse: that hold's id."),
         maker_partner_id: STR("The maker the fabric should go to, if already known."),
