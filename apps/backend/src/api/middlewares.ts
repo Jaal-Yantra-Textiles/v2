@@ -8802,6 +8802,12 @@ export default defineMiddlewares({
       method: "GET",
       middlewares: [authenticate("partner", ["session", "bearer"])],
     },
+    // What one piece costs (founder 2026-12-30).
+    {
+      matcher: "/partners/designs/:designId/cost-plan",
+      method: "GET",
+      middlewares: [authenticate("partner", ["session", "bearer"])],
+    },
     // One price for the finished design: fabric and making (founder 2026-12-29).
     {
       matcher: "/partners/designs/:designId/finished-price",

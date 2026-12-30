@@ -313,6 +313,19 @@ export async function listJytAskMaterials(container: any, offered: Array<{ id: s
     .sort((a, b) => a.title.localeCompare(b.title))
 }
 
+/** Which of one material's offers is meant: the one named, else what is at a maker already, else the fullest JYT shelf. */
+export function pickJytOffer(
+  offers: JytOffer[],
+  input: { location_id?: string | null; earmark_id?: string | null }
+): JytOffer | undefined {
+  if (input.earmark_id) return offers.find((o) => o.earmark_id === input.earmark_id)
+  if (input.location_id) return offers.find((o) => o.source === "jyt_location" && o.location_id === input.location_id)
+  return (
+    offers.find((o) => o.source === "earmark") ??
+    [...offers].sort((a, b) => b.available_quantity - a.available_quantity)[0]
+  )
+}
+
 /** The one offer an attach is for. Someone else's earmark reads exactly like a missing one. */
 export async function resolveJytOffer(
   container: any,
@@ -321,15 +334,7 @@ export async function resolveJytOffer(
   const offers = (await listJytOffers(container, input.producer_partner_id, { design_id: input.design_id })).filter(
     (o) => o.inventory_item_id === input.inventory_item_id
   )
-  let pick: JytOffer | undefined
-  if (input.earmark_id) pick = offers.find((o) => o.earmark_id === input.earmark_id)
-  else if (input.location_id) pick = offers.find((o) => o.source === "jyt_location" && o.location_id === input.location_id)
-  else {
-    // Fabric already at a maker first (usable at once), then the fullest JYT shelf.
-    pick =
-      offers.find((o) => o.source === "earmark") ??
-      [...offers].sort((a, b) => b.available_quantity - a.available_quantity)[0]
-  }
+  const pick = pickJytOffer(offers, input)
   if (!pick) {
     throw new MedusaError(MedusaError.Types.NOT_FOUND, "JYT does not have this material available for you right now.")
   }

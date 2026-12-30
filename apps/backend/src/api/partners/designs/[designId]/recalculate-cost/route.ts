@@ -8,7 +8,7 @@
  * @module API/Partners/Designs/RecalculateCost
  */
 import { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework"
-import { MedusaError } from "@medusajs/framework/utils"
+import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils"
 import {
   estimateDesignCostWorkflow,
   DEFAULT_PLATFORM_FEE_PERCENT,
@@ -31,9 +31,17 @@ export async function POST(
   const { designId } = req.params
   await assertPartnerOwnsDesign(req, designId)
 
+  // What the partner typed for their own work stays until they change it: left
+  // out = keep it, null = take it off.
+  const { data: stored } = await req.scope
+    .resolve(ContainerRegistrationKeys.QUERY)
+    .graph({ entity: "design", filters: { id: designId }, fields: ["production_cost", "cost_breakdown"] })
+  const typed = (stored?.[0] as any)?.cost_breakdown?.production_cost_source === "partner_entered" ? (stored[0] as any).production_cost : null
+
   // Partner-entered per-unit production cost (optional). Reject anything that
   // isn't a finite, non-negative number so a typo can't poison the estimate.
-  const rawProductionCost = (req.body as any)?.production_cost
+  const sent = (req.body as any)?.production_cost
+  const rawProductionCost = sent === undefined ? typed : sent
   let productionCostOverride: number | undefined
   if (rawProductionCost != null) {
     const parsed = Number(rawProductionCost)

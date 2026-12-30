@@ -1,6 +1,7 @@
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils"
 import { createStep, createWorkflow, StepResponse, WorkflowResponse } from "@medusajs/framework/workflows-sdk"
 import DesignInventoryLink from "../../../links/design-inventory-link"
+import { withoutSupplyTerms } from "../../../lib/material-supply"
 
 export const sanitizeBigInt = (value: any): any => {
   if (typeof value === "bigint") {
@@ -88,7 +89,7 @@ export const listDesignInventoryStep = createStep(
         location_id: sanitizedRow.location_id,
         in_piece: sanitizedRow.in_piece ?? null,
         metadata: sanitizedRow.metadata || {},
-        inventory_item: sanitizedRow.inventory_item,
+        inventory_item: withoutSupplyTerms(sanitizedRow.inventory_item),
       }
     })
 

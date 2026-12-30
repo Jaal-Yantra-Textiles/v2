@@ -17,6 +17,12 @@ export type MaterialSupplyInput = {
   pack?: { size: number; discount_percent: number; from_supplier: boolean } | null
 }
 
+/** A material as any partner may read it: who gives the pack discount is between JYT and its supplier. */
+export function withoutSupplyTerms<T>(item: T): T {
+  for (const rm of [(item as any)?.raw_materials].flat()) if (rm) delete rm.pack_discount_from_supplier
+  return item
+}
+
 const materialOf = async (container: any, inventoryItemId: string, rawMaterialId: string) => {
   const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
   const { data } = await query.graph({ entity: "inventory_item", fields: ["id", "raw_materials.*"], filters: { id: inventoryItemId } })
@@ -77,8 +83,14 @@ export async function setMaterialSupply(container: any, inventoryItemId: string,
     const link: any = container.resolve(ContainerRegistrationKeys.LINK)
     const pair = (id: string) => ({ [RAW_MATERIAL_MODULE]: { raw_materials_id: rawMaterialId }, [PARTNER_MODULE]: { partner_id: id } })
     const old = (await linkRows(container, rawMaterialId)).map((r) => r.partner_id).filter((id) => id && id !== partnerId)
-    if (partnerId) await link.create(pair(partnerId))
+    // One maker per material: the old one goes first, and comes back if the new one cannot be set.
     if (old.length) await link.dismiss(old.map(pair))
+    if (partnerId) {
+      await link.create(pair(partnerId)).catch(async (e: unknown) => {
+        if (old.length) await link.create(old.map(pair))
+        throw e
+      })
+    }
   }
   return readMaterialSupply(container, inventoryItemId, rawMaterialId)
 }

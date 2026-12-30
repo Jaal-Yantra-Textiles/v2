@@ -149,6 +149,7 @@ import { carrierSupportsPickup, findOpenBooking, partnerBookingStage } from "../
 import { readSupplierPaymentAllowance } from "../../../../workflows/inventory_orders/lib/supplier-payment-billable";
 import { supplierShipTo } from "../../../../lib/supplier-to-maker";
 import { normalizeLineInventoryItems } from "./normalize-line-items";
+import { withoutSupplyTerms } from "../../../../lib/material-supply"
 
 export async function GET(
     req: AuthenticatedMedusaRequest,
@@ -209,6 +210,7 @@ export async function GET(
     }
     
     const order = orders[0];
+    for (const line of order.orderlines ?? []) (line?.inventory_items ?? []).forEach(withoutSupplyTerms);
     // Check if this order is assigned to the authenticated partner.
     // #778/#780 — throw NOT_FOUND (not NOT_ALLOWED): a partner must not be able
     // to tell, by status code, whether some other partner's order id exists.

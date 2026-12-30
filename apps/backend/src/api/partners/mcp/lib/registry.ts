@@ -956,6 +956,26 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
     nextSteps: ["list_design_materials", "recalculate_design_cost"],
   },
   {
+    name: "update_design_material",
+    description:
+      "Change one material already on your design: how much ONE piece needs (`plannedQuantity`, in the material's own unit) and whether it goes in the piece (`inPiece`; false = kept only to compare). Leave out what should stay.",
+    method: "PATCH",
+    path: "/partners/designs/:designId/inventory/:inventoryLinkId",
+    pathParams: ["designId", "inventoryLinkId"],
+    write: true,
+    bodyParams: ["plannedQuantity", "inPiece"],
+    inputSchema: obj(
+      {
+        designId: STR("Your design id."),
+        inventoryLinkId: STR("The material's inventory item id, from list_design_materials."),
+        plannedQuantity: NUM("Amount for one piece, in the material's own unit."),
+        inPiece: { type: "boolean", description: "true = it goes in the piece and counts in the cost." },
+      },
+      ["designId", "inventoryLinkId"]
+    ),
+    nextSteps: ["get_design_cost_plan"],
+  },
+  {
     name: "get_design_cost",
     description: "Get a design's computed cost breakdown.",
     method: "GET",
@@ -6035,6 +6055,25 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
     ),
     sideEffects: "Bell and email to the maker(s). Nothing is paid by this.",
     nextSteps: ["list_estimate_requests", "accept_estimate"],
+  },
+  {
+    name: "get_design_cost_plan",
+    description:
+      "What ONE piece of your design costs, for a number of pieces: each fabric's metres for one piece × its price (JYT's fee and GST included), each maker's price, setup fees, your own work, then `per_piece` and `total`. " +
+      "🔑 Fabrics linked to a design are often alternatives: only `counted` ones are in the sum; `instead` says what a piece costs with another one. Set a fabric's metres and choice with update_design_material. `whole_packs` compares buying whole packs; `saves` below 0 means they cost more. `complete` false = `missing` says what is not known yet: say so, never fill it in. Read.",
+    method: "GET",
+    path: "/partners/designs/:designId/cost-plan",
+    pathParams: ["designId"],
+    queryParams: ["pieces", "makers"],
+    inputSchema: obj(
+      {
+        designId: STR("Your design id."),
+        pieces: NUM("How many pieces. Left out = the number in your latest request."),
+        makers: STR("Optional: response ids, comma separated, to count these makers instead of the cheapest."),
+      },
+      ["designId"]
+    ),
+    nextSteps: ["get_finished_design_price", "attach_jyt_material", "create_estimate_request"],
   },
   {
     name: "get_finished_design_price",
