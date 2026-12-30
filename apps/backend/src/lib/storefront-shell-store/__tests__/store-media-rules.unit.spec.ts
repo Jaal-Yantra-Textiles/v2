@@ -58,6 +58,10 @@ describe("a picture sent as base64", () => {
     expect(() => decodeStoreImage(Buffer.from("<svg onload=alert(1)></svg>").toString("base64"))).toThrow(/none of those/)
     expect(() => decodeStoreImage(png.toString("base64").slice(0, 41))).toThrow(/not complete base64/)
     expect(() => decodeStoreImage("not base64 at all!!!")).toThrow(/not complete base64/)
+    expect(() => decodeStoreImage(png.toString("base64").replace("A", "!"))).toThrow(/not complete base64/)
+    // The largest one allowed is taken whole.
+    const full = Buffer.concat([png, Buffer.alloc(STORE_MEDIA_MAX_INLINE_BYTES - png.length)]).toString("base64")
+    expect(decodeStoreImage(full).content.length).toBe(full.length)
     const big = Buffer.concat([png, Buffer.alloc(STORE_MEDIA_MAX_INLINE_BYTES)])
     expect(() => decodeStoreImage(big.toString("base64"))).toThrow(/5 MB at most/)
   })

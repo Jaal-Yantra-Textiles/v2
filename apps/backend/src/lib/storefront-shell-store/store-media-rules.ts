@@ -58,16 +58,18 @@ export function sniffStoreImage(b: Buffer): string | null {
 export function decodeStoreImage(input: string): { mimeType: string; content: string } {
   const bad = (message: string) => new MedusaError(MedusaError.Types.INVALID_DATA, message)
   const b64 = input.replace(/^data:[^,]{0,100},/, "").replace(/\s+/g, "")
-  // Buffer.from skips what it cannot read, so a cut or broken string would be
-  // stored as a broken picture. Refuse it here instead.
-  if (!b64 || b64.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(b64)) {
-    throw bad("content_base64 is not complete base64. Send the whole file, encoded once.")
-  }
-  const bytes = Buffer.from(b64, "base64")
-  if (bytes.length > STORE_MEDIA_MAX_INLINE_BYTES) {
+  // Before decoding: 4 letters carry 3 bytes.
+  if ((b64.length / 4) * 3 - 2 > STORE_MEDIA_MAX_INLINE_BYTES) {
     throw bad("A picture sent this way can be 5 MB at most. Make it smaller, or give its public address instead.")
+  }
+  // Buffer.from skips what it cannot read, so a cut or broken string would be
+  // stored as a broken picture. Encoding it again must give the same string.
+  // Not a pattern over the whole string: that overflows the stack on a big one.
+  const bytes = Buffer.from(b64, "base64")
+  if (!bytes.length || bytes.toString("base64") !== b64) {
+    throw bad("content_base64 is not complete base64. Send the whole file, encoded once.")
   }
   const mimeType = sniffStoreImage(bytes)
   if (!mimeType) throw bad("Only JPEG, PNG, WebP or GIF images can be used in a store. This file is none of those.")
-  return { mimeType, content: bytes.toString("base64") }
+  return { mimeType, content: b64 }
 }
