@@ -25,6 +25,14 @@ import { installStripeStub, stripeFake } from "../helpers/stripe-stub"
 import { getSharedTestEnv, setupSharedTestSuite } from "./shared-test-setup"
 
 installStripeStub()
+/** Every request a test let through to PayU. Set before `depositEnv`, which goes back to this one. */
+const strayPayu: string[] = []
+const realFetch = global.fetch
+global.fetch = (async (url: any, init: any) => {
+  if (!/payu\.in/.test(String(url))) return realFetch(url, init)
+  strayPayu.push(String(url))
+  throw new Error("This spec never calls PayU")
+}) as any
 const env = depositEnv()
 jest.setTimeout(400_000)
 
@@ -68,6 +76,8 @@ setupSharedTestSuite(() => {
         })
       }
     })
+
+    afterAll(() => expect(strayPayu).toEqual([]))
 
     const rate = async (low: number) =>
       (
@@ -884,22 +894,18 @@ setupSharedTestSuite(() => {
     const payuSays = (answer: (txnid: string) => any) => {
       const real = global.fetch
       const asked: string[] = []
+      // Another test may have taken these away again.
+      Object.assign(process.env, { PAYU_MERCHANT_KEY: "it_payu_key", PAYU_MERCHANT_SALT: "it_payu_salt" })
       global.fetch = (async (url: any, init: any) => {
         if (!/payu\.in/.test(String(url))) return real(url, init)
         const txnid = new URLSearchParams(init.body).get("var1")!
         asked.push(txnid)
         return new Response(JSON.stringify(answer(txnid)), { status: 200 })
       }) as any
-      const had = { ...process.env }
-      Object.assign(process.env, { PAYU_MERCHANT_KEY: "test-key", PAYU_MERCHANT_SALT: "test-salt" })
       return {
         asked,
         stop: () => {
           global.fetch = real
-          for (const k of ["PAYU_MERCHANT_KEY", "PAYU_MERCHANT_SALT"]) {
-            if (had[k] === undefined) delete process.env[k]
-            else process.env[k] = had[k]
-          }
         },
       }
     }
@@ -938,6 +944,7 @@ setupSharedTestSuite(() => {
         expect(await sessionsOf(old)).toHaveLength(1)
       }
       // No account to ask with: that is no answer either.
+      delete process.env.PAYU_MERCHANT_KEY
       expect((await post(`${url}/mint`, {})).data.message).toContain("could not say")
 
       const payu = payuSays(nobodyTried)
@@ -980,13 +987,17 @@ setupSharedTestSuite(() => {
         stripeFake.succeed(intent)
         return {}
       })
+      // Our Connect provider deletes a session without a word when its cancel failed.
+      const silent = jest.spyOn(providers, "deleteSession").mockImplementationOnce(async () => ({}))
       const raced = await tryAccept()
       race.mockRestore()
+      silent.mockRestore()
       expect([raced.status, raced.data.message]).toEqual([400, expect.stringContaining("may be under way")])
       expect((await sessionsOf(old)).map((x: any) => x.data.id)).toEqual([intent])
 
       stripeFake.get(intent).status = "requires_payment_method"
-      expect((await tryAccept()).status).toBe(201)
+      const taken = await tryAccept()
+      expect([taken.status, taken.data.message]).toEqual([201, undefined])
       expect(stripeFake.get(intent).status).toBe("canceled")
       expect(await sessionsOf(old)).toEqual([])
     })
