@@ -7,6 +7,7 @@
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 
 import { DESIGN_INQUIRY_MODULE } from "../modules/design_inquiry"
+import { readFullOrderPrices, readSampleChain } from "./sample-stage"
 import { estimateState } from "../modules/design_inquiry/lib/estimate"
 import { ORDER_INVENTORY_MODULE } from "../modules/inventory_orders"
 import { billEffectiveTotal, billPaidSoFar, billWaivedSoFar, nextBillStep } from "../modules/inventory_orders/lib/purchase-bill"
@@ -97,10 +98,37 @@ export async function listEstimateRequests(scope: any, designId: string, produce
       })
     }
   }
+  // Samples: each maker's price for the full order, and where the sample stands.
+  const samples = inquiries.filter((i) => i.purpose === "sample")
+  const fullOrders = await readFullOrderPrices(scope, samples.flatMap((i) => (i.responses ?? []).map((r: any) => r.id)))
+  const sampleState = new Map<string, any>()
+  if (samples.length) {
+    const became: any[] = await service.listDesignInquiries({ sample_of_inquiry_id: samples.map((i) => i.id) }, { take: null })
+    for (const i of samples) {
+      const chain = await readSampleChain(scope, i)
+      sampleState.set(i.id, {
+        /** The producer may approve or stop now; otherwise why not, in words. */
+        can_decide: !chain.blocked,
+        blocked: chain.blocked,
+        decision: chain.decision,
+        full_request_id: became.find((f) => f.sample_of_inquiry_id === i.id)?.id ?? null,
+      })
+    }
+  }
   const now = new Date()
   return inquiries.map((i) => ({
     id: i.id,
     status: i.status,
+    purpose: (i.purpose ?? "production") as "production" | "sample",
+    /** On a sample: how many the full order is. */
+    full_quantity: i.full_quantity ?? null,
+    sample: sampleState.get(i.id) ?? null,
+    /** The approved sample this full order came from. */
+    sample_of_request_id: i.sample_of_inquiry_id ?? null,
+    /** `staff`: JYT sent it for the producer. */
+    sent_by: (i.sent_by ?? "partner") as "partner" | "staff",
+    cancelled_at: i.cancelled_at ?? null,
+    cancel_reason: i.cancel_reason ?? null,
     facets: i.facets,
     note: i.brief_note ?? null,
     /** #2935 — the estimate request this stage comes after, if any. */
@@ -126,6 +154,8 @@ export async function listEstimateRequests(scope: any, designId: string, produce
       submitted_at: r.submitted_at ?? null,
       /** What the maker's card said; differs from the estimate when they edited it. */
       from_rate_card: r.prefill ?? null,
+      /** On a sample: this maker's price for the full order. */
+      full_order: fullOrders.get(r.id) ?? null,
       accepted_at: r.accepted_at ?? null,
       /** The MAKER's run this estimate became (S2d); its parent is the producer's. */
       production_run_id: r.production_run_id ?? null,

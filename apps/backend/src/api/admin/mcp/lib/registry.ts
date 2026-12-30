@@ -2444,6 +2444,70 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     nextSteps: ["get_estimate_job", "record_estimate_job_quality_check", "cancel_purchase_bill_link"],
   },
   {
+    name: "list_partner_estimate_requests",
+    description:
+      "A producer partner's requests to makers on ONE of their own designs, as they see them: what was asked, for a sample or the full order, each maker's price(s), what was accepted, the bill and job, and whether a sample can be decided on. Read.",
+    method: "GET",
+    path: "/admin/partners/:id/designs/:designId/estimate-requests",
+    pathParams: ["id", "designId"],
+    inputSchema: obj({ id: STR("The producer partner."), designId: STR("Their design.") }, ["id", "designId"]),
+    nextSteps: ["send_partner_estimate_request", "list_estimate_jobs"],
+  },
+  {
+    name: "send_partner_estimate_request",
+    description:
+      "Ask makers for a price FOR a producer partner, on the producer's own design. Sensitive: requires confirm:true, because every maker named is messaged at once (bell, WhatsApp, email) and it cannot be recalled. The producer's own rules apply (their plan, 1 to 5 makers who take outside work). The producer is told, and the prices show on their design; they accept and pay, never staff. purpose 'sample' + full_quantity asks for both a sample's price and the full order's.",
+    method: "POST",
+    path: "/admin/partners/:id/designs/:designId/estimate-requests",
+    pathParams: ["id", "designId"],
+    bodyParams: ["maker_ids", "facets", "note", "reference_media_ids", "after_request_id", "purpose", "full_quantity"],
+    write: true,
+    sensitive: true,
+    inputSchema: obj(
+      {
+        id: STR("The producer partner."),
+        designId: STR("Their design."),
+        maker_ids: { type: "array", items: { type: "string" }, description: "1 to 5 maker partner ids." },
+        facets: {
+          type: "object",
+          description: "What is asked.",
+          properties: {
+            technique: STR("Technique slug (list_capability_techniques)."),
+            quantity: INT("Pieces. For a sample: the sample's pieces."),
+            material: STR("The material in words."),
+            size: STR("Size or sizes."),
+            style_text: STR("The look, in words."),
+            complexity: { type: "string", enum: ["simple", "moderate", "complex"], description: "How intricate." },
+            finishes: { type: "array", items: { type: "string" }, description: "Finishes." },
+            materials: {
+              type: "array",
+              description: "What it is made from. Makers see the name and the metres only, never where it comes from.",
+              items: {
+                type: "object",
+                properties: {
+                  name: STR("The material's name, e.g. 'Cotton slub linen'."),
+                  metres_per_piece: { type: "number", description: "Metres one piece needs." },
+                  source: { type: "string", enum: ["jyt", "partner", "own", "maker"], description: "jyt = JYT's fabric; partner = bought from another partner; own = the producer sends their own; maker = the maker supplies it." },
+                  inventory_item_id: STR("The stock item, when it is already added to this design."),
+                },
+                required: ["name", "source"],
+                additionalProperties: false,
+              },
+            },
+          },
+          required: ["technique", "quantity"],
+        },
+        note: STR("A note to the makers."),
+        reference_media_ids: { type: "array", items: { type: "string" }, description: "The design's own photo ids." },
+        after_request_id: STR("For a later stage: the request it comes after."),
+        purpose: { type: "string", enum: ["production", "sample"], description: "Default production." },
+        full_quantity: INT("Sample only, and then required: pieces in the full order."),
+      },
+      ["id", "designId", "maker_ids", "facets"]
+    ),
+    nextSteps: ["list_partner_estimate_requests"],
+  },
+  {
     name: "get_estimate_job",
     description:
       "Read one maker's estimate job (pbjob_...): state, bill, check history, reworks used, maker owed and payout_hold. Read.",
@@ -2496,6 +2560,41 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
       offset: NUM("Skip."),
     }),
     nextSteps: ["record_jyt_material_quality_failure", "close_jyt_material_leftover", "settle_jyt_material_cut_fabric"],
+  },
+  {
+    name: "list_material_asks",
+    description:
+      "Producers asking JYT for fabric that is not on our shelf or has no price: who, which fabric, how much, by when, for which design, their note and our answer. status open = waiting for us. Read.",
+    method: "GET",
+    path: "/admin/purchase-bill-materials/asks",
+    queryParams: ["status", "partner_id", "limit", "offset"],
+    inputSchema: obj({
+      status: STR("open | answered | closed. Leave out for all."),
+      partner_id: STR("Only this producer."),
+      limit: NUM("Rows, max 200."),
+      offset: NUM("Skip."),
+    }),
+    nextSteps: ["answer_material_ask"],
+  },
+  {
+    name: "answer_material_ask",
+    description:
+      "Answer a producer's question about fabric, or close it. Sensitive: the answer is sent to the producer by notification and email, so show the admin the exact words first. It holds no fabric and sets no price: to let them take the fabric, add the stock and its unit cost first.",
+    method: "POST",
+    path: "/admin/purchase-bill-materials/asks/:askId",
+    pathParams: ["askId"],
+    bodyParams: ["answer", "close"],
+    write: true,
+    sensitive: true,
+    inputSchema: obj(
+      {
+        askId: STR("The question's id, mask_...."),
+        answer: STR("What the producer reads."),
+        close: { type: "boolean", description: "true = close it. With no answer, the producer is not told." },
+      },
+      ["askId"]
+    ),
+    nextSteps: ["list_material_asks"],
   },
   {
     name: "settle_jyt_material_cut_fabric",

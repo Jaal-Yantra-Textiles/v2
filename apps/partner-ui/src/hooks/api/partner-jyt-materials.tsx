@@ -23,6 +23,8 @@ export const finishedPriceQueryKeys = queryKeysFactory("partner-finished-design-
 const refreshLines = () => {
   queryClient.invalidateQueries({ queryKey: jytMaterialsQueryKeys.all })
   queryClient.invalidateQueries({ queryKey: finishedPriceQueryKeys.all })
+  // Taking a fabric also puts it on the design's own material list.
+  queryClient.invalidateQueries({ queryKey: ["partner-design-inventory"] })
 }
 
 export type JytMaterial = {
@@ -57,8 +59,15 @@ export type JytMaterial = {
   }
 }
 
+/** A JYT fabric you cannot take now: none free, or no price yet. You can ask for it. */
+export type JytAskMaterial = Pick<JytMaterial, "id" | "title" | "thumbnail" | "photos" | "unit" | "color" | "composition" | "width"> & {
+  why: "no_stock" | "no_price"
+}
+
 export type JytMaterialsResponse = {
   materials: JytMaterial[]
+  /** Absent on older servers, which take no questions. */
+  ask?: JytAskMaterial[]
   count: number
   available: boolean
   reason: string | null

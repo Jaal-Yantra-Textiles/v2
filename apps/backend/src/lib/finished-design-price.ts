@@ -74,7 +74,8 @@ export function quoteFinishedDesign(
 export async function readFinishedDesignPrice(container: any, input: { producer_partner_id: string; design_id: string }) {
   const requests: any[] = await listEstimateRequests(container, input.design_id, input.producer_partner_id)
   const firm = requests
-    .filter((r) => !r.estimates.some((e: any) => e.accepted_at))
+    // A sample's price is not the finished design's price per piece.
+    .filter((r) => !r.cancelled_at && r.purpose !== "sample" && !r.estimates.some((e: any) => e.accepted_at))
     .flatMap((r) => r.estimates.map((e: any) => ({ r, e })))
     .filter(({ e }) => e.state === "firm" && Number(e.total) > 0 && String(e.currency_code).toLowerCase() === "inr")
   const fabric = await readDesignFabric(container, input).catch((e: any) => {

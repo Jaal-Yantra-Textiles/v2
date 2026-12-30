@@ -111,6 +111,7 @@ const validateAcceptEstimateStep = createStep(
     if (!inquiry) {
       throw new MedusaError(MedusaError.Types.NOT_FOUND, "Estimate request not found")
     }
+    if (inquiry.cancelled_at) throw new MedusaError(MedusaError.Types.NOT_ALLOWED, ESTIMATE_REQUEST_CANCELLED)
     const responses: any[] = inquiry.responses ?? []
     const response = responses.find((r) => r.id === input.response_id)
     if (!response) {
@@ -225,12 +226,17 @@ const moveFabricStep = createStep(
  */
 export const ESTIMATE_ALREADY_ACCEPTED = "An estimate on this request has already been accepted"
 
+export const ESTIMATE_REQUEST_CANCELLED = "This request was cancelled, so no price on it can be accepted"
+
 const claimEstimateStep = createStep(
   "claim-estimate",
   async (input: { response_id: string; inquiry_id: string }, { container }) => {
     const pg: any = container.resolve(ContainerRegistrationKeys.PG_CONNECTION)
     await pg.transaction(async (trx: any) => {
-      await trx.raw(`select id from design_inquiry where id = ? for update`, [input.inquiry_id])
+      const row = await trx.raw(`select cancelled_at from design_inquiry where id = ? for update`, [input.inquiry_id])
+      if ((row?.rows ?? [])[0]?.cancelled_at) {
+        throw new MedusaError(MedusaError.Types.NOT_ALLOWED, ESTIMATE_REQUEST_CANCELLED)
+      }
       const taken = await trx.raw(
         `select id from design_inquiry_response
           where inquiry_id = ? and accepted_at is not null and deleted_at is null limit 1`,

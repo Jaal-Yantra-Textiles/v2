@@ -5,7 +5,7 @@ import { sdk } from "../../lib/client/client"
 import { queryClient } from "../../lib/query-client"
 import { queryKeysFactory } from "../../lib/query-key-factory"
 import type { FinishedDesignPrice } from "../../lib/finished-price"
-import type { EstimateFacets, EstimatePrefill, InquiryVerdict } from "./partner-inquiries"
+import type { EstimateFacets, EstimatePrefill, FullOrderPrice, InquiryVerdict } from "./partner-inquiries"
 import { jytMaterialsQueryKeys } from "./partner-jyt-materials"
 import { finishedPriceQueryKeys, invalidateBillAndPurchases, type PurchaseBill } from "./partner-purchases"
 
@@ -43,6 +43,8 @@ export type MakerEstimate = {
   job: { maker_run_id: string; maker_run_status: string; producer_run_id: string | null } | null
   /** S2e — the bill this job is paid through. The maker gets the job once money is in. */
   bill: EstimateBill | null
+  /** On a sample: this maker's price for the full order. Absent on older servers. */
+  full_order?: FullOrderPrice | null
 }
 
 export type EstimateBill = {
@@ -85,6 +87,21 @@ export type EstimateRequest = {
   /** #2935 — the request this stage comes after (its maker's pieces come here). */
   after_request_id: string | null
   estimates: MakerEstimate[]
+  /** `sample`: `facets.quantity` is the sample's. All absent on older servers. */
+  purpose?: "production" | "sample"
+  full_quantity?: number | null
+  sample?: {
+    can_decide: boolean
+    /** Why not, in words. */
+    blocked: string | null
+    decision: { decision: "approve" | "stop"; notes: string | null } | null
+    full_request_id: string | null
+  } | null
+  /** The full order's request: the sample it came from. */
+  sample_of_request_id?: string | null
+  sent_by?: "partner" | "staff"
+  cancelled_at?: string | null
+  cancel_reason?: string | null
 }
 
 export type CreateEstimateRequestPayload = {
@@ -94,6 +111,8 @@ export type CreateEstimateRequestPayload = {
   reference_media_ids?: string[] | null
   /** #2935 — make this a later stage of another request on the design. */
   after_request_id?: string | null
+  purpose?: "production" | "sample"
+  full_quantity?: number | null
 }
 
 export const useDesignEstimateRequests = (designId: string, enabled = true) => {
@@ -165,6 +184,28 @@ export const useAmendEstimateRequest = (designId: string, requestId: string) =>
   useMutation<{ request: { id: string }; notified: number }, FetchError, Record<string, unknown>>({
     mutationFn: async (body) =>
       await sdk.client.fetch(`/partners/designs/${designId}/estimate-requests/${requestId}`, { method: "POST", body }),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: partnerEstimateRequestsQueryKeys.lists() }),
+  })
+
+/** Take a request back. Refused once a price on it is accepted. */
+export const useCancelEstimateRequest = (designId: string) =>
+  useMutation<{ estimate_request: EstimateRequest; told: number }, FetchError, { request_id: string; reason?: string | null }>({
+    mutationFn: async ({ request_id, reason }) =>
+      await sdk.client.fetch(`/partners/designs/${designId}/estimate-requests/${request_id}/cancel`, {
+        method: "POST",
+        body: { reason: reason || undefined },
+      }),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: partnerEstimateRequestsQueryKeys.lists() }),
+  })
+
+/** After the checked sample: go on with the full order, or stop. Once only. */
+export const useDecideSample = (designId: string) =>
+  useMutation<unknown, FetchError, { request_id: string; decision: "approve" | "stop"; notes?: string | null }>({
+    mutationFn: async ({ request_id, decision, notes }) =>
+      await sdk.client.fetch(`/partners/designs/${designId}/estimate-requests/${request_id}/sample-decision`, {
+        method: "POST",
+        body: { decision, notes: notes || undefined },
+      }),
     onSettled: () => queryClient.invalidateQueries({ queryKey: partnerEstimateRequestsQueryKeys.lists() }),
   })
 

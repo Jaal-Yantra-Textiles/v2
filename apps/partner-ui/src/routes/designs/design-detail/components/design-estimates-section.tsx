@@ -26,6 +26,7 @@ import { money } from "../../../../lib/payment-submission-money"
 import { stepsPayload } from "../../../../lib/run-steps"
 import { AcceptEstimateModal, type AcceptChoice } from "./accept-estimate-modal"
 import { EstimateDrawer } from "./estimate-drawer"
+import { CancelRequest, FullOrderLine, SampleBadge, SampleDecision } from "./sample-actions"
 
 // #2947 — the stage order and the "what next" rule live in the pure lib; the
 // path that used to sit here as a row of badges is now the next-step card at
@@ -177,6 +178,7 @@ export const DesignEstimatesSection = ({ design }: { design: PartnerDesign }) =>
   if (!design.is_owner) return null
 
   const rounds = orderRounds(estimate_requests)
+  const cancelled = estimate_requests.filter((r) => r.cancelled_at)
 
   return (
     <Container className="divide-y p-0">
@@ -225,6 +227,19 @@ export const DesignEstimatesSection = ({ design }: { design: PartnerDesign }) =>
             />
           )),
         ])}
+      {cancelled.length ? (
+        <div className="flex flex-col gap-y-1 px-6 py-4">
+          {cancelled.map((r) => (
+            <Text key={r.id} size="small" className="text-ui-fg-muted">
+              {t("partner.designs.sample.cancelledLine", {
+                count: r.facets.quantity,
+                work: r.facets.technique.replace(/_/g, " "),
+              })}
+              {r.cancel_reason ? ` ${r.cancel_reason}` : ""}
+            </Text>
+          ))}
+        </div>
+      ) : null}
       {actions.acceptModal}
     </Container>
   )
@@ -260,7 +275,7 @@ const StageBlock = ({
 
   return (
     <div id={stageAnchorId(r.id)} className="flex scroll-mt-4 flex-col gap-y-4 px-6 py-4">
-      <div className="flex items-start justify-between gap-x-4">
+      <div className="flex flex-col gap-x-4 gap-y-2 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <Badge size="2xsmall" color="blue">
@@ -269,6 +284,7 @@ const StageBlock = ({
             <Text size="small" leading="compact" weight="plus">
               {f.quantity} × {f.technique.replace(/_/g, " ")}
             </Text>
+            <SampleBadge request={r} />
           </div>
           <Text size="small" className="text-ui-fg-subtle mt-1">
             {[f.size, f.material, after != null ? t("partner.designs.askMakers.review.afterStage", { n: after }) : null]
@@ -276,13 +292,16 @@ const StageBlock = ({
               .join(" · ")}
           </Text>
         </div>
-        <Button size="small" variant="transparent" className="shrink-0" asChild>
-          {canChangeAsk(r) ? (
-            <Link to={`estimate-request/${r.id}/edit`}>{t("partner.designs.plan.change")}</Link>
-          ) : (
-            <Link to={`estimate-request?after=${r.id}`}>{t("partner.designs.plan.next")}</Link>
-          )}
-        </Button>
+        <div className="-ml-2 flex shrink-0 flex-wrap sm:ml-0 sm:justify-end">
+          <CancelRequest request={r} designId={design.id} />
+          <Button size="small" variant="transparent" asChild>
+            {canChangeAsk(r) ? (
+              <Link to={`estimate-request/${r.id}/edit`}>{t("partner.designs.plan.change")}</Link>
+            ) : (
+              <Link to={`estimate-request?after=${r.id}`}>{t("partner.designs.plan.next")}</Link>
+            )}
+          </Button>
+        </div>
       </div>
 
       <div className="shadow-borders-base divide-y rounded-lg">
@@ -324,6 +343,7 @@ const StageBlock = ({
                     .join(" · ")}
                 </Text>
               ) : null}
+              <FullOrderLine estimate={e} />
               <FinishedLine quote={actions.finishedOf(e)} currency={e.currency_code} />
               {e.state === "turned_down" && e.turned_down_reason ? (
                 <Text size="small" className="text-ui-fg-subtle mt-1 break-words">
@@ -335,6 +355,8 @@ const StageBlock = ({
           </div>
         ))}
       </div>
+
+      <SampleDecision request={r} designId={design.id} />
 
       {taken?.job ? (
         <RunStagePanel runId={taken.job.maker_run_id} designId={design.id} materials={materials} />

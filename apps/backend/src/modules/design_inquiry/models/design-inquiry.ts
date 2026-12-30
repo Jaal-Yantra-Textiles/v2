@@ -74,6 +74,29 @@ const DesignInquiry = model.define("design_inquiry", {
    */
   after_inquiry_id: model.text().nullable(),
 
+  /**
+   * `sample`: a first piece or a few, before the full order. `facets.quantity`
+   * is then the SAMPLE's quantity (so price, bill, job and check work as for
+   * any request) and `full_quantity` is what follows if it is approved.
+   */
+  purpose: model.enum(["production", "sample"]).default("production"),
+  full_quantity: model.number().nullable(),
+
+  /**
+   * The approved sample request this full order came from. Unique, so one
+   * sample can never become two orders.
+   */
+  sample_of_inquiry_id: model.text().nullable(),
+
+  /** Who pressed send: the producer, or JYT staff for them (`sent_by_user_id`). */
+  sent_by: model.enum(["partner", "staff"]).default("partner"),
+  sent_by_user_id: model.text().nullable(),
+
+  /** Taken back before any price was accepted. The status is then `closed` too. */
+  cancelled_at: model.dateTime().nullable(),
+  cancelled_by: model.text().nullable(),
+  cancel_reason: model.text().nullable(),
+
   created_by: model.text().nullable(),
   closed_at: model.dateTime().nullable(),
 
@@ -86,6 +109,12 @@ const DesignInquiry = model.define("design_inquiry", {
   .indexes([
     { on: ["design_id"], name: "idx_design_inquiry_design" },
     { on: ["requested_by_partner_id"], name: "idx_design_inquiry_requested_by" },
+    {
+      on: ["sample_of_inquiry_id"],
+      name: "uniq_design_inquiry_sample_of",
+      unique: true,
+      where: "sample_of_inquiry_id IS NOT NULL AND deleted_at IS NULL",
+    },
   ])
 
 export default DesignInquiry

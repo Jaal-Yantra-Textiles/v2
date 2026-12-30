@@ -74,6 +74,15 @@ describe("PartnerCreateEstimateRequestBatchReq", () => {
     expect(parse({ stages: [stage(), stage({ after_stage: 0.5 })] }).success).toBe(false)
   })
 
+  it("stages that follow each other are for the same thing: one sample of one order, or the full order", () => {
+    const sample = { purpose: "sample", full_quantity: 80 }
+    expect(parse({ stages: [stage(sample), stage({ ...sample, after_stage: 0 })] }).success).toBe(true)
+    expect(paths({ stages: [stage(sample), stage({ after_stage: 0 })] })).toEqual(["stages.1.purpose"])
+    expect(paths({ stages: [stage(sample), stage({ ...sample, full_quantity: 60, after_stage: 0 })] })).toEqual(["stages.1.purpose"])
+    // Left out and "production" are the same.
+    expect(parse({ stages: [stage(), stage({ purpose: "production", after_stage: 0 })] }).success).toBe(true)
+  })
+
   it("a stage comes after ONE earlier stage: not a new one and an existing one together", () => {
     expect(paths({ stages: [stage(), stage({ after_stage: 0, after_request_id: "dinq_existing" })] })).toEqual([
       "stages.1.after_stage",

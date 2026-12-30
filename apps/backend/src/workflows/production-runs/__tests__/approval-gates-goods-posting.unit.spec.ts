@@ -45,6 +45,14 @@ describe("the approval gate on a goods transfer's posting", () => {
     expect(plan.skip_reason).toBeUndefined()
   })
 
+  it("moves NOTHING for a producer's sample, even on an approved run", () => {
+    const sample = { ...approved, run_type: "sample", metadata: { design_inquiry_id: "dinq_1" } }
+    expect(planTransferMove(transfer(), 2, sample)).toMatchObject({ move: false, skip_reason: "sample_pieces" })
+    // Our own sample runs carry no estimate request and move as before.
+    expect(planTransferMove(transfer(), 2, { ...approved, run_type: "sample", metadata: {} }).move).toBe(true)
+    expect(planTransferMove(transfer(), 2, { ...sample, run_type: "production" }).move).toBe(true)
+  })
+
   /**
    * 🔴 The defect this closes. The receipt is still real — the box arrived and
    * refusing to record that would lose a physical fact to an accounting rule —

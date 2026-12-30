@@ -255,6 +255,52 @@ export async function listJytMaterials(container: any, producerPartnerId: string
   })
 }
 
+export type JytAskMaterial = {
+  id: string
+  title: string
+  thumbnail: string | null
+  photos: string[]
+  unit: string | null
+  color: string | null
+  composition: string | null
+  width: string | null
+  /** Known to JYT but none free now, or no price yet. */
+  why: "no_stock" | "no_price"
+}
+
+/**
+ * JYT's own fabrics this producer cannot take right now: none free, or no
+ * price. They can ask for one. No price, amount or place is told.
+ */
+export async function listJytAskMaterials(container: any, offered: Array<{ id: string }>): Promise<JytAskMaterial[]> {
+  const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
+  const { coreLocationIds } = await resolveCoreLocationIds(container)
+  const core = Array.from(coreLocationIds).filter(Boolean)
+  if (!core.length) return []
+  const { data: levels } = await query.graph({ entity: "inventory_level", fields: ["inventory_item_id"], filters: { location_id: core } })
+  const taken = new Set(offered.map((o) => o.id))
+  const ids = Array.from(new Set(((levels ?? []) as any[]).map((l) => l.inventory_item_id))).filter((id) => id && !taken.has(id))
+  if (!ids.length) return []
+  const { data: items } = await query.graph({ entity: "inventory_item", fields: MATERIAL_FIELDS, filters: { id: ids } })
+  return ((items ?? []) as any[])
+    .filter((i) => rawOf(i))
+    .map((i): JytAskMaterial => {
+      const rm = rawOf(i)
+      return {
+        id: i.id,
+        title: String(i.title ?? rm.name ?? i.id),
+        thumbnail: i.thumbnail ?? null,
+        photos: photosOf(i, rm),
+        unit: rm.unit_of_measure ?? null,
+        color: rm.color ?? null,
+        composition: rm.composition || null,
+        width: rm.width || null,
+        why: whyNotOffered(rm) ? "no_price" : "no_stock",
+      }
+    })
+    .sort((a, b) => a.title.localeCompare(b.title))
+}
+
 /** The one offer an attach is for. Someone else's earmark reads exactly like a missing one. */
 export async function resolveJytOffer(
   container: any,

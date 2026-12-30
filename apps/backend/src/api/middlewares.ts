@@ -303,6 +303,8 @@ import {
   adminResolveRunQualityFailureSchema,
 } from "./admin/production-runs/[id]/quality-failures/validators";
 import { adminCancelPartnerCreditSchema } from "./admin/partners/[id]/credits/[creditId]/cancel/validators";
+import { partnerCreateMaterialAskSchema } from "./partners/purchases/jyt-asks/validators";
+import { adminMaterialAskSchema } from "./admin/purchase-bill-materials/asks/validators";
 import { partnerAttachJytMaterialSchema, partnerJytMaterialMakerSchema } from "./partners/designs/[designId]/jyt-materials/validators";
 import { partnerReceiveIncomingMaterialSchema } from "./partners/incoming-materials/validators";
 import { setLayoutConfigurationSchema } from "./partners/layouts/validators";
@@ -553,7 +555,7 @@ import { PartnerAcceptEnquiryQuoteReq, PartnerUpdateEnquiryReq } from "./partner
 import { PartnerPostInquiryAnswersReq, PartnerPostInquirySubmitReq, PartnerListInquiriesQuery, PartnerPostCapabilitySampleReq, PartnerListCapabilitySamplesQuery } from "./partners/inquiries/validators";
 import { PartnerCreateCapabilityRateReq, PartnerUpdateCapabilityRateReq, PartnerListCapabilityRatesQuery, PartnerUpdateCapabilitySampleReq, PartnerCapabilitySettingsReq } from "./partners/capabilities/validators";
 import { PartnerSearchMakersQuery } from "./partners/makers/validators";
-import { PartnerAcceptEstimateReq, PartnerAmendEstimateRequestReq, PartnerCreateEstimateRequestBatchReq, PartnerCreateEstimateRequestReq } from "./partners/designs/[designId]/estimate-requests/validators";
+import { PartnerAcceptEstimateReq, PartnerAmendEstimateRequestReq, PartnerCancelEstimateRequestReq, PartnerCreateEstimateRequestBatchReq, PartnerCreateEstimateRequestReq, PartnerDecideSampleReq } from "./partners/designs/[designId]/estimate-requests/validators";
 import {
   AdminCreateQuoteDraftReq,
   AdminMintQuoteDraftReq,
@@ -5421,6 +5423,32 @@ export default defineMiddlewares({
       ],
     },
     {
+      // Ask JYT for fabric it cannot give right now. Holds and bills nothing.
+      matcher: "/partners/purchases/jyt-asks",
+      method: "GET",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+      ],
+    },
+    {
+      matcher: "/partners/purchases/jyt-asks",
+      method: "POST",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+        validateAndTransformBody(wrapSchema(partnerCreateMaterialAskSchema)),
+      ],
+    },
+    {
+      matcher: "/partners/purchases/jyt-asks/:askId/close",
+      method: "POST",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+      ],
+    },
+    {
       // #2990 — JYT materials attached to a design.
       matcher: "/partners/designs/:designId/jyt-materials",
       method: "GET",
@@ -6859,6 +6887,12 @@ export default defineMiddlewares({
       matcher: "/admin/purchase-bill-materials/leftover",
       method: "POST",
       middlewares: [validateAndTransformBody(wrapSchema(adminMaterialLeftoverSchema))],
+    },
+    // A producer's question about fabric: answer it, or close it.
+    {
+      matcher: "/admin/purchase-bill-materials/asks/:askId",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(adminMaterialAskSchema))],
     },
     // #2990 — cancelled work with part-cut JYT fabric: the producer pays for the cut metres only.
     {
@@ -8796,6 +8830,28 @@ export default defineMiddlewares({
         authenticate("partner", ["session", "bearer"]),
         validateAndTransformBody(wrapSchema(PartnerAcceptEstimateReq)),
       ],
+    },
+    {
+      matcher: "/partners/designs/:designId/estimate-requests/:requestId/cancel",
+      method: "POST",
+      middlewares: [
+        authenticate("partner", ["session", "bearer"]),
+        validateAndTransformBody(wrapSchema(PartnerCancelEstimateRequestReq)),
+      ],
+    },
+    {
+      matcher: "/partners/designs/:designId/estimate-requests/:requestId/sample-decision",
+      method: "POST",
+      middlewares: [
+        authenticate("partner", ["session", "bearer"]),
+        validateAndTransformBody(wrapSchema(PartnerDecideSampleReq)),
+      ],
+    },
+    // JYT staff send a producer's request for them.
+    {
+      matcher: "/admin/partners/:id/designs/:designId/estimate-requests",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(PartnerCreateEstimateRequestReq))],
     },
     {
       matcher: "/partners/designs/:designId/estimate-requests/:requestId/withdraw",

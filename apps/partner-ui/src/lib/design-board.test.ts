@@ -270,11 +270,10 @@ describe("what the next step's buttons do (shared by the list card and the board
     ...over,
   })
 
-  it("add materials: the main button, and JYT fabric as the second way", () => {
+  it("add materials: one button; JYT fabric is chosen on that page", () => {
     const step = designNextStep({ materials: 0, requests: [] })
     expect(nextStepActions(step, "des_1")).toEqual([
       { type: "link", to: "/designs/des_1/add-inventory", label: "action", primary: true },
-      { type: "link", to: "/orders/purchases/create?design=des_1", label: "fromJyt", primary: false },
     ])
   })
 

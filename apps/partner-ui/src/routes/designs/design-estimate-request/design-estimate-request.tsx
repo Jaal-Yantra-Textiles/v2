@@ -30,6 +30,7 @@ import {
   useCreateEstimateRequestBatch,
   useDesignEstimateRequests,
 } from "../../../hooks/api/partner-estimate-requests"
+import { useDesignJytMaterials, useJytMaterials } from "../../../hooks/api/partner-jyt-materials"
 import { MakerMatch, useSearchMakers } from "../../../hooks/api/partner-makers"
 import { lineRawMaterial } from "../../../lib/design-board"
 import {
@@ -38,20 +39,28 @@ import {
   MAX_STAGES,
   StageDraft,
   StageGap,
+  OrderDraft,
   againStages,
   designDefaults,
+  materialRows,
+  materialWords,
+  newOrder,
   newStage,
+  orderFrom,
+  orderProblem,
   stageGaps,
   stageProblem,
   stageQuantity,
   toBatchPayload,
 } from "../../../lib/estimate-request-draft"
 import { orderRounds, orderStages } from "../../../lib/design-next-step"
+import { OrderStep } from "./order-step"
 
 /**
  * #2753 S2c / #2947 — a producer asks makers to price this design.
  *
- * One form, one step per STAGE of the work (stitching, then embroidery, …),
+ * First what is being ordered (a sample or the full order, how many, made from
+ * what), then one step per STAGE of the work (stitching, then embroidery, …),
  * then a last step that shows what every maker will get, and one Send. Each
  * stage is still its own estimate request to up to five makers, so their
  * prices compare; the form only stops the partner filling the same things in
@@ -66,6 +75,7 @@ import { orderRounds, orderStages } from "../../../lib/design-next-step"
  * answers compare and can be remembered.
  */
 
+const ORDER = "order"
 const REVIEW = "review"
 const stageTab = (i: number) => `stage-${i}`
 
@@ -140,18 +150,63 @@ const EstimateRequestForm = ({ designId }: { designId: string }) => {
     [design]
   )
 
+  // The design's material lines, and which of them come from JYT.
+  const { materials: offers, isPending: offersPending } = useJytMaterials()
+  const { materials: jytLines, isPending: jytPending } = useDesignJytMaterials(designId)
+  const lines = useMemo(
+    () =>
+      bom.map((l) => {
+        const raw = lineRawMaterial(l)
+        const title = l.inventory_item?.title ?? ""
+        return {
+          inventory_item_id: l.inventory_item_id,
+          name: raw?.name || title,
+          planned_quantity: l.planned_quantity,
+          metres: /^met(er|re)s?$/i.test((raw?.unit_of_measure ?? "").trim()),
+          fromJyt:
+            offers.some((o) => o.id === l.inventory_item_id) ||
+            jytLines.some((x) => ["awaiting_payment", "active"].includes(x.status) && !!title && x.title === title),
+        }
+      }),
+    [bom, offers, jytLines]
+  )
+
   // The first stage is made once, when the design and its materials are in, so
   // a late answer never overwrites what the partner has typed.
   const [stages, setStages] = useState<StageDraft[] | null>(null)
-  const ready = !designPending && !bomPending && (!againId || !earlierPending)
+  const [order, setOrder] = useState<OrderDraft>(newOrder())
+  const ready =
+    !designPending && !bomPending && !offersPending && !jytPending && ((!againId && !afterId) || !earlierPending)
   useEffect(() => {
     if (!ready || stages) return
     const rounds = orderRounds(earlierRequests).map((r) => orderStages(r).map((x) => x.request))
     const again = againId ? againStages(rounds, againId, photos.map((p) => p.id)) : null
-    setStages(again ?? [newStage(defaults)])
-  }, [ready, stages, defaults, againId, earlierRequests, photos])
+    // Carrying on from an earlier stage, or the same again: what that was for.
+    const from = earlier ?? (again ? rounds.flat().find((r) => r.facets.technique === again[0].technique && (r.id === againId || r.estimates.some((e) => e.job?.producer_run_id === againId))) : null)
+    const first = from ? orderFrom(from, lines) : newOrder(materialRows(lines))
+    setOrder(first)
+    setStages(again ?? [{ ...newStage(defaults), quantity: first.pieces }])
+  }, [ready, stages, defaults, againId, earlier, earlierRequests, photos, lines])
 
-  const [tab, setTab] = useState<string>(stageTab(0))
+  // Fabric taken from JYT while the form is open joins the list.
+  useEffect(() => {
+    if (stages) setOrder((o) => ({ ...o, materials: materialRows(lines, o.materials) }))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lines])
+
+  /** The pieces and the materials are the order's: stages that had the old number follow it. */
+  const changeOrder = (next: OrderDraft) => {
+    setStages((all) =>
+      (all ?? []).map((s, i) => ({
+        ...s,
+        quantity: !s.quantity || s.quantity === order.pieces ? next.pieces : s.quantity,
+        ...(i === 0 && !afterId ? { material: materialWords(next) } : {}),
+      }))
+    )
+    setOrder(next)
+  }
+
+  const [tab, setTab] = useState<string>(ORDER)
   const send = useCreateEstimateRequestBatch(designId)
 
   if (!stages) {
@@ -165,7 +220,11 @@ const EstimateRequestForm = ({ designId }: { designId: string }) => {
     )
   }
 
-  const current = tab === REVIEW ? -1 : Number(tab.replace("stage-", ""))
+  const last = stages.length - 1
+  /** Where a tab stands: the order, then the stages, then the review. */
+  const place = (x: string) => (x === ORDER ? -1 : x === REVIEW ? stages.length : Number(x.replace("stage-", "")))
+  const current = place(tab)
+  const onStage = current >= 0 && current <= last
   const patch = (i: number, change: Partial<StageDraft>) =>
     setStages((all) => (all ?? []).map((s, idx) => (idx === i ? { ...s, ...change } : s)))
 
@@ -174,22 +233,26 @@ const EstimateRequestForm = ({ designId }: { designId: string }) => {
     return p ? t(`partner.designs.askMakers.problems.${p}`) : null
   }
 
-  /** Leave a stage only when it can be sent: the partner fixes it while it is in front of them. */
-  const leaveStage = (i: number) => {
-    const p = problemText(stages[i])
+  const orderText = () => {
+    const p = orderProblem(order)
+    return p ? t(`partner.designs.askMakers.problems.${p}`) : null
+  }
+
+  /** Leave a step only when it can be sent: the partner fixes it while it is in front of them. */
+  const leave = (i: number) => {
+    const p = i < 0 ? orderText() : problemText(stages[i])
     if (p) toast.error(p)
     return !p
   }
 
   const goTo = (next: string) => {
     // Going BACK is always allowed; going forward checks the stage being left.
-    const target = next === REVIEW ? stages.length : Number(next.replace("stage-", ""))
-    if (current >= 0 && target > current && !leaveStage(current)) return
+    if (current <= last && place(next) > current && !leave(current)) return
     setTab(next)
   }
 
   const addStage = () => {
-    if (current < 0 || !leaveStage(current) || stages.length >= MAX_STAGES) return
+    if (!onStage || !leave(current) || stages.length >= MAX_STAGES) return
     setStages([...stages, newStage(defaults, stages[stages.length - 1])])
     setTab(stageTab(stages.length))
   }
@@ -202,6 +265,11 @@ const EstimateRequestForm = ({ designId }: { designId: string }) => {
   const makerCount = stages.reduce((n, s) => n + s.makers.length, 0)
 
   const submit = async () => {
+    if (orderProblem(order)) {
+      toast.error(orderText()!)
+      setTab(ORDER)
+      return
+    }
     const bad = stages.findIndex((s) => stageProblem(s))
     if (bad >= 0) {
       toast.error(problemText(stages[bad])!)
@@ -232,7 +300,7 @@ const EstimateRequestForm = ({ designId }: { designId: string }) => {
       })
       if (!ok) return
     }
-    await send.mutateAsync(toBatchPayload(stages, afterId), {
+    await send.mutateAsync(toBatchPayload(stages, afterId, order), {
       onSuccess: (out) => {
         const asked = out.estimate_requests.reduce((n, r) => n + r.estimates.length, 0)
         toast.success(t("partner.designs.askMakers.sent", { count: asked }))
@@ -255,6 +323,13 @@ const EstimateRequestForm = ({ designId }: { designId: string }) => {
           {/* Stages are added as the partner goes, so the tabs scroll sideways
               on a phone instead of squeezing. */}
           <ProgressTabs.List className="flex w-full overflow-x-auto">
+            <ProgressTabs.Trigger
+              value={ORDER}
+              status={tab === ORDER ? "in-progress" : orderProblem(order) ? "not-started" : "completed"}
+              className="shrink-0"
+            >
+              {t("partner.designs.askMakers.tabOrder")}
+            </ProgressTabs.Trigger>
             {stages.map((s, i) => (
               <ProgressTabs.Trigger key={i} value={stageTab(i)} status={status(i)} className="shrink-0">
                 {t("partner.designs.askMakers.tabStage", { n: i + 1 })}
@@ -274,6 +349,9 @@ const EstimateRequestForm = ({ designId }: { designId: string }) => {
 
       {/* The body does not scroll by itself: each step scrolls on its own. */}
       <RouteFocusModal.Body className="size-full overflow-hidden">
+        <ProgressTabs.Content value={ORDER} className="size-full overflow-y-auto">
+          <OrderStep designId={designId} order={order} onChange={changeOrder} follows={!!afterId} />
+        </ProgressTabs.Content>
         {stages.map((s, i) => (
           <ProgressTabs.Content key={i} value={stageTab(i)} className="size-full overflow-y-auto">
             <StageStep
@@ -286,6 +364,7 @@ const EstimateRequestForm = ({ designId }: { designId: string }) => {
               photos={photos}
               designId={designId}
               copied={!!againId}
+              materialHere={i > 0 || !!afterId}
               intro={
                 i === 0 && againId
                   ? t("partner.designs.askMakers.againText")
@@ -310,7 +389,12 @@ const EstimateRequestForm = ({ designId }: { designId: string }) => {
           </ProgressTabs.Content>
         ))}
         <ProgressTabs.Content value={REVIEW} className="size-full overflow-y-auto">
-          <ReviewStep stages={stages} techniques={techniques} onEdit={(i) => setTab(stageTab(i))} />
+          <ReviewStep
+            stages={stages}
+            order={order}
+            techniques={techniques}
+            onEdit={(i) => setTab(i < 0 || (i === 0 && !afterId && stageGaps(stages[0])[0] === "material") ? ORDER : stageTab(i))}
+          />
         </ProgressTabs.Content>
       </RouteFocusModal.Body>
 
@@ -321,23 +405,23 @@ const EstimateRequestForm = ({ designId }: { designId: string }) => {
               {t("partner.designs.askMakers.actions.cancel")}
             </Button>
           </RouteFocusModal.Close>
-          {tab !== stageTab(0) && (
+          {tab !== ORDER && (
             <Button
               variant="secondary"
               size="small"
-              onClick={() => setTab(stageTab(current < 0 ? stages.length - 1 : current - 1))}
+              onClick={() => setTab(current ? stageTab(current - 1) : ORDER)}
             >
               {t("partner.designs.askMakers.actions.back")}
             </Button>
           )}
-          {current >= 0 && current === stages.length - 1 && stages.length < MAX_STAGES && (
+          {current === last && stages.length < MAX_STAGES && (
             <Button variant="secondary" size="small" onClick={addStage}>
               {t("partner.designs.askMakers.actions.addStage")}
             </Button>
           )}
-          {current >= 0 ? (
-            <Button size="small" onClick={() => goTo(current === stages.length - 1 ? REVIEW : stageTab(current + 1))}>
-              {current === stages.length - 1
+          {current <= last ? (
+            <Button size="small" onClick={() => goTo(current === last ? REVIEW : stageTab(current + 1))}>
+              {current === last
                 ? t("partner.designs.askMakers.tabReview")
                 : t("partner.designs.askMakers.actions.next")}
             </Button>
@@ -365,6 +449,7 @@ const StageStep = ({
   heading,
   intro,
   copied,
+  materialHere,
 }: {
   index: number
   total: number
@@ -378,6 +463,8 @@ const StageStep = ({
   intro: string | null
   /** Filled in from an earlier order, not from the design. */
   copied?: boolean
+  /** The first stage's fabric is on the first step; a later one may name its own. */
+  materialHere?: boolean
 }) => {
   const { t } = useTranslation()
   const qty = stageQuantity(stage)
@@ -468,14 +555,16 @@ const StageStep = ({
               placeholder={t("partner.designs.askMakers.fields.sizePlaceholder")}
             />
           </Field>
-          <Field label={t("partner.designs.askMakers.fields.material")} optional>
-            <Input
-              value={stage.material}
-              maxLength={200}
-              onChange={(e) => onChange({ material: e.target.value })}
-              placeholder={t("partner.designs.askMakers.fields.materialPlaceholder")}
-            />
-          </Field>
+          {materialHere ? (
+            <Field label={t("partner.designs.askMakers.fields.material")} optional>
+              <Input
+                value={stage.material}
+                maxLength={200}
+                onChange={(e) => onChange({ material: e.target.value })}
+                placeholder={t("partner.designs.askMakers.fields.materialPlaceholder")}
+              />
+            </Field>
+          ) : null}
           <Field label={t("partner.designs.askMakers.fields.complexity")} optional>
             <Select
               value={stage.complexity}
@@ -667,10 +756,12 @@ const StageStep = ({
 /** The last step: every stage as the maker will get it, and what it lacks. */
 const ReviewStep = ({
   stages,
+  order,
   techniques,
   onEdit,
 }: {
   stages: StageDraft[]
+  order: OrderDraft
   techniques: Technique[]
   onEdit: (index: number) => void
 }) => {
@@ -683,6 +774,11 @@ const ReviewStep = ({
           <Text size="small" className="text-ui-fg-subtle">
             {t("partner.designs.askMakers.review.intro")}
           </Text>
+          {order.purpose === "sample" ? (
+            <Text size="small">
+              {t("partner.designs.askMakers.order.sampleReview", { pieces: order.pieces, full: order.full })}
+            </Text>
+          ) : null}
         </div>
         {stages.map((s, i) => {
           const problem = stageProblem(s)

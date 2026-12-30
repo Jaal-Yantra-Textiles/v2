@@ -10,6 +10,8 @@ import {
   loadInquiryForPartner,
 } from "../../../../modules/design_inquiry/lib/partner-inquiry-access"
 import { resolveRetailFeeRates } from "../../../../modules/partner_billing/resolve-fee-rate"
+import { facetsForMaker } from "../../../../modules/design_inquiry/lib/sample"
+import { readFullOrderPrices } from "../../../../lib/sample-stage"
 import { getPartnerFromAuthContext } from "../../helpers"
 import { resolveMediaFiles } from "../../media-urls"
 
@@ -45,7 +47,7 @@ export const GET = async (req: AuthenticatedMedusaRequest, res: MedusaResponse) 
 
   const query: any = req.scope.resolve(ContainerRegistrationKeys.QUERY)
 
-  const [questions, answers, referenceMedia] = await Promise.all([
+  const [questions, answers, referenceMedia, fullOrder] = await Promise.all([
     listInquiryQuestions(req.scope, inquiry.id),
     listResponseAnswers(req.scope, response.id),
     /**
@@ -56,6 +58,7 @@ export const GET = async (req: AuthenticatedMedusaRequest, res: MedusaResponse) 
      * the field was populated and the array was right there in the response.
      */
     resolveMediaFiles(req.scope, inquiry.reference_media_ids ?? []),
+    inquiry.purpose === "sample" ? readFullOrderPrices(req.scope, [response.id]).then((m) => m.get(response.id) ?? null) : null,
   ])
 
   let design: any = null
@@ -92,7 +95,13 @@ export const GET = async (req: AuthenticatedMedusaRequest, res: MedusaResponse) 
       status: inquiry.status,
       // #2753 S2c — an estimate request carries the ask as facets, no questions.
       kind: inquiry.kind ?? "questions",
-      facets: inquiry.facets ?? null,
+      facets: facetsForMaker(inquiry.facets, inquiry.full_quantity),
+      purpose: inquiry.purpose ?? "production",
+      full_quantity: inquiry.full_quantity ?? null,
+      /** This full order follows a sample this maker made. */
+      after_sample: !!inquiry.sample_of_inquiry_id,
+      cancelled_at: inquiry.cancelled_at ?? null,
+      cancel_reason: inquiry.cancel_reason ?? null,
       created_at: inquiry.created_at,
       closed_at: inquiry.closed_at ?? null,
     },
@@ -112,6 +121,9 @@ export const GET = async (req: AuthenticatedMedusaRequest, res: MedusaResponse) 
       setup_fee: response.setup_fee == null ? null : Number(response.setup_fee),
       firm_until: response.firm_until ?? null,
       prefill: response.prefill ?? null,
+      /** On a sample request: this maker's price for the full order, and what their rate card says for it. */
+      full_order: fullOrder,
+      full_prefill: response.full_prefill ?? null,
       /** #2791 — JYT's share of an accepted estimate, basis points (null when none applies). */
       commission_bps: commissionBps,
       channel: response.channel,

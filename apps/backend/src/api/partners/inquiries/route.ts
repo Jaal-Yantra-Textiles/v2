@@ -4,6 +4,7 @@ import {
   MedusaError,
 } from "@medusajs/framework/utils"
 
+import { facetsForMaker } from "../../../modules/design_inquiry/lib/sample"
 import { DESIGN_INQUIRY_MODULE } from "../../../modules/design_inquiry"
 import type DesignInquiryService from "../../../modules/design_inquiry/service"
 import { getPartnerFromAuthContext } from "../helpers"
@@ -144,7 +145,11 @@ export const GET = async (req: AuthenticatedMedusaRequest, res: MedusaResponse) 
         spec_version: inquiry.spec_version ?? null,
         // #2753 S2c — "estimate" = a producer asking this maker for a price.
         kind: inquiry.kind ?? "questions",
-        facets: inquiry.facets ?? null,
+        facets: facetsForMaker(inquiry.facets, inquiry.full_quantity),
+        // A sample first: `facets.quantity` is the sample's, this is the order that may follow.
+        purpose: inquiry.purpose ?? "production",
+        full_quantity: inquiry.full_quantity ?? null,
+        cancelled_at: inquiry.cancelled_at ?? null,
         question_count: questionCounts.get(inquiry.id) ?? 0,
         created_at: inquiry.created_at,
         closed_at: inquiry.closed_at ?? null,

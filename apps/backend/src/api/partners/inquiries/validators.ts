@@ -63,6 +63,15 @@ export const PartnerPostInquirySubmitReq = z.object({
   quantity: z.number().int().positive().optional().nullable(),
   setup_fee: z.number().nonnegative().optional().nullable(),
   unit: z.string().max(20).optional().nullable(),
+  /** SAMPLE requests only: the price for the full order, which follows if the sample is approved. */
+  full_order: z
+    .object({
+      unit_price: z.number().positive(),
+      setup_fee: z.number().nonnegative().optional().nullable(),
+      lead_time_days: z.number().int().positive().optional().nullable(),
+    })
+    .optional()
+    .nullable(),
   /** A last batch of answers, so "save and submit" is one round trip. */
   answers: z.array(PartnerInquiryAnswer).optional(),
 })

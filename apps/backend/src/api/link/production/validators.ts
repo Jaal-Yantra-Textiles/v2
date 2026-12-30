@@ -25,6 +25,9 @@ export type LinkProductionDesignBody = z.infer<typeof LinkProductionDesignSchema
 export const LinkProductionEstimateRequestSchema = (PartnerCreateEstimateRequestReq as any).extend({
   reference_id: Reference,
   design_id: z.string().min(1),
+  // Samples are not on the link yet: a store there could not approve one. Refused, not dropped.
+  purpose: z.literal("production").optional(),
+  full_quantity: z.null().optional(),
 })
 export type LinkProductionEstimateRequestBody = z.infer<typeof LinkProductionEstimateRequestSchema>
 

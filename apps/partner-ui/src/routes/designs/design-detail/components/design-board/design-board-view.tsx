@@ -36,6 +36,7 @@ import { money } from "../../../../../lib/payment-submission-money"
 import { FinishedLine, PayEstimateButton, stageAnchorId, useEstimateActions } from "../design-estimates-section"
 import { DesignVersionsDrawer } from "../design-versions-drawer"
 import { EstimateDrawer } from "../estimate-drawer"
+import { CancelRequest, FullOrderLine, SampleBadge, SampleDecision } from "../sample-actions"
 import { scrollToStage, useDesignNextStep } from "../design-next-step-section"
 
 import "./design-board.css"
@@ -241,9 +242,6 @@ export const DesignBoardView = ({ design, onShowList }: Props) => {
               <DropdownMenu.Content align="end">
                 <MenuLink to={`${base}/media`}>{t("partner.designs.board.menu.photo")}</MenuLink>
                 <MenuLink to={`${base}/add-inventory`}>{t("partner.designs.board.menu.material")}</MenuLink>
-                <MenuLink to={`/orders/purchases/create?design=${design.id}`}>
-                  {t("partner.designs.board.menu.fromJyt")}
-                </MenuLink>
                 <MenuLink to={`${base}/edit`}>{t("partner.designs.board.menu.sizes")}</MenuLink>
                 <MenuLink to={`${base}/edit`}>{t("partner.designs.board.menu.notes")}</MenuLink>
                 <MenuLink to={`${base}/moodboard`}>{t("partner.designs.board.menu.moodboard")}</MenuLink>
@@ -624,7 +622,10 @@ const StageCard = ({
       </div>
 
       <div className={look.small}>
-        <div>{ask}</div>
+        <div className="flex flex-wrap items-center gap-2">
+          {ask}
+          <SampleBadge request={request} />
+        </div>
         {after != null && <div>{t("partner.designs.board.work.after", { n: after })}</div>}
       </div>
 
@@ -683,6 +684,7 @@ const StageCard = ({
                     ? t("partner.designs.board.work.turnedDown")
                     : t("partner.designs.board.work.notTaken")}
                 </div>
+                <FullOrderLine estimate={e} />
                 <FinishedLine quote={finishedOf(e)} currency={e.currency_code} />
               </div>
               {firm &&
@@ -699,6 +701,8 @@ const StageCard = ({
           )
         })
       )}
+
+      <SampleDecision request={request} designId={designId} />
 
       <div className={clx(look.row, "mt-1")}>
         {accepted && bill && !job && bill.job_status === "awaiting_payment" && (
@@ -740,6 +744,7 @@ const StageCard = ({
         <Btn tone="quiet" to={`/designs/${designId}/estimate-request?after=${request.id}`}>
           {t("partner.designs.board.work.addNext")}
         </Btn>
+        <CancelRequest request={request} designId={designId} />
       </div>
 
       {checking && job && bill ? (

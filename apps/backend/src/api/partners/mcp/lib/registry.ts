@@ -5726,6 +5726,7 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
       "quantity",
       "setup_fee",
       "unit",
+      "full_order",
     ],
     previewPath: "/partners/inquiries/:inquiryId",
     inputSchema: obj(
@@ -5752,6 +5753,18 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
           type: "number",
           description:
             "ESTIMATE requests only (inquiry kind 'estimate'): the price per piece the partner will hold for 14 days. Required unless the verdict is 'cannot_make'. The total is computed server-side as unit_price × quantity + setup_fee — never send a total. Must be a number the partner said, or the pre-filled rate-card figure they confirmed.",
+        },
+        full_order: {
+          type: "object",
+          description:
+            "SAMPLE requests only (inquiry purpose 'sample'), and then required unless the verdict is 'cannot_make': the price for the FULL order of `full_quantity` pieces, which follows if the sample is approved. `unit_price` above is then the sample's price. Both are the partner's own numbers; never work one out from the other.",
+          properties: {
+            unit_price: { type: "number", description: "Price per piece in the full order. More than 0." },
+            setup_fee: { type: "number", description: "One-off fee for the full order, if any." },
+            lead_time_days: INT("Days to make the full order."),
+          },
+          required: ["unit_price"],
+          additionalProperties: false,
         },
         quantity: INT(
           "ESTIMATE requests only: the quantity priced, if the partner changes the one asked for. Leave out to keep the producer's quantity."
@@ -5900,11 +5913,11 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
   {
     name: "create_estimate_request",
     description:
-      "Ask up to 5 makers what it would cost to make your design: one stage of the production plan (e.g. stitching, then hand embroidery). Producer plan only. For a LATER stage, give `after_request_id` = the earlier stage's request id; that maker's job then waits for the earlier maker's pieces. Sensitive: each maker gets a notification and a WhatsApp message at once, and that cannot be recalled.",
+      "Ask up to 5 makers what it would cost to make your design: one stage of the production plan (e.g. stitching, then hand embroidery). Producer plan only. For a SAMPLE first, send purpose 'sample', facets.quantity = the sample's pieces and full_quantity = the full order's: each maker prices both, you pay for the sample only, and decide_sample goes on with the rest. For a LATER stage, give `after_request_id` = the earlier stage's request id; that maker's job then waits for the earlier maker's pieces. Sensitive: each maker gets a notification and a WhatsApp message at once, and that cannot be recalled.",
     method: "POST",
     path: "/partners/designs/:designId/estimate-requests",
     pathParams: ["designId"],
-    bodyParams: ["maker_ids", "facets", "note", "reference_media_ids", "after_request_id"],
+    bodyParams: ["maker_ids", "facets", "note", "reference_media_ids", "after_request_id", "purpose", "full_quantity"],
     write: true,
     sensitive: true,
     inputSchema: obj(
@@ -5922,6 +5935,21 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
             style_text: STR("The look, in words: what the maker should make."),
             complexity: { type: "string", enum: ["simple", "moderate", "complex"], description: "How intricate." },
             finishes: { type: "array", items: { type: "string" }, description: "Finishes, e.g. 'side slits'." },
+            materials: {
+              type: "array",
+              description: "What it is made from. Makers see the name and the metres only, never where it comes from.",
+              items: {
+                type: "object",
+                properties: {
+                  name: STR("The material's name, e.g. 'Cotton slub linen'."),
+                  metres_per_piece: { type: "number", description: "Metres one piece needs." },
+                  source: { type: "string", enum: ["jyt", "partner", "own", "maker"], description: "jyt = JYT's fabric; partner = bought from another partner; own = you send your own; maker = the maker supplies it." },
+                  inventory_item_id: STR("The stock item, when it is already added to this design."),
+                },
+                required: ["name", "source"],
+                additionalProperties: false,
+              },
+            },
           },
           required: ["technique", "quantity"],
           additionalProperties: false,
@@ -5929,6 +5957,8 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
         note: STR("A note to the makers."),
         reference_media_ids: { type: "array", items: { type: "string" }, description: "Up to 10 of THIS design's own photo ids to show the makers." },
         after_request_id: STR("For a later stage: the earlier estimate request on this design it comes after."),
+        purpose: { type: "string", enum: ["production", "sample"], description: "sample = a first piece or a few before the full order. Default production." },
+        full_quantity: INT("Sample only, and then required: pieces in the full order. More than the sample's."),
       },
       ["designId", "maker_ids", "facets"]
     ),
@@ -5962,6 +5992,49 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
     ),
     sideEffects: "One in-app notice to each maker asked. Refused once any maker has sent a price.",
     nextSteps: ["list_estimate_requests"],
+  },
+  {
+    name: "cancel_estimate_request",
+    description:
+      "Take back an estimate request on which you have accepted no price. The makers asked are told and can no longer price it; the reason, when given, is shown to them. A request another stage comes after is refused: cancel the later one first. Cannot be undone (send a new request instead). Sensitive.",
+    method: "POST",
+    path: "/partners/designs/:designId/estimate-requests/:requestId/cancel",
+    pathParams: ["designId", "requestId"],
+    bodyParams: ["reason"],
+    write: true,
+    sensitive: true,
+    inputSchema: obj(
+      {
+        designId: STR("Your design id."),
+        requestId: STR("The estimate request id (dinq_...)."),
+        reason: STR("Why, in a few words. The makers read it."),
+      },
+      ["designId", "requestId"]
+    ),
+    sideEffects: "Bell and email to each maker asked. They stop seeing the design unless they work on it.",
+    nextSteps: ["list_estimate_requests", "create_estimate_request"],
+  },
+  {
+    name: "decide_sample",
+    description:
+      "After you checked a sample (its last stage passed your quality check): 'approve' to go on with the full order, 'stop' to end there. Approve makes the full order's request to the same maker(s), already priced where their price still holds; accept_estimate then bills it. Once only, final. `sample.can_decide` in list_estimate_requests says whether it is time. Sensitive.",
+    method: "POST",
+    path: "/partners/designs/:designId/estimate-requests/:requestId/sample-decision",
+    pathParams: ["designId", "requestId"],
+    bodyParams: ["decision", "notes"],
+    write: true,
+    sensitive: true,
+    inputSchema: obj(
+      {
+        designId: STR("Your design id."),
+        requestId: STR("The sample's request id; its LAST stage when it has several."),
+        decision: { type: "string", enum: ["approve", "stop"], description: "approve = make the full order; stop = no full order." },
+        notes: STR("A note to the maker(s)."),
+      },
+      ["designId", "requestId", "decision"]
+    ),
+    sideEffects: "Bell and email to the maker(s). Nothing is paid by this.",
+    nextSteps: ["list_estimate_requests", "accept_estimate"],
   },
   {
     name: "get_finished_design_price",
@@ -6199,7 +6272,49 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
     method: "GET",
     path: "/partners/purchases/jyt-materials",
     inputSchema: obj({}),
-    nextSteps: ["attach_jyt_material"],
+    nextSteps: ["attach_jyt_material", "ask_jyt_for_material"],
+  },
+  {
+    name: "ask_jyt_for_material",
+    description:
+      "Ask JYT for fabric it cannot give you right now: one from the `ask` list of list_jyt_materials (none free, or no price yet), or one you describe in `fabric`. Say how many metres and by when. It holds nothing and costs nothing; JYT answers in the portal and by email. Producer plan, INR only. Sensitive: it emails JYT.",
+    method: "POST",
+    path: "/partners/purchases/jyt-asks",
+    bodyParams: ["inventory_item_id", "fabric", "design_id", "quantity", "needed_by", "note"],
+    write: true,
+    sensitive: true,
+    inputSchema: obj(
+      {
+        inventory_item_id: STR("A material from the `ask` list. Leave out when you describe one."),
+        fabric: STR("The fabric in your words, when it is not on the list."),
+        design_id: STR("Which of your designs it is for."),
+        quantity: NUM("How much you need in total, in the material's own unit (metres for a described fabric)."),
+        needed_by: STR("The date you need it, YYYY-MM-DD."),
+        note: STR("Colour, weight, anything JYT should know."),
+      },
+      ["quantity"]
+    ),
+    sideEffects: "Tells JYT by notification and email.",
+    nextSteps: ["list_jyt_material_asks"],
+  },
+  {
+    name: "list_jyt_material_asks",
+    description: "What you asked JYT for and what JYT answered, newest first. Read.",
+    method: "GET",
+    path: "/partners/purchases/jyt-asks",
+    queryParams: ["design_id"],
+    inputSchema: obj({ design_id: STR("Only for this design.") }),
+    nextSteps: ["attach_jyt_material", "close_jyt_material_ask"],
+  },
+  {
+    name: "close_jyt_material_ask",
+    description: "Close a question to JYT you no longer need answered.",
+    method: "POST",
+    path: "/partners/purchases/jyt-asks/:askId/close",
+    pathParams: ["askId"],
+    write: true,
+    inputSchema: obj({ askId: STR("The question's id (mask_...).") }, ["askId"]),
+    nextSteps: ["list_jyt_material_asks"],
   },
   {
     name: "list_design_jyt_materials",
