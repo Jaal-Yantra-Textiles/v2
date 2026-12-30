@@ -4,8 +4,10 @@ import { UseMutationOptions, useMutation, useQuery } from "@tanstack/react-query
 import { sdk } from "../../lib/client/client"
 import { queryClient } from "../../lib/query-client"
 import { queryKeysFactory } from "../../lib/query-key-factory"
+import type { FinishedDesignPrice } from "../../lib/finished-price"
 import type { EstimateFacets, EstimatePrefill, InquiryVerdict } from "./partner-inquiries"
-import type { PurchaseBill } from "./partner-purchases"
+import { jytMaterialsQueryKeys } from "./partner-jyt-materials"
+import { finishedPriceQueryKeys, invalidateBillAndPurchases, type PurchaseBill } from "./partner-purchases"
 
 /**
  * #2753 S2c — a producer asks makers to price their design, and compares the
@@ -49,6 +51,8 @@ export type EstimateBill = {
   job_status: "awaiting_payment" | "sent" | "cancelled"
   job_state: "awaiting_payment" | "with_maker" | "awaiting_check" | "rework" | "checked" | "cancelled"
   total: number
+  /** The total less what came off the bill: owed in all now. */
+  owed_total?: number
   paid: number
   /** Steps JYT waived: on the bill, no money asked. */
   waived?: number
@@ -171,6 +175,29 @@ export type AcceptEstimateResult = {
 }
 
 /**
+ * The finished design's price with each maker who has a firm price: fabric and
+ * making together, and which fabric can go on that maker's bill.
+ */
+export const useFinishedDesignPrice = (designId: string, enabled = true) => {
+  const { data, ...rest } = useQuery({
+    queryKey: finishedPriceQueryKeys.detail(designId),
+    enabled: enabled && !!designId,
+    staleTime: 0,
+    queryFn: async () =>
+      await sdk.client.fetch<{ finished_price: FinishedDesignPrice }>(`/partners/designs/${designId}/finished-price`, {
+        method: "GET",
+      }),
+  })
+  return { price: data?.finished_price, ...rest }
+}
+
+/** Fabric moves between its own bill and the design's: every screen that shows it reads again. */
+const refreshFabric = () => {
+  invalidateBillAndPurchases()
+  void queryClient.invalidateQueries({ queryKey: jytMaterialsQueryKeys.all })
+}
+
+/**
  * #2753 S2d/S2e — take one maker's firm estimate. Puts the job on a bill and
  * returns it with the PayU link; the maker gets the job once the deposit (or
  * full amount) is confirmed.
@@ -184,6 +211,9 @@ export const useAcceptEstimate = (
       request_id: string
       response_id: string
       payment_mode?: "deposit" | "full"
+      /** Fabric to pay for on the same bill. */
+      jyt_material_line_ids?: string[]
+      purchase_ids?: string[]
       /** The job's steps, in order. Left out: JYT's steps for the technique. */
       task_template_ids?: string[]
     }
@@ -202,6 +232,8 @@ export const useAcceptEstimate = (
       await queryClient.invalidateQueries({ queryKey: ["partner-designs"] })
       options?.onSuccess?.(...args)
     },
+    // Refused too: the fabric may have been paid for or changed meanwhile.
+    onSettled: refreshFabric,
   })
 
 /** #2753 S2e — take back an accepted estimate before paying for it. */
@@ -218,6 +250,7 @@ export const useWithdrawEstimate = (
       ),
     onSuccess: async (...args) => {
       await queryClient.invalidateQueries({ queryKey: partnerEstimateRequestsQueryKeys.lists() })
+      refreshFabric()
       options?.onSuccess?.(...args)
     },
   })

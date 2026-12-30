@@ -40,9 +40,16 @@ const awaitingCheck = (job: BillJobLike | null | undefined) =>
  * True when a bill's balance must wait: some job on it went to a maker and its
  * work is not checked yet. A cancelled job (withdrawn, or the maker declined)
  * holds nothing — its money is credited back instead.
+ *
+ * On a clubbed bill (pass `bill`) a paid job that has not gone out yet, because
+ * its fabric is still on the way, holds the balance too: nothing is made yet.
  */
-export function balanceHeldForQualityCheck(jobs: BillJobLike[] | null | undefined): boolean {
-  return (jobs ?? []).some(awaitingCheck)
+export function balanceHeldForQualityCheck(
+  jobs: BillJobLike[] | null | undefined,
+  bill?: { first_payment_amount?: number | string | null } | null
+): boolean {
+  const clubbed = bill?.first_payment_amount !== null && bill?.first_payment_amount !== undefined
+  return (jobs ?? []).some((j) => awaitingCheck(j) || (clubbed && j?.status === "awaiting_payment"))
 }
 
 export type MakerPayoutHold = "awaiting_quality_check" | "bill_not_paid" | "job_cancelled" | null

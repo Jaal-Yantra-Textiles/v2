@@ -35,7 +35,7 @@ import {
   type MaterialJobHold,
   type QualityRemedy,
 } from "../modules/inventory_orders/lib/jyt-material"
-import { billEffectiveTotal, billPaidSoFar, billRefundedTotal, billSettledSoFar, billWaivedSoFar, nextBillStatus } from "../modules/inventory_orders/lib/purchase-bill"
+import { billEffectiveTotal, billPaidSoFar, billRefundedTotal, billReleased, billSettledSoFar, billWaivedSoFar, nextBillStatus } from "../modules/inventory_orders/lib/purchase-bill"
 import { CONSUMPTION_LOG_MODULE } from "../modules/consumption_log"
 import { FULLFILLED_ORDERS_MODULE } from "../modules/fullfilled_orders"
 import { PARTNER_MODULE } from "../modules/partner"
@@ -637,6 +637,16 @@ export async function assignLineMaker(container: any, lineId: string, makerPartn
       "This fabric is already set aside for another maker. Ask JYT to move it to the new maker."
     )
   }
+  // Paid for together with a maker's job: the fabric is for that maker.
+  const [job] = line.bill_id
+    ? await svc.listPurchaseBillJobs({ bill_id: line.bill_id, status: ["awaiting_payment", "sent"] }, { take: 1 })
+    : []
+  if (job && job.maker_partner_id !== makerPartnerId) {
+    throw new MedusaError(
+      MedusaError.Types.NOT_ALLOWED,
+      "This fabric is on one bill with another maker's job, so it goes to that maker."
+    )
+  }
   await resolveMakerWarehouse(container, makerPartnerId)
   if (!line.maker_partner_id) await svc.updatePurchaseBillMaterials({ id: line.id, maker_partner_id: makerPartnerId })
   return ensureLineTransfer(container, line.id)
@@ -652,8 +662,8 @@ export async function activateBillMaterials(container: any, billId: string): Pro
   const svc = bills(container)
   const waiting: any[] = await svc.listPurchaseBillMaterials({ bill_id: billId, status: "awaiting_payment" }, { take: null })
   if (!waiting.length) return []
-  const payments: any[] = await svc.listPurchaseBillPayments({ bill_id: billId })
-  if (!(billSettledSoFar(payments) > 0)) return []
+  const bill: any = await svc.retrievePurchaseBill(billId, { relations: ["payments", "adjustments"] }).catch(() => null)
+  if (!bill || !billReleased(bill, bill.payments ?? [], bill.adjustments ?? [])) return []
   const pg: any = container.resolve(ContainerRegistrationKeys.PG_CONNECTION)
   const logger: any = container.resolve(ContainerRegistrationKeys.LOGGER)
   const designs = new Set<string>()
@@ -893,10 +903,12 @@ export async function withdrawMaterialLine(
   const next = input.lapsed ? "lapsed" : "cancelled"
   const won = await pg.raw(
     `update inventory_purchase_bill_material set status = ?, updated_at = now()
-      where id = ? and status = ? and deleted_at is null returning id`,
+      where id = ? and status = ? and deleted_at is null returning id, bill_id`,
     [next, line.id, input.lapsed ? "awaiting_payment" : line.status]
   )
   if (!(won?.rows ?? []).length) throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "This material was just changed. Reload and try again.")
+  // Its bill may have changed since the read above (clubbed with the making, or put back).
+  line.bill_id = won.rows[0].bill_id
   if (input.lapsed) {
     // The webhook may have recorded money while we flipped: put the line back
     // and let the payment make it the producer's.
@@ -966,6 +978,8 @@ export async function withdrawMaterialLine(
         notes: input.reason ?? (input.lapsed ? "Unpaid hold lapsed" : "Withdrawn before the fabric was cut"),
         created_by: input.by,
       })
+      // An open link still asks for this fabric: off, so the next one asks for what is left.
+      await cancelOpenBillPayment(container, bill.id, "JYT material withdrawn").catch(() => null)
     }
     const fresh = await svc.retrievePurchaseBill(bill.id, { relations: ["payments", "adjustments"] })
     await svc.updatePurchaseBills({ id: bill.id, status: nextBillStatus(fresh, fresh.payments ?? [], fresh.adjustments ?? []) })

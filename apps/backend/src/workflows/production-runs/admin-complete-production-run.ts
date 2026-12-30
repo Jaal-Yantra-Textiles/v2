@@ -155,89 +155,116 @@ type OverrideRollback = {
   finish_notes: string | null
 }
 
-export const applyAdminCompletionOverrideStep = createStep(
-  "apply-admin-completion-override",
-  async (input: OverrideStepInput, { container }) => {
-    const productionRunService: ProductionRunService = container.resolve(
-      PRODUCTION_RUNS_MODULE
+/**
+ * The same lock `completeProductionRunWorkflow` completes under. Without it the
+ * run could be completed between our read and our write, and the promotion below
+ * would put a completed run back to `in_progress`.
+ */
+const withRunCompletionLock = <T>(
+  container: any,
+  runId: string,
+  job: () => Promise<T>
+): Promise<T> =>
+  container
+    .resolve(Modules.LOCKING)
+    .execute(`production-run-complete:${runId}`, job)
+
+/** Decide and write the override. Call it holding the completion lock. */
+const decideAndApplyOverride = async (
+  input: OverrideStepInput,
+  container: any
+): Promise<{ applied: boolean; rollback: OverrideRollback | null }> => {
+  const productionRunService: ProductionRunService = container.resolve(
+    PRODUCTION_RUNS_MODULE
+  )
+  const productionPolicyService: ProductionPolicyService = container.resolve(
+    PRODUCTION_POLICY_MODULE
+  )
+
+  const run = (await productionRunService
+    .retrieveProductionRun(input.production_run_id)
+    .catch(() => null)) as any
+
+  if (!run) {
+    throw new MedusaError(
+      MedusaError.Types.NOT_FOUND,
+      `Production run ${input.production_run_id} not found`
     )
-    const productionPolicyService: ProductionPolicyService = container.resolve(
-      PRODUCTION_POLICY_MODULE
+  }
+
+  const persistedPartnerId = run.partner_id ?? run.partnerId ?? null
+  if (!persistedPartnerId || persistedPartnerId !== input.partner_id) {
+    throw new MedusaError(
+      MedusaError.Types.NOT_FOUND,
+      `Production run ${input.production_run_id} not found for this partner`
     )
+  }
 
-    const run = (await productionRunService
-      .retrieveProductionRun(input.production_run_id)
-      .catch(() => null)) as any
+  const config = await productionPolicyService.getPolicyConfig()
+  const decision = evaluateAdminCompletionOverride(run, config)
 
-    if (!run) {
-      throw new MedusaError(
-        MedusaError.Types.NOT_FOUND,
-        `Production run ${input.production_run_id} not found`
-      )
+  // Refused BEFORE any write — this is the whole point of the step.
+  if (!decision.ok) {
+    throw new MedusaError(MedusaError.Types.NOT_ALLOWED, decision.reason)
+  }
+
+  if (
+    !decision.promote_status &&
+    !decision.stamp_started_at &&
+    !decision.stamp_finished_at
+  ) {
+    // Already completable on its own terms — nothing to override, and so
+    // nothing to compensate.
+    return { applied: false, rollback: null }
+  }
+
+  const rollback: OverrideRollback = {
+    id: run.id,
+    status: run.status,
+    started_at: run.started_at ?? null,
+    finished_at: run.finished_at ?? null,
+    finish_notes: run.finish_notes ?? null,
+  }
+
+  const now = new Date()
+  const update: Record<string, any> = { id: run.id }
+
+  if (decision.promote_status) {
+    update.status = "in_progress"
+    if (!run.accepted_at) {
+      update.accepted_at = now
     }
+  }
+  if (decision.stamp_started_at) {
+    update.started_at = now
+  }
+  if (decision.stamp_finished_at) {
+    update.finished_at = now
+    update.finish_notes = input.override_note
+      ? `Completed via WhatsApp — partner message: ${input.override_note.substring(0, 200)}`
+      : "Completed via WhatsApp (admin override)"
+  }
 
-    const persistedPartnerId = run.partner_id ?? run.partnerId ?? null
-    if (!persistedPartnerId || persistedPartnerId !== input.partner_id) {
-      throw new MedusaError(
-        MedusaError.Types.NOT_FOUND,
-        `Production run ${input.production_run_id} not found for this partner`
-      )
-    }
+  await productionRunService.updateProductionRuns(update as any)
 
-    const config = await productionPolicyService.getPolicyConfig()
-    const decision = evaluateAdminCompletionOverride(run, config)
+  return { applied: true, rollback }
+}
 
-    // Refused BEFORE any write — this is the whole point of the step.
-    if (!decision.ok) {
-      throw new MedusaError(MedusaError.Types.NOT_ALLOWED, decision.reason)
-    }
+/** Exported for unit tests; the step below is its only caller. */
+export const applyAdminCompletionOverride = (
+  input: OverrideStepInput,
+  container: any
+) =>
+  withRunCompletionLock(container, input.production_run_id, () =>
+    decideAndApplyOverride(input, container)
+  )
 
-    if (
-      !decision.promote_status &&
-      !decision.stamp_started_at &&
-      !decision.stamp_finished_at
-    ) {
-      // Already completable on its own terms — nothing to override, and so
-      // nothing to compensate.
-      return new StepResponse({ applied: false }, null as OverrideRollback | null)
-    }
-
-    const rollback: OverrideRollback = {
-      id: run.id,
-      status: run.status,
-      started_at: run.started_at ?? null,
-      finished_at: run.finished_at ?? null,
-      finish_notes: run.finish_notes ?? null,
-    }
-
-    const now = new Date()
-    const update: Record<string, any> = { id: run.id }
-
-    if (decision.promote_status) {
-      update.status = "in_progress"
-      if (!run.accepted_at) {
-        update.accepted_at = now
-      }
-    }
-    if (decision.stamp_started_at) {
-      update.started_at = now
-    }
-    if (decision.stamp_finished_at) {
-      update.finished_at = now
-      update.finish_notes = input.override_note
-        ? `Completed via WhatsApp — partner message: ${input.override_note.substring(0, 200)}`
-        : "Completed via WhatsApp (admin override)"
-    }
-
-    await productionRunService.updateProductionRuns(update as any)
-
-    return new StepResponse({ applied: true }, rollback)
-  },
-  async (rollback: OverrideRollback | null | undefined, { container }) => {
-    if (!rollback) {
-      return
-    }
-
+/** Exported for unit tests; the step's compensation is its only caller. */
+export const undoAdminCompletionOverride = (
+  rollback: OverrideRollback,
+  container: any
+) =>
+  withRunCompletionLock(container, rollback.id, async () => {
     const productionRunService: ProductionRunService = container.resolve(
       PRODUCTION_RUNS_MODULE
     )
@@ -258,6 +285,19 @@ export const applyAdminCompletionOverrideStep = createStep(
       finished_at: rollback.finished_at,
       finish_notes: rollback.finish_notes,
     } as any)
+  })
+
+export const applyAdminCompletionOverrideStep = createStep(
+  "apply-admin-completion-override",
+  async (input: OverrideStepInput, { container }) => {
+    const { applied, rollback } = await applyAdminCompletionOverride(input, container)
+    return new StepResponse({ applied }, rollback)
+  },
+  async (rollback: OverrideRollback | null | undefined, { container }) => {
+    if (!rollback) {
+      return
+    }
+    await undoAdminCompletionOverride(rollback, container)
   }
 )
 

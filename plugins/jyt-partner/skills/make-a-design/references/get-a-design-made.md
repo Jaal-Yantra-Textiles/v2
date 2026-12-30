@@ -33,19 +33,21 @@ The partner owns a design and wants other makers to make it: pick the fabric, as
    - Ask first: Show exactly what will be asked, which makers will get it, and which stage it comes after. Say that the makers are messaged at once and it cannot be recalled.
 9. `list_estimate_requests`: Read the plan back and see which makers have sent a price. Makers answer in their own time, so this may need checking again later.
    - Needs: The design id.
-10. `accept_estimate`: Take one maker's price for a stage. Do this once for each stage.
-   - Needs: The request id and the id of the maker's estimate (from list_estimate_requests). Whether the partner pays a deposit now (50% unless they say otherwise) or all of it now.
-   - Ask first: Show the maker, their price and how the partner will pay. Say that this commits them to that price and opens a bill they pay JYT, and that the maker gets the job once the money is in.
-11. `list_estimate_requests`: Read back the accepted estimate, the bill and the job for each stage. The job only reaches the maker once the money is in.
-12. `set_jyt_material_maker`: Name the maker the JYT fabric goes to. If the fabric is paid for or on account, a transfer to that maker's warehouse starts at once.
+10. `get_finished_design_price`: Read one price for the finished design with each maker: fabric and making together, the price per piece, and what is due now.
+   - Needs: The design id.
+11. `accept_estimate`: Take one maker's price for a stage. Do this once for each stage. For the first stage, the design's unpaid fabric can go on the same bill, so there is one payment.
+   - Needs: The request id and the id of the maker's estimate (from list_estimate_requests). Whether to pay for the fabric on the same bill, and the ids of that fabric (from get_finished_design_price). Whether the partner pays a deposit now (50% unless they say otherwise) or all of it now.
+   - Ask first: Show the maker, their price and how the partner will pay. Say that this commits them to that price and opens a bill they pay JYT, and that the maker gets the job once the money is in. With fabric on the bill, say that all of the fabric is due now, and that fabric from another partner goes straight to this maker.
+12. `list_estimate_requests`: Read back the accepted estimate, the bill and the job for each stage. The job only reaches the maker once the money is in.
+13. `set_jyt_material_maker`: Name the maker the JYT fabric goes to. If the fabric is paid for or on account, a transfer to that maker's warehouse starts at once.
    - Only if: JYT fabric was set aside for this design and no maker is named on it yet.
    - Needs: The fabric line id (from list_design_jyt_materials) and the maker's partner id.
    - Ask first: Show the fabric line and the maker. Say that this starts moving the fabric to that maker, and that the maker cannot be changed here afterwards.
-13. `send_material_to_maker`: Send the partner's own material from their warehouse to the maker working the job.
+14. `send_material_to_maker`: Send the partner's own material from their warehouse to the maker working the job.
    - Only if: The partner is supplying their own material, and that material is already on the design.
    - Needs: The maker's job id (from list_estimate_requests), the material and how much. Whether to book our courier or hand it over themselves.
    - Ask first: Show the material, the amount, the maker, and courier or hand delivery. Say that this moves their stock and can book a real courier pickup.
-14. `get_run_stage`: Follow a stage: what it is waiting on, what is on its way in, and which stage and maker come next.
+15. `get_run_stage`: Follow a stage: what it is waiting on, what is on its way in, and which stage and maker come next.
    - Needs: The job id of the stage.
 
 ## Done when

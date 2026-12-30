@@ -2,6 +2,7 @@ import { Button, Drawer, Text } from "@medusajs/ui"
 import { useTranslation } from "react-i18next"
 
 import { MakerCard } from "../../../../components/makers/maker-card"
+import { BillContents } from "../../../../components/purchase-bill/bill-contents"
 import { WorkMessages } from "../../../../components/work-messages"
 import type { EstimateRequest, MakerEstimate } from "../../../../hooks/api/partner-estimate-requests"
 import { money } from "../../../../lib/payment-submission-money"
@@ -68,6 +69,14 @@ export const EstimateDrawer = ({
                   </Text>
                 </div>
               ))}
+            </div>
+          ) : null}
+          {e.state === "accepted" && e.bill ? (
+            <div className="flex flex-col gap-y-2">
+              <Text size="small" leading="compact" weight="plus">
+                {t("partner.designs.plan.bill")}
+              </Text>
+              <BillContents billId={e.bill.id} />
             </div>
           ) : null}
           {e.notes ? (

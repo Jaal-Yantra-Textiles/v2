@@ -108,7 +108,9 @@ describe("purchase-bill payment: the txn must be this payment's", () => {
     expect(h.raw).toHaveBeenCalledTimes(1)
     const [sql, params] = h.raw.mock.calls[0] as any[]
     expect(sql).toMatch(/where id = \? and deleted_at is null and status not in \('paid', 'cancelled'\)/)
-    expect(params).toEqual(["T1", "pbpay_1"])
+    // Recorded on the bill it was asked for: no shared bill has taken this one over.
+    expect(sql).toMatch(/set status = 'paid', bill_id = \?, payu_txnid = \?/)
+    expect(params).toEqual(["pbill_1", "T1", "pbpay_1"])
   })
 
   it("a repeat webhook that loses the claim records nothing", async () => {

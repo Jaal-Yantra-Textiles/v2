@@ -142,15 +142,21 @@ export const PARTNER_RECIPES: PartnerRecipe[] = [
         needs: ["The design id."],
       },
       {
+        tool: "get_finished_design_price",
+        why: "Read one price for the finished design with each maker: fabric and making together, the price per piece, and what is due now.",
+        needs: ["The design id."],
+      },
+      {
         tool: "accept_estimate",
-        why: "Take one maker's price for a stage. Do this once for each stage.",
+        why: "Take one maker's price for a stage. Do this once for each stage. For the first stage, the design's unpaid fabric can go on the same bill, so there is one payment.",
         needs: [
           "The request id and the id of the maker's estimate (from list_estimate_requests).",
+          "Whether to pay for the fabric on the same bill, and the ids of that fabric (from get_finished_design_price).",
           "Whether the partner pays a deposit now (50% unless they say otherwise) or all of it now.",
         ],
         writes: true,
         confirm_with_partner:
-          "Show the maker, their price and how the partner will pay. Say that this commits them to that price and opens a bill they pay JYT, and that the maker gets the job once the money is in.",
+          "Show the maker, their price and how the partner will pay. Say that this commits them to that price and opens a bill they pay JYT, and that the maker gets the job once the money is in. With fabric on the bill, say that all of the fabric is due now, and that fabric from another partner goes straight to this maker.",
       },
       {
         tool: "list_estimate_requests",

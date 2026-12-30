@@ -1,6 +1,9 @@
 import { StepResponse, WorkflowResponse, createStep, createWorkflow } from "@medusajs/framework/workflows-sdk"
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils"
 
+import { resolvePartnerHomeLocationById } from "../../api/partners/lib/partner-home-location"
+import { startBillJobs } from "./start-estimate-job"
+import { moveFabricToBill, returnFabricFromBill } from "../../lib/design-fabric"
 import { cancelPendingBillPayment } from "../../lib/payments/cancel-open-bill-payment"
 import { deactivatePayuLink } from "../../lib/payments/payu-link-admin"
 import { alertAdmin } from "../../lib/payments/purchase-bill-payu"
@@ -35,6 +38,9 @@ type Withdrawal = {
   job_id: string
   bill_id: string
   bill_status: string
+  producer_partner_id: string
+  design_id: string
+  maker_partner_id: string
   pending_payments: { id: string; payu_invoice: string | null }[]
 }
 
@@ -73,6 +79,9 @@ const validateWithdrawalStep = createStep(
       job_id: job.id,
       bill_id: job.bill_id ?? job.bill?.id,
       bill_status: job.bill?.status,
+      producer_partner_id: input.producer_partner_id,
+      design_id: input.design_id,
+      maker_partner_id: job.maker_partner_id,
       pending_payments: (job.bill?.payments ?? [])
         .filter((p: any) => p.status === "pending")
         .map((p: any) => ({ id: p.id, payu_invoice: p.payu_invoice ?? null })),
@@ -102,6 +111,34 @@ export const claimWithdrawnJobStep = createStep(
       `update inventory_purchase_bill_job set status = 'awaiting_payment', updated_at = now() where id = ? and status = 'cancelled'`,
       [jobId]
     )
+    // Refused because the payment landed meanwhile: its webhook found no job
+    // waiting, so send it now. Does nothing on an unpaid bill.
+    const [job] = await (container.resolve(ORDER_INVENTORY_MODULE) as any).listPurchaseBillJobs({ id: jobId }, { take: 1 })
+    if (job?.bill_id) await startBillJobs(container, job.bill_id).catch(() => null)
+  }
+)
+
+/**
+ * Step 2b — fabric paid for together with this job goes back to its own bill,
+ * payable on its own again. Refused if money landed meanwhile. Undo: onto the
+ * shared bill again.
+ */
+export const returnWithdrawnFabricStep = createStep(
+  "withdraw-estimate-return-fabric",
+  async (w: Withdrawal, { container }) => {
+    const fabric = await returnFabricFromBill(container, w.bill_id)
+    return new StepResponse(fabric, { w, fabric })
+  },
+  async (prev, { container }) => {
+    if (!prev?.fabric.length) return
+    const maker = prev.w.maker_partner_id
+    await moveFabricToBill(container, prev.w.bill_id, {
+      producer_partner_id: prev.w.producer_partner_id,
+      design_id: prev.w.design_id,
+      maker_partner_id: maker,
+      maker_location_id: (await resolvePartnerHomeLocationById(container, maker)).location_id,
+      fabric: prev.fabric,
+    })
   }
 )
 
@@ -154,7 +191,10 @@ export const reopenWithdrawnInquiryStep = createStep(
 const closePayLinksStep = createStep(
   "withdraw-estimate-close-pay-links",
   async (w: Withdrawal, { container }) => {
-    for (const p of w.pending_payments) {
+    // Read again: "Pay" may have opened a new link since the first read.
+    const now: any[] = await (container.resolve(ORDER_INVENTORY_MODULE) as any).listPurchaseBillPayments({ bill_id: w.bill_id, status: "pending" })
+    const open = new Map([...w.pending_payments, ...now].map((p) => [p.id, p]))
+    for (const p of open.values()) {
       if (!(await cancelPendingBillPayment(container, p.id, { cancelled_reason: "estimate withdrawn" }))) continue
       if (p.payu_invoice) await deactivatePayuLink(String(p.payu_invoice)).catch(() => null)
     }
@@ -176,6 +216,7 @@ export const withdrawEstimateAcceptanceWorkflow = createWorkflow(
   function (input: WithdrawEstimateInput) {
     const w = validateWithdrawalStep(input)
     claimWithdrawnJobStep(w)
+    returnWithdrawnFabricStep(w)
     cancelWithdrawnBillStep(w)
     releaseWithdrawnAcceptanceStep(w)
     reopenWithdrawnInquiryStep(w)

@@ -22,7 +22,7 @@ jest.mock("../../src/workflows/inventory_orders/lib/manual-booking-alert", () =>
 
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
 
-import { openIndiaPostParcels } from "../../src/jobs/poll-india-post-tracking"
+import { openIndiaPostParcels } from "../../src/lib/india-post/follow-parcels"
 import { forgetIndiaPostQuotes } from "../../src/lib/india-post/quote"
 import { INDIA_POST_STORE_PROVIDER } from "../../src/lib/india-post/store-parcel"
 import { createAdminUser, getAuthHeaders } from "../helpers/create-admin-user"

@@ -28,6 +28,7 @@ import { getSharedTestEnv, setupSharedTestSuite } from "./shared-test-setup"
 import { processPayuLinkWebhook } from "../../src/api/store/payu/lib/process-link-webhook"
 import { ORDER_INVENTORY_MODULE } from "../../src/modules/inventory_orders"
 import { MESSAGING_MODULE } from "../../src/modules/messaging"
+import { PARTNER_ONBOARDING_PROFILE_MODULE } from "../../src/modules/partner-onboarding-profile"
 import { PARTNER_MODULE } from "../../src/modules/partner"
 import { PARTNER_PLAN_MODULE } from "../../src/modules/partner-plan"
 import { SOCIAL_PROVIDER_MODULE } from "../../src/modules/social-provider"
@@ -403,6 +404,11 @@ setupSharedTestSuite(() => {
         producer.headers
       )
       const designId = d.data.design.id as string
+      // One maker agreed their own rate with JYT; the other is on the usual one.
+      const profiles: any = getContainer().resolve(PARTNER_ONBOARDING_PROFILE_MODULE)
+      const profile = await profiles.findByPartner(withRate.id)
+      if (profile) await profiles.updatePartnerOnboardingProfiles({ id: profile.id, commission_bps: 1250 })
+      else await profiles.createPartnerOnboardingProfiles({ partner_id: withRate.id, commission_bps: 1250 })
       const created = await api.post(
         `/partners/designs/${designId}/estimate-requests`,
         { maker_ids: [withRate.id, noRate.id], facets: FACETS, note: "Needed before spring" },
@@ -418,6 +424,9 @@ setupSharedTestSuite(() => {
       expect(a.data._template_html_content).toContain("from your saved rate")
       expect(b.data._template_html_content).toContain("Please enter your price per piece")
       expect(b.data._template_html_content).not.toContain("saved rate")
+      const keeps = (pct: string) => `JYT keeps ${pct}% of your price. You will see exactly what you receive before you send it.`
+      expect(a.data._template_html_content).toContain(keeps("12.5"))
+      expect(b.data._template_html_content).toContain(keeps("15"))
       for (const m of [a, b]) {
         expect(m.data._template_html_content).toContain(`/inquiries/${inquiryId}`)
         expect(m.data._template_html_content).toContain("Needed before spring")
@@ -448,6 +457,9 @@ setupSharedTestSuite(() => {
       const last = (await answers())[2]
       expect(last.data._template_subject).toContain("can't make")
       expect(last.data._template_html_content).toContain("No looms free")
+      // The producer is never told what JYT keeps; WhatsApp and the bell do not say it either.
+      expect(JSON.stringify((await answers()).map((m) => m.data))).not.toMatch(/commission|JYT keeps/i)
+      expect(JSON.stringify([await whatsappTo(withRate.id), await rowsOf(withRate.id, "estimate_request").then((r: any[]) => r.filter((x) => x.channel === "feed"))])).not.toMatch(/commission|JYT keeps/i)
 
       // The bell list: every entry has a title, and none is an email.
       for (const who of [producer, withRate, noRate]) {

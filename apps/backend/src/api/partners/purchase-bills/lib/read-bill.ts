@@ -43,7 +43,7 @@ export async function readPurchaseBill(container: any, buyerPartnerId: string | 
   const supplierIds = Array.from(
     new Set(
       [
-        ...(bill.orders ?? []).map((o: any) => o.supplier_partner_id),
+        ...(bill.orders ?? []).flatMap((o: any) => [o.supplier_partner_id, o.deliver_to_partner_id]),
         ...jobs.map((j: any) => j.maker_partner_id),
         ...materials.map((m: any) => m.maker_partner_id),
       ].filter(Boolean)
@@ -53,6 +53,20 @@ export async function readPurchaseBill(container: any, buyerPartnerId: string | 
   if (supplierIds.length) {
     const { data: partners } = await query.graph({ entity: "partners", fields: ["id", "name"], filters: { id: supplierIds } })
     for (const p of partners ?? []) names.set(p.id, p.name)
+  }
+
+  const titles = new Map<string, string>()
+  const orderIds = (bill.orders ?? []).map((o: any) => o.id)
+  if (orderIds.length) {
+    const { data: rows } = await query.graph({
+      entity: "inventory_orders",
+      fields: ["id", "orderlines.material_name", "orderlines.inventory_items.title"],
+      filters: { id: orderIds },
+    })
+    for (const o of rows ?? []) {
+      const names = (o.orderlines ?? []).map((l: any) => l?.material_name ?? l?.inventory_items?.[0]?.title).filter(Boolean)
+      if (names.length) titles.set(o.id, names.join(", "))
+    }
   }
 
   const payments = (bill.payments ?? []).filter(Boolean)
@@ -76,6 +90,8 @@ export async function readPurchaseBill(container: any, buyerPartnerId: string | 
     total: Number(bill.total),
     payment_mode: bill.payment_mode,
     deposit_pct: bill.deposit_pct ?? null,
+    /** Fabric and making on one bill: what had to be in first (all of the fabric, and the making's deposit). */
+    first_payment_amount: bill.first_payment_amount ?? null,
     paid: billPaidSoFar(payments as any),
     /** Steps JYT waived: recorded on the bill, no money came in. */
     waived: billWaivedSoFar(payments as any),
@@ -90,13 +106,19 @@ export async function readPurchaseBill(container: any, buyerPartnerId: string | 
      * #2753 QC — the balance is due but waits for the producer's quality
      * check of a maker's work; paying it is refused until then.
      */
-    balance_on_hold: due?.kind === "balance" && balanceHeldForQualityCheck(jobs as any),
+    balance_on_hold: due?.kind === "balance" && balanceHeldForQualityCheck(jobs as any, bill as any),
     pay_link: open?.payu_link ?? null,
     pay_link_reason: open && !open.payu_link ? open.metadata?.link_reason ?? null : null,
     orders: (bill.orders ?? []).map((o: any) => ({
       id: o.id,
       status: o.status,
       total_price: Number(o.total_price ?? 0),
+      /** What was ordered, for a bill that also holds a maker's work. */
+      title: titles.get(o.id) ?? null,
+      /** Sent straight to this maker, not to the producer's warehouse. */
+      deliver_to: o.deliver_to_partner_id
+        ? { id: o.deliver_to_partner_id, name: names.get(o.deliver_to_partner_id) ?? null }
+        : null,
       replaces_order_id: o.replaces_order_id ?? null,
       supplier: o.supplier_partner_id ? { id: o.supplier_partner_id, name: names.get(o.supplier_partner_id) ?? null } : null,
     })),

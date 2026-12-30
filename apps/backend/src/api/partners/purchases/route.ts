@@ -14,6 +14,7 @@ import { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/
 import { MedusaError } from "@medusajs/framework/utils"
 
 import { createPartnerPurchaseWorkflow } from "../../../workflows/inventory_orders/create-partner-purchase"
+import { linkPurchaseToDesign } from "../../../lib/design-fabric"
 import {
   findRecentDuplicatePurchase,
   resolveMakerJobDestination,
@@ -91,6 +92,8 @@ export const POST = async (
     return res.status(created ? 201 : 200).json({ purchase, duplicate: !created })
   }
 
+  // Not the caller's design: refused before anything is ordered.
+  if (body.design_id) await assertPartnerOwnsDesign(req as any, body.design_id)
   const { partner, location_id } = await resolvePartnerHomeLocation(req.auth_context, req.scope)
 
   const { result } = await createPartnerPurchaseWorkflow(req.scope).run({
@@ -104,6 +107,7 @@ export const POST = async (
       notes: body.notes,
     },
   })
+  if (body.design_id) await linkPurchaseToDesign(req.scope, body.design_id, result.inventory_order_id)
 
   const purchase = await getPartnerPurchase(req.scope, partner.id, result.inventory_order_id)
   if (!purchase) {

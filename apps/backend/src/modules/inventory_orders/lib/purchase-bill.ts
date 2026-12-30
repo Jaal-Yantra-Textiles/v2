@@ -18,6 +18,8 @@ export type BillLike = {
   total: number | string
   payment_mode: BillMode
   deposit_pct?: number | null
+  /** Clubbed price: what must be in first, frozen (see the model). Null = `deposit_pct` rules. */
+  first_payment_amount?: number | string | null
   status?: BillStatus | string
 }
 
@@ -64,6 +66,9 @@ export type BillAdjustmentLike = {
   kind: "credit" | "refund" | string
   amount: number | string
   status: "active" | "cancelled" | string
+  purchase_bill_material_id?: string | null
+  inventory_order_id?: string | null
+  reason?: string | null
 }
 
 const live = (adjustments: BillAdjustmentLike[] | null | undefined, kind: "credit" | "refund") =>
@@ -117,12 +122,50 @@ export function billRemainingOwed(
 }
 
 /**
+ * The founder's clubbed price (2026-12-29): what must be in before anything on
+ * a fabric + making bill goes out, or null on an ordinary bill. Fabric that
+ * has since come off the bill (lapsed, taken back) comes off this too, so the
+ * first payment never asks for fabric the producer no longer gets.
+ */
+export function billFirstPayment(bill: BillLike, adjustments?: BillAdjustmentLike[] | null): number | null {
+  if (bill.first_payment_amount === null || bill.first_payment_amount === undefined) return null
+  const fabricCredits = (adjustments ?? [])
+    .filter(
+      (a) => a?.kind === "credit" && a.status !== "cancelled" && !!(a.purchase_bill_material_id || a.inventory_order_id)
+    )
+    .reduce((s, a) => s + n(a.amount), 0)
+  return Math.max(0, Math.round(n(bill.first_payment_amount) - fabricCredits))
+}
+
+/**
+ * May what is on this bill go out: purchases to suppliers, JYT fabric to the
+ * producer, the job to the maker? An ordinary bill: on its first money. A
+ * clubbed bill: only once the whole first payment is in, because JYT never
+ * fronts fabric money (part of it can land from the fabric's old link).
+ */
+export function billReleased(
+  bill: BillLike,
+  payments: BillPaymentLike[] | null | undefined,
+  adjustments?: Array<BillAdjustmentLike & { reason?: string | null }> | null
+): boolean {
+  if (billPaidByCredit(bill, payments, adjustments)) return true
+  const settled = billSettledSoFar(payments)
+  if (!(settled > 0)) return false
+  const first = billFirstPayment(bill, adjustments)
+  if (first === null) return true
+  if (bill.status === "cancelled") return false
+  return settled >= first || billRemainingOwed(bill, payments, adjustments) === 0
+}
+
+/**
  * What to ask for next, or null when nothing is owed.
  *
  * - full mode: the whole remainder (`full` the first time, `balance` after a
  *   part-payment — which full mode never creates, but money is money).
  * - deposit mode: `deposit_pct` of the total until a deposit is paid, then the
  *   remainder as `balance`.
+ * - a clubbed bill (`first_payment_amount`): what is still missing of that
+ *   frozen amount, then the remainder as `balance`.
  *
  * #2732 S1c-b: the remainder is against the total LESS credits, so a partial
  * credit lowers the balance still to pay, and a fully-credited bill asks for
@@ -141,11 +184,21 @@ export function nextBillStep(
   )
   if (remaining <= 0) return null
 
+  const first = billFirstPayment(bill, adjustments)
+  if (first !== null) {
+    const missing = Math.round(first - paid)
+    return missing > 0
+      ? { kind: bill.payment_mode === "deposit" ? "deposit" : "full", amount: Math.min(remaining, missing) }
+      : { kind: "balance", amount: remaining }
+  }
+
   if (bill.payment_mode === "deposit") {
     const depositPaid = (payments ?? []).some((p) => p.kind === "deposit" && stepDone(p))
     if (!depositPaid) {
       const pct = n(bill.deposit_pct) || DEFAULT_DEPOSIT_PCT
-      const deposit = Math.min(remaining, Math.max(1, Math.round((total * pct) / 100)))
+      // A purchase cancelled before payment was never bought: the deposit is a share of the rest.
+      const cancelled = (adjustments ?? []).filter((a) => a?.reason === "purchase_cancelled")
+      const deposit = Math.min(remaining, Math.max(1, Math.round(((total - billCreditsTotal(cancelled)) * pct) / 100)))
       return { kind: "deposit", amount: deposit }
     }
     return { kind: "balance", amount: remaining }
@@ -165,6 +218,8 @@ export function nextBillStatus(
   if (billPaidByCredit({ ...bill, status: undefined }, payments, adjustments as any)) return "paid"
   const paid = billSettledSoFar(payments)
   if (paid > 0 && nextBillStep({ ...bill, status: undefined }, payments, adjustments) === null) return "paid"
+  const first = billFirstPayment(bill, adjustments)
+  if (first !== null) return paid > 0 && paid >= first ? "deposit_paid" : "awaiting_payment"
   if ((payments ?? []).some((p) => p.kind === "deposit" && stepDone(p))) return "deposit_paid"
   return "awaiting_payment"
 }

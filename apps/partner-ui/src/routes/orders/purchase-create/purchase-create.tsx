@@ -1,10 +1,12 @@
 import { MagnifyingGlass, Photo } from "@medusajs/icons"
 import { Badge, Button, Heading, Input, Select, Text, Textarea, clx, toast } from "@medusajs/ui"
 import { useMemo, useState } from "react"
-import { Link, useNavigate } from "react-router-dom"
+import { useTranslation } from "react-i18next"
+import { Link, useNavigate, useSearchParams } from "react-router-dom"
 
 import { CardGridSkeleton } from "../../../components/common/skeleton"
 import { RouteFocusModal, useRouteModal } from "../../../components/modals"
+import { usePartnerDesigns } from "../../../hooks/api/partner-designs"
 import {
   CatalogMaterial,
   useCreatePartnerPurchase,
@@ -68,6 +70,12 @@ const PurchaseForm = () => {
   const [sellerFilter, setSellerFilter] = useState("all")
   const [expected, setExpected] = useState("")
   const [notes, setNotes] = useState("")
+  const { t } = useTranslation()
+  // Opened from a design with ?design=<id>: that design is already chosen.
+  const [searchParams] = useSearchParams()
+  const [designId, setDesignId] = useState(searchParams.get("design") ?? "")
+  const { designs } = usePartnerDesigns({ bucket: "yours", limit: 100 })
+  const forDesign = designs.some((d) => d.id === designId) ? designId : ""
   const { mutateAsync, isPending: isSaving } = useCreatePartnerPurchase()
 
   const sellers = useMemo(() => {
@@ -141,6 +149,7 @@ const PurchaseForm = () => {
         })),
         expected_delivery_date: expected ? new Date(expected).toISOString() : undefined,
         notes: notes.trim() || undefined,
+        design_id: forDesign || undefined,
       },
       {
         onSuccess: ({ purchase }) => {
@@ -178,7 +187,7 @@ const PurchaseForm = () => {
             <>
               <div className="flex flex-col gap-3 md:flex-row md:items-center">
                 <div className="relative flex-1">
-                  <MagnifyingGlass className="text-ui-fg-muted absolute left-2 top-1/2 -translate-y-1/2" />
+                  <MagnifyingGlass className="text-ui-fg-muted absolute left-2 top-1/2 z-10 -translate-y-1/2" />
                   <Input
                     size="small"
                     className="pl-8"
@@ -208,12 +217,12 @@ const PurchaseForm = () => {
               <JytMaterialsSection />
 
               {supplierId ? (
-                <div className="bg-ui-bg-subtle flex items-center justify-between rounded-lg px-4 py-2">
+                <div className="bg-ui-bg-subtle flex items-center justify-between gap-x-4 rounded-lg px-4 py-2">
                   <Text size="small">
                     Buying from <span className="font-medium">{supplierName}</span>. One seller per purchase:
                     make another purchase for a different seller.
                   </Text>
-                  <Button size="small" variant="transparent" onClick={changeSeller}>
+                  <Button size="small" variant="transparent" className="shrink-0" onClick={changeSeller}>
                     Change seller
                   </Button>
                 </div>
@@ -242,6 +251,23 @@ const PurchaseForm = () => {
 
               {chosen.length ? (
                 <div className="grid grid-cols-1 gap-4 border-t pt-4 md:grid-cols-2">
+                  {designs.length ? (
+                    <div className="flex flex-col gap-y-2 md:col-span-2">
+                      <Text size="small" weight="plus">{t("partner.purchaseCreate.design")}</Text>
+                      <Select value={forDesign || "none"} onValueChange={(v) => setDesignId(v === "none" ? "" : v)}>
+                        <Select.Trigger aria-label={t("partner.purchaseCreate.design")}>
+                          <Select.Value />
+                        </Select.Trigger>
+                        <Select.Content>
+                          <Select.Item value="none">{t("partner.purchaseCreate.noDesign")}</Select.Item>
+                          {designs.map((d) => (
+                            <Select.Item key={d.id} value={d.id}>{d.name || "Untitled design"}</Select.Item>
+                          ))}
+                        </Select.Content>
+                      </Select>
+                      <Text size="small" className="text-ui-fg-subtle">{t("partner.purchaseCreate.designText")}</Text>
+                    </div>
+                  ) : null}
                   <div className="flex flex-col gap-y-2">
                     <Text size="small" weight="plus">Expected delivery (optional)</Text>
                     <Input type="date" value={expected} onChange={(e) => setExpected(e.target.value)} />
@@ -268,7 +294,7 @@ const PurchaseForm = () => {
               ? `${chosen.length} material${chosen.length > 1 ? "s" : ""} from ${supplierName}. You pay through JYT; the supplier is paid after we check the quality.`
               : "Add materials from one seller."}
           </Text>
-          <div className="flex items-center gap-x-3">
+          <div className="ml-auto flex items-center gap-x-3">
             <Text size="small" weight="plus">{formatMoney(total, "inr")}</Text>
             <RouteFocusModal.Close asChild>
               <Button size="small" variant="secondary">Cancel</Button>
