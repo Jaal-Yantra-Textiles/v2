@@ -52,7 +52,7 @@ export const PricingEdit = ({
       return {}
     }
 
-    return regions.reduce((acc, reg) => {
+    return regions.reduce<Record<string, string>>((acc, reg) => {
       acc[reg.id] = reg.currency_code
       return acc
     }, {})
@@ -125,6 +125,8 @@ export const PricingEdit = ({
   })
 
   const handleSubmit = form.handleSubmit(async (values) => {
+    if (!variants) return
+
     // Collect price ids whose underlying row was auto-converted AND
     // whose amount the partner just changed — these need their
     // fx_price_meta marker detached so daily re-rate leaves them
