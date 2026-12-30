@@ -1,6 +1,7 @@
 import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/framework/utils"
 import type { MedusaContainer } from "@medusajs/framework/types"
 
+import { tellParcelMoved } from "../../lib/parcel-bells"
 import { FULLFILLED_ORDERS_MODULE } from "../../modules/fullfilled_orders"
 import { resolveShippingProvider } from "../../modules/shipping-providers/resolver"
 import { ensureCarrierPickup } from "../../modules/shipping-providers/carrier-pickups"
@@ -218,6 +219,8 @@ export async function bookMaterialTransferCourier(
       e as Error
     )
   }
+
+  await tellParcelMoved(container, transfer.id, "sent")
 
   return {
     transfer_id: transfer.id,

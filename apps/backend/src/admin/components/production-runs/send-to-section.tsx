@@ -96,7 +96,9 @@ export const SendToSection = ({
             <Text size="small" className="text-ui-fg-subtle">
               {data.send_to_set_by === "jyt"
                 ? "Set by JYT. The producer cannot change it."
-                : "Set by the producer."}
+                : data.send_to_set_by === "default"
+                  ? "The producer's only warehouse, filled in when the job started."
+                  : "Set by the producer."}
             </Text>
           ) : null}
           {sendTo.kind === "customer" && data.send_to_order_id && (

@@ -43,6 +43,15 @@ const InventoryShipment = model.define("inventory_shipment", {
       "cancelled",
     ])
     .default("created"),
+  /**
+   * The sender arranged this courier themselves. Its number is kept in
+   * `tracking_number` only, never `awb`: carrier updates find a parcel by
+   * `awb`, and a typed number must not catch another parcel's updates.
+   */
+  own_courier: model.boolean().nullable(),
+  /** When the carrier said it was delivered, and when it expects to. */
+  delivered_at: model.dateTime().nullable(),
+  expected_delivery_at: model.dateTime().nullable(),
   weight_grams: model.float().nullable(),
   dimensions_cm: model.json().nullable(),
   provider_refs: model.json().nullable(),

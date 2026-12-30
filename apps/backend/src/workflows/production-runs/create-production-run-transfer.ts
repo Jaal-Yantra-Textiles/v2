@@ -10,6 +10,8 @@ import {
   Modules,
 } from "@medusajs/framework/utils"
 import type { MedusaContainer } from "@medusajs/framework/types"
+import { type OwnCourier, saveOwnCourier } from "../../lib/own-courier"
+import { tellParcelMoved } from "../../lib/parcel-bells"
 import {
   assertPartnerMaySendFrom,
   openCourierBooking,
@@ -98,6 +100,8 @@ export type CreateProductionRunTransferInput = {
    * booking (a self-driven hop), which is a legitimate movement, not an error.
    */
   carrier?: string
+  /** The sender's own courier: its name and number are kept, nothing is booked. Not with `carrier`. */
+  ownCourier?: OwnCourier
   weightGrams?: number
   dimensionsCm?: Dimensions & { breadth?: number }
   preferredCourierId?: string | number
@@ -534,6 +538,9 @@ async function createTransfer(
     )
   }
 
+  if (input.ownCourier && input.carrier) {
+    throw new MedusaError(MedusaError.Types.INVALID_DATA, "Give your own courier, or a courier we book. Not both.")
+  }
   const fromLocationId =
     input.fromLocationId || (await resolveRunGoodsLocation(container, run))
   if (!fromLocationId) {
@@ -676,12 +683,26 @@ async function createTransfer(
 
   // No carrier asked for → a self-driven hop. The transfer stands on its own.
   if (!input.carrier) {
+    if (input.ownCourier) {
+      try {
+        await saveOwnCourier(container, transfer.id, input.ownCourier)
+      } catch (e: any) {
+        await cancelUnbookedDraft(transferService, transfer.id, e, logger)
+        throw e
+      }
+      Object.assign(base, {
+        status: "in_transit",
+        carrier: input.ownCourier.carrier_name,
+        awb: input.ownCourier.tracking_number,
+      })
+    }
     await recordTransferActivity(container, run, base, {
       reason: input.reason || defaultReason,
       notes: input.notes ?? null,
       replacesTransferId: replaced?.id ?? null,
       toOrderLabel,
     })
+    await tellParcelMoved(container, transfer.id, "sent")
     return base
   }
 
@@ -903,6 +924,7 @@ async function createTransfer(
     replacesTransferId: replaced?.id ?? null,
     toOrderLabel,
   })
+  await tellParcelMoved(container, transfer.id, "sent")
 
   return shipped
 }

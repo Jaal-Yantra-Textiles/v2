@@ -17,7 +17,7 @@ import { TASKS_MODULE } from "../../modules/tasks"
 import { Status } from "./create-task"
 import { updateTaskStep } from "./update-task"
 import { runTaskAssignmentWorkflow } from "./run-task-assignment"
-import { onEstimateJobTaskCompleted } from "../design-inquiries/estimate-job-quality-check"
+import { assertCheckTaskFinishable, onEstimateJobTaskCompleted } from "../design-inquiries/estimate-job-quality-check"
 import { onRunReworkTaskCompleted } from "../production-runs/lib/run-quality-failures"
 
 export type FinishPartnerTaskInput = {
@@ -149,6 +149,12 @@ const signalTaskFinishGateStep = createStep(
   }
 )
 
+/** First of all: a sample's check is not finished before the sample was counted in. */
+const assertCheckTaskFinishableStep = createStep("finish-partner-task-assert-check", async (input: { task_id: string }, { container }) => {
+  await assertCheckTaskFinishable(container, input.task_id)
+  return new StepResponse(true)
+})
+
 /**
  * #2753 QC — a producer finishing their "Maker job quality check" makes the
  * job's balance payable right away; a maker finishing their "Maker job rework"
@@ -182,6 +188,8 @@ export const finishPartnerTaskWorkflow = createWorkflow(
     store: true,
   },
   (input: FinishPartnerTaskInput) => {
+    assertCheckTaskFinishableStep({ task_id: input.task_id })
+
     markTaskStepsCompletedStep({ task_id: input.task_id })
 
     // `input` is a compose-time proxy; runtime conditional logic on its

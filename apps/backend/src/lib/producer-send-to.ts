@@ -32,7 +32,10 @@ export async function setProducerSendTo(container: any, run: any, producerId: st
     ...planSendToWrite(locationId ? { kind: "location", location_id: locationId } : { kind: null }, run),
     send_to_set_by: locationId ? ("producer" as const) : null,
   }
-  const changed = JSON.stringify(runSendToTarget(run)) !== JSON.stringify(runSendToTarget(columns))
+  // Choosing the place that was filled in for them makes it their own choice.
+  const changed =
+    JSON.stringify(runSendToTarget(run)) !== JSON.stringify(runSendToTarget(columns)) ||
+    (run.send_to_set_by === "default" && !!locationId)
   if (changed) {
     // Only over what was just read: JYT may set a place at the same moment, and theirs stands.
     const pg: any = container.resolve(ContainerRegistrationKeys.PG_CONNECTION)

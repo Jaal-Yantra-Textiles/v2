@@ -1,5 +1,6 @@
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils"
 
+import { tellParcelMoved } from "../parcel-bells"
 import { FULLFILLED_ORDERS_MODULE } from "../../modules/fullfilled_orders"
 import {
   assertInventoryShipmentCancellable,
@@ -134,6 +135,7 @@ async function shipTransfer(container: any, booking: CourierBookingRow, input: C
       { awb, carrier: booking.carrier },
       input.actingEmail ?? null
     )
+    await tellParcelMoved(container, booking.goods_transfer_id!, "sent")
   }
   return shipment
 }

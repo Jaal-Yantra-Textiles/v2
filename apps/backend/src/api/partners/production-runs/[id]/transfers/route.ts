@@ -5,8 +5,10 @@ import { z } from "@medusajs/framework/zod"
 import { indiaPostBooker } from "../../../../../lib/courier-booking/booker"
 import { partnerCourierBooking, pickupOffer } from "../../../../../lib/courier-booking/rules"
 import { courierBookingsOf } from "../../../../../lib/courier-booking/store"
+import { ownCourierSchema } from "../../../../../lib/own-courier"
 import { retrieveRunForMaker, retrieveRunForProducer } from "../../../../../lib/producer-run-access"
-import { assertMakerSendAllowed } from "../../../../../lib/producer-run-sends"
+import { readRunDeliveries } from "../../../../../lib/producer-parcels"
+import { assertMakerSendAllowed, producerOfRun } from "../../../../../lib/producer-run-sends"
 import { FULLFILLED_ORDERS_MODULE } from "../../../../../modules/fullfilled_orders"
 import { listRunTransfersWithCarrier } from "../../../../../modules/fullfilled_orders/lib/transfer-carrier"
 import { createProductionRunTransfer } from "../../../../../workflows/production-runs/create-production-run-transfer"
@@ -43,6 +45,8 @@ const CreateTransferSchema = z.object({
     .optional(),
   quantity: z.number().positive().optional(),
   /** Omit to record the hop without booking a carrier. */
+  /** The sender's own courier instead: we keep its name and number and book nothing. */
+  own_courier: ownCourierSchema.optional(),
   carrier: z.string().optional(),
   /** Insure in transit (Delhivery B2B only). Omitted → the job's own choice, off by default. */
   insurance: z.boolean().optional(),
@@ -112,6 +116,7 @@ export async function POST(
     reason: body.reason,
     quantity: body.quantity,
     carrier: body.carrier,
+    ownCourier: body.own_courier,
     insurance: body.insurance,
     weightGrams: body.weight_grams,
     dimensionsCm: body.dimensions_cm as any,
@@ -162,12 +167,25 @@ export async function GET(
     : []
   const names = new Map(places.map((l) => [l.id, l.name]))
 
+  // The same reading the producer's design shows. A maker sees it too, but only the producer counts in.
+  const producerId = await producerOfRun(req.scope, run)
+  const delivery = producerId ? (await readRunDeliveries(req.scope, [run], producerId)).get(run.id) ?? null : null
+  const parcels = new Map((delivery?.parcels ?? []).map((p) => [p.transfer_id, p]))
+  const isProducer = producerId === partnerId
+
   return res.status(200).json({
     goods_transfers: transfers.map((t: any) => ({
       ...t,
       to_location_name: names.get(t.to_location_id) ?? null,
       courier_booking: partnerCourierBooking(bookings.get(t.shipment_id)),
+      parcel: parcels.get(t.id) ?? null,
     })),
+    // Null on a run no producer asked for.
+    delivery: delivery && {
+      ...delivery,
+      can_count_in: isProducer && delivery.can_count_in,
+      can_count_in_by_hand: isProducer && delivery.can_count_in_by_hand,
+    },
     // How a parcel can go by India Post through JYT, or null when it cannot.
     india_post: booker ? pickupOffer(booker.pickup, new Date()) : null,
   })

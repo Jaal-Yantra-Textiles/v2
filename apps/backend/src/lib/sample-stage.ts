@@ -15,6 +15,7 @@ import { estimateJobState } from "../modules/inventory_orders/lib/purchase-bill-
 import { PARTNER_MODULE } from "../modules/partner"
 import { emailMakerEstimateCancelled } from "./estimate-emails"
 import { createPartnerNotification } from "./notifications/create-partner-notification"
+import { readSampleReceipt } from "./producer-parcels"
 
 /**
  * What happens to one request takes turns on this: a maker's price, the
@@ -123,6 +124,8 @@ export type SampleChain = {
   decision: { id: string; decision: "approve" | "stop"; notes: string | null; created_at: Date | string } | null
   /** Why the producer cannot decide now, or null. */
   blocked: string | null
+  /** Why they cannot go on with the full order, though they may stop: the sample is not in their hands. */
+  approve_blocked: string | null
 }
 
 const MAX_STAGES = 20
@@ -149,14 +152,16 @@ export async function readSampleChain(container: any, inquiry: any): Promise<Sam
   const jobs: any[] = accepted.length
     ? await bills.listPurchaseBillJobs(
         { design_inquiry_response_id: accepted.map((r) => r.id), status: ["awaiting_payment", "sent"] },
-        { order: { created_at: "DESC" }, take: null }
+        { relations: ["checks"], order: { created_at: "DESC" }, take: null }
       )
     : []
 
+  const jobOf = (r: any) =>
+    // Not a replacement for pieces lost on the way: that job remakes, it is not the sample.
+    r ? jobs.find((j) => j.design_inquiry_response_id === r.id && !j.replaces_transit_loss_id) : null
   const stages = inquiries.map((i) => {
     const r = accepted.find((x) => x.inquiry_id === i.id) ?? null
-    // Not a replacement for pieces lost on the way: that job remakes, it is not the sample.
-    const job = r ? jobs.find((j) => j.design_inquiry_response_id === r.id && !j.replaces_transit_loss_id) : null
+    const job = jobOf(r)
     return {
       inquiry: i,
       accepted: r,
@@ -167,17 +172,21 @@ export async function readSampleChain(container: any, inquiry: any): Promise<Sam
   const decision = decisions[0]
     ? { id: decisions[0].id, decision: decisions[0].decision, notes: decisions[0].notes ?? null, created_at: decisions[0].created_at }
     : null
-  return {
-    stages,
-    decision,
-    blocked: whySampleNotDecidable({
-      purpose: inquiry.purpose,
-      cancelled: !!inquiry.cancelled_at,
-      is_last: !later.length,
-      decided: decision?.decision ?? null,
-      stages: stages.map((s) => ({ accepted: !!s.accepted, job_state: s.job_state })),
-    }),
+  const blocked = whySampleNotDecidable({
+    purpose: inquiry.purpose,
+    cancelled: !!inquiry.cancelled_at,
+    is_last: !later.length,
+    decided: decision?.decision ?? null,
+    stages: stages.map((s) => ({ accepted: !!s.accepted, job_state: s.job_state })),
+  })
+  let approve_blocked: string | null = null
+  if (!blocked) {
+    const job = jobOf(stages[stages.length - 1].accepted)
+    // JYT looked at it for the producer, and said why: that stands without a count.
+    const byJyt = (job?.checks ?? []).some((c: any) => c.decided_by_type === "admin" && (c.result === "passed" || c.outcome === "partial_credit"))
+    if (!byJyt) approve_blocked = (await readSampleReceipt(container, job?.production_run_id, inquiry.requested_by_partner_id)).why
   }
+  return { stages, decision, blocked, approve_blocked }
 }
 
 /** The producer's own request on this design; anything else reads as missing. */

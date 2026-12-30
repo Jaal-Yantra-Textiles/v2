@@ -49,6 +49,7 @@ import { cancelOpenBillPayment } from "./payments/cancel-open-bill-payment"
 import { cancelMaterialTransfer, createMaterialTransfer, receiveMaterialTransfer } from "../workflows/inventory-transfers/material-transfer"
 import { resolvePartnerLocation } from "../workflows/production-runs/lib/partner-location"
 import { createPartnerNotification } from "./notifications/create-partner-notification"
+import { fabricBell } from "./parcel-bells"
 import { openMakers } from "./maker-search"
 
 /**
@@ -647,8 +648,8 @@ export async function ensureLineTransfer(container: any, lineId: string): Promis
   await svc.updatePurchaseBillMaterials({ id: line.id, transfer_id: transfer.id })
   await createPartnerNotification(container, {
     partner_id: line.maker_partner_id,
-    title: "Fabric is coming to you",
-    description: `${Number(line.quantity)} ${String(line.unit ?? "").toLowerCase()} of ${line.title ?? "fabric"} is on its way. Count it in when it arrives.`.replace("  ", " "),
+    // No courier has it yet; a second bell says so when one does.
+    ...fabricBell("preparing", line.title ?? "fabric", `${Number(line.quantity)} ${String(line.unit ?? "").toLowerCase()}`.trim(), null),
     // The partner app has no screen for these yet (#2990 follow-up); the
     // incoming list is where a maker looks for deliveries today.
     url: "/orders/incoming",

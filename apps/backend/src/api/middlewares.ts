@@ -492,7 +492,8 @@ import { CancelPartnerAssignmentSchema } from "./admin/designs/[id]/cancel-partn
 import { AdminCreateDesignProductionRunSchema } from "./admin/designs/[id]/production-runs/validators";
 import { AdminRecreateProductionRunSchema } from "./admin/designs/recreate-production-run/validators";
 import { listDesignsQuerySchema, PartnerCreateDesignReq, PartnerUpdateDesignReq } from "./partners/designs/validators";
-import { listProductionRunsQuerySchema } from "./partners/production-runs/validators";
+import { ownCourierSchema } from "../lib/own-courier";
+import { countInSchema, listProductionRunsQuerySchema } from "./partners/production-runs/validators";
 import { PartnerPostDesignInventoryReq, PartnerPatchDesignInventoryLinkReq, PartnerDeleteDesignInventoryReq } from "./partners/designs/[designId]/inventory/validators";
 import { PartnerCreateProductionRunReq } from "./partners/designs/[designId]/production-runs/validators";
 import { PartnerPostConsumptionLogReq } from "./partners/designs/[designId]/consumption-logs/validators";
@@ -5131,6 +5132,26 @@ export default defineMiddlewares({
       matcher: "/partners/production-runs/:id/transfers/:transferId/receive",
       method: "POST",
       middlewares: [createCorsPartnerMiddleware(), authenticate("partner", ["session", "bearer"])],
+    },
+    // The maker's own courier on a parcel, and the producer counting in a
+    // sample that came without one.
+    {
+      matcher: "/partners/production-runs/:id/transfers/:transferId/courier",
+      method: "POST",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+        validateAndTransformBody(wrapSchema(ownCourierSchema)),
+      ],
+    },
+    {
+      matcher: "/partners/production-runs/:id/count-in",
+      method: "POST",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+        validateAndTransformBody(wrapSchema(countInSchema)),
+      ],
     },
     // Founder, 2026-12-28 — the producer asks for transit insurance on a job
     // (off by default). The handler parses its own body.
