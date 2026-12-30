@@ -553,7 +553,7 @@ export const PostUpdateDrawer = ({ briefId, open, onClose }: { briefId: string; 
       },
       {
         onSuccess: () => {
-          toast.success("Posted. She'll see it on her page.")
+          toast.success("Posted. The buyer sees it on their page.")
           setMsg({ kind: "note", message: "", media: "" })
           onClose()
         },
