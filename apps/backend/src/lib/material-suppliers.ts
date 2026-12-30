@@ -1,5 +1,6 @@
-import designInventoryOrderLink from "../../../../../links/design-inventory-order"
-import inventoryOrderItemsLink from "../../../../../links/inventory-orders-inventory-items"
+import designInventoryOrderLink from "../links/design-inventory-order"
+import inventoryOrderItemsLink from "../links/inventory-orders-inventory-items"
+import rawMaterialSupplierLink from "../links/raw-material-supplier"
 
 export type StorySupplier = { id: string; name: string | null }
 
@@ -9,6 +10,8 @@ export type SupplierOrder = {
   order_date?: string | Date | null
   created_at?: string | Date | null
   partner?: { id?: string | null; name?: string | null } | null
+  /** Set when a partner bought it for themselves; empty = JYT bought it. */
+  buyer_partner_id?: string | null
 }
 
 /**
@@ -59,22 +62,25 @@ export function pickMaterialSuppliers(input: {
 const toIso = (v: any): string | null =>
   v == null ? null : v instanceof Date ? v.toISOString() : String(v)
 
+type MaterialsInput = {
+  designId: string
+  /** design inventory item id → raw material ids it carries */
+  materialsByItem: Record<string, string[]>
+}
+
 /**
- * Load the orders behind a design's materials and pick a supplier for each.
- * A line names its material directly (`raw_material_id`, #817) or through its
- * inventory item; both are followed, so lines older than #817 still count.
+ * The orders behind a design's materials. A line names its material directly
+ * (`raw_material_id`, #817) or through its inventory item; both are followed,
+ * so lines older than #817 still count.
  */
-export async function loadMaterialSuppliers(
+async function loadMaterialOrders(
   query: any,
-  input: {
-    designId: string
-    /** design inventory item id → raw material ids it carries */
-    materialsByItem: Record<string, string[]>
-  }
-): Promise<Record<string, StorySupplier>> {
+  input: MaterialsInput
+): Promise<Parameters<typeof pickMaterialSuppliers>[0]> {
+  const none = { ordersByMaterial: {}, orders: [], designOrderIds: [] }
   const itemIds = Object.keys(input.materialsByItem)
   const materialIds = Array.from(new Set(Object.values(input.materialsByItem).flat()))
-  if (!materialIds.length) return {}
+  if (!materialIds.length) return none
 
   const { data: itemLinks } = await query
     .graph({
@@ -118,13 +124,13 @@ export async function loadMaterialSuppliers(
   }
 
   const orderIds = Array.from(new Set(Object.values(ordersByMaterial).flat()))
-  if (!orderIds.length) return {}
+  if (!orderIds.length) return none
 
   const [{ data: orders }, { data: designLinks }] = await Promise.all([
     query.graph({
       entity: "inventory_orders",
       filters: { id: orderIds },
-      fields: ["id", "status", "order_date", "created_at", "partner.id", "partner.name"],
+      fields: ["id", "status", "order_date", "created_at", "buyer_partner_id", "partner.id", "partner.name"],
     }),
     query
       .graph({
@@ -135,7 +141,7 @@ export async function loadMaterialSuppliers(
       .catch(() => ({ data: [] })),
   ])
 
-  return pickMaterialSuppliers({
+  return {
     ordersByMaterial,
     orders: (orders ?? []).map((o: any) => ({
       id: o.id,
@@ -144,7 +150,61 @@ export async function loadMaterialSuppliers(
       created_at: toIso(o.created_at),
       // One partner per order (partner ↔ inventory_orders is one-to-many).
       partner: Array.isArray(o.partner) ? null : o.partner,
+      buyer_partner_id: o.buyer_partner_id ?? null,
     })),
     designOrderIds: (designLinks ?? []).map((l: any) => l.inventory_orders_id),
-  })
+  }
+}
+
+/** Load the orders behind a design's materials and pick a supplier for each. */
+export async function loadMaterialSuppliers(query: any, input: MaterialsInput): Promise<Record<string, StorySupplier>> {
+  return pickMaterialSuppliers(await loadMaterialOrders(query, input))
+}
+
+/**
+ * PURE: who makes each fabric, as its PRODUCER may be told. Stricter than the
+ * story page: only orders really placed count, only JYT's own or the
+ * producer's, and a fabric that came from two partners is "not known" until
+ * staff say which.
+ */
+export function pickFabricMakers(input: {
+  ordersByMaterial: Record<string, string[]>
+  orders: SupplierOrder[]
+  producerId: string
+}): Record<string, StorySupplier> {
+  const byId = new Map(input.orders.map((o) => [o.id, o]))
+  const out: Record<string, StorySupplier> = {}
+  for (const [materialId, orderIds] of Object.entries(input.ordersByMaterial)) {
+    const partners = new Map<string, StorySupplier>()
+    for (const id of orderIds) {
+      const o = byId.get(id)
+      if (!o?.partner?.id || !o.status || o.status === "Pending" || o.status === "Cancelled") continue
+      if (o.buyer_partner_id && o.buyer_partner_id !== input.producerId) continue
+      partners.set(o.partner.id, { id: o.partner.id, name: o.partner.name ?? null })
+    }
+    if (partners.size === 1) out[materialId] = [...partners.values()][0]
+  }
+  return out
+}
+
+/** Who makes each fabric: what staff set, else the purchase orders. By raw material id. */
+export async function readFabricMakers(
+  query: any,
+  input: MaterialsInput & { producerId: string }
+): Promise<Record<string, StorySupplier>> {
+  const ids = Array.from(new Set(Object.values(input.materialsByItem).flat()))
+  if (!ids.length) return {}
+  const [orders, { data: set }] = await Promise.all([
+    loadMaterialOrders(query, input),
+    query.graph({
+      entity: rawMaterialSupplierLink.entryPoint,
+      fields: ["raw_materials_id", "partner.id", "partner.name"],
+      filters: { raw_materials_id: ids },
+    }),
+  ])
+  const out = pickFabricMakers({ ...orders, producerId: input.producerId })
+  for (const l of (set ?? []) as any[]) {
+    if (l.partner?.id) out[l.raw_materials_id] = { id: l.partner.id, name: l.partner.name ?? null }
+  }
+  return out
 }

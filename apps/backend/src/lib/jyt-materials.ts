@@ -517,7 +517,7 @@ async function resizeReservation(
   return (Array.isArray(created) ? created[0]?.id : created?.id) ?? null
 }
 
-type DesignLinkRow = { planned_quantity: number | null; consumed_quantity: any; consumed_at: any; location_id: string | null; metadata: Record<string, any> | null }
+type DesignLinkRow = { planned_quantity: number | null; consumed_quantity: any; consumed_at: any; location_id: string | null; in_piece: boolean | null; metadata: Record<string, any> | null }
 
 const designLinkDef = (designId: string, itemId: string) => ({
   [DESIGN_MODULE]: { design_id: designId },
@@ -528,7 +528,7 @@ async function readDesignLink(container: any, designId: string, itemId: string):
   const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
   const { data } = await query.graph({
     entity: DesignInventoryLink.entryPoint,
-    fields: ["planned_quantity", "consumed_quantity", "consumed_at", "location_id", "metadata"],
+    fields: ["planned_quantity", "consumed_quantity", "consumed_at", "location_id", "in_piece", "metadata"],
     filters: { design_id: designId, inventory_item_id: itemId },
     pagination: { take: 1 },
   })
@@ -539,6 +539,7 @@ async function readDesignLink(container: any, designId: string, itemId: string):
     consumed_quantity: row.consumed_quantity ?? null,
     consumed_at: row.consumed_at ?? null,
     location_id: row.location_id ?? null,
+    in_piece: row.in_piece ?? null,
     metadata: row.metadata ?? null,
   }
 }
@@ -567,6 +568,7 @@ export async function addLineToDesign(
     consumed_quantity: previous?.consumed_quantity ?? null,
     consumed_at: previous?.consumed_at ?? null,
     location_id: line.location_id,
+    in_piece: previous?.in_piece ?? null,
     metadata: {
       ...(previous?.metadata ?? {}),
       source: previous?.metadata?.source ?? JYT_MATERIAL_RESERVATION_SOURCE,

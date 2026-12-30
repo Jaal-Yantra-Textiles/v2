@@ -86,6 +86,7 @@ export const listDesignInventoryStep = createStep(
             : null,
         consumed_at: sanitizedRow.consumed_at,
         location_id: sanitizedRow.location_id,
+        in_piece: sanitizedRow.in_piece ?? null,
         metadata: sanitizedRow.metadata || {},
         inventory_item: sanitizedRow.inventory_item,
       }

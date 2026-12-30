@@ -13,7 +13,7 @@
  * surfaces own the cost view.
  */
 
-import type { StorySupplier } from "./material-suppliers"
+import type { StorySupplier } from "../../../../../lib/material-suppliers"
 
 export type ProductionStoryActivity = {
   id: string
