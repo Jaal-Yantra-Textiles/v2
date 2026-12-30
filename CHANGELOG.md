@@ -1,3 +1,10 @@
+# [13.206.0](https://github.com/Jaal-Yantra-Textiles/v2/compare/v13.205.0...v13.206.0) (2026-12-30)
+
+
+### Features
+
+* **admin-mcp:** set a variant's price without losing the others, and refuse prices in bulk updates ([#1966](https://github.com/Jaal-Yantra-Textiles/v2/issues/1966)) ([#3190](https://github.com/Jaal-Yantra-Textiles/v2/issues/3190)) ([a9512bb](https://github.com/Jaal-Yantra-Textiles/v2/commit/a9512bb7a69aced7532e28322273e36b992ea95b))
+
 # [13.205.0](https://github.com/Jaal-Yantra-Textiles/v2/compare/v13.204.0...v13.205.0) (2026-12-29)
 
 
