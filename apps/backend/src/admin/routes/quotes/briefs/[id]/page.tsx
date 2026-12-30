@@ -13,7 +13,7 @@ import {
   useDataTable,
   usePrompt,
 } from "@medusajs/ui"
-import { useMemo, useState } from "react"
+import { Fragment, useMemo, useState } from "react"
 import { UIMatch, useParams } from "react-router-dom"
 
 import { ActionMenu } from "../../../../components/common/action-menu"
@@ -33,6 +33,7 @@ import {
   StyleDrawer,
   StyleTarget,
 } from "./brief-drawers"
+import { GstDrawer, PartDrawer, PartsCard, PartTarget, stepCounts, StepPartDrawer, StepTarget } from "./parts"
 import { QuestionDrawer, QuestionTarget } from "./question-drawer"
 
 /**
@@ -69,11 +70,13 @@ const SectionHeader = ({ title, subtitle, menu }: { title: string; subtitle?: st
 const BriefPage = () => {
   const { id } = useParams()
   const { data, isLoading, isError } = useQuoteBrief(id!)
-  const [drawer, setDrawer] = useState<null | "link" | "status" | "update">(null)
+  const [drawer, setDrawer] = useState<null | "link" | "status" | "update" | "gst">(null)
   const [rateTarget, setRateTarget] = useState<ChoiceTarget | null>(null)
   const [addTarget, setAddTarget] = useState<AddWorkshopTarget | null>(null)
   const [styleTarget, setStyleTarget] = useState<StyleTarget | null>(null)
   const [question, setQuestion] = useState<QuestionTarget | null>(null)
+  const [part, setPart] = useState<PartTarget | null>(null)
+  const [step, setStep] = useState<StepTarget | null>(null)
   const [link, setLink] = useState<string | null>(null)
 
   if (isLoading) return <TwoColumnPageSkeleton mainSections={3} sidebarSections={2} />
@@ -116,6 +119,7 @@ const BriefPage = () => {
                       onClick: () => setDrawer("link"),
                     },
                     { icon: <PencilSquare />, label: "Change status", onClick: () => setDrawer("status") },
+                    { icon: <CurrencyDollar />, label: "Set the GST rate", onClick: () => setDrawer("gst") },
                   ],
                 },
               ]}
@@ -136,16 +140,20 @@ const BriefPage = () => {
 
           {/* ---- one card per style: a DataTable of step × workshop ---- */}
           {b.options.map((o: any) => (
-            <OptionTable
-              key={o.id}
-              briefId={b.id}
-              option={o}
-              lastShown={b.options.filter((x: any) => !x.hidden).length === 1}
-              ratesLocked={ratesLocked}
-              onEditRate={setRateTarget}
-              onAddWorkshop={setAddTarget}
-              onEditStyle={setStyleTarget}
-            />
+            <Fragment key={o.id}>
+              {o.parts && <PartsCard briefId={b.id} option={o} locked={ratesLocked} onEdit={setPart} />}
+              <OptionTable
+                briefId={b.id}
+                option={o}
+                lastShown={b.options.filter((x: any) => !x.hidden).length === 1}
+                ratesLocked={ratesLocked}
+                onEditRate={setRateTarget}
+                onAddWorkshop={setAddTarget}
+                onEditStyle={setStyleTarget}
+                onAddPart={() => setPart({ optionId: o.id, styleTitle: o.title, part: null })}
+                onEditStep={setStep}
+              />
+            </Fragment>
           ))}
 
           {/* ---- her answers ---- */}
@@ -173,10 +181,24 @@ const BriefPage = () => {
             {b.questions.map((q: any) => (
               <div key={q.id} className="flex items-start gap-x-3 px-6 py-4">
                 <div className="grid min-w-0 flex-1 grid-cols-1 gap-x-4 gap-y-1 md:grid-cols-2">
-                  <Text size="small" weight="plus" className="text-ui-fg-subtle">
-                    {q.label}
-                  </Text>
-                  <Answer question={q} />
+                  <div>
+                    <Text size="small" weight="plus" className="text-ui-fg-subtle">
+                      {q.label}
+                    </Text>
+                    {partTitle(b, q.part_id) && (
+                      <Text size="xsmall" className="text-ui-fg-muted">
+                        {partTitle(b, q.part_id)}
+                      </Text>
+                    )}
+                  </div>
+                  <div>
+                    <Answer question={q} />
+                    {q.pieces && !q.pieces.ok && (
+                      <Badge size="2xsmall" color="orange">
+                        {q.pieces.given} of {q.pieces.needed} pieces
+                      </Badge>
+                    )}
+                  </div>
                 </div>
                 <ActionMenu
                   groups={[
@@ -239,8 +261,12 @@ const BriefPage = () => {
       <StyleDrawer briefId={b.id} target={styleTarget} onClose={() => setStyleTarget(null)} />
       <IssueLinkDrawer brief={b} open={drawer === "link"} onClose={() => setDrawer(null)} onIssued={setLink} />
       <StatusDrawer brief={b} open={drawer === "status"} onClose={() => setDrawer(null)} />
+      <PartDrawer briefId={b.id} target={part} onClose={() => setPart(null)} />
+      <StepPartDrawer briefId={b.id} target={step} onClose={() => setStep(null)} />
+      <GstDrawer brief={b} open={drawer === "gst"} onClose={() => setDrawer(null)} />
       <QuestionDrawer
         briefId={b.id}
+        parts={b.options.flatMap((o: any) => o.parts ?? [])}
         target={question}
         takenKeys={b.questions.map((q: any) => q.key)}
         onClose={() => setQuestion(null)}
@@ -249,6 +275,9 @@ const BriefPage = () => {
     </>
   )
 }
+
+const partTitle = (b: AdminBrief, partId: string | undefined): string | null =>
+  b.options.flatMap((o: any) => o.parts ?? []).find((p: any) => p.id === partId)?.title ?? null
 
 const Answer = ({ question: q }: { question: any }) => {
   if (q.kind === "file" && Array.isArray(q.answer) && q.answer.length) {
@@ -303,12 +332,14 @@ const StyleMenu = ({
   lastShown,
   locked,
   onEdit,
+  onAddPart,
 }: {
   briefId: string
   option: any
   lastShown: boolean
   locked: boolean
   onEdit: (t: StyleTarget) => void
+  onAddPart: () => void
 }) => {
   const update = useUpdateBriefOption(briefId)
   const prompt = usePrompt()
@@ -345,6 +376,7 @@ const StyleMenu = ({
               disabledTooltip: lockedTooltip,
               onClick: () => onEdit({ id: o.id, title: o.title, description: o.description }),
             },
+            { icon: <Plus />, label: "Add a part", disabled: locked, disabledTooltip: lockedTooltip, onClick: onAddPart },
             o.hidden
               ? {
                   icon: <Eye />,
@@ -375,6 +407,8 @@ const OptionTable = ({
   onEditRate,
   onAddWorkshop,
   onEditStyle,
+  onAddPart,
+  onEditStep,
 }: {
   briefId: string
   option: any
@@ -384,6 +418,8 @@ const OptionTable = ({
   onEditRate: (t: ChoiceTarget) => void
   onAddWorkshop: (t: AddWorkshopTarget) => void
   onEditStyle: (t: StyleTarget) => void
+  onAddPart: () => void
+  onEditStep: (t: StepTarget) => void
 }) => {
   const rows = useMemo<WorkshopRow[]>(
     () =>
@@ -399,9 +435,16 @@ const OptionTable = ({
         id: "step",
         header: "Step",
         cell: ({ row }) => (
-          <Text size="small" weight="plus">
-            {row.original.step.label}
-          </Text>
+          <div>
+            <Text size="small" weight="plus">
+              {row.original.step.label}
+            </Text>
+            {stepCounts(row.original.step, o.parts ?? []) && (
+              <Text size="xsmall" className="text-ui-fg-subtle">
+                {stepCounts(row.original.step, o.parts ?? [])}
+              </Text>
+            )}
+          </div>
         ),
       }),
       rowHelper.display({
@@ -430,7 +473,7 @@ const OptionTable = ({
       }),
       rowHelper.display({
         id: "rate",
-        header: "Per piece",
+        header: "Rate",
         cell: ({ row }) => {
           const c = row.original.choice
           if (!c) return <Text size="small" className="text-ui-fg-muted">-</Text>
@@ -461,10 +504,17 @@ const OptionTable = ({
             disabledTooltip: "This brief is quoted or closed; its workshops no longer change.",
             onClick: () => onAddWorkshop({ step }),
           }
+          const counts = {
+            icon: <PencilSquare />,
+            label: "Change what it counts",
+            disabled: ratesLocked,
+            disabledTooltip: "This brief is quoted or closed; its steps no longer change.",
+            onClick: () => onEditStep({ step, parts: o.parts ?? [] }),
+          }
           if (!choice) {
             return (
               <div className="flex justify-end">
-                <ActionMenu groups={[{ actions: [addWorkshop] }]} />
+                <ActionMenu groups={[{ actions: [addWorkshop, counts] }]} />
               </div>
             )
           }
@@ -472,7 +522,7 @@ const OptionTable = ({
             <div className="flex justify-end">
               <ActionMenu
                 groups={[
-                  { actions: [addWorkshop] },
+                  { actions: [addWorkshop, counts] },
                   {
                     actions: [
                       {
@@ -491,7 +541,7 @@ const OptionTable = ({
         },
       }),
     ],
-    [ratesLocked, onEditRate, onAddWorkshop]
+    [o, ratesLocked, onEditRate, onAddWorkshop, onEditStep]
   )
 
   const table = useDataTable({ columns, data: rows, getRowId: (r) => r.id, rowCount: rows.length })
@@ -522,7 +572,7 @@ const OptionTable = ({
                 : "No estimate yet"}
             </Text>
           </div>
-          <StyleMenu briefId={briefId} option={o} lastShown={lastShown} locked={ratesLocked} onEdit={onEditStyle} />
+          <StyleMenu briefId={briefId} option={o} lastShown={lastShown} locked={ratesLocked} onEdit={onEditStyle} onAddPart={onAddPart} />
         </DataTable.Toolbar>
         <DataTable.Table emptyState={{ empty: { heading: "No steps" } }} />
       </DataTable>
@@ -570,6 +620,7 @@ const BuyerCard = ({ brief: b }: { brief: AdminBrief }) => (
     <Row label="Ships to" value={String(b.destination_country_code || "").toUpperCase()} />
     <Row label="Samples" value={b.sample_quantity ? `${b.sample_quantity} pcs${b.sample_days ? ` in ${b.sample_days} days` : ""}` : null} />
     <DeliveryIncludedRow brief={b} />
+    <Row label="GST" value={b.gst_rate ? `${b.gst_rate}%` : "Not set"} />
     <Row label="Link" value={b.has_link ? `Issued${b.expires_at ? `, expires ${new Date(b.expires_at).toLocaleDateString()}` : ""}` : "Not issued"} />
     <Row label="CRM" value={b.crm_opportunity_id ? <Badge size="2xsmall" color="green">{b.crm_opportunity_id}</Badge> : null} />
   </Container>

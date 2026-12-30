@@ -192,7 +192,7 @@ setupSharedTestSuite(() => {
       const line = order.parts[0].lines.find((l: any) => l.step_id === logo.id)
       expect(line.choices.find((c: any) => c.choice_id === dearer.id).extra).toBe(250)
       const picked = await save(token, { step_choices: { [logo.id]: dearer.id } })
-      expect(picked.data.brief.options[0].order).toMatchObject({ subtotal_low: 29130, subtotal_high: 30130 })
+      expect(picked.data.brief.options[0].order).toMatchObject({ subtotal_low: 30130, subtotal_high: 30130 })
 
       // The buyer asks for more than the least: colours and money follow.
       const more = await save(token, { part_quantities: { [custom]: 5 }, answers: good })

@@ -140,6 +140,32 @@ export const useUpdateBriefOption = (briefId: string) => {
   })
 }
 
+/** Change a part (partId set), or add one to a style. */
+export const useSaveBriefPart = (briefId: string) => {
+  const qc = useQueryClient()
+  return useMutation<{ brief: AdminBrief }, FetchError, { partId?: string; optionId?: string; body: Record<string, unknown> }>({
+    mutationFn: ({ partId, optionId, body }) =>
+      sdk.client.fetch(`/admin/quote-briefs/${briefId}/${partId ? `parts/${partId}` : `options/${optionId}/parts`}`, {
+        method: "POST",
+        body,
+      }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: briefQueryKeys.detail(briefId) }),
+  })
+}
+
+/** Which part a step is for, and how it is charged. */
+export const useUpdateBriefStep = (briefId: string) => {
+  const qc = useQueryClient()
+  return useMutation<
+    { brief: AdminBrief },
+    FetchError,
+    { stepId: string; part_id?: string | null; per_order?: boolean; qty_per_piece?: number | null }
+  >({
+    mutationFn: ({ stepId, ...body }) => sdk.client.fetch(`/admin/quote-briefs/${briefId}/steps/${stepId}`, { method: "POST", body }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: briefQueryKeys.detail(briefId) }),
+  })
+}
+
 /** Attach / swap / clear the rate on one choice (null = "we'll confirm"). */
 export const useUpdateBriefChoice = (briefId: string) => {
   const qc = useQueryClient()
