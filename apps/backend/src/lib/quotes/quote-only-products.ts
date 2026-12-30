@@ -28,9 +28,11 @@ const accepting = new AsyncLocalStorage<true>()
 /** Quote acceptance builds its cart inside this. Nothing a request sends can turn it on. */
 export const whileAcceptingAQuote = <T>(run: () => Promise<T>): Promise<T> => accepting.run(true, run)
 
+export const isAcceptingAQuote = (): boolean => !!accepting.getStore()
+
 /** Refuse to put such a piece in a cart, except by accepting its quote: that is where the deposit terms are. */
 export const refuseQuoteOnlyVariants = async (container: MedusaContainer, variantIds: Array<string | null | undefined>) => {
-  if (accepting.getStore()) return
+  if (isAcceptingAQuote()) return
   const ids = [...new Set(variantIds.filter((v): v is string => typeof v === "string" && !!v))]
   if (!ids.length || !(await linesOf(container, { variant_id: ids })).length) return
   throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "This piece was made for one quote. Open that quote to order it.")

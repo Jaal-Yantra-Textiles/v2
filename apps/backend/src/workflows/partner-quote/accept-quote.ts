@@ -23,7 +23,7 @@ import {
 import {
   QUOTE_FREIGHT_OPTION_RULE_ATTRIBUTE,
   QUOTE_FREIGHT_OPTION_TYPE_CODE,
-  quoteFreightOptionName,
+  quoteDeliveryName,
 } from "../../modules/partner-quote/lib/quote-freight-option"
 import { creditDepositToCart, uncreditDeposit } from "../../lib/buying-requests/deposit"
 import { whileAcceptingAQuote } from "../../lib/quotes/quote-only-products"
@@ -370,17 +370,17 @@ const createQuoteFreightOptionStep = createStep(
     const { result } = await createShippingOptionsWorkflow(container).run({
       input: [
         {
-          // 🔑 Constructed in ONE place: `revokeQuote`'s teardown finds this
-          // option by this exact string, so the two must not be able to drift
-          // (#1527). A teardown that matches nothing fails silently.
-          name: quoteFreightOptionName(quote.id),
+          // What the buyer reads at checkout and on the order. The teardown
+          // finds the option by its type and `quote_id` rule, not by this.
+          name: quoteDeliveryName(quote),
           service_zone_id: source.service_zone_id,
           shipping_profile_id: source.shipping_profile_id,
           provider_id: source.provider_id,
           price_type: "flat",
           type: {
-            label: "Quoted freight",
-            description: "The freight this buyer was quoted, frozen at mint",
+            // The buyer reads these at checkout.
+            label: "Delivery",
+            description: "As agreed in your quote",
             // NOT "return" — the return option outbid the real one on every
             // domestic lane in #1485, and the picker now refuses anything whose
             // type code says return. Naming this one carefully keeps it out of
@@ -804,9 +804,11 @@ const addQuoteExtrasStep = createStep(
     })
 
     if (toAdd.length) {
-      await addToCartWorkflow(container).run({
-        input: { cart_id: input.cart_id, items: toAdd as any },
-      })
+      await whileAcceptingAQuote(() =>
+        addToCartWorkflow(container).run({
+          input: { cart_id: input.cart_id, items: toAdd as any },
+        })
+      )
     }
 
     const after = await readItems()

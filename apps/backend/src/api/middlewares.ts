@@ -695,6 +695,7 @@ import {
   UpdateCrmActivitySchema,
 } from "./admin/crm/activities/validators";
 import { VerifyWeaverSchema } from "./web/census/verify/validators";
+import { listOnlyQuotedDelivery, refuseQuoteCartEditOnRoute } from "../lib/quotes/quote-cart"
 import { dropshipShippingOptionsFilter } from "../lib/dropship-checkout-options";
 import { adminFulfilCarrierGuard } from "../lib/admin-fulfil-carrier-guard";
 import { ADMIN_CORE_ORDER_WRITE_ROUTES, refuseWorkOrder } from "../lib/work-orders/admin-work-order-guard";
@@ -1527,7 +1528,14 @@ export default defineMiddlewares({
       // can actually ship the cart's items (core lists all, fails at payment).
       matcher: "/store/shipping-options",
       method: "GET",
-      middlewares: [dropshipShippingOptionsFilter()],
+      middlewares: [dropshipShippingOptionsFilter(), listOnlyQuotedDelivery],
+    },
+    {
+      // #2608: the pieces of an accepted quote stay. Adding and changing are
+      // refused in the core workflows; removing one has no hook there.
+      matcher: "/store/carts/:id/line-items/:line_id",
+      method: "DELETE",
+      middlewares: [refuseQuoteCartEditOnRoute],
     },
     /**
      * Medusa 2.21 — every Store API route now returns ONLY fields on its

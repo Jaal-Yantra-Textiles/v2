@@ -670,5 +670,82 @@ setupSharedTestSuite(() => {
         ["Stole", 150, "6214"], ["Stole", 90, "6117"], ["Dye lot", null, null],
       ])
     })
+
+    const AGREED = "The pieces of this order were agreed in your quote."
+    const accept = async (token: string) => (await ok(post(`/store/b2b/quotes/${token}/accept`, {}, store))).acceptance.cart_id as string
+    const cartOf = async (id: string) =>
+      (await query().graph({ entity: "cart", fields: ["id", "total", "region_id", "items.id", "items.variant_id", "items.quantity", "shipping_methods.*"], filters: { id } })).data[0]
+    const pieces = async (id: string) => (await cartOf(id)).items.map((i: any) => [i.variant_id, Number(i.quantity)]).sort()
+    const tool = async (name: string, args: any) => {
+      process.env.STORE_MCP_ENABLE_WRITE = "true"
+      const res = await post(
+        "/store/mcp",
+        { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: { ...args, confirm: true } } },
+        { headers: { ...store.headers, accept: "application/json, text/event-stream" } }
+      )
+      delete process.env.STORE_MCP_ENABLE_WRITE
+      return res
+    }
+    const says = async (res: any, message: string) => expect(JSON.stringify([res.status, res.data])).toContain(message)
+    /** A quote that has nothing to do with a brief. */
+    const ordinary = async (more: any = {}) =>
+      ok(post("/partners/quotes", mintBody(seed, { buyer_email: `plain-${seed.unique}-${++n}@example.com`, freight_override_amount: 700, freight_basis: "x", ...more }), { headers: seed.headers }))
+
+    it("🔴 nobody adds, changes or removes a piece of an accepted quote, with or without a brief", async () => {
+      const { createTestCustomer, getCustomerAuthHeaders } = require("../helpers/create-customer")
+      await createTestCustomer(container())
+      const buyer = await getCustomerAuthHeaders()
+      const other = await ordinary()
+      for (const token of [(await sent()).quoteToken, other.token]) {
+        const id = await accept(token)
+        const before = await pieces(id)
+        expect(before.length).toBeGreaterThan(0)
+        // The buyer can write the metadata, so clearing it must open nothing.
+        await ok(post(`/store/carts/${id}`, { metadata: { quote_id: null } }, store))
+        const item = (await cartOf(id)).items[0].id
+        const extra = { variant_id: seed.variantA.id, quantity: 1 }
+        const line = `/store/carts/${id}/line-items`
+        await says(await post(line, extra, store), AGREED)
+        await says(await post(`${line}/${item}`, { quantity: 1 }, store), AGREED)
+        await says(await post(`${line}/${item}`, { quantity: 0 }, store), AGREED)
+        await says(await settle(api.delete(`${line}/${item}`, store)), AGREED)
+        await says(await tool("add_line_item", { id, ...extra }), AGREED)
+        await says(await tool("update_line_item", { id, line_id: item, quantity: 1 }), AGREED)
+        await says(await tool("remove_line_item", { id, line_id: item }), AGREED)
+        await ok(post(`/admin/products/${seed.productId}/spec`, { accepting_custom_orders: true, options: [{ key: "logo", label: "Logo", values: [{ label: "None" }] }] }))
+        await says(await post(`/store/carts/${id}/made-to-spec`, { ...extra, options: { logo: "None" } }, store), AGREED)
+        await says(await post("/store/custom/designs/any/checkout", { cart_id: id }, buyer), AGREED)
+        const { region } = await ok(post("/admin/regions", { name: `Other ${++n}`, currency_code: "inr", countries: [] }))
+        await says(await post(`/store/carts/${id}`, { region_id: region.id }, store), AGREED)
+        expect(await pieces(id)).toEqual(before)
+      }
+      // A line of the quote's cart cannot be reached through another cart either.
+      const mine = await accept((await sent()).quoteToken)
+      const { cart } = await ok(post("/store/carts", { region_id: seed.regionId, items: [{ variant_id: seed.variantA.id, quantity: 1 }] }, store))
+      const theirs = (await cartOf(mine)).items[0].id
+      expect((await settle(api.delete(`/store/carts/${cart.id}/line-items/${theirs}`, store))).status).toBeGreaterThanOrEqual(400)
+      expect(await pieces(mine)).toHaveLength(3)
+      // An ordinary cart is as free as before.
+      await ok(settle(api.delete(`/store/carts/${cart.id}/line-items/${cart.items[0].id}`, store)))
+    })
+
+    it("🔴 its cart shows and takes only the delivery that was quoted, by a name the buyer can read", async () => {
+      const options = async (id: string) => (await ok(get(`/store/shipping-options?cart_id=${id}`, store))).shipping_options
+      const { cart } = await ok(post("/store/carts", { region_id: seed.regionId, shipping_address: { country_code: "in" }, items: [{ variant_id: seed.variantA.id, quantity: 1 }] }, store))
+      expect((await options(cart.id)).map((o: any) => o.id)).toContain(seed.shippingOptionId)
+      for (const [token, name, amount] of [
+        [(await sent()).quoteToken, "Delivery included", 0],
+        [(await ordinary()).token, "Delivery", 700],
+      ] as const) {
+        const id = await accept(token)
+        const shown = await options(id)
+        expect(shown.map((o: any) => [o.name, Number(o.amount)])).toEqual([[name, amount]])
+        expect(JSON.stringify((await ok(get(`/ucp/checkout-sessions/${id}`, { headers: { ...store.headers, "UCP-Agent": "profile=\"https://agent.example/profile\"" } }))))).not.toContain(seed.shippingOptionId)
+        await says(await post(`/store/carts/${id}/shipping-methods`, { option_id: seed.shippingOptionId }, store), "Delivery was agreed in your quote")
+        await says(await tool("add_shipping_method", { id, option_id: seed.shippingOptionId }), "Delivery was agreed in your quote")
+        await ok(post(`/store/carts/${id}/shipping-methods`, { option_id: shown[0].id }, store))
+        expect((await cartOf(id)).shipping_methods.map((m: any) => [m.name, Number(m.amount)])).toEqual([[name, amount]])
+      }
+    })
   })
 })
