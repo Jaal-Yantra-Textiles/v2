@@ -3594,10 +3594,13 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
   {
     name: "update_product_variant",
     description:
-      "Update a variant (title, sku, prices, options, inventory flags). Pass only the fields to change. Prices are [{ amount, currency_code }].",
+      "Update a variant (title, sku, prices, options, inventory flags). Pass only the fields to change. `prices` works the same way: name only the currencies to set, and every price you do not name is KEPT. Usually that is just the store's own currency; prices converted from it follow in the background. The answer's `prices` shows what changed and what was kept. This tool cannot remove a price.",
     method: "POST",
     path: "/partners/stores/:id/products/:productId/variants/:variantId",
     pathParams: ["id", "productId", "variantId"],
+    // Pinned: without it the route takes `prices` as the complete list and
+    // deletes the rest (#1966).
+    defaultQuery: { other_prices: "keep" },
     write: true,
     previewPath: "/partners/stores/:id/products/:productId/variants/:variantId",
     bodyParams: [
@@ -3631,15 +3634,17 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
         },
         prices: {
           type: "array",
-          description: "Replacement prices: [{ amount, currency_code }].",
+          minItems: 1,
+          maxItems: 50,
+          description: "Only the prices to set, each currency once: [{ amount, currency_code }]. The others are kept.",
           items: {
             type: "object",
             properties: {
-              amount: INT("Price amount."),
+              amount: { type: "number", description: "More than 0, in the currency's own units (17500 is ₹17,500)." },
               currency_code: STR("ISO currency code."),
             },
             required: ["amount", "currency_code"],
-            additionalProperties: true,
+            additionalProperties: false,
           },
         },
         manage_inventory: BOOL("Track stock for this variant."),

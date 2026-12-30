@@ -15,7 +15,13 @@ import { requestVariantPriceFanout } from "../fx/fanout-variant-prices"
  * all its others. This writes row by row instead, then asks for the FX job:
  * core emits no event for a price write, so nothing else would convert it.
  */
-export type SetVariantPricesInput = { product_id: string; variant_id: string; prices: WantedPrice[] }
+export type SetVariantPricesInput = {
+  product_id: string
+  variant_id: string
+  prices: WantedPrice[]
+  /** Convert for this store only. Left out: every store that sells the product. */
+  store_id?: string
+}
 
 type Loaded = { price_set_id: string | null; existing: ExistingPrice[]; store_ids: string[] }
 
@@ -91,7 +97,8 @@ const writePricesStep = createStep(
       await undoWrite(container, undo)
       throw error
     }
-    return new StepResponse({ ...loaded, plan, written }, undo)
+    const store_ids = input.store_id ? [input.store_id] : loaded.store_ids
+    return new StepResponse({ ...loaded, store_ids, plan, written }, undo)
   },
   async (undo, { container }) => {
     if (undo) await undoWrite(container, undo)
