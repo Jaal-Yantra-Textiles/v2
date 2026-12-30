@@ -747,5 +747,117 @@ setupSharedTestSuite(() => {
         expect((await cartOf(id)).shipping_methods.map((m: any) => [m.name, Number(m.amount)])).toEqual([[name, amount]])
       }
     })
+
+    const startPaying = async (cartId: string) => {
+      const pc = await post("/store/payment-collections", { cart_id: cartId }, store)
+      if (pc.status >= 400) return pc
+      return post(`/store/payment-collections/${pc.data.payment_collection.id}/payment-sessions`, { provider_id: "pp_system_default" }, store)
+    }
+    /** The payment page was opened two days ago, and left. */
+    const leaveOpen = async (cartId: string, set: Record<string, unknown> = {}) => {
+      const { data } = await query().graph({ entity: "cart", fields: ["payment_collection.payment_sessions.id"], filters: { id: cartId } })
+      const old = new Date(Date.now() - 2 * 86400_000)
+      await (container().resolve(ContainerRegistrationKeys.PG_CONNECTION) as any)("payment_session")
+        .where({ id: data[0].payment_collection.payment_sessions[0].id })
+        .update({ created_at: old, updated_at: old, ...set })
+    }
+    const sessionsOf = async (cartId: string) =>
+      (await query().graph({ entity: "cart", fields: ["payment_collection.payment_sessions.*"], filters: { id: cartId } })).data[0].payment_collection?.payment_sessions ?? []
+    const complete = (cartId: string) => post(`/store/carts/${cartId}/complete`, {}, store)
+    const withAddress = (cartId: string) =>
+      ok(post(`/store/carts/${cartId}`, { shipping_address: { first_name: "Asha", last_name: "Rao", address_1: "1 Test Road", city: "Mumbai", province: "Maharashtra", postal_code: "400001", country_code: "in" } }, store))
+    const REPLACED = "You accepted a newer quote for these pieces"
+
+    it("🔴 once the newer quote is accepted, the older one can no longer be paid", async () => {
+      const b = await sent()
+      const old = await accept(b.quoteToken)
+      await withAddress(old)
+      expect((await startPaying(old)).status).toBe(200)
+      await leaveOpen(old)
+      const next = await again(b)
+      expect((await ok(get(`/store/carts/${old}/quote-terms`, store))).quote_terms.replaced).toBe(false)
+      const cart = await accept(next.token)
+      expect(await sessionsOf(old)).toEqual([])
+      expect((await ok(get(`/store/carts/${old}/quote-terms`, store))).quote_terms.replaced).toBe(true)
+      await says(await startPaying(old), REPLACED)
+      // A session that slipped in: the cash provider would say yes to it without any money.
+      const { data } = await query().graph({ entity: "cart", fields: ["payment_collection.*"], filters: { id: old } })
+      const { id: collection, amount, currency_code } = data[0].payment_collection
+      await (container().resolve(Modules.PAYMENT) as any).createPaymentSession(collection, { provider_id: "pp_system_default", amount, currency_code, data: {} })
+      await says(await complete(old), REPLACED)
+      expect((await ok(get(`/store/carts/${cart}/quote-terms`, store))).quote_terms.replaced).toBe(false)
+      expect((await startPaying(cart)).status).toBe(200)
+      // The same press again still answers.
+      expect(await accept(next.token)).toBe(cart)
+    })
+
+    it("🔴 while the older quote may be being paid, or was, no other quote of the brief is sent or accepted", async () => {
+      const b = await sent()
+      const old = await accept(b.quoteToken)
+      await withAddress(old)
+      const next = await again(b)
+      const { draft_id } = await ok(post(`${b.at}/quote`, {}))
+      const url = `/admin/quotes/drafts/${draft_id}`
+      await ok(patch(url, { ...fill(await draftOf(draft_id)), destination_postal_code: "400001" }))
+
+      expect((await startPaying(old)).status).toBe(200)
+      const tryAccept = () => post(`/store/b2b/quotes/${next.token}/accept`, {}, store)
+      const refusedBoth = async (staff: string, buyer: string) => {
+        const [mint, taken] = [await post(`${url}/mint`, {}), await tryAccept()]
+        expect([mint.status, mint.data.message, taken.status, taken.data.message]).toEqual([400, expect.stringContaining(staff), 400, expect.stringContaining(buyer)])
+        // Nothing of the try is left, so the older one can still be paid.
+        expect(await quotes().retrievePartnerQuote(next.quote.id)).toMatchObject({ status: "active", accepted_cart_id: null, accepted_at: null })
+        expect((await ok(get(`/store/carts/${old}/quote-terms`, store))).quote_terms.replaced).toBe(false)
+      }
+      await refusedBoth("may be paying", "may be under way")
+
+      await markSystemSessionPaidOutOfBand(container(), (await query().graph({ entity: "cart", fields: ["payment_collection.id"], filters: { id: old } })).data[0].payment_collection.id)
+      const { order } = await ok(complete(old))
+      await refusedBoth("already ordered", "already ordered")
+
+      await ok(post(`/admin/orders/${order.id}/cancel`, {}))
+      expect((await tryAccept()).status).toBe(201)
+    })
+
+    it("🔴 a payment that starts while the newer quote is being accepted is seen", async () => {
+      const b = await sent()
+      const old = await accept(b.quoteToken)
+      await startPaying(old)
+      await leaveOpen(old)
+      const next = await again(b)
+      let late!: Promise<any>
+      await (container().resolve(Modules.LOCKING) as any).execute(old, async () => {
+        late = post(`/store/b2b/quotes/${next.token}/accept`, {}, store)
+        await pause(2500)
+        await (container().resolve(ContainerRegistrationKeys.PG_CONNECTION) as any)("payment_session")
+          .where({ id: (await sessionsOf(old))[0].id })
+          .update({ updated_at: new Date() })
+      })
+      const res = await late
+      expect([res.status, res.data.message]).toEqual([400, expect.stringContaining("may be under way")])
+    })
+
+    it("🔴 money that arrives late on the older quote still becomes an order, and staff hear of it", async () => {
+      const b = await sent()
+      const old = await accept(b.quoteToken)
+      await withAddress(old)
+      await startPaying(old)
+      // PayU cannot take a payment page back.
+      await leaveOpen(old, { provider_id: "pp_payu_payu" })
+      const next = await again(b)
+      await accept(next.token)
+      expect(await sessionsOf(old)).toHaveLength(1)
+      // PayU answers, as its webhook does for a paid link.
+      await leaveOpen(old, { provider_id: "pp_system_default", data: JSON.stringify({ external_payment: { source: "payu_link" } }) })
+      const { type, order } = await ok(complete(old))
+      expect(type).toBe("order")
+      let told: any[] = []
+      for (let i = 0; i < 40 && !told.length; i++) {
+        await pause(250)
+        told = await (container().resolve(Modules.NOTIFICATION) as any).listNotifications({ idempotency_key: `replaced-quote-order:${order.id}` })
+      }
+      expect(told).toHaveLength(1)
+      expect(told[0]).toMatchObject({ channel: "feed", data: { title: "An order was paid on a replaced quote" } })
+    })
   })
 })

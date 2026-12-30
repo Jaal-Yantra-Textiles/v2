@@ -327,7 +327,7 @@ export async function refundDepositByStaff(container: MedusaContainer, enquiryId
   })
 }
 
-const orderOfCart = async (container: MedusaContainer, cartId: string): Promise<string | null> => {
+export const orderOfCart = async (container: MedusaContainer, cartId: string): Promise<string | null> => {
   if (!cartId) return null
   const { data } = await graph(container).graph({ entity: "order_cart", fields: ["order_id"], filters: { cart_id: cartId } })
   return data?.[0]?.order_id ?? null
@@ -345,8 +345,8 @@ const KEPT: Record<Kept, string> = {
   paying: "The buyer may be paying for this order right now. Try again tomorrow if no order came of it.",
 }
 
-/** Whether the deposit must stay on its cart, and the cart's payment rows. */
-async function creditStanding(container: MedusaContainer, cartId: string, now: Date) {
+/** Whether a cart was ordered, or paid, or may be being paid right now, and its payment rows. */
+export async function paymentStanding(container: MedusaContainer, cartId: string, now: Date) {
   if (await orderOfCart(container, cartId)) return { kept: "ordered" as Kept, collection: null, schedule: null }
   const { data } = await graph(container).graph({
     entity: "cart",
@@ -388,7 +388,7 @@ export async function depositToTakeOff(
     return deposit.status === "credited" && deposit.credited_cart_id === quote.accepted_cart_id ? amount : 0
   }
   if (deposit.status === "credited") {
-    if (!deposit.credited_cart_id || (await creditStanding(container, deposit.credited_cart_id, now)).kept) return 0
+    if (!deposit.credited_cart_id || (await paymentStanding(container, deposit.credited_cart_id, now)).kept) return 0
   } else if (deposit.status !== "held") return 0
   return creditProblem({ amount, currency_code: deposit.currency_code }, { total, currency_code: quote.currency_code }) ? 0 : amount
 }
@@ -404,7 +404,7 @@ async function releaseCredit(container: MedusaContainer, deposit: any, now = new
   return (container.resolve(Modules.LOCKING) as any).execute(
     cartId,
     async () => {
-      const { kept, collection, schedule } = await creditStanding(container, cartId, now)
+      const { kept, collection, schedule } = await paymentStanding(container, cartId, now)
       if (kept) return kept
 
       await dropCreditLines(container, cartId, deposit.id)

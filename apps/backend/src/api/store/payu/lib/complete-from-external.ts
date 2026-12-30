@@ -126,7 +126,7 @@ export async function completeCartFromExternalPayment(
    * Ensure a payment collection FOR THE RIGHT AMOUNT (#1451) — the same seam
    * the Stripe rail uses, so the two cannot disagree about what a deposit is.
    */
-  const { id: pcId } = await ensureCartPaymentCollection(scope, cart)
+  const { id: pcId } = await ensureCartPaymentCollection(scope, cart, { paid: true })
 
   // Ensure a session on the chosen provider to authorize (paid out-of-band).
   const sessions: any[] = cart.payment_collection?.payment_sessions || []

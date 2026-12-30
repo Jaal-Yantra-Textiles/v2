@@ -26,6 +26,7 @@ import {
   quoteDeliveryName,
 } from "../../modules/partner-quote/lib/quote-freight-option"
 import { creditDepositToCart, uncreditDeposit } from "../../lib/buying-requests/deposit"
+import { closeOlderQuoteCarts } from "../../lib/quotes/quote-cart"
 import { whileAcceptingAQuote } from "../../lib/quotes/quote-only-products"
 import { PARTNER_QUOTE_MODULE } from "../../modules/partner-quote"
 import { resolveQuoteRegion } from "../../modules/partner-quote/lib/resolve-region"
@@ -971,6 +972,15 @@ const linkQuoteCartStep = createStep(
   }
 )
 
+/** #2608: the cart of an earlier quote for the same brief takes no payment from here on. */
+const closeOlderQuoteCartsStep = createStep(
+  "close-older-quote-carts-step",
+  async (input: { quote: any }, { container }) => {
+    await closeOlderQuoteCarts(container, input.quote)
+    return new StepResponse({ ok: true })
+  }
+)
+
 const markQuoteAcceptedStep = createStep(
   "mark-quote-accepted-step",
   async (
@@ -1092,6 +1102,8 @@ export const acceptQuoteWorkflow = createWorkflow(
         quote_id: input.quote_id,
         cart_id: cart.cart_id,
       })
+
+      closeOlderQuoteCartsStep({ quote: loaded.quote })
 
       addQuoteFreightStep({
         cart_id: cart.cart_id,

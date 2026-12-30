@@ -7,6 +7,7 @@ import { briefOfDraft, dropDraft, readDraft } from "./brief-quote"
 import { withBriefLock, withDraftLock } from "./locks"
 import { makeMadeToOrderLines } from "./made-to-order-lines"
 import { mintQuoteForPartner } from "./mint-for-partner"
+import { refuseQuoteWhilePaying } from "./quote-cart"
 import { retireOldQuoteProducts } from "./quote-only-products"
 
 type MintDraftOptions = {
@@ -167,6 +168,8 @@ const mintBriefDraft = async (container: MedusaContainer, draft: any, lines: any
       "The buyer changed the brief after this draft was filled in. Take the new answers first, or confirm that you send it as it is."
     )
   }
+
+  await refuseQuoteWhilePaying(container, draft.brief_id)
 
   const made = await makeMadeToOrderLines(container, {
     lines,

@@ -1,9 +1,10 @@
 import type { MedusaContainer } from "@medusajs/framework/types"
 import type { MedusaNextFunction, MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
-import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils"
+import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/framework/utils"
 
 import { PARTNER_QUOTE_MODULE } from "../../modules/partner-quote"
 import { QUOTE_FREIGHT_OPTION_TYPE_CODE } from "../../modules/partner-quote/lib/quote-freight-option"
+import { orderOfCart, paymentStanding } from "../buying-requests/deposit"
 import { isAcceptingAQuote } from "./quote-only-products"
 
 /**
@@ -65,4 +66,115 @@ export const listOnlyQuotedDelivery = async (req: MedusaRequest, res: MedusaResp
     return res
   }
   next()
+}
+
+/**
+ * Two quotes for one brief are one order. Once the buyer accepts the newer one,
+ * the cart of the older one takes no payment any more.
+ *
+ * The newer quote's `accepted_cart_id` says so by itself, and it is written
+ * before we look whether the older cart is being paid. So a payment either
+ * started before and is seen, or finds its cart replaced.
+ */
+const isReplaced = async (container: MedusaContainer, quote: any): Promise<boolean> => {
+  if (!quote?.brief_id) return false
+  const newer = await quotes(container).listPartnerQuotes(
+    { brief_id: quote.brief_id, id: { $ne: quote.id }, accepted_cart_id: { $ne: null }, created_at: { $gt: quote.created_at } },
+    { take: 1, select: ["id"] }
+  )
+  return newer.length > 0
+}
+
+export const isReplacedCart = async (container: MedusaContainer, cartId: unknown): Promise<boolean> =>
+  isReplaced(container, await quoteOfCart(container, cartId))
+
+export const refuseReplacedCart = async (container: MedusaContainer, cartId: unknown) => {
+  if (await isReplacedCart(container, cartId)) {
+    throw refuse("You accepted a newer quote for these pieces, so this order can no longer be paid. Open the newer quote to pay for it.")
+  }
+}
+
+/**
+ * The last check before a cart becomes an order. A replaced cart is refused,
+ * unless money may already have been paid on it: then the provider answers, and
+ * a payment that arrived becomes an order (staff hear of it) instead of getting lost.
+ */
+export const refuseUnpaidReplacedCart = async (container: MedusaContainer, cartId: string) => {
+  if (!(await isReplacedCart(container, cartId))) return
+  const { data } = await graph(container).graph({
+    entity: "cart",
+    fields: ["id", "payment_collection.payments.id", "payment_collection.payments.provider_id", "payment_collection.payment_sessions.*"],
+    filters: { id: cartId },
+  })
+  const collection = data?.[0]?.payment_collection
+  // The cash provider says yes to everything. Only our own server marks a session of it as paid elsewhere.
+  const real = (p: any) => p && (!/^pp_system/.test(String(p.provider_id)) || p.data?.external_payment)
+  if ([...(collection?.payments ?? []), ...(collection?.payment_sessions ?? [])].some(real)) return
+  await refuseReplacedCart(container, cartId)
+}
+
+type Busy = "ordered" | "paying"
+
+/** Whether an accepted quote's cart was paid, or may be at this moment. A cancelled order does not count. */
+const busy = async (container: MedusaContainer, cartId: string, now: Date) => {
+  const standing = await paymentStanding(container, cartId, now)
+  if (standing.kept !== "ordered") return standing
+  const { data } = await graph(container).graph({
+    entity: "order",
+    fields: ["id", "status"],
+    filters: { id: await orderOfCart(container, cartId) },
+  })
+  return data?.[0]?.status === "canceled" ? { ...standing, kept: null } : standing
+}
+
+const acceptedOfBrief = async (container: MedusaContainer, briefId: string, not?: string): Promise<any[]> =>
+  quotes(container).listPartnerQuotes(
+    { brief_id: briefId, accepted_cart_id: { $ne: null }, ...(not ? { id: { $ne: not } } : {}) },
+    { take: null }
+  )
+
+const TO_STAFF: Record<Busy, string> = {
+  ordered: "The buyer already ordered on an earlier quote for this brief. Cancel that order first, or start a new brief.",
+  paying: "The buyer may be paying for the earlier quote of this brief right now. Try again tomorrow if no order came of it.",
+}
+const TO_BUYER: Record<Busy, string> = {
+  ordered: "You already ordered on an earlier quote for these pieces. Write to us if you want this one instead.",
+  paying: "A payment on your earlier quote for these pieces may be under way. Write to us if you want this one instead.",
+}
+
+/** Before a new quote of a brief is sent. */
+export const refuseQuoteWhilePaying = async (container: MedusaContainer, briefId: string, now = new Date()) => {
+  for (const q of await acceptedOfBrief(container, briefId)) {
+    const { kept } = await busy(container, q.accepted_cart_id, now)
+    if (kept) throw refuse(TO_STAFF[kept])
+  }
+}
+
+/**
+ * While a new quote is accepted, after it was linked to its cart: refuse when
+ * an older cart of the brief is paid or being paid, else end its open payments.
+ */
+export const closeOlderQuoteCarts = async (container: MedusaContainer, quote: { id: string; brief_id?: string | null }, now = new Date()) => {
+  if (!quote.brief_id) return
+  for (const old of await acceptedOfBrief(container, quote.brief_id, quote.id)) {
+    const cartId = old.accepted_cart_id
+    // The checkout holds this lock too, so it cannot finish in between.
+    await (container.resolve(Modules.LOCKING) as any).execute(
+      cartId,
+      async () => {
+        const { kept, collection } = await busy(container, cartId, now)
+        if (kept) throw refuse(TO_BUYER[kept])
+        const payments: any = container.resolve(Modules.PAYMENT)
+        for (const s of collection?.payment_sessions ?? []) {
+          // PayU and Bitcoin cannot call a payment back. Their session stays, so a late one still finds its cart.
+          if (/payu|bitcoin|btcpay/.test(String(s.provider_id))) continue
+          // Stripe refuses to cancel what was just paid.
+          await payments.deletePaymentSession(s.id).catch(() => {
+            throw refuse(TO_BUYER.paying)
+          })
+        }
+      },
+      { timeout: 30 }
+    )
+  }
 }
