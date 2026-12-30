@@ -8,6 +8,7 @@ import { Modules } from "@medusajs/framework/utils"
 import { ORDER_INVENTORY_MODULE } from "../../src/modules/inventory_orders"
 import { answer, clubbedWorld } from "../helpers/clubbed-design"
 import { getAuthHeaders } from "../helpers/create-admin-user"
+import { pendingWorkItems } from "../../src/lib/graph/queues/pending-work"
 import { getSharedTestEnv, setupSharedTestSuite } from "./shared-test-setup"
 
 jest.setTimeout(180000)
@@ -129,7 +130,6 @@ setupSharedTestSuite(() => {
 
     it("waits on the Pending work board until it is answered", async () => {
       const id = (await ask({ fabric: "Indigo twill" })).data.ask.id
-      const { pendingWorkItems } = await import("../../src/lib/graph/queues/pending-work")
       const items = () => pendingWorkItems({ scope: getContainer() } as any, "material-asks")
       expect(await items()).toEqual([expect.objectContaining({ id, label: "20 m of Indigo twill", href: "/jyt-materials?tab=asks" })])
       await reply(id, { answer: "No, sorry." })
