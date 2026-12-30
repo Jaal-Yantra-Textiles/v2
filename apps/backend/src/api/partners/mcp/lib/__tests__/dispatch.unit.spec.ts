@@ -53,6 +53,12 @@ describe("partner-mcp registry + dispatch", () => {
       }
     })
 
+    it("asks before a question to JYT goes out: it emails staff", () => {
+      const ask = PARTNER_MCP_TOOLS.find((t) => t.name === "ask_jyt_for_material")!
+      expect(ask).toMatchObject({ write: true, sensitive: true })
+      expect(buildToolInputSchema(ask).properties.confirm).toBeDefined()
+    })
+
     it("adds confirm only to sensitive tools", () => {
       const readTool = PARTNER_MCP_TOOLS.find((t) => t.name === "list_stores")!
       const sensitiveTool = PARTNER_MCP_TOOLS.find(

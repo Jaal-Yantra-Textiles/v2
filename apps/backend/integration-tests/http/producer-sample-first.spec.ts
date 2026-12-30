@@ -433,6 +433,105 @@ setupSharedTestSuite(() => {
     expect(await bills().listPurchaseBillJobs({ design_id: designId })).toHaveLength(0)
   })
 
+  /**
+   * `meanwhile` happens after `press` has checked everything and just before it
+   * gets its turn on this request. When `press` takes no turn, it comes after.
+   */
+  const inBetween = async (requestId: string, press: () => Promise<any>, meanwhile: () => Promise<any>) => {
+    const locking: any = getContainer().resolve(Modules.LOCKING)
+    const real = locking.execute.bind(locking)
+    const key = estimateRequestLockKey(requestId)
+    let arrived = false
+    const spy = jest.spyOn(locking, "execute").mockImplementation(async (keys: any, job: any, args: any) => {
+      if (![keys].flat().includes(key) || arrived) return real(keys, job, args)
+      arrived = true
+      await meanwhile()
+      return real(keys, job, args)
+    })
+    const res = await press()
+    spy.mockRestore()
+    if (!arrived) await meanwhile()
+    return res
+  }
+
+  it("🔴 a stage never lands behind a request that was just cancelled, alone or in a batch", async () => {
+    const { producer, maker } = await people()
+    const designId = await design(producer)
+    const batch = (stages: any[]) => caught(api.post(`/partners/designs/${designId}/estimate-request-batch`, { stages }, producer.headers))
+    const stage = (over: any) => ({ maker_ids: [maker.id], facets: { technique: "stitching", quantity: 1 }, purpose: "sample", full_quantity: 80, ...over })
+    const after = async (id: string) => inquiries().listDesignInquiries({ after_inquiry_id: id })
+
+    for (const add of [
+      (id: string) => send(producer, designId, [maker], { after_request_id: id }),
+      (id: string) => batch([stage({ after_request_id: id })]),
+    ]) {
+      const r = (await send(producer, designId, [maker])).data.estimate_request
+      let took: any
+      const late = await inBetween(r.id, () => add(r.id), async () => (took = await cancel(producer, designId, r.id)))
+      expect([took.status, late.status, late.data.message]).toEqual([200, 400, "The earlier stage was cancelled"])
+      expect(await after(r.id)).toEqual([])
+    }
+
+    // A batch whose first stage is cancelled as soon as it is sent: the second one is named as not sent.
+    const locking: any = getContainer().resolve(Modules.LOCKING)
+    const real = locking.execute.bind(locking)
+    let first = ""
+    const spy = jest.spyOn(locking, "execute").mockImplementation(async (keys: any, job: any, args: any) => {
+      const id = String([keys].flat()[0]).replace("estimate-request:", "")
+      if (!first && id !== String([keys].flat()[0])) {
+        first = id
+        await cancel(producer, designId, id)
+      }
+      return real(keys, job, args)
+    })
+    const res = await batch([stage({}), stage({ after_stage: 0 })])
+    spy.mockRestore()
+    expect([res.status, res.data.not_sent]).toEqual([201, [{ stage: 1, message: "The earlier stage was cancelled" }]])
+    expect(first).toBeTruthy()
+    expect(await after(first)).toEqual([])
+
+    // The other order: the stage is there first, so the cancel is refused.
+    const r = (await send(producer, designId, [maker])).data.estimate_request
+    let added: any
+    const refused = await inBetween(r.id, () => cancel(producer, designId, r.id), async () => (added = await send(producer, designId, [maker], { after_request_id: r.id })))
+    expect([added.status, refused.status]).toEqual([201, 400])
+    expect(refused.data.message).toMatch(/Another stage comes after/)
+  })
+
+  it("🔴 a stage and the decision on a sample: one of them wins, never both", async () => {
+    const { producer, maker } = await people()
+    const ready = async () => {
+      const designId = await design(producer)
+      const request = (await send(producer, designId, [maker])).data.estimate_request
+      await price(maker, request.id)
+      const job = await made(producer, maker, designId, request.id)
+      await check(producer, job.jobId)
+      return { designId, id: request.id as string }
+    }
+    const a = await ready()
+    let decided: any
+    const late = await inBetween(
+      a.id,
+      () => send(producer, a.designId, [maker], { after_request_id: a.id }),
+      async () => (decided = await decide(producer, a.designId, a.id, "stop"))
+    )
+    expect([decided.status, late.status]).toEqual([201, 400])
+    expect(late.data.message).toMatch(/already decided/)
+    expect(await inquiries().listDesignInquiries({ after_inquiry_id: a.id })).toEqual([])
+
+    const b = await ready()
+    let added: any
+    const refused = await inBetween(
+      b.id,
+      () => decide(producer, b.designId, b.id, "approve"),
+      async () => (added = await send(producer, b.designId, [maker], { after_request_id: b.id }))
+    )
+    expect([added.status, refused.status]).toEqual([201, 400])
+    expect(refused.data.message).toMatch(/last stage/)
+    expect(await inquiries().listDesignSampleDecisions({ inquiry_id: b.id })).toEqual([])
+    expect((await list(producer, b.designId)).some((r) => r.purpose === "production")).toBe(false)
+  })
+
   it("🔴 a sample is never banked as stock", async () => {
     const { producer } = await people()
     const designId = await design(producer)

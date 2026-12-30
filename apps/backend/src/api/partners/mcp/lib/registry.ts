@@ -6277,11 +6277,12 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
   {
     name: "ask_jyt_for_material",
     description:
-      "Ask JYT for fabric it cannot give you right now: one from the `ask` list of list_jyt_materials (none free, or no price yet), or one you describe in `fabric`. Say how many metres and by when. It holds nothing and costs nothing; JYT answers in the portal and by email. Producer plan, INR only.",
+      "Ask JYT for fabric it cannot give you right now: one from the `ask` list of list_jyt_materials (none free, or no price yet), or one you describe in `fabric`. Say how many metres and by when. It holds nothing and costs nothing; JYT answers in the portal and by email. Producer plan, INR only. Sensitive: it emails JYT.",
     method: "POST",
     path: "/partners/purchases/jyt-asks",
     bodyParams: ["inventory_item_id", "fabric", "design_id", "quantity", "needed_by", "note"],
     write: true,
+    sensitive: true,
     inputSchema: obj(
       {
         inventory_item_id: STR("A material from the `ask` list. Leave out when you describe one."),

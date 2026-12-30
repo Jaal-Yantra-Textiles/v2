@@ -1,9 +1,16 @@
-import { MedusaError } from "@medusajs/framework/utils"
+import { MedusaError, Modules } from "@medusajs/framework/utils"
 import { StepResponse, WorkflowResponse, createStep, createWorkflow, transform } from "@medusajs/framework/workflows-sdk"
 
 import { emailMakerSampleDecided } from "../../lib/estimate-emails"
 import { createPartnerNotification } from "../../lib/notifications/create-partner-notification"
-import { type FullOrderPrice, ownEstimateRequest, readFullOrderPrices, readSampleChain } from "../../lib/sample-stage"
+import {
+  type FullOrderPrice,
+  createStageAfter,
+  estimateRequestLockKey,
+  ownEstimateRequest,
+  readFullOrderPrices,
+  readSampleChain,
+} from "../../lib/sample-stage"
 import { DESIGN_INQUIRY_MODULE } from "../../modules/design_inquiry"
 import { type SamplePurpose, fullOrderFacets } from "../../modules/design_inquiry/lib/sample"
 import { grantProspectAccessStep } from "./create-design-inquiry"
@@ -64,13 +71,22 @@ const recordDecisionStep = createStep(
   async (input: DecideSampleInput, { container }) => {
     const service: any = container.resolve(DESIGN_INQUIRY_MODULE)
     try {
-      const row = await service.createDesignSampleDecisions({
-        inquiry_id: input.inquiry_id,
-        round: 1,
-        decision: input.decision,
-        notes: input.notes?.trim() || null,
-        decided_by_partner_id: input.producer_partner_id,
-      })
+      const row = await (container.resolve(Modules.LOCKING) as any).execute(
+        [estimateRequestLockKey(input.inquiry_id)],
+        async () => {
+          // Looked at again: a stage may have been added since the plan was made.
+          const { blocked } = await readSampleChain(container, await ownEstimateRequest(container, input))
+          if (blocked) throw new MedusaError(MedusaError.Types.NOT_ALLOWED, blocked)
+          return service.createDesignSampleDecisions({
+            inquiry_id: input.inquiry_id,
+            round: 1,
+            decision: input.decision,
+            notes: input.notes?.trim() || null,
+            decided_by_partner_id: input.producer_partner_id,
+          })
+        },
+        { timeout: 10 }
+      )
       return new StepResponse({ id: row.id as string }, row.id as string)
     } catch (e: any) {
       if (uniqueHit(e)) throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "You already decided on this sample")
@@ -94,19 +110,22 @@ const createFullOrderRequestsStep = createStep(
     try {
       for (const s of input.stages) {
         const quantity = Number(s.sample.full_quantity)
-        const inquiry = await service.createDesignInquiries({
-          design_id: s.sample.design_id,
-          title: `Estimate: ${input.request.design_name}`,
-          brief_note: s.sample.brief_note ?? null,
-          reference_media_ids: s.sample.reference_media_ids ?? null,
-          status: "open",
-          kind: "estimate",
-          purpose: "production" as SamplePurpose,
-          requested_by_partner_id: input.request.producer_partner_id,
-          facets: fullOrderFacets(s.sample.facets, quantity),
-          after_inquiry_id: s.sample.after_inquiry_id ? fullOf.get(s.sample.after_inquiry_id) ?? null : null,
-          sample_of_inquiry_id: s.sample.id,
-        })
+        const after = s.sample.after_inquiry_id ? fullOf.get(s.sample.after_inquiry_id) ?? null : null
+        const inquiry = await createStageAfter<any>(container, after, () =>
+          service.createDesignInquiries({
+            design_id: s.sample.design_id,
+            title: `Estimate: ${input.request.design_name}`,
+            brief_note: s.sample.brief_note ?? null,
+            reference_media_ids: s.sample.reference_media_ids ?? null,
+            status: "open",
+            kind: "estimate",
+            purpose: "production" as SamplePurpose,
+            requested_by_partner_id: input.request.producer_partner_id,
+            facets: fullOrderFacets(s.sample.facets, quantity),
+            after_inquiry_id: after,
+            sample_of_inquiry_id: s.sample.id,
+          })
+        )
         fullOf.set(s.sample.id, inquiry.id)
         made.push({ inquiry_id: inquiry.id, response_id: "", maker_id: s.maker_id, confirm: true })
         const p = s.price

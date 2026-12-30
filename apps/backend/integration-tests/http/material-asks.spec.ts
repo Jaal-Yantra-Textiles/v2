@@ -6,6 +6,7 @@
 import { Modules } from "@medusajs/framework/utils"
 
 import { ORDER_INVENTORY_MODULE } from "../../src/modules/inventory_orders"
+import { MAX_OPEN_ASKS } from "../../src/lib/material-asks"
 import { answer, clubbedWorld } from "../helpers/clubbed-design"
 import { getAuthHeaders } from "../helpers/create-admin-user"
 import { pendingWorkItems } from "../../src/lib/graph/queues/pending-work"
@@ -95,6 +96,23 @@ setupSharedTestSuite(() => {
       expect((await ask({ fabric: "Indigo twill" }, other)).status).toBeGreaterThanOrEqual(400)
       expect((await answer(api.get(STAFF, other.headers))).status).toBe(401)
       expect((await api.get(`${STAFF}?status=open`, admin)).data.asks.map((a: any) => a.id)).toEqual([id])
+    })
+
+    it("🔴 a double press asks once and emails JYT once, and the limit holds for presses at once", async () => {
+      const presses = await Promise.all([1, 2, 3].map(() => ask({ fabric: "Indigo twill" })))
+      expect(presses.map((r) => r.status).sort()).toEqual([201, 400, 400])
+      const bills: any = getContainer().resolve(ORDER_INVENTORY_MODULE)
+      const mine = () => bills.listMaterialAsks({ partner_id: w.rina.id }, { take: null })
+      const [only, ...more] = await mine()
+      expect(more).toEqual([])
+      expect((await notices({ channel: "email" })).filter((n) => n.data?._template_subject?.includes("Indigo twill"))).toHaveLength(1)
+
+      await bills.createMaterialAsks(
+        Array.from({ length: MAX_OPEN_ASKS - 2 }, (_, i) => ({ partner_id: w.rina.id, design_id: only.design_id, fabric: `Cloth ${i}`, quantity: 1, unit: "Meter" }))
+      )
+      const last = await Promise.all(["Twill a", "Twill b", "Twill c"].map((fabric) => ask({ fabric })))
+      expect(last.map((r) => r.status).sort()).toEqual([201, 400, 400])
+      expect(await mine()).toHaveLength(MAX_OPEN_ASKS)
     })
 
     it("refuses what makes no sense", async () => {

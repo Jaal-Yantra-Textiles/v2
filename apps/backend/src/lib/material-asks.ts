@@ -43,23 +43,29 @@ export const toMaterialAskView = (a: any) => ({
 const amountOf = (a: { quantity: unknown; unit: string }) =>
   `${Number(a.quantity)} ${a.unit === "Meter" ? "m" : a.unit.toLowerCase()}`
 
-export async function createMaterialAsk(
-  container: any,
-  input: {
-    partner: { id: string; name?: string | null }
-    design: { id: string; name?: string | null } | null
-    /** Must be one of the materials JYT lists for "Ask JYT", with its name and unit. */
-    material: { id: string; title: string; unit: string | null } | null
-    fabric?: string | null
-    quantity: number
-    needed_by?: string | null
-    note?: string | null
-  }
-) {
+type AskInput = {
+  partner: { id: string; name?: string | null }
+  design: { id: string; name?: string | null } | null
+  /** Must be one of the materials JYT lists for "Ask JYT", with its name and unit. */
+  material: { id: string; title: string; unit: string | null } | null
+  fabric?: string | null
+  quantity: number
+  needed_by?: string | null
+  note?: string | null
+}
+
+export async function createMaterialAsk(container: any, input: AskInput) {
   const svc = svcOf(container)
   const fabric = oneLine(input.material?.title ?? input.fabric)
   if (!fabric) throw new MedusaError(MedusaError.Types.INVALID_DATA, "Say which fabric you need.")
 
+  // One at a time per producer: a double press must not ask, and email us, twice.
+  const ask = await (container.resolve(Modules.LOCKING) as any).execute([`material-ask:${input.partner.id}`], () => save(svc, fabric, input), { timeout: 10 })
+  await tellStaff(container, ask, input.partner.name ?? null, input.design?.name ?? null)
+  return toMaterialAskView(ask)
+}
+
+async function save(svc: any, fabric: string, input: AskInput) {
   const open: any[] = await svc.listMaterialAsks({ partner_id: input.partner.id, status: "open" }, { take: null })
   if (open.some((a) => a.design_id === (input.design?.id ?? null) && oneLine(a.fabric).toLowerCase() === fabric.toLowerCase())) {
     throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "You have already asked JYT for this fabric. We will answer you soon.")
@@ -68,7 +74,7 @@ export async function createMaterialAsk(
     throw new MedusaError(MedusaError.Types.NOT_ALLOWED, `You have ${open.length} questions waiting for JYT. Close one before you ask again.`)
   }
 
-  const ask = await svc.createMaterialAsks({
+  return svc.createMaterialAsks({
     partner_id: input.partner.id,
     design_id: input.design?.id ?? null,
     inventory_item_id: input.material?.id ?? null,
@@ -78,8 +84,6 @@ export async function createMaterialAsk(
     needed_by: input.needed_by ? new Date(`${input.needed_by}T00:00:00.000Z`) : null,
     note: input.note?.trim() || null,
   })
-  await tellStaff(container, ask, input.partner.name ?? null, input.design?.name ?? null)
-  return toMaterialAskView(ask)
 }
 
 /** Bell in the admin and an email to the order desk. */

@@ -16,8 +16,37 @@ import { PARTNER_MODULE } from "../modules/partner"
 import { emailMakerEstimateCancelled } from "./estimate-emails"
 import { createPartnerNotification } from "./notifications/create-partner-notification"
 
-/** A maker's price and the producer's cancel take turns on this. */
+/**
+ * What happens to one request takes turns on this: a maker's price, the
+ * producer's cancel, the decision on a sample, and a stage added after it.
+ * 🔴 Hold ONE of these at a time, and take it before any database row lock.
+ */
 export const estimateRequestLockKey = (inquiryId: string) => `estimate-request:${inquiryId}`
+
+/** Nothing comes after a request that was taken back, or a sample that was decided on. */
+export async function assertStageCanFollow(service: any, earlierId: string) {
+  const [earlier] = await service.listDesignInquiries({ id: earlierId }, { take: 1 })
+  if (!earlier || earlier.cancelled_at) {
+    throw new MedusaError(MedusaError.Types.INVALID_DATA, "The earlier stage was cancelled")
+  }
+  const [decided] = await service.listDesignSampleDecisions({ inquiry_id: earlierId }, { take: 1 })
+  if (decided) {
+    throw new MedusaError(MedusaError.Types.INVALID_DATA, "You already decided on that sample. Send a new request instead")
+  }
+}
+
+/** Create a stage while the one before it can be neither cancelled nor decided on. */
+export async function createStageAfter<T>(container: any, earlierId: string | null | undefined, create: () => Promise<T>): Promise<T> {
+  if (!earlierId) return create()
+  return container.resolve(Modules.LOCKING).execute(
+    [estimateRequestLockKey(earlierId)],
+    async () => {
+      await assertStageCanFollow(container.resolve(DESIGN_INQUIRY_MODULE), earlierId)
+      return create()
+    },
+    { timeout: 10 }
+  )
+}
 
 export type FullOrderPrice = {
   quantity: number

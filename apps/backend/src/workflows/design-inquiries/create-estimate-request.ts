@@ -12,6 +12,7 @@ import { emailMakerEstimateAsked } from "../../lib/estimate-emails"
 import { assertMakerOpen } from "../../lib/maker-search"
 import { createPartnerNotification } from "../../lib/notifications/create-partner-notification"
 import { PLAN_FEATURE_PRODUCER, partnerHasPlanFeature } from "../../lib/partner-plan-features"
+import { assertStageCanFollow, createStageAfter } from "../../lib/sample-stage"
 import { DESIGN_INQUIRY_MODULE } from "../../modules/design_inquiry"
 import {
   EstimateFacets,
@@ -172,9 +173,8 @@ export async function assertEstimateRequestAllowed(
           "The earlier stage must be one of your own estimate requests on this design"
         )
       }
-      if (earlier.cancelled_at) {
-        throw new MedusaError(MedusaError.Types.INVALID_DATA, "The earlier stage was cancelled")
-      }
+      // Asked again when the stage is created, under the earlier stage's lock.
+      await assertStageCanFollow(service, earlier.id)
       if (
         (earlier.purpose ?? "production") !== purpose ||
         (purpose === "sample" && Number(earlier.full_quantity) !== Number(input.full_quantity))
@@ -183,12 +183,6 @@ export async function assertEstimateRequestAllowed(
           MedusaError.Types.INVALID_DATA,
           "Every stage must be for the same thing: all for the sample of one order, or all for the full order"
         )
-      }
-      if (purpose === "sample") {
-        const [decided] = await (service as any).listDesignSampleDecisions({ inquiry_id: earlier.id }, { take: 1 })
-        if (decided) {
-          throw new MedusaError(MedusaError.Types.INVALID_DATA, "You already decided on that sample. Send a new request instead")
-        }
       }
     }
 
@@ -252,21 +246,23 @@ const createEstimateInquiryStep = createStep(
     { container }
   ) => {
     const service: DesignInquiryService = container.resolve(DESIGN_INQUIRY_MODULE)
-    const inquiry: any = await service.createDesignInquiries({
-      design_id: input.design_id,
-      title: input.title,
-      brief_note: input.note ?? null,
-      reference_media_ids: input.reference_media_ids?.length ? input.reference_media_ids : null,
-      status: "open",
-      kind: "estimate",
-      requested_by_partner_id: input.producer_partner_id,
-      facets: input.facets,
-      after_inquiry_id: input.after_inquiry_id ?? null,
-      purpose: input.purpose,
-      full_quantity: input.full_quantity,
-      sent_by: input.sent_by_user_id ? "staff" : "partner",
-      sent_by_user_id: input.sent_by_user_id,
-    } as any)
+    const inquiry: any = await createStageAfter(container, input.after_inquiry_id, () =>
+      service.createDesignInquiries({
+        design_id: input.design_id,
+        title: input.title,
+        brief_note: input.note ?? null,
+        reference_media_ids: input.reference_media_ids?.length ? input.reference_media_ids : null,
+        status: "open",
+        kind: "estimate",
+        requested_by_partner_id: input.producer_partner_id,
+        facets: input.facets,
+        after_inquiry_id: input.after_inquiry_id ?? null,
+        purpose: input.purpose,
+        full_quantity: input.full_quantity,
+        sent_by: input.sent_by_user_id ? "staff" : "partner",
+        sent_by_user_id: input.sent_by_user_id,
+      } as any)
+    )
 
     const created = await service.createDesignInquiryResponses(
       input.maker_ids.map((partner_id) => ({
