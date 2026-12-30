@@ -21,6 +21,7 @@
 import { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 
+import { isReplacedCart } from "../../../../../lib/quotes/quote-cart"
 import { PAYMENT_SCHEDULE_MODULE } from "../../../../../modules/payment_schedule"
 import { deriveQuoteCartTerms } from "./lib"
 
@@ -52,5 +53,6 @@ export const GET = async (req: MedusaRequest, res: MedusaResponse) => {
     schedule = null
   }
 
-  return res.json({ quote_terms: deriveQuoteCartTerms(cart, schedule) })
+  const replaced = await isReplacedCart(req.scope, cartId)
+  return res.json({ quote_terms: { ...deriveQuoteCartTerms(cart, schedule), replaced } })
 }

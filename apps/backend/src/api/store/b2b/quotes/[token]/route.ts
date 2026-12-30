@@ -60,7 +60,7 @@ export const GET = async (req: MedusaRequest, res: MedusaResponse) => {
    */
   const effectiveLines = effectiveQuoteLines(
     lines as any,
-    (req.query.lines as string | undefined) ?? null
+    quote.brief_id ? null : (req.query.lines as string | undefined) ?? null
   )
 
   // 🔴 The store's PICKUP LOCATION, not just its id.
@@ -137,6 +137,7 @@ export const GET = async (req: MedusaRequest, res: MedusaResponse) => {
       quote.quoted_freight_source === "manual"
         ? Number(quote.quoted_freight ?? 0) || null
         : null,
+    delivery_included: quote.delivery_included ?? false,
     freight_basis: quote.quoted_freight_basis ?? null,
     now: new Date(),
   })
@@ -184,5 +185,6 @@ export const GET = async (req: MedusaRequest, res: MedusaResponse) => {
     pricing_error: (view as any)?.live_error ?? null,
   })
 
-  res.json({ quote: { ...view, parties, acceptance } })
+  // A brief's price is for its own pieces: the page shows no quantity control.
+  res.json({ quote: { ...view, parties, acceptance, quantities_fixed: Boolean(quote.brief_id) } })
 }

@@ -556,15 +556,19 @@ import { PartnerSearchMakersQuery } from "./partners/makers/validators";
 import { PartnerAcceptEstimateReq, PartnerAmendEstimateRequestReq, PartnerCreateEstimateRequestBatchReq, PartnerCreateEstimateRequestReq } from "./partners/designs/[designId]/estimate-requests/validators";
 import {
   AdminCreateQuoteDraftReq,
+  AdminMintQuoteDraftReq,
   AdminMintQuoteReq,
   AdminQuoteReadinessReq,
   AdminUpdateQuoteDraftReq,
 } from "./admin/quotes/validators";
 import {
   AdminCreateQuoteBriefReq,
+  AdminMakeBriefQuoteReq,
   AdminOpenQuoteBriefReq,
   AdminPostQuoteBriefUpdateReq,
   AdminAddQuoteBriefChoiceReq,
+  AdminAddQuoteBriefPartReq,
+  AdminUpdateQuoteBriefPartReq,
   AdminAddQuoteBriefStepReq,
   AdminUpdateQuoteBriefOptionReq,
   AdminUpdateQuoteBriefStepReq,
@@ -691,6 +695,7 @@ import {
   UpdateCrmActivitySchema,
 } from "./admin/crm/activities/validators";
 import { VerifyWeaverSchema } from "./web/census/verify/validators";
+import { listOnlyQuotedDelivery, refuseQuoteCartEditOnRoute } from "../lib/quotes/quote-cart"
 import { dropshipShippingOptionsFilter } from "../lib/dropship-checkout-options";
 import { adminFulfilCarrierGuard } from "../lib/admin-fulfil-carrier-guard";
 import { ADMIN_CORE_ORDER_WRITE_ROUTES, refuseWorkOrder } from "../lib/work-orders/admin-work-order-guard";
@@ -1523,7 +1528,14 @@ export default defineMiddlewares({
       // can actually ship the cart's items (core lists all, fails at payment).
       matcher: "/store/shipping-options",
       method: "GET",
-      middlewares: [dropshipShippingOptionsFilter()],
+      middlewares: [dropshipShippingOptionsFilter(), listOnlyQuotedDelivery],
+    },
+    {
+      // #2608: the pieces of an accepted quote stay. Adding and changing are
+      // refused in the core workflows; removing one has no hook there.
+      matcher: "/store/carts/:id/line-items/:line_id",
+      method: "DELETE",
+      middlewares: [refuseQuoteCartEditOnRoute],
     },
     /**
      * Medusa 2.21 — every Store API route now returns ONLY fields on its
@@ -9765,6 +9777,21 @@ export default defineMiddlewares({
       middlewares: [validateAndTransformBody(wrapSchema(AdminOpenQuoteBriefReq))],
     },
     {
+      matcher: "/admin/quote-briefs/:id/quote",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(AdminMakeBriefQuoteReq))],
+    },
+    {
+      matcher: "/admin/quote-briefs/:id/options/:optionId/parts",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(AdminAddQuoteBriefPartReq))],
+    },
+    {
+      matcher: "/admin/quote-briefs/:id/parts/:partId",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(AdminUpdateQuoteBriefPartReq))],
+    },
+    {
       matcher: "/admin/quote-briefs/:id/options/:optionId/steps",
       method: "POST",
       middlewares: [validateAndTransformBody(wrapSchema(AdminAddQuoteBriefStepReq))],
@@ -9934,6 +9961,11 @@ export default defineMiddlewares({
       matcher: "/admin/quotes/drafts/:id",
       method: "PATCH",
       middlewares: [validateAndTransformBody(wrapSchema(AdminUpdateQuoteDraftReq))],
+    },
+    {
+      matcher: "/admin/quotes/drafts/:id/mint",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(AdminMintQuoteDraftReq as any))],
     },
     {
       matcher: "/admin/quotes/readiness",

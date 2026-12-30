@@ -138,7 +138,7 @@ const isOpen = (c: Collection) => OPEN_COLLECTION.has(c.status) && !(c.payments 
  * Stop one session taking money. Never throws: "cannot" means a payment may
  * still arrive on it, and `reviewLatePayment` is what catches that.
  */
-async function stopSession(container: MedusaContainer, s: Session): Promise<"stopped" | "cannot" | "paid"> {
+export async function stopSession(container: MedusaContainer, s: Pick<Session, "id" | "provider_id" | "data">): Promise<"stopped" | "cannot" | "paid"> {
   if (String(s.provider_id).includes("payu")) return "cannot"
   const logger: any = container.resolve(ContainerRegistrationKeys.LOGGER)
   // The payment module can only cancel a session by DELETING it, which would

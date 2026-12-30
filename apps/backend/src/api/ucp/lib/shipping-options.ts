@@ -1,5 +1,7 @@
 import { listShippingOptionsForCartWorkflow } from "@medusajs/medusa/core-flows"
 
+import { deliveryForCart } from "../../../lib/quotes/quote-cart"
+
 /**
  * List shipping options available for a cart.
  * Returns an empty array if the cart has no shippable address yet,
@@ -13,7 +15,7 @@ export async function listShippingOptionsSafe(
     const { result } = await listShippingOptionsForCartWorkflow(container).run({
       input: { cart_id, is_return: false },
     })
-    return Array.isArray(result) ? result : []
+    return Array.isArray(result) ? await deliveryForCart(container, cart_id, result as any[]) : []
   } catch {
     return []
   }

@@ -23,9 +23,11 @@ import {
 import {
   QUOTE_FREIGHT_OPTION_RULE_ATTRIBUTE,
   QUOTE_FREIGHT_OPTION_TYPE_CODE,
-  quoteFreightOptionName,
+  quoteDeliveryName,
 } from "../../modules/partner-quote/lib/quote-freight-option"
 import { creditDepositToCart, uncreditDeposit } from "../../lib/buying-requests/deposit"
+import { closeOlderQuoteCarts } from "../../lib/quotes/quote-cart"
+import { whileAcceptingAQuote } from "../../lib/quotes/quote-only-products"
 import { PARTNER_QUOTE_MODULE } from "../../modules/partner-quote"
 import { resolveQuoteRegion } from "../../modules/partner-quote/lib/resolve-region"
 import { PARTNER_QUOTE_EVENTS } from "../../modules/partner-quote/events"
@@ -226,6 +228,14 @@ const loadQuoteForAcceptStep = createStep(
         .map((l) => [l.variant_id, Number(l.quantity)])
     )
 
+    // The price was agreed for these pieces, so the buyer takes them all or asks again.
+    if (quote.brief_id && quotedLines.some((l: any) => dial.has(l.variant_id) && dial.get(l.variant_id) !== Number(l.quantity))) {
+      throw new MedusaError(
+        MedusaError.Types.NOT_ALLOWED,
+        "This price is for the pieces in your brief. Reply to us if you need another number and we will send a new quote."
+      )
+    }
+
     if (dial.size) {
       const quoted = new Set(quotedLines.map((l: any) => l.variant_id))
       for (const [variantId, quantity] of dial) {
@@ -361,17 +371,17 @@ const createQuoteFreightOptionStep = createStep(
     const { result } = await createShippingOptionsWorkflow(container).run({
       input: [
         {
-          // 🔑 Constructed in ONE place: `revokeQuote`'s teardown finds this
-          // option by this exact string, so the two must not be able to drift
-          // (#1527). A teardown that matches nothing fails silently.
-          name: quoteFreightOptionName(quote.id),
+          // What the buyer reads at checkout and on the order. The teardown
+          // finds the option by its type and `quote_id` rule, not by this.
+          name: quoteDeliveryName(quote),
           service_zone_id: source.service_zone_id,
           shipping_profile_id: source.shipping_profile_id,
           provider_id: source.provider_id,
           price_type: "flat",
           type: {
-            label: "Quoted freight",
-            description: "The freight this buyer was quoted, frozen at mint",
+            // The buyer reads these at checkout.
+            label: "Delivery",
+            description: "As agreed in your quote",
             // NOT "return" — the return option outbid the real one on every
             // domestic lane in #1485, and the picker now refuses anything whose
             // type code says return. Naming this one carefully keeps it out of
@@ -462,7 +472,7 @@ const createQuoteCartStep = createStep(
         })
       ).region_id
 
-    const { result: cart } = await createCartWorkflow(container).run({
+    const { result: cart } = await whileAcceptingAQuote(() => createCartWorkflow(container).run({
       input: {
         // #1787 — the store default is right for a domestic INR quote and
         // actively wrong for every foreign-currency one: payment providers
@@ -488,7 +498,7 @@ const createQuoteCartStep = createStep(
           partner_id: quote.partner_id,
         },
       } as any,
-    })
+    }))
 
     return new StepResponse({ cart_id: (cart as any).id }, { cart_id: (cart as any).id })
   },
@@ -654,6 +664,7 @@ const assertCartMatchesQuoteStep = createStep(
         // The frozen freight stands in, so the view cannot re-rate the lane and
         // disagree with the option the cart is actually charged.
         freight_override_amount: Number(quote.quoted_freight ?? 0) || null,
+        delivery_included: quote.delivery_included ?? false,
         now: input.now ? new Date(input.now) : new Date(),
       })
       expectedSubtotal = Number(view?.live?.subtotal ?? view?.quoted?.subtotal ?? 0)
@@ -794,9 +805,11 @@ const addQuoteExtrasStep = createStep(
     })
 
     if (toAdd.length) {
-      await addToCartWorkflow(container).run({
-        input: { cart_id: input.cart_id, items: toAdd as any },
-      })
+      await whileAcceptingAQuote(() =>
+        addToCartWorkflow(container).run({
+          input: { cart_id: input.cart_id, items: toAdd as any },
+        })
+      )
     }
 
     const after = await readItems()
@@ -959,6 +972,15 @@ const linkQuoteCartStep = createStep(
   }
 )
 
+/** #2608: the cart of an earlier quote for the same brief takes no payment from here on. */
+const closeOlderQuoteCartsStep = createStep(
+  "close-older-quote-carts-step",
+  async (input: { quote: any }, { container }) => {
+    await closeOlderQuoteCarts(container, input.quote)
+    return new StepResponse({ ok: true })
+  }
+)
+
 const markQuoteAcceptedStep = createStep(
   "mark-quote-accepted-step",
   async (
@@ -1080,6 +1102,8 @@ export const acceptQuoteWorkflow = createWorkflow(
         quote_id: input.quote_id,
         cart_id: cart.cart_id,
       })
+
+      closeOlderQuoteCartsStep({ quote: loaded.quote })
 
       addQuoteFreightStep({
         cart_id: cart.cart_id,

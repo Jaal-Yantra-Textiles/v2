@@ -5,7 +5,7 @@ import { PARTNER_QUOTE_MODULE } from "../../../../../../../modules/partner-quote
 import { enquiryAcceptProblem } from "../../../../../../../modules/partner-quote/lib/enquiry"
 import { retrieveEnquiryRow } from "../../../../../../../modules/partner-quote/lib/enquiry-view"
 import { resolveCartCheckoutLink } from "../../../../../../../lib/carts/resolve-cart-link"
-import { acceptQuoteWorkflow } from "../../../../../../../workflows/partner-quote/accept-quote"
+import { acceptQuote } from "../../../../../../../lib/quotes/accept-quote"
 import { getPartnerFromAuthContext } from "../../../../../helpers"
 import type { PartnerAcceptEnquiryQuoteReqType } from "../../../../validators"
 
@@ -48,17 +48,15 @@ export const POST = async (
   }
   if (problem) throw new MedusaError(MedusaError.Types.NOT_ALLOWED, problem)
 
-  const { result } = await acceptQuoteWorkflow(req.scope).run({
-    input: {
-      // From the checked row, never from the body.
-      quote_id: quote.id,
-      shipping_address: req.validatedBody?.shipping_address ?? null,
-      dialled_lines: null,
-      // The extras the producer ticked; validated against the quote's offered
-      // list inside the workflow (unknown id → 400).
-      extras: req.validatedBody?.extras ?? null,
-      allow_tax_divergence: false,
-    },
+  const result = await acceptQuote(req.scope, {
+    // From the checked row, never from the body.
+    quote_id: quote.id,
+    shipping_address: req.validatedBody?.shipping_address ?? null,
+    dialled_lines: null,
+    // The extras the producer ticked; validated against the quote's offered
+    // list inside the workflow (unknown id → 400).
+    extras: req.validatedBody?.extras ?? null,
+    allow_tax_divergence: false,
   })
 
   let checkout_url: string | null = null

@@ -76,6 +76,9 @@ export const designProductPlanSchema = z
     /** Produced after it is bought: published + `manage_inventory: false`. */
     made_to_order: z.boolean().optional(),
 
+    /** Made to order for one buyer: in no sales channel, so no shop lists it or its price. */
+    unlisted: z.boolean().optional(),
+
     /**
      * Whose catalogue. `null` means "let the minter route it" (partner-owned
      * designs to their partner, everything else to the house store) — which is

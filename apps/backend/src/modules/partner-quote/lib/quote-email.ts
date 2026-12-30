@@ -13,6 +13,8 @@
  * notification provider.
  */
 
+import { quoteAmountDue, type QuoteAmountDue } from "./quote-amount-due"
+
 /** What the template's `variables` block declares. Nothing more, nothing less. */
 export type QuoteEmailData = {
   recipient_name: string
@@ -35,6 +37,11 @@ export type QuoteEmailData = {
    */
   total_quantity: number
   expires_on: string
+  /** The quote's price covers delivery. False = freight is a line of its own on the quote. */
+  delivery_included: boolean
+  /** The deposit as money, and as a share. Null when the quote names none or its tax is not known. */
+  amount_to_pay_now: string | null
+  deposit_pct: number | null
   current_year: number
 }
 
@@ -109,6 +116,43 @@ export function formatQuoteDestination(input: {
   return city || country || "your destination"
 }
 
+type FrozenMoney = {
+  quoted_landed_total?: unknown
+  quoted_tax_total?: unknown
+  quoted_tax_inclusive?: boolean | null
+  quoted_duty_total?: unknown
+  quoted_import_tax_total?: unknown
+  quoted_ddp_fee_total?: unknown
+}
+
+/**
+ * PURE: the whole price as frozen, with tax and prepaid duty: the total on the
+ * quote page. Null when the tax could not be worked out.
+ */
+export function quoteTotalWithTax(q: FrozenMoney): number | null {
+  if (q.quoted_landed_total == null || q.quoted_tax_total == null || q.quoted_tax_inclusive == null) return null
+  const parts = [
+    q.quoted_landed_total,
+    q.quoted_tax_inclusive ? 0 : q.quoted_tax_total,
+    q.quoted_duty_total ?? 0,
+    q.quoted_import_tax_total ?? 0,
+    q.quoted_ddp_fee_total ?? 0,
+  ]
+  const total = Math.round(parts.reduce<number>((n, x) => n + Number(x), 0) * 100) / 100
+  return total > 0 ? total : null
+}
+
+/**
+ * PURE: what the buyer pays when they accept, or null when we cannot say. The
+ * same function as the quote page and acceptance, so 30% when no deposit is named.
+ */
+export function quoteAmountToPayNow(q: FrozenMoney & { deposit_pct?: number | null }, already_paid = 0): QuoteAmountDue | null {
+  const total = quoteTotalWithTax(q)
+  if (total === null) return null
+  const due = quoteAmountDue({ total, already_paid, deposit_pct: q.deposit_pct })
+  return due.deposit_amount > 0 ? due : null
+}
+
 /** The expiry the quote was minted with, never one recomputed here. */
 export function formatQuoteExpiry(expiresAt: Date | string | null | undefined): string | null {
   if (!expiresAt) return null
@@ -135,12 +179,15 @@ export function buildQuoteEmailData(input: {
   quote: {
     recipient_name?: string | null
     recipient_company?: string | null
-    quoted_landed_total?: number | null
     currency_code?: string | null
     destination_city?: string | null
     destination_country_code?: string | null
     expires_at?: Date | string | null
-  }
+    delivery_included?: boolean | null
+    deposit_pct?: number | null
+  } & FrozenMoney
+  /** A deposit the buyer paid with the request (#2984). It comes off first. */
+  alreadyPaid?: number
   partnerName?: string | null
   quoteUrl: string
   lineCount: number
@@ -149,6 +196,7 @@ export function buildQuoteEmailData(input: {
   now: Date
 }): QuoteEmailData {
   const q = input.quote
+  const payNow = quoteAmountToPayNow(q, input.alreadyPaid)
 
   return {
     // A company is a worse greeting than a person and a better one than
@@ -160,7 +208,7 @@ export function buildQuoteEmailData(input: {
     partner_name: String(input.partnerName ?? "").trim() || "Jaal Yantra Textiles",
     quote_url: input.quoteUrl,
     landed_total:
-      formatQuoteMoney(q.quoted_landed_total ?? null, q.currency_code ?? null) ??
+      formatQuoteMoney(quoteTotalWithTax(q) ?? (q.quoted_landed_total as number | null) ?? null, q.currency_code ?? null) ??
       "Shown on your quote",
     destination: formatQuoteDestination({
       city: q.destination_city ?? null,
@@ -169,6 +217,9 @@ export function buildQuoteEmailData(input: {
     line_count: input.lineCount,
     total_quantity: input.totalQuantity,
     expires_on: formatQuoteExpiry(q.expires_at ?? null) ?? "the date shown on your quote",
+    delivery_included: q.delivery_included === true,
+    amount_to_pay_now: formatQuoteMoney(payNow?.deposit_amount, q.currency_code ?? null),
+    deposit_pct: payNow?.deposit_pct ?? null,
     current_year: input.now.getUTCFullYear(),
   }
 }

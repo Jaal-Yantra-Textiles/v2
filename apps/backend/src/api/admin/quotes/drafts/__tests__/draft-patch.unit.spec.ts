@@ -1,9 +1,9 @@
 const retrievePartnerQuote = jest.fn()
-const updatePartnerQuotes = jest.fn().mockResolvedValue({})
+const listPartnerQuotes = jest.fn().mockResolvedValue([])
 const listPartnerQuoteLines = jest.fn().mockResolvedValue([])
-const createPartnerQuoteLines = jest.fn().mockResolvedValue([])
-const deletePartnerQuoteLines = jest.fn().mockResolvedValue(undefined)
-const deletePartnerQuotes = jest.fn().mockResolvedValue(undefined)
+// The one save: the quote's columns, and all its lines or null for "leave them".
+const saveQuoteWithLines = jest.fn().mockResolvedValue("pq_1")
+const deleteQuoteWithLines = jest.fn().mockResolvedValue(undefined)
 
 jest.mock("../../../../../modules/partner-quote", () => ({
   PARTNER_QUOTE_MODULE: "partner_quote",
@@ -21,13 +21,14 @@ const makeReq = (body: any, id = "pq_1") =>
       resolve: (key: string) =>
         key === "query"
           ? { graph: jest.fn().mockResolvedValue({ data: [] }) }
+          : key === "locking"
+          ? { execute: (_key: string, job: () => unknown) => job() }
           : ({
               retrievePartnerQuote,
-              updatePartnerQuotes,
+              listPartnerQuotes,
               listPartnerQuoteLines,
-              createPartnerQuoteLines,
-              deletePartnerQuoteLines,
-              deletePartnerQuotes,
+              saveQuoteWithLines,
+              deleteQuoteWithLines,
             } as any),
     },
   }) as any
@@ -45,13 +46,14 @@ describe("PATCH /admin/quotes/drafts/:id", () => {
   beforeEach(() => {
     jest.clearAllMocks()
     retrievePartnerQuote.mockResolvedValue({ id: "pq_1", status: "draft" })
+    listPartnerQuotes.mockResolvedValue([])
     listPartnerQuoteLines.mockResolvedValue([])
   })
 
   it("writes only the keys the section actually sent", async () => {
     await PATCH(makeReq({ recipient_company: "Cici Label" }), makeRes())
 
-    const patch = updatePartnerQuotes.mock.calls[0][0]
+    const patch = saveQuoteWithLines.mock.calls[0][0]
     expect(patch.recipient_company).toBe("Cici Label")
     // Everything the section stayed silent about must be ABSENT, not undefined:
     // spreading a partial body would blank each omitted column.
@@ -67,7 +69,7 @@ describe("PATCH /admin/quotes/drafts/:id", () => {
   it("carries a zero deposit and an explicit null through", async () => {
     await PATCH(makeReq({ deposit_pct: 0, destination_city: null }), makeRes())
 
-    const patch = updatePartnerQuotes.mock.calls[0][0]
+    const patch = saveQuoteWithLines.mock.calls[0][0]
     expect(patch.deposit_pct).toBe(0)
     expect(patch.destination_city).toBeNull()
   })
@@ -81,8 +83,7 @@ describe("PATCH /admin/quotes/drafts/:id", () => {
 
     await PATCH(makeReq({ recipient_company: "Cici Label" }), makeRes())
 
-    expect(deletePartnerQuoteLines).not.toHaveBeenCalled()
-    expect(createPartnerQuoteLines).not.toHaveBeenCalled()
+    expect(saveQuoteWithLines).toHaveBeenCalledWith({ id: "pq_1", recipient_company: "Cici Label" }, null)
   })
 
   it("replaces the whole basket when the items section sends one", async () => {
@@ -93,8 +94,7 @@ describe("PATCH /admin/quotes/drafts/:id", () => {
       makeRes()
     )
 
-    expect(deletePartnerQuoteLines).toHaveBeenCalledWith(["old"])
-    expect(createPartnerQuoteLines.mock.calls[0][0]).toEqual([
+    expect(saveQuoteWithLines.mock.calls[0][1]).toEqual([
       expect.objectContaining({ variant_id: "var_1", quantity: 500, position: 0 }),
     ])
   })
@@ -107,8 +107,7 @@ describe("PATCH /admin/quotes/drafts/:id", () => {
 
     await PATCH(makeReq({ lines: [] }), makeRes())
 
-    expect(deletePartnerQuoteLines).toHaveBeenCalledWith(["old"])
-    expect(createPartnerQuoteLines).not.toHaveBeenCalled()
+    expect(saveQuoteWithLines.mock.calls[0][1]).toEqual([])
   })
 
   /**
@@ -122,35 +121,20 @@ describe("PATCH /admin/quotes/drafts/:id", () => {
       PATCH(makeReq({ recipient_company: "HIJACKED" }), makeRes())
     ).rejects.toThrow(/not a draft/)
 
-    expect(updatePartnerQuotes).not.toHaveBeenCalled()
+    expect(saveQuoteWithLines).not.toHaveBeenCalled()
   })
 
-  /**
-   * 🔴 The basket must be deleted BEFORE the draft that owns it.
-   *
-   * Deleting the parent while its lines still point at it answers
-   * "You tried to set relationship id: <the draft's id>, but such entity does
-   * not exist" — which names the row being deleted and so reads as "this draft
-   * is missing" rather than "this draft still has children".
-   *
-   * A draft with an EMPTY basket deletes cleanly, which is precisely why this
-   * survived the first probe and only appeared once a real basket was saved.
-   * Asserted on invocation order, not on the fact that both were called.
-   */
-  it("deletes the basket before the draft that owns it", async () => {
-    const order: string[] = []
-    deletePartnerQuoteLines.mockImplementation(async () => {
-      order.push("lines")
-    })
-    deletePartnerQuotes.mockImplementation(async () => {
-      order.push("quote")
-    })
-    listPartnerQuoteLines.mockResolvedValue([{ id: "l1" }])
-
+  // That the lines go before the quote is `deleteQuoteWithLines`, on a real database in quote-from-brief.
+  it("discards the draft with its basket", async () => {
     await DELETE(makeReq({}), makeRes())
+    expect(deleteQuoteWithLines).toHaveBeenCalledWith("pq_1")
+  })
 
-    expect(order).toEqual(["lines", "quote"])
-    // And an array — a bare string is read as a relationship selector.
-    expect(deletePartnerQuotes).toHaveBeenCalledWith(["pq_1"])
+  it("refuses to change or discard a draft that was already sent", async () => {
+    listPartnerQuotes.mockResolvedValue([{ id: "pq_2" }])
+    await expect(PATCH(makeReq({ recipient_company: "x" }), makeRes())).rejects.toThrow(/already sent/)
+    await expect(DELETE(makeReq({}), makeRes())).rejects.toThrow(/already sent/)
+    expect(saveQuoteWithLines).not.toHaveBeenCalled()
+    expect(deleteQuoteWithLines).not.toHaveBeenCalled()
   })
 })

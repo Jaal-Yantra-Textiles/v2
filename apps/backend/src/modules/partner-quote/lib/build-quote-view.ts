@@ -33,6 +33,7 @@ import {
   pickRatingCarrier,
   readEnabledCarrierIds,
 } from "../../shipping-providers/rating-carrier"
+import { DELIVERY_INCLUDED_NAME } from "./quote-delivery"
 import { classifyQuoteJurisdiction } from "./quote-tax"
 import { resolveQuoteSpecs, type QuoteLineSpec } from "./quote-spec"
 import { resolveLineSize, type QuoteLineSize } from "./quote-size"
@@ -250,6 +251,8 @@ export type BuildQuoteViewInput = {
    * numbers that appear together.
    */
   freight_override_amount?: number | null
+  /** Delivery is inside the price: freight is 0 and the courier's rates stay off the page (`quote-delivery.ts`). */
+  delivery_included?: boolean
   /**
    * Who quoted that number and on what basis — "DHL rate card 12 Aug, 22 kg to
    * DE", "Blue Dart forwarder quote".
@@ -342,6 +345,8 @@ export type QuoteView = {
   quoted: QuoteMoney | null
   /** Whole-consignment weight the live freight was quoted against. */
   total_weight_grams: number | null
+  /** Delivery is inside the price, so a freight of 0 is what was agreed. */
+  delivery_included: boolean
   /** The freight option the live total used, and everything else on the lane. */
   freight: {
     chosen: ShippingEstimateOption | null
@@ -1188,8 +1193,9 @@ export async function buildQuoteView(
        * half that unblocks the lanes where the carrier answers "no serviceable
        * couriers" — today, that is every cross-border lane.
        */
-      const overrideAmount =
-        input.freight_override_amount === null ||
+      const overrideAmount = input.delivery_included
+        ? 0
+        : input.freight_override_amount === null ||
         input.freight_override_amount === undefined ||
         !Number.isFinite(Number(input.freight_override_amount))
           ? null
@@ -1200,7 +1206,7 @@ export async function buildQuoteView(
         chosen = {
           // Named for what it is. A buyer reading "International Shipping" on a
           // number a person typed would reasonably think a carrier quoted it.
-          name: "Freight (quoted by hand)",
+          name: input.delivery_included ? DELIVERY_INCLUDED_NAME : "Freight (quoted by hand)",
           amount: overrideAmount,
           currency_code: input.currency_code,
           source: "manual",
@@ -1591,6 +1597,7 @@ export async function buildQuoteView(
           String(input.destination_country_code).toUpperCase()
     ),
     expires_in_days: input.quote ? daysUntilExpiry(lifecycle, input.now) : null,
+    delivery_included: input.delivery_included,
   })
 
   const compare = compareQuote({
@@ -1604,6 +1611,7 @@ export async function buildQuoteView(
     days_until_expiry: input.quote
       ? daysUntilExpiry(lifecycle, input.now)
       : null,
+    delivery_included: input.delivery_included,
   })
 
   return {
@@ -1615,13 +1623,17 @@ export async function buildQuoteView(
     quoted,
     total_weight_grams:
       totalWeightGrams ?? input.quote?.quoted_weight_grams ?? null,
-    freight: {
-      chosen,
-      options,
-      error: freightError,
-      rated_by: ratedBy,
-      overridden: freightOverridden,
-    },
+    // With delivery inside the price, what a courier would charge is our own cost.
+    freight: input.delivery_included
+      ? { chosen, options: [], error: null, rated_by: null, overridden: freightOverridden }
+      : {
+          chosen,
+          options,
+          error: freightError,
+          rated_by: ratedBy,
+          overridden: freightOverridden,
+        },
+    delivery_included: input.delivery_included === true,
     /**
      * Live tax where there is one; the FROZEN tax on a dead link.
      *

@@ -2,6 +2,7 @@ import { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/
 import { MedusaError } from "@medusajs/framework/utils"
 
 import { PARTNER_QUOTE_MODULE } from "../../../../../modules/partner-quote"
+import { quoteForPartner } from "../../../../../modules/partner-quote/lib/quote-delivery"
 import { revokeQuote } from "../../../../../modules/partner-quote/lib/revoke-quote"
 import { notifyQuoteRevoked } from "../../../../../modules/partner-quote/lib/notify-quote-revoked"
 import { getPartnerFromAuthContext } from "../../../helpers"
@@ -45,7 +46,7 @@ export const POST = async (req: AuthenticatedMedusaRequest, res: MedusaResponse)
   })
 
   const quote = quotes?.[0]
-  if (!quote) {
+  if (!quote || quote.status === "draft") {
     throw new MedusaError(MedusaError.Types.NOT_FOUND, "Quote not found")
   }
 
@@ -87,5 +88,5 @@ export const POST = async (req: AuthenticatedMedusaRequest, res: MedusaResponse)
     buyerMessage: body.buyer_message,
   })
 
-  res.json({ ...result, buyer_notification })
+  res.json({ ...result, quote: quoteForPartner(result.quote), buyer_notification })
 }

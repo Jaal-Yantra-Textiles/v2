@@ -134,6 +134,24 @@ const PartnerQuote = model.define("partner_quote", {
    */
   quoted_freight_basis: model.text().nullable(),
   quoted_landed_total: model.bigNumber().nullable(),
+  /**
+   * Staff put delivery inside the price: freight is 0 on purpose. A 0 without
+   * this flag means nothing was quoted (`lib/quote-delivery.ts`).
+   */
+  delivery_included: model.boolean().default(false),
+  /**
+   * GST in percent that staff agreed, on a quote made from a brief. The mint
+   * works the tax out itself and refuses when it comes to another rate.
+   */
+  agreed_gst_rate: model.float().nullable(),
+  /** The brief this quote answers. One open draft per brief (unique index in the migration). */
+  brief_id: model.text().nullable(),
+  /** What the buyer had asked for when the draft was filled (`briefFingerprint`). */
+  brief_fingerprint: model.text().nullable(),
+  /** The draft this quote was sent from. Unique, so one draft can never send two quotes. */
+  made_from_draft_id: model.text().nullable(),
+  /** What staff expect the courier to cost us. 🔴 Staff only: never in a buyer's or a partner's response. */
+  courier_cost_estimate: model.bigNumber().nullable(),
   // Total consignment weight the frozen freight was quoted against. Which
   // LEVEL each line's weight came from is on the line, because a basket can
   // mix a variant-weighted item with a product-weighted one.

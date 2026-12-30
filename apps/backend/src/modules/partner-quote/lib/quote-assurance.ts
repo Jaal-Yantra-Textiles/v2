@@ -81,6 +81,8 @@ export function composeQuoteAssurance(input: {
   /** True when the destination is not the origin — duty only bites then. */
   cross_border: boolean
   expires_in_days?: number | null
+  /** The price covers delivery, so it is stated as included and never as a zero. */
+  delivery_included?: boolean
 }): QuoteAssurance {
   const rows = input.provenance?.rows ?? []
   const verified = Boolean(input.producer?.is_verified)
@@ -143,13 +145,15 @@ export function composeQuoteAssurance(input: {
       note: "At the rates agreed for your company, at these quantities.",
       included: true,
     },
-    {
-      key: "freight",
-      label: "Freight",
-      amount: input.money?.freight ?? null,
-      note: "Charged once for the whole basket, not per item.",
-      included: true,
-    },
+    input.delivery_included
+      ? { key: "freight", label: "Delivery", amount: null, note: "Already in the price of the goods.", included: true }
+      : {
+          key: "freight",
+          label: "Freight",
+          amount: input.money?.freight ?? null,
+          note: "Charged once for the whole basket, not per item.",
+          included: true,
+        },
   ]
 
   const taxStatus = String(input.tax?.status ?? "")

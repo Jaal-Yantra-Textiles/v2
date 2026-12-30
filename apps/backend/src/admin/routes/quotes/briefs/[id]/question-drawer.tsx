@@ -30,15 +30,17 @@ const keyFrom = (label: string) =>
     .replace(/^_+|_+$/g, "")
     .slice(0, 40)
 
-const EMPTY = { label: "", help: "", kind: "text", options: "", allow_custom: false, required: false }
+const EMPTY = { label: "", help: "", kind: "text", options: "", allow_custom: false, required: false, part: "", only_listed: false, must_add_up: false }
 
 export const QuestionDrawer = ({
   briefId,
   target,
+  parts,
   takenKeys,
   onClose,
 }: {
   briefId: string
+  parts: any[]
   target: QuestionTarget | null
   takenKeys: string[]
   onClose: () => void
@@ -58,6 +60,9 @@ export const QuestionDrawer = ({
             options: (editing.options ?? []).join("\n"),
             allow_custom: !!editing.allow_custom,
             required: !!editing.required,
+            part: editing.part_id ?? "",
+            only_listed: !!editing.only_listed,
+            must_add_up: !!editing.must_add_up,
           }
         : EMPTY
     )
@@ -76,6 +81,9 @@ export const QuestionDrawer = ({
       required: f.required,
       options: hasOptions && options.length ? options : null,
       allow_custom: isChoice && f.allow_custom,
+      part_id: f.part || null,
+      only_listed: f.kind === "colours" && options.length > 0 && f.only_listed,
+      must_add_up: f.kind === "colours" && !!f.part && f.must_add_up,
     }
     if (!editing) {
       // The key names the answer in the data; the page never shows it.
@@ -140,6 +148,26 @@ export const QuestionDrawer = ({
               </Select.Content>
             </Select>
           </div>
+          {parts.length > 0 && (
+            <div className="flex flex-col gap-y-2">
+              <Label size="small" weight="plus">
+                Part
+              </Label>
+              <Select size="small" value={f.part || "none"} onValueChange={(p) => setF({ ...f, part: p === "none" ? "" : p })}>
+                <Select.Trigger aria-label="Part">
+                  <Select.Value />
+                </Select.Trigger>
+                <Select.Content>
+                  <Select.Item value="none">The whole order</Select.Item>
+                  {parts.map((p) => (
+                    <Select.Item key={p.id} value={p.id}>
+                      {p.title}
+                    </Select.Item>
+                  ))}
+                </Select.Content>
+              </Select>
+            </div>
+          )}
           {hasOptions && (
             <div className="flex flex-col gap-y-2">
               <Label htmlFor="q-options" size="small" weight="plus">
@@ -161,6 +189,24 @@ export const QuestionDrawer = ({
               help="A note beside each pick, and an Other box"
               checked={f.allow_custom}
               onChange={(allow_custom) => setF({ ...f, allow_custom })}
+            />
+          )}
+          {f.kind === "colours" && options.length > 0 && (
+            <SwitchLine
+              id="q-only-listed"
+              label="Only these colours"
+              help="The buyer cannot add a colour of their own"
+              checked={f.only_listed}
+              onChange={(only_listed) => setF({ ...f, only_listed })}
+            />
+          )}
+          {f.kind === "colours" && f.part && (
+            <SwitchLine
+              id="q-add-up"
+              label="Pieces must add up"
+              help="To the number of pieces in this part"
+              checked={f.must_add_up}
+              onChange={(must_add_up) => setF({ ...f, must_add_up })}
             />
           )}
           <SwitchLine

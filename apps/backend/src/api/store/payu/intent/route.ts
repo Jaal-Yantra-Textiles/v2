@@ -6,6 +6,7 @@ import {
   findPayuSession,
   parseUpiIntentResponse,
 } from "./lib"
+import { refuseReplacedCart } from "../../../../lib/quotes/quote-cart"
 import { findStorefrontBySalesChannel } from "../../../mcp/lib/store-resolver"
 
 /**
@@ -28,6 +29,7 @@ export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
     return res.status(400).json({ message: "cart_id is required" })
   }
 
+  await refuseReplacedCart(req.scope, cart_id)
   const query = req.scope.resolve(ContainerRegistrationKeys.QUERY)
   const { data: carts } = await query.graph({
     entity: "cart",

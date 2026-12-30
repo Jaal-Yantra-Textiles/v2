@@ -1,3 +1,6 @@
+import * as Handlebars from "handlebars"
+
+import { QUOTE_TEMPLATE_DEFINITION } from "../../../scripts/seed-quote-email-template"
 import {
   buildQuoteEmailData,
   totalQuotedQuantity,
@@ -124,6 +127,9 @@ describe("buildQuoteEmailData", () => {
       line_count: 2,
       total_quantity: 40,
       expires_on: "September 15, 2026",
+      delivery_included: false,
+      amount_to_pay_now: null,
+      deposit_pct: null,
       current_year: 2026,
     })
   })
@@ -154,5 +160,41 @@ describe("buildQuoteEmailData", () => {
         now: NOW,
       }).partner_name
     ).toBe("Jaal Yantra Textiles")
+  })
+
+  it("names the deposit only when the quote does, and with the tax in it", () => {
+    const q = { ...QUOTE, quoted_landed_total: 1000, quoted_tax_total: 50, quoted_tax_inclusive: false, deposit_pct: 50 }
+    expect(build(q as any)).toMatchObject({ amount_to_pay_now: "€525.00", deposit_pct: 50 })
+    expect(build({ ...q, quoted_tax_inclusive: true } as any).amount_to_pay_now).toBe("€500.00")
+    // None named: 30%, as on the page. A deposit paid with the request comes off first.
+    expect(build({ ...q, deposit_pct: null } as any)).toMatchObject({ amount_to_pay_now: "€315.00", deposit_pct: 30 })
+    const paid = { quote: { ...q, quoted_landed_total: 10000, quoted_tax_total: 0, deposit_pct: 30 }, alreadyPaid: 500 }
+    expect(buildQuoteEmailData({ ...paid, quoteUrl: "x", lineCount: 1, totalQuantity: 1, now: new Date() } as any).amount_to_pay_now).toBe("€2,850.00")
+    // The total is what the buyer pays: tax on top, and duty we pay for them.
+    expect(build(q as any).landed_total).toBe("€1,050.00")
+    expect(build({ ...q, quoted_tax_inclusive: true } as any).landed_total).toBe("€1,000.00")
+    expect(build({ ...q, quoted_duty_total: 20, quoted_import_tax_total: 25, quoted_ddp_fee_total: 5 } as any).landed_total).toBe("€1,100.00")
+    for (const unknown of [{ deposit_pct: 0 }, { quoted_tax_total: null }, { quoted_tax_inclusive: null }, { quoted_landed_total: null }]) {
+      expect(build({ ...q, ...unknown } as any)).toMatchObject({ amount_to_pay_now: null, deposit_pct: null })
+    }
+  })
+})
+
+describe("the quote email a buyer reads", () => {
+  const read = (more: any) =>
+    Handlebars.compile(QUOTE_TEMPLATE_DEFINITION.html_content)(
+      buildQuoteEmailData({ quote: { ...QUOTE, ...more }, partnerName: "Test Shop", quoteUrl: "https://shop.example.com/q", lineCount: 3, totalQuantity: 23, now: NOW } as any)
+    ).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ")
+
+  it("says how to buy, counts pieces, and promises delivery only when it is included", () => {
+    const own = read({})
+    expect(own).toContain("Your quote for 23 pieces is ready.")
+    expect(own).toContain("How to buy")
+    expect(own).toContain("Pay online. The page shows the amount.")
+    expect(own).not.toMatch(/line\(s\)|ncludes delivery|To pay now/)
+    const all = read({ delivery_included: true, deposit_pct: 50, quoted_landed_total: 1000, quoted_tax_total: 48, quoted_tax_inclusive: true })
+    expect(all).toContain("Includes delivery to Berlin, Germany.")
+    expect(all).toContain("To pay now: €500.00 (50% deposit)")
+    expect(all).toContain("Pay €500.00 online.")
   })
 })

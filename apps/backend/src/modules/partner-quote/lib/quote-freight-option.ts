@@ -49,8 +49,8 @@ import { deleteShippingOptionsWorkflow } from "@medusajs/medusa/core-flows"
  * and froze in `quoted_shipping_option_id` — is not ours to delete. It is
  * shared by every quote on that lane. Deleting it would take the lane down for
  * all of them, which is a far worse failure than the leak being fixed. Hence
- * the identity is checked three ways before anything is removed: the name we
- * ourselves constructed, the `quote_id` rule naming THIS quote, and an
+ * the identity is checked three ways before anything is removed: the type only
+ * acceptance sets, the `quote_id` rule naming THIS quote, and an
  * explicit refusal to touch the donor id.
  */
 
@@ -61,16 +61,13 @@ export const QUOTE_FREIGHT_OPTION_TYPE_CODE = "quoted-freight"
 export const QUOTE_FREIGHT_OPTION_RULE_ATTRIBUTE = "quote_id"
 
 /**
- * The option's name, constructed in exactly one place.
+ * What the buyer reads for delivery, at checkout and on the order (#2608).
  *
- * 🔑 It is an identifier, not a label. The teardown finds the option by this
- * exact string, so the minting step and the teardown must never be able to
- * disagree about it — which they could, silently and forever, if each built
- * its own template. The leak is invisible either way: nothing fails when a
- * teardown matches nothing.
+ * Until then the name was `Quoted freight — <quote id>`, and the teardown looked
+ * for it. Carts accepted before still have it.
  */
-export const quoteFreightOptionName = (quoteId: string): string =>
-  `Quoted freight — ${quoteId}`
+export const quoteDeliveryName = (quote: { delivery_included?: boolean | null }): string =>
+  quote.delivery_included ? "Delivery included" : "Delivery"
 
 /**
  * Delete the freight option(s) this quote minted for itself. Idempotent.
@@ -96,20 +93,19 @@ export const deleteQuoteFreightOptions = async (
     const { data: options = [] } = await query.graph({
       entity: "shipping_options",
       fields: ["id", "name", "rules.*"],
-      // 🔴 An EXACT name, never a bare list. `filters: { name: undefined }` is
-      // NO filter, and an unfiltered read here would hand the delete below
-      // every shipping option on the platform (#1397/#1433).
-      filters: { name: quoteFreightOptionName(quote.id) },
+      // 🔴 Never a bare list: that would hand the delete below every shipping
+      // option on the platform (#1397/#1433). The type is only ever set by
+      // acceptance; the rule below says which quote.
+      filters: { type: { code: QUOTE_FREIGHT_OPTION_TYPE_CODE } } as any,
     })
 
     const ids = (options ?? [])
       .filter((o: any) => {
         // The donor option is the store's own and is shared by every quote on
-        // the lane. A name collision alone must never be able to remove it.
+        // the lane. It must never be removed.
         if (o?.id && o.id === quote.quoted_shipping_option_id) return false
 
-        // And it must actually claim to belong to THIS quote. A store that
-        // hand-named an option the same thing is not ours to delete.
+        // And it must actually claim to belong to THIS quote.
         return (o?.rules ?? []).some(
           (r: any) =>
             String(r?.attribute || "").trim() ===

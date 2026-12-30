@@ -39,6 +39,7 @@ import {
   freezeQuoteExtras,
   type QuoteExtraInputType,
 } from "../../modules/partner-quote/lib/quote-extras"
+import { withQuoteLock } from "../../lib/quotes/locks"
 import { needsExchangeRate, resolveLineOverride } from "./lib/line-override"
 import {
   planQuotePrices,
@@ -67,6 +68,8 @@ export type MintQuoteInput = {
     quantity: number
     position?: number
     note?: string | null
+    /** A cost charged once for the order: not a piece. Only a brief's quote has these. */
+    charged_once?: boolean
     /** 0-100, off the live catalog price at this line's quantity (#1439 S7). */
     discount_percent?: number | null
     /** A flat unit price, in the PARTNER STORE's default currency. */
@@ -121,6 +124,10 @@ export type MintQuoteInput = {
    * weight" and the stored option is flat at any weight.
    */
   freight_override_amount?: number | null
+  /** Staff only: delivery is inside the price, so freight is 0 on purpose. */
+  delivery_included?: boolean
+  /** Staff only: what we expect the courier to cost us. Kept on the row, shown to no buyer or partner. */
+  courier_cost_estimate?: number | null
   /** Who quoted it and on what basis. Evidence, like `duty_basis`. */
   freight_basis?: string | null
   ttl_days?: number
@@ -146,6 +153,12 @@ export type MintQuoteInput = {
    */
   enquiry_id?: string | null
   buyer_partner_id?: string | null
+  /** The brief this quote answers (#2608). It becomes "quoted" with this mint, and its pieces are fixed. */
+  brief_id?: string | null
+  /** What staff agreed for a brief's quote, before GST rules had a say. The mint refuses anything else. */
+  agreed?: { gst_rate: number | null; goods_total: number | null } | null
+  /** The draft this mint consumes. */
+  made_from_draft_id?: string | null
   /** Injected so the whole mint is deterministic under test. */
   now?: Date
 }
@@ -388,6 +401,7 @@ const validateQuoteReadinessStep = createStep(
        * that was already correct.
        */
       freight_override_amount: input.freight_override_amount ?? null,
+      delivery_included: input.delivery_included ?? false,
       check_catalogue: false,
     })
 
@@ -438,6 +452,7 @@ const buildAndFreezeStep = createStep(
       // shown has to be supplied here before it is frozen.
       freight_override_amount: input.freight_override_amount ?? null,
       freight_basis: input.freight_basis ?? null,
+      delivery_included: input.delivery_included ?? false,
       now: payload.now,
     })
 
@@ -480,9 +495,43 @@ const buildAndFreezeStep = createStep(
       )
     }
 
+    /**
+     * The accepted cart needs a lane for its freight, at 0 too. A hand-typed
+     * amount can still be sent without one; here the buyer would be told
+     * delivery is included and then could not accept.
+     */
+    if (input.delivery_included && !view.freight?.chosen?.shipping_option_id) {
+      throw new MedusaError(
+        MedusaError.Types.INVALID_DATA,
+        "Delivery cannot be included yet: this store has no delivery option for that country in this currency. Add one to the store first. Nothing was written."
+      )
+    }
+
     return new StepResponse(view)
   }
 )
+
+/** 🔴 A quote with agreed terms freezes those, or is not sent. Checked on the final prices, so also after a price was changed by hand. */
+const refuseOtherThanAgreed = (agreed: MintQuoteInput["agreed"], view: any) => {
+  if (!agreed) return
+  const { gst_rate, goods_total } = agreed
+  const goods = Number(view.live?.subtotal)
+  if (goods_total != null && !(Math.abs(goods - goods_total) <= 0.01)) {
+    throw new MedusaError(
+      MedusaError.Types.INVALID_DATA,
+      `The pieces come to ${goods}, and ${goods_total} was agreed. Nothing was sent.`
+    )
+  }
+  const rates = (view.tax?.rates ?? []).filter((r: any) => r.on === "goods").map((r: any) => Number(r.rate))
+  if (gst_rate != null && !(rates.length && rates.every((r: number) => r === gst_rate))) {
+    throw new MedusaError(
+      MedusaError.Types.INVALID_DATA,
+      rates.length
+        ? `GST comes to ${[...new Set(rates)].join("% and ")}%, and ${gst_rate}% was agreed. Check the HSN and the handmade shawl mark, or change the rate. Nothing was sent.`
+        : `GST could not be worked out, and ${gst_rate}% was agreed. Nothing was sent.`
+    )
+  }
+}
 
 /**
  * Apply the partner's trade prices, and rewrite the view around them (#1439 S7).
@@ -531,6 +580,7 @@ const applyLineOverridesStep = createStep(
     if (!anyOverride) {
       // Nothing to do, and — importantly — no store read and no FX call on the
       // path every ordinary quote takes.
+      refuseOtherThanAgreed(input.agreed, view)
       return new StepResponse(view)
     }
 
@@ -669,6 +719,7 @@ const applyLineOverridesStep = createStep(
         )
       : view?.live ?? null
 
+    refuseOtherThanAgreed(input.agreed, { live, tax })
     return new StepResponse({ ...view, lines, live, tax })
   }
 )
@@ -775,6 +826,29 @@ const mintPriceListStep = createStep(
   }
 )
 
+type RetiredQuote = { quote_id: string; price_list_id: string | null; previous_ends_at: string | null }
+
+/** Put replaced quotes back on offer, as they were. */
+const restorePriors = async (container: any, undo: RetiredQuote[]) => {
+  const service: any = container.resolve(PARTNER_QUOTE_MODULE)
+  for (const row of undo) {
+    if (row.price_list_id && row.previous_ends_at) {
+      await updatePriceListsWorkflow(container)
+        .run({
+          input: {
+            price_lists_data: [
+              { id: row.price_list_id, ends_at: row.previous_ends_at } as any,
+            ],
+          },
+        })
+        .catch(() => {})
+    }
+    await service
+      .updatePartnerQuotes({ id: row.quote_id, status: "active" })
+      .catch(() => {})
+  }
+}
+
 /**
  * Retire every EARLIER active quote for this buyer (#1435).
  *
@@ -813,7 +887,7 @@ const mintPriceListStep = createStep(
 const supersedePriorQuotesStep = createStep(
   "supersede-prior-quotes-step",
   async (
-    input: { customer_group_id: string; partner_id: string; enquiry_id: string | null; now: Date },
+    input: { customer_group_id: string; partner_id: string; enquiry_id: string | null; brief_id?: string | null; now: Date },
     { container }
   ) => {
     const service: any = container.resolve(PARTNER_QUOTE_MODULE)
@@ -825,8 +899,9 @@ const supersedePriorQuotesStep = createStep(
     const now = new Date(input.now)
 
     const priors = await service.listPartnerQuotes({
-      customer_group_id: input.customer_group_id,
       status: "active",
+      // The brief as well: its buyer may have been given another address since.
+      $or: [{ customer_group_id: input.customer_group_id }, ...(input.brief_id ? [{ brief_id: input.brief_id }] : [])],
     })
 
     if (!priors?.length) {
@@ -849,13 +924,12 @@ const supersedePriorQuotesStep = createStep(
       enquiryId = request?.id ?? null
     }
 
-    const undo: Array<{
-      quote_id: string
-      price_list_id: string | null
-      previous_ends_at: string | null
-    }> = []
+    const undo: RetiredQuote[] = []
 
-    for (const prior of priors) {
+    // Under the quote's own lock: a buyer who is accepting it finishes first.
+    const retire = async (found: any) => {
+      const prior = await service.retrievePartnerQuote(found.id)
+      if (prior.status !== "active") return
       let previousEndsAt: string | null = null
 
       if (prior.price_list_id) {
@@ -914,6 +988,13 @@ const supersedePriorQuotesStep = createStep(
         previous_ends_at: previousEndsAt,
       })
     }
+    try {
+      for (const prior of priors) await withQuoteLock(container, prior.id, () => retire(prior))
+    } catch (e) {
+      // A step that throws is not undone by the workflow.
+      await restorePriors(container, undo)
+      throw e
+    }
 
     logger.info(
       `[quote] superseded ${undo.length} prior quote(s) for group ${input.customer_group_id}`
@@ -925,25 +1006,7 @@ const supersedePriorQuotesStep = createStep(
     )
   },
   async (undo, { container }) => {
-    if (!undo?.length) return
-    const service: any = container.resolve(PARTNER_QUOTE_MODULE)
-
-    for (const row of undo) {
-      if (row.price_list_id && row.previous_ends_at) {
-        await updatePriceListsWorkflow(container)
-          .run({
-            input: {
-              price_lists_data: [
-                { id: row.price_list_id, ends_at: row.previous_ends_at } as any,
-              ],
-            },
-          })
-          .catch(() => {})
-      }
-      await service
-        .updatePartnerQuotes({ id: row.quote_id, status: "active" })
-        .catch(() => {})
-    }
+    if (undo?.length) await restorePriors(container, undo)
   }
 )
 
@@ -964,7 +1027,9 @@ const persistQuoteStep = createStep(
     const service: any = container.resolve(PARTNER_QUOTE_MODULE)
     const { raw, hash } = generateQuoteToken()
 
-    const quote = await service.createPartnerQuotes({
+    const once = new Set(input.mint.lines.filter((l) => l.charged_once).map((l) => l.variant_id))
+    // The quote and its lines in one go: a line that is refused leaves no quote without lines.
+    const quoteId = await service.saveQuoteWithLines({
       partner_id: input.mint.partner_id,
       store_id: input.mint.store.id,
       destination_country_code: input.mint.destination_country_code,
@@ -1033,6 +1098,8 @@ const persistQuoteStep = createStep(
       // stored tier as a human's figure.
       quoted_freight_source: input.view.freight?.overridden ? "manual" : "estimated",
       quoted_freight_basis: input.mint.freight_basis ?? null,
+      delivery_included: input.mint.delivery_included ?? false,
+      courier_cost_estimate: input.mint.courier_cost_estimate ?? null,
       // The agreed deposit share. Null when the partner did not name one, which
       // is not the same as 0 — see `resolveDepositPct`.
       deposit_pct:
@@ -1049,16 +1116,17 @@ const persistQuoteStep = createStep(
       created_by: input.mint.created_by ?? null,
       enquiry_id: input.mint.enquiry_id ?? null,
       buyer_partner_id: input.mint.buyer_partner_id ?? null,
+      brief_id: input.mint.brief_id ?? null,
+      agreed_gst_rate: input.mint.agreed?.gst_rate ?? null,
+      made_from_draft_id: input.mint.made_from_draft_id ?? null,
       // #1440: columns, not metadata. `customer_group_id` is the key the
       // supersede step queries on, and a json key cannot be filtered.
       customer_id: input.buyer.customer_id,
       customer_group_id: input.buyer.customer_group_id,
       price_list_id: input.price_list_id,
-    })
-
-    await service.createPartnerQuoteLines(
+    },
       (input.view.lines ?? []).map((l: any, i: number) => ({
-        quote_id: quote.id,
+        charged_once: once.has(l.variant_id),
         variant_id: l.variant_id,
         product_id: l.product_id ?? null,
         // #1486 — which design this was picked as, or null for a product line.
@@ -1083,12 +1151,31 @@ const persistQuoteStep = createStep(
 
     // The raw token leaves here exactly once. It is never persisted, so a DB
     // read cannot reconstruct a working link.
-    return new StepResponse({ quote, token: raw }, quote.id)
+    const quote = await service.retrievePartnerQuote(quoteId)
+    return new StepResponse({ quote, token: raw }, quoteId)
   },
   async (quoteId, { container }) => {
     if (!quoteId) return
     const service: any = container.resolve(PARTNER_QUOTE_MODULE)
-    await service.deletePartnerQuotes([quoteId]).catch(() => {})
+    const logger: any = container.resolve(ContainerRegistrationKeys.LOGGER)
+    await service
+      .deleteQuoteWithLines(quoteId)
+      .catch((e: any) => logger.error(`[quote] mint failed and quote ${quoteId} could not be removed: ${e?.message ?? e}`))
+  }
+)
+
+/** Last, so a brief only says "quoted" when its quote exists. */
+const markBriefQuotedStep = createStep(
+  "mark-brief-quoted-step",
+  async (input: { brief_id?: string | null; quote_id: string }, { container }) => {
+    if (!input.brief_id) return new StepResponse(null)
+    const service: any = container.resolve(PARTNER_QUOTE_MODULE)
+    const { id, status, quote_id } = await service.retrievePartnerQuoteBrief(input.brief_id)
+    await service.updatePartnerQuoteBriefs({ id, status: "quoted", quote_id: input.quote_id })
+    return new StepResponse(id, { id, status, quote_id })
+  },
+  async (before, { container }) => {
+    if (before) await (container.resolve(PARTNER_QUOTE_MODULE) as any).updatePartnerQuoteBriefs(before)
   }
 )
 
@@ -1164,6 +1251,7 @@ export const mintQuoteWorkflow = createWorkflow(
       customer_group_id: buyer.customer_group_id,
       partner_id: input.partner_id,
       enquiry_id: transform({ input }, ({ input }) => input.enquiry_id ?? null),
+      brief_id: transform({ input }, ({ input }) => input.brief_id ?? null),
       now: timing.now,
     } as any)
 
@@ -1175,6 +1263,8 @@ export const mintQuoteWorkflow = createWorkflow(
       expires_at: timing.expires_at,
       now: timing.now,
     } as any)
+
+    markBriefQuotedStep({ brief_id: input.brief_id, quote_id: persisted.quote.id } as any)
 
     return new WorkflowResponse(persisted)
   }

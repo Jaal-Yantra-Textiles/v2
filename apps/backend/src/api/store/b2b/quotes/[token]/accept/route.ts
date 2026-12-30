@@ -4,7 +4,7 @@ import { MedusaError } from "@medusajs/framework/utils"
 import { PARTNER_QUOTE_MODULE } from "../../../../../../modules/partner-quote"
 import { hashQuoteToken } from "../../../../../../modules/partner-quote/lib/token"
 import { assertQuoteVisibleToCaller } from "../../../../../../modules/partner-quote/lib/quote-tenant-guard"
-import { acceptQuoteWorkflow } from "../../../../../../workflows/partner-quote/accept-quote"
+import { acceptQuote } from "../../../../../../lib/quotes/accept-quote"
 
 /**
  * The buyer accepts (#1439 S11).
@@ -43,48 +43,46 @@ export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
 
   const body = (req.validatedBody ?? req.body ?? {}) as Record<string, any>
 
-  const { result } = await acceptQuoteWorkflow(req.scope).run({
-    input: {
-      // From the token, never from the body: a caller who could name the quote
-      // could accept someone else's.
-      quote_id: quote.id,
-      shipping_address: body.shipping_address ?? null,
-      /**
-       * The basket as dialled on the page (#1439 S13).
-       *
-       * Normalised HERE rather than trusted: the workflow refuses a variant
-       * that is not already on the quote, but a malformed array should not
-       * reach it as an exception from deep inside a step. Shape only — every
-       * decision about what a dial is ALLOWED to do stays in the workflow,
-       * where the quote's own lines are in hand.
-       */
-      dialled_lines: Array.isArray(body.lines)
-        ? body.lines
-            .filter((l: any) => l && typeof l.variant_id === "string")
-            .map((l: any) => ({
-              variant_id: String(l.variant_id),
-              quantity: Number(l.quantity),
-            }))
-        : null,
-      /**
-       * Optional extras the buyer ticked (`[{ id: "qx_1", count?: 2 }]`).
-       * Shape only here; the workflow refuses an id the quote does not offer.
-       */
-      extras: Array.isArray(body.extras)
-        ? body.extras
-            .filter((x: any) => x && typeof x.id === "string")
-            .map((x: any) => ({
-              id: String(x.id),
-              count:
-                x.count === null || x.count === undefined ? null : Number(x.count),
-            }))
-        : null,
-      // Deliberately NOT exposed to the buyer. A tax divergence means the cart
-      // would charge something other than what this buyer was promised, and the
-      // person who gets to say "take it anyway" is the partner, not the person
-      // being overcharged.
-      allow_tax_divergence: false,
-    },
+  const result = await acceptQuote(req.scope, {
+    // From the token, never from the body: a caller who could name the quote
+    // could accept someone else's.
+    quote_id: quote.id,
+    shipping_address: body.shipping_address ?? null,
+    /**
+     * The basket as dialled on the page (#1439 S13).
+     *
+     * Normalised HERE rather than trusted: the workflow refuses a variant
+     * that is not already on the quote, but a malformed array should not
+     * reach it as an exception from deep inside a step. Shape only — every
+     * decision about what a dial is ALLOWED to do stays in the workflow,
+     * where the quote's own lines are in hand.
+     */
+    dialled_lines: Array.isArray(body.lines)
+      ? body.lines
+          .filter((l: any) => l && typeof l.variant_id === "string")
+          .map((l: any) => ({
+            variant_id: String(l.variant_id),
+            quantity: Number(l.quantity),
+          }))
+      : null,
+    /**
+     * Optional extras the buyer ticked (`[{ id: "qx_1", count?: 2 }]`).
+     * Shape only here; the workflow refuses an id the quote does not offer.
+     */
+    extras: Array.isArray(body.extras)
+      ? body.extras
+          .filter((x: any) => x && typeof x.id === "string")
+          .map((x: any) => ({
+            id: String(x.id),
+            count:
+              x.count === null || x.count === undefined ? null : Number(x.count),
+          }))
+      : null,
+    // Deliberately NOT exposed to the buyer. A tax divergence means the cart
+    // would charge something other than what this buyer was promised, and the
+    // person who gets to say "take it anyway" is the partner, not the person
+    // being overcharged.
+    allow_tax_divergence: false,
   })
 
   res.status(201).json({ acceptance: result })
