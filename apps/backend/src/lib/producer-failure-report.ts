@@ -26,7 +26,7 @@ const DAY_MS = 24 * 60 * 60 * 1000
 type JobLike = {
   production_run_id?: string | null
   quality_checked_at?: Date | string | null
-  checks?: Array<{ result?: string; outcome?: string | null }> | null
+  checks?: Array<{ result?: string; outcome?: string | null; fault_decision?: string | null }> | null
 }
 
 export type ReportBlock = "not_passed" | "settled_by_jyt" | "other_maker" | "window_closed"
@@ -41,7 +41,8 @@ export function failureReportWindow(
   // After a swap the check was on the new maker's pieces, not this run's.
   if (job.production_run_id && job.production_run_id !== runId) return { until: null, blocked: "other_maker" }
   // JYT closed the check with a partial credit: it failed and was settled then.
-  if ((job.checks ?? []).some((c) => c?.outcome === "partial_credit")) return { until: null, blocked: "settled_by_jyt" }
+  // Or said a failed sample was not the maker's mistake.
+  if ((job.checks ?? []).some((c) => c?.outcome === "partial_credit" || c?.fault_decision === "not_maker")) return { until: null, blocked: "settled_by_jyt" }
   const until = new Date(new Date(job.quality_checked_at).getTime() + FAILURE_REPORT_DAYS * DAY_MS)
   return { until: until.toISOString(), blocked: now.getTime() > until.getTime() ? "window_closed" : null }
 }

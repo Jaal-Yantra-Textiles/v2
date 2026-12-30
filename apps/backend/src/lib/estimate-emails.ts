@@ -166,6 +166,67 @@ export const SAMPLE_DECIDED_TEMPLATE = {
   ),
 }
 
+export const SAMPLE_FAULT_TEMPLATE_KEY = "partner-sample-fault"
+export const SAMPLE_FAULT_DECIDED_TEMPLATE_KEY = "partner-sample-fault-decided"
+
+/** To the maker, when the producer says their sample is not right. */
+export const SAMPLE_FAULT_TEMPLATE = {
+  template_key: SAMPLE_FAULT_TEMPLATE_KEY,
+  name: "Partner — Is this sample your mistake?",
+  template_type: "partner",
+  from: UPDATES_FROM_EMAIL,
+  is_active: true,
+  locale: "en",
+  subject: "Please answer about your sample of {{{design_name}}}",
+  variables: {
+    greet_name: "Maker's first name",
+    design_name: "The design",
+    notes: "What the producer says is wrong",
+    days: "Days they have to answer",
+    open_url: "Portal page for the work (signed-in)",
+    current_year: "Year",
+  },
+  html_content: wrap(
+    h1("The producer says your sample is not right") +
+      p("Hello {{greet_name}}, the producer checked your sample of <strong>{{design_name}}</strong> and found a problem.") +
+      p("They said: {{notes}}") +
+      p("Is it your mistake? If it is, you make another one at your own cost. If you don't agree, tell us why, and JYT decides.") +
+      p("Please answer within {{days}} days. After that, JYT decides without your answer.") +
+      button("{{open_url}}", "Answer")
+  ),
+}
+
+/** To the producer and to the maker, when JYT decides whose mistake it was. */
+export const SAMPLE_FAULT_DECIDED_TEMPLATE = {
+  template_key: SAMPLE_FAULT_DECIDED_TEMPLATE_KEY,
+  name: "Partner — JYT decided about a sample",
+  template_type: "partner",
+  from: UPDATES_FROM_EMAIL,
+  is_active: true,
+  locale: "en",
+  subject: "JYT decided about the sample of {{{design_name}}}",
+  variables: {
+    greet_name: "First name of whoever reads it",
+    design_name: "The design",
+    for_maker: "True in the maker's email, false in the producer's",
+    maker_at_fault: "True when it is the maker's mistake",
+    reason: "JYT's reason",
+    open_url: "Portal page (signed-in)",
+    current_year: "Year",
+  },
+  html_content: wrap(
+    h1("We decided about the sample") +
+      p("Hello {{greet_name}}, we looked at the sample of <strong>{{design_name}}</strong>.") +
+      `{{#if maker_at_fault}}` +
+      `{{#if for_maker}}${p("It has to be made again. Please make another one at your own cost.")}{{else}}${p("The maker makes another one at their own cost. You pay nothing more, and you check it again when it is ready.")}{{/if}}` +
+      `{{else}}` +
+      `{{#if for_maker}}${p("It is not your mistake. You are paid for this sample as agreed.")}{{else}}${p("It is not the maker's mistake, so this sample is paid as agreed. If you want another one, you can ask for a new sample.")}{{/if}}` +
+      `{{/if}}` +
+      p("Our reason: {{reason}}") +
+      button("{{open_url}}", "Open it")
+  ),
+}
+
 export const MATERIAL_ANSWERED_TEMPLATE_KEY = "partner-material-answered"
 
 /** To a producer, when JYT answers their question about fabric. */
@@ -281,7 +342,7 @@ export type EstimateAnsweredFacts = {
   setup_fee?: number | null
   total?: number | null
   /** On a sample: what the full order would cost. */
-  full_order?: { quantity: number; unit_price: number; total: number } | null
+  full_order?: { quantity: number; unit_price: number; total: number; firm_until?: Date | string | null } | null
   lead_time_days?: number | null
   firm_until?: Date | string | null
   note?: string | null
@@ -313,6 +374,7 @@ export function estimateAnsweredData(f: EstimateAnsweredFacts, greetName: string
               ? `${pieces(f.full_order.quantity)} at ${money(f.full_order.unit_price)} each: ${money(f.full_order.total)}`
               : "",
           },
+          { label: "Full order price holds until", value: f.full_order?.firm_until ? day(new Date(f.full_order.firm_until)) : "" },
           { label: "Days to make", value: f.lead_time_days ? String(f.lead_time_days) : "" },
         ].filter((x) => x.value),
     note: f.note?.trim() || "",
@@ -332,6 +394,8 @@ async function emailPartner(
       | typeof ESTIMATE_ANSWERED_TEMPLATE
       | typeof ESTIMATE_CANCELLED_TEMPLATE
       | typeof SAMPLE_DECIDED_TEMPLATE
+      | typeof SAMPLE_FAULT_TEMPLATE
+      | typeof SAMPLE_FAULT_DECIDED_TEMPLATE
       | typeof MATERIAL_ANSWERED_TEMPLATE
     data: (greetName: string | null) => Record<string, any>
     trigger_type: string
@@ -494,6 +558,53 @@ export const emailMakerSampleDecided = (
     trigger_type: "sample_decided",
     inquiry_id: f.inquiry_id,
     key: `sample-decided:${f.decision_id}:${f.inquiry_id}`,
+  })
+
+/** Ask a maker whether a failed sample is their mistake. Once per question. */
+export const emailMakerSampleFault = (
+  container: any,
+  makerId: string,
+  f: { check_id: string; run_id: string; design_name: string; notes: string; days: number }
+): Promise<string[]> =>
+  emailPartner(container, {
+    partner_id: makerId,
+    template: SAMPLE_FAULT_TEMPLATE,
+    data: (name) => ({
+      greet_name: oneLine(name) || "there",
+      design_name: oneLine(f.design_name) || "a design",
+      notes: f.notes,
+      days: String(f.days),
+      open_url: `${portal()}/production-runs/${f.run_id}`,
+      current_year: String(new Date().getFullYear()),
+    }),
+    trigger_type: "sample_fault_asked",
+    inquiry_id: f.run_id,
+    resource_type: "production_run",
+    key: `sample-fault:${f.check_id}`,
+  })
+
+/** Tell one side what JYT decided. Once per question and side. */
+export const emailSampleFaultDecided = (
+  container: any,
+  partnerId: string,
+  f: { check_id: string; job_id: string; design_name: string; to: "maker" | "producer"; maker_at_fault: boolean; reason: string; path: string }
+): Promise<string[]> =>
+  emailPartner(container, {
+    partner_id: partnerId,
+    template: SAMPLE_FAULT_DECIDED_TEMPLATE,
+    data: (name) => ({
+      greet_name: oneLine(name) || "there",
+      design_name: oneLine(f.design_name) || "a design",
+      for_maker: f.to === "maker",
+      maker_at_fault: f.maker_at_fault,
+      reason: f.reason,
+      open_url: `${portal()}${f.path}`,
+      current_year: String(new Date().getFullYear()),
+    }),
+    trigger_type: "sample_fault_decided",
+    inquiry_id: f.job_id,
+    resource_type: "purchase_bill_job",
+    key: `sample-fault-decided:${f.check_id}:${f.to}`,
   })
 
 /** Tell a producer what JYT answered about a fabric. Once per answer. */

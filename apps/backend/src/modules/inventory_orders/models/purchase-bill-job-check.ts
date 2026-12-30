@@ -14,11 +14,14 @@ import PurchaseBillJob from "./purchase-bill-job";
  *   credited on the bill and the maker is not paid.
  * - `failed` + `partial_credit` — JYT only: the work is kept, `credit_amount`
  *   comes off the bill and off the maker's payout.
+ * - `failed` + `asked_maker` — a sample: the maker is asked whether it is their
+ *   mistake. What came of it is on the `fault_*` columns, and as its own row
+ *   when it became a rework or money back.
  */
 const PurchaseBillJobCheck = model.define("inventory_purchase_bill_job_check", {
   id: model.id({ prefix: "pbjqc" }).primaryKey(),
   result: model.enum(["passed", "failed"]),
-  outcome: model.enum(["rework", "money_back", "partial_credit"]).nullable(),
+  outcome: model.enum(["rework", "money_back", "partial_credit", "asked_maker"]).nullable(),
   credit_amount: model.bigNumber().nullable(),
   notes: model.text().nullable(),
   /** Photo urls the checker attached. */
@@ -34,6 +37,14 @@ const PurchaseBillJobCheck = model.define("inventory_purchase_bill_job_check", {
   /** Partner id (the producer) or admin user id. */
   decided_by: model.text().nullable(),
   decided_by_type: model.enum(["partner", "admin"]),
+  fault_answer: model.enum(["agreed", "disagreed", "no_answer"]).nullable(),
+  fault_answer_note: model.text().nullable(),
+  fault_answered_at: model.dateTime().nullable(),
+  /** JYT's decision, with its reason: both sides read it. */
+  fault_decision: model.enum(["maker", "not_maker"]).nullable(),
+  fault_decision_reason: model.text().nullable(),
+  fault_decided_by: model.text().nullable(),
+  fault_decided_at: model.dateTime().nullable(),
   job: model.belongsTo(() => PurchaseBillJob, { mappedBy: "checks" }),
   metadata: model.json().nullable(),
 });

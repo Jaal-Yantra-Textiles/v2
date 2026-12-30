@@ -293,10 +293,10 @@ import { recordQualityCheckSchema } from "./admin/inventory-orders/[id]/quality-
 import { replaceProducerPurchaseSchema } from "./admin/inventory-orders/[id]/replacements/validators";
 import { returnPurchaseMoneySchema } from "./admin/inventory-orders/[id]/return-to-producer/validators";
 import { recordBillRefundSchema } from "./admin/purchase-bills/[id]/refunds/validators";
-import { adminCancelBillLinkSchema, adminEstimateJobCheckSchema, adminWaiveBillStepSchema } from "./admin/estimate-jobs/validators";
+import { adminCancelBillLinkSchema, adminEstimateJobCheckSchema, adminSampleFaultDecisionSchema, adminWaiveBillStepSchema } from "./admin/estimate-jobs/validators";
 import { adminMaterialLeftoverSchema, adminMaterialQualityFailureSchema, adminMaterialSettleCutSchema } from "./admin/material-earmarks/validators";
 import { AdminCreateDyeJobReq, AdminCreateDyeJobDraftReq, AdminDyeJobCheckReq, AdminDyeJobSettleReq, AdminSendDyeJobReq } from "./admin/dye-jobs/validators";
-import { partnerEstimateJobCheckSchema } from "./partners/estimate-jobs/validators";
+import { partnerEstimateJobCheckSchema, partnerSampleFaultReplySchema } from "./partners/estimate-jobs/validators";
 import { partnerRecordRunQualityFailureSchema } from "./partners/production-runs/[id]/quality-failures/validators";
 import {
   adminRecordRunQualityFailureSchema,
@@ -5551,6 +5551,16 @@ export default defineMiddlewares({
       ],
     },
     {
+      // The maker answers about a sample the producer failed.
+      matcher: "/partners/estimate-jobs/:jobId/fault-reply",
+      method: "POST",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+        validateAndTransformBody(wrapSchema(partnerSampleFaultReplySchema)),
+      ],
+    },
+    {
       // #2753 QC — the producer passes or fails a maker's finished work.
       matcher: "/partners/estimate-jobs/:jobId/quality-check",
       method: "POST",
@@ -6926,6 +6936,11 @@ export default defineMiddlewares({
       matcher: "/admin/partners/:id/credits/:creditId/cancel",
       method: "POST",
       middlewares: [validateAndTransformBody(wrapSchema(adminCancelPartnerCreditSchema))],
+    },
+    {
+      matcher: "/admin/estimate-jobs/:jobId/fault-decision",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(adminSampleFaultDecisionSchema))],
     },
     {
       matcher: "/admin/estimate-jobs/:jobId/quality-check",

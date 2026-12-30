@@ -188,7 +188,11 @@ export const POST = async (
           ? `${partner.name ?? "A maker"} can't make this one.`
           : `${partner.name ?? "A maker"}: ${formatMoney(Number(estimate?.indicative_price), updated?.currency_code)} for ${estimate?.quantity}${
               full ? ` (the sample), then ${formatMoney(full.total, updated?.currency_code)} for ${full.quantity}` : ""
-            }, firm for 14 days.`,
+            }, firm for 14 days.${
+              full
+                ? ` The price for ${full.quantity} holds until ${full.firm_until.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Kolkata" })}.`
+                : ""
+            }`,
       url: `/designs/${(inquiry as any).design_id}`,
       resource_type: "design_inquiry",
       resource_id: inquiry.id,

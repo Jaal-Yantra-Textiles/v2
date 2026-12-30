@@ -40,6 +40,18 @@ const PurchaseBillJob = model.define("inventory_purchase_bill_job", {
   /** The maker's open rework task after a failed check (cleared when they finish it). */
   rework_task_id: model.text().nullable(),
   /**
+   * Founder 2026-12-31 — a SAMPLE failed the producer's check and the maker is
+   * asked whether it is their mistake: the check row the question is about.
+   * Cleared when it is settled. The check task stays open meanwhile, so no
+   * balance is asked for and no payout goes out. One UPDATE on these three
+   * columns decides every race (reply, two days, JYT, the producer's pass).
+   */
+  fault_check_id: model.text().nullable(),
+  /** When the maker was really told: their two days count from here. Null = not told, staff see it. */
+  fault_told_at: model.dateTime().nullable(),
+  /** The maker disagreed, or two days passed: JYT decides now. */
+  fault_with_jyt_at: model.dateTime().nullable(),
+  /**
    * #2791 — JYT's share of the maker's pay, basis points (1500 = 15%), frozen
    * when the producer accepts. Null on jobs accepted before #2791: no share.
    */

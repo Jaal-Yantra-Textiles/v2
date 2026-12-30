@@ -12,7 +12,21 @@ export type BillJobLike = {
   quality_checked_at?: string | Date | null
 }
 
-export type EstimateJobState = "awaiting_payment" | "with_maker" | "awaiting_check" | "rework" | "checked" | "cancelled"
+/**
+ * `fault_asked` — a sample failed and the maker is asked whether it is their
+ * mistake. `fault_with_jyt` — they disagreed or did not answer: JYT decides.
+ */
+export const ESTIMATE_JOB_STATES = [
+  "awaiting_payment",
+  "with_maker",
+  "awaiting_check",
+  "fault_asked",
+  "fault_with_jyt",
+  "rework",
+  "checked",
+  "cancelled",
+] as const
+export type EstimateJobState = (typeof ESTIMATE_JOB_STATES)[number]
 
 const realTaskId = (id: string | null | undefined) => (id && id !== "claiming" ? id : null)
 
@@ -22,12 +36,18 @@ const realTaskId = (id: string | null | undefined) => (id && id !== "claiming" ?
  * status, when showing a job (#2732: a checked, paid job read as "sent").
  */
 export function estimateJobState(
-  job: BillJobLike & { rework_task_id?: string | null; quality_check_task_id?: string | null }
+  job: BillJobLike & {
+    rework_task_id?: string | null
+    quality_check_task_id?: string | null
+    fault_check_id?: string | null
+    fault_with_jyt_at?: string | Date | null
+  }
 ): EstimateJobState {
   if (job.status === "cancelled") return "cancelled"
   if (job.status === "awaiting_payment") return "awaiting_payment"
   if (job.quality_checked_at) return "checked"
   if (job.rework_task_id) return "rework"
+  if (job.fault_check_id) return job.fault_with_jyt_at ? "fault_with_jyt" : "fault_asked"
   if (realTaskId(job.quality_check_task_id)) return "awaiting_check"
   return "with_maker"
 }
@@ -88,7 +108,7 @@ export const MAX_REWORK_TRIES = 2
 
 export type JobCheckLike = {
   result: "passed" | "failed" | string
-  outcome?: "rework" | "money_back" | "partial_credit" | string | null
+  outcome?: "rework" | "money_back" | "partial_credit" | "asked_maker" | string | null
   credit_amount?: number | string | null
 }
 

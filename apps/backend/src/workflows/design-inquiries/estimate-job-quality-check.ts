@@ -3,6 +3,7 @@ import { createStep, createWorkflow, StepResponse, transform, WorkflowResponse }
 
 import { createPartnerNotification } from "../../lib/notifications/create-partner-notification"
 import { alertAdmin } from "../../lib/payments/purchase-bill-payu"
+import { askMakerAboutFault, isSampleJob } from "../../lib/sample-fault-ask"
 import { ORDER_INVENTORY_MODULE } from "../../modules/inventory_orders"
 import { billRefundDue, nextBillStatus } from "../../modules/inventory_orders/lib/purchase-bill"
 import {
@@ -38,6 +39,8 @@ import { formatMoney } from "../inventory_orders/lib/order-whatsapp-text"
  *    third failure returns the job's money to the producer (a credit on the
  *    bill) and the maker is not paid. JYT may instead give a PARTIAL CREDIT:
  *    the work is kept and the credit comes off the bill and the maker's payout.
+ *  · A failed SAMPLE (founder, 2026-12-31) asks the maker first whether it is
+ *    their mistake: lib/sample-fault-ask and ./sample-fault.
  *
  * A rework is the SAME pieces reworked, not a second run: completing a run
  * stocks its output and rolls it into the producer's run, so a second run
@@ -57,6 +60,9 @@ export const QUALITY_CHECK_TEMPLATE_NAME = "Maker job quality check"
 export const QUALITY_CHECK_TASK_PURPOSE = "estimate_job_quality_check"
 export const REWORK_TEMPLATE_NAME = "Maker job rework"
 export const REWORK_TASK_PURPOSE = "estimate_job_rework"
+
+/** Nobody is asked about a failed sample any more. */
+const NO_FAULT_QUESTION = "fault_check_id = null, fault_told_at = null, fault_with_jyt_at = null"
 
 /** Placeholder written while a task is being made, so a second event stops at the claim. */
 const CLAIMING = "claiming"
@@ -164,6 +170,9 @@ async function makeJobTask(
   }
   return taskId
 }
+
+/** The producer's check is over without them finishing it. */
+export const closeCheckTask = (container: any, taskId: string | null | undefined) => closeTask(container, taskId, "cancelled")
 
 const closeTask = async (container: any, taskId: string | null | undefined, status: "completed" | "cancelled") => {
   if (!taskId || taskId === CLAIMING) return
@@ -324,8 +333,10 @@ export async function recordEstimateJobQualityChecked(container: any, taskId: st
 
   const pg: any = container.resolve(ContainerRegistrationKeys.PG_CONNECTION)
   // The task must be the job's CURRENT check — a closed or copied task cannot release the balance.
+  // A producer who finishes it while the maker is still being asked about a
+  // failed sample takes the work after all: the question closes with it.
   const updated = await pg.raw(
-    `update inventory_purchase_bill_job set quality_checked_at = now(), updated_at = now()
+    `update inventory_purchase_bill_job set quality_checked_at = now(), ${NO_FAULT_QUESTION}, updated_at = now()
       where id = ? and quality_check_task_id = ? and quality_checked_at is null and deleted_at is null
       returning id, bill_id`,
     [jobId, taskId]
@@ -393,7 +404,7 @@ export type DecideJobCheckInput = {
 export type DecideJobCheckResult = {
   job_id: string
   check_id: string
-  outcome: "passed" | "rework" | "money_back" | "partial_credit"
+  outcome: "passed" | "rework" | "money_back" | "partial_credit" | "asked_maker"
   rework_task_id?: string
   credit_amount?: number
   /** money_back: what the producer paid that is now due back (never more than they paid). */
@@ -418,6 +429,14 @@ export async function decideEstimateJobCheck(container: any, input: DecideJobChe
   if (job.status !== "sent" || job.quality_checked_at || job.rework_task_id || !openTask) {
     throw new MedusaError(MedusaError.Types.NOT_ALLOWED, NOT_OPEN)
   }
+  if (job.fault_check_id && !(input.result === "passed" && input.decided_by_type === "partner")) {
+    throw new MedusaError(
+      MedusaError.Types.NOT_ALLOWED,
+      input.decided_by_type === "admin"
+        ? "This sample waits for the maker's answer, or for JYT to say whose mistake it is: use the fault decision."
+        : "You already reported this sample. The maker is asked about it, and you hear from us."
+    )
+  }
   if (input.outcome === "partial_credit" && input.decided_by_type !== "admin") {
     throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "Only JYT can give a partial credit")
   }
@@ -440,7 +459,7 @@ export async function decideEstimateJobCheck(container: any, input: DecideJobChe
   // ── Passed (JYT on the producer's behalf; the producer passes by finishing the task).
   if (input.result === "passed") {
     const won = await pg.raw(
-      `update inventory_purchase_bill_job set quality_checked_at = now(), updated_at = now()
+      `update inventory_purchase_bill_job set quality_checked_at = now(), ${NO_FAULT_QUESTION}, updated_at = now()
         where id = ? and quality_check_task_id = ? and quality_checked_at is null and deleted_at is null returning id`,
       [job.id, openTask]
     )
@@ -482,14 +501,45 @@ export async function decideEstimateJobCheck(container: any, input: DecideJobChe
     return { job_id: job.id, check_id: check.id, outcome: "partial_credit", credit_amount: credit, reworks_used: checks.filter((c) => c.outcome === "rework").length }
   }
 
-  // ── Failed: rework, or — after two reworks — the money comes back.
+  // ── A failed SAMPLE: the maker is asked first whether it is their mistake.
+  if (input.decided_by_type === "partner" && (await isSampleJob(container, job))) {
+    const asked = await askMakerAboutFault(container, job, openTask, {
+      notes: String(input.notes).trim(),
+      photos: base.photos,
+      decided_by: input.decided_by,
+      decided_by_type: input.decided_by_type,
+    })
+    if (!asked) throw new MedusaError(MedusaError.Types.NOT_ALLOWED, NOT_OPEN)
+    return { job_id: job.id, check_id: asked.id, outcome: "asked_maker", reworks_used: checks.filter((c) => c.outcome === "rework").length }
+  }
+  return applyMakerFault(container, job, input)
+}
+
+/**
+ * The maker's work failed and it is theirs to put right: a rework, or after two
+ * reworks the money comes back. No new bill and no second payment either way.
+ */
+export async function applyMakerFault(container: any, job: any, input: DecideJobCheckInput): Promise<DecideJobCheckResult> {
+  const pg: any = container.resolve(ContainerRegistrationKeys.PG_CONNECTION)
+  const bills: any = container.resolve(ORDER_INVENTORY_MODULE)
+  const openTask: string | null = job?.quality_check_task_id && job.quality_check_task_id !== CLAIMING ? job.quality_check_task_id : null
+  if (!openTask || job.status !== "sent" || job.quality_checked_at) throw new MedusaError(MedusaError.Types.NOT_ALLOWED, NOT_OPEN)
+  const checks: any[] = (job.checks ?? []).filter(Boolean)
+  const base = {
+    job_id: job.id,
+    task_id: openTask,
+    notes: input.notes ?? null,
+    photos: input.photos?.length ? input.photos : null,
+    decided_by: input.decided_by,
+    decided_by_type: input.decided_by_type,
+  }
   const outcome = nextFailureOutcome(checks)
   if (outcome === "money_back") {
     return moneyBack(container, job, openTask, checks, input)
   }
   const won = await pg.raw(
     `update inventory_purchase_bill_job set quality_check_task_id = null, updated_at = now()
-      where id = ? and quality_check_task_id = ? and quality_checked_at is null and deleted_at is null returning id`,
+      where id = ? and quality_check_task_id = ? and fault_check_id is null and quality_checked_at is null and deleted_at is null returning id`,
     [job.id, openTask]
   )
   if (!(won?.rows ?? []).length) throw new MedusaError(MedusaError.Types.NOT_ALLOWED, NOT_OPEN)
@@ -725,7 +775,7 @@ export const claimMoneyBackStep = createStep(
     const pg: any = container.resolve(ContainerRegistrationKeys.PG_CONNECTION)
     const won = await pg.raw(
       `update inventory_purchase_bill_job set quality_check_task_id = null, status = 'cancelled', updated_at = now()
-        where id = ? and quality_check_task_id = ? and quality_checked_at is null and deleted_at is null returning id`,
+        where id = ? and quality_check_task_id = ? and fault_check_id is null and quality_checked_at is null and deleted_at is null returning id`,
       [input.job_id, input.task_id]
     )
     if (!(won?.rows ?? []).length) throw new MedusaError(MedusaError.Types.NOT_ALLOWED, NOT_OPEN)

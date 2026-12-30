@@ -1,4 +1,4 @@
-import { estimateTotal, firmUntil, prefillFromRates, type EstimateFacets, type EstimatePrefill, type RateLike } from "./estimate"
+import { estimateTotal, prefillFromRates, type EstimateFacets, type EstimatePrefill, type RateLike } from "./estimate"
 
 /**
  * A sample before the full order, and the materials an ask names. PURE: the
@@ -91,6 +91,21 @@ export function sampleQuantityProblem(input: {
 
 export type FullOrderAnswer = { unit_price: number; setup_fee?: number | null; lead_time_days?: number | null }
 
+/**
+ * How long the full order's price given with a sample holds (founder,
+ * 2026-12-31): 90 days from the day the maker gave it, or last gave it again;
+ * once the sample is approved, 14 days from that, but never past the 90.
+ * Every other estimate keeps its own 14 days.
+ */
+export const FULL_PRICE_MAX_DAYS = 90
+export const FULL_PRICE_DAYS_AFTER_APPROVAL = 14
+const DAY_MS = 24 * 60 * 60 * 1000
+
+export const fullPriceUntil = (givenAt: Date): Date => new Date(givenAt.getTime() + FULL_PRICE_MAX_DAYS * DAY_MS)
+
+export const fullPriceUntilOnceApproved = (until: Date | string, approvedAt: Date): Date =>
+  new Date(Math.min(new Date(until).getTime(), approvedAt.getTime() + FULL_PRICE_DAYS_AFTER_APPROVAL * DAY_MS))
+
 /** The maker's price for the full order, worked out from its parts. Throws in words. */
 export function fullOrderPrice(answer: FullOrderAnswer | null | undefined, fullQuantity: number, submittedAt: Date) {
   if (!answer || !(Number(answer.unit_price) > 0)) {
@@ -103,7 +118,7 @@ export function fullOrderPrice(answer: FullOrderAnswer | null | undefined, fullQ
     setup_fee,
     total: estimateTotal(answer.unit_price, fullQuantity, setup_fee),
     lead_time_days: answer.lead_time_days ?? null,
-    firm_until: firmUntil(submittedAt),
+    firm_until: fullPriceUntil(submittedAt),
   }
 }
 

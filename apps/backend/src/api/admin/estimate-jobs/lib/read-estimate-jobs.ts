@@ -26,6 +26,7 @@ import {
   openProducerReports,
 } from "../../../../workflows/payment_submissions/lib/failure-report-hold"
 import { runJobShare } from "../../../../lib/estimate-job-share"
+import { faultAnswerBy } from "../../../../lib/sample-fault-ask"
 import { PAYMENT_SUBMISSIONS_MODULE } from "../../../../modules/payment_submissions"
 import { PRODUCTION_RUNS_MODULE } from "../../../../modules/production_runs"
 
@@ -112,6 +113,16 @@ async function shape(container: any, jobs: any[]) {
       quality_checked_at: j.quality_checked_at ?? null,
       reworks_used: reworkCount(checks),
       reworks_allowed: MAX_REWORK_TRIES,
+      /** A failed sample: is it the maker's mistake? `not_told` = our email did not reach them, so their time has not started. */
+      fault: j.fault_check_id
+        ? {
+            check_id: j.fault_check_id,
+            waiting_for: j.fault_with_jyt_at ? ("jyt" as const) : j.fault_told_at ? ("maker" as const) : ("not_told" as const),
+            told_at: j.fault_told_at ?? null,
+            answer_by: j.fault_with_jyt_at ? null : faultAnswerBy(j.fault_told_at),
+            with_jyt_since: j.fault_with_jyt_at ?? null,
+          }
+        : null,
       checks: checks.map((c: any) => ({
         id: c.id,
         result: c.result,
@@ -122,6 +133,13 @@ async function shape(container: any, jobs: any[]) {
         decided_by: c.decided_by ?? null,
         decided_by_type: c.decided_by_type,
         stock_moves: c.stock_moves ?? null,
+        fault_answer: c.fault_answer ?? null,
+        fault_answer_note: c.fault_answer_note ?? null,
+        fault_answered_at: c.fault_answered_at ?? null,
+        fault_decision: c.fault_decision ?? null,
+        fault_decision_reason: c.fault_decision_reason ?? null,
+        fault_decided_by: c.fault_decided_by ?? null,
+        fault_decided_at: c.fault_decided_at ?? null,
         created_at: c.created_at,
       })),
       bill: bill.id

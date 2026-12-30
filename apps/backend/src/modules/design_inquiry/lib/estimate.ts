@@ -197,7 +197,7 @@ export function whyNotAcceptable(
   const state = estimateState(r, now)
   if (state === "awaiting") return "This maker has not sent their estimate yet"
   if (state === "declined") return "This maker said they cannot make it"
-  if (state === "expired") return "This estimate is past its 14 days — ask the maker again"
+  if (state === "expired") return "This price has run out. Ask the maker for it again"
   if (r.unit_price == null || r.indicative_price == null) return "This estimate has no price"
   return null
 }

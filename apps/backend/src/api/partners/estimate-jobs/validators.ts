@@ -11,4 +11,11 @@ export const partnerEstimateJobCheckSchema = z.object({
   photos: z.array(z.string().url()).max(20).optional(),
 })
 
+/** The maker's answer about a sample the producer failed. */
+export const partnerSampleFaultReplySchema = z
+  .object({ my_mistake: z.boolean(), note: z.string().trim().max(2000).optional() })
+  .strict()
+
+export type PartnerSampleFaultReplyReq = z.infer<typeof partnerSampleFaultReplySchema>
+
 export type PartnerEstimateJobCheckReq = z.infer<typeof partnerEstimateJobCheckSchema>

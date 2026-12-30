@@ -2474,21 +2474,22 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     name: "list_estimate_jobs",
     description:
       "List makers' estimate jobs (#2753): a producer accepted a maker's firm estimate and pays JYT on a purchase bill; the maker makes it; the producer checks the work. " +
-      "Each row: state (awaiting_payment · with_maker · awaiting_check · rework · checked · cancelled), the bill (paid, due_now, balance_on_hold, refund_due, open PayU link), every check decision, reworks used of 2, what the maker is owed, and payout_hold (why the maker's payout cannot be approved yet). Read.",
+      "Each row: state (awaiting_payment · with_maker · awaiting_check · fault_asked · fault_with_jyt · rework · checked · cancelled), the bill (paid, due_now, balance_on_hold, refund_due, open PayU link), every check decision, reworks used of 2, what the maker is owed, and payout_hold (why the maker's payout cannot be approved yet). " +
+      "A SAMPLE that failed asks the maker whether it is their mistake: `fault.waiting_for` is maker, not_told (our email did not reach them: contact them, their two days have not started) or jyt (they disagreed or did not answer: decide with decide_sample_fault). Read.",
     method: "GET",
     path: "/admin/estimate-jobs",
     queryParams: ["state", "buyer_partner_id", "maker_partner_id", "limit"],
     inputSchema: obj({
       state: {
         type: "string",
-        enum: ["awaiting_payment", "with_maker", "awaiting_check", "rework", "checked", "cancelled"],
+        enum: ["awaiting_payment", "with_maker", "awaiting_check", "fault_asked", "fault_with_jyt", "rework", "checked", "cancelled"],
         description: "Only jobs in this state.",
       },
       buyer_partner_id: STR("Only this producer's jobs."),
       maker_partner_id: STR("Only this maker's jobs."),
       limit: NUM("Max rows (default 50)."),
     }),
-    nextSteps: ["get_estimate_job", "record_estimate_job_quality_check", "cancel_purchase_bill_link"],
+    nextSteps: ["get_estimate_job", "record_estimate_job_quality_check", "decide_sample_fault", "cancel_purchase_bill_link"],
   },
   {
     name: "list_partner_estimate_requests",
@@ -2589,6 +2590,27 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
       ["jobId", "result"]
     ),
     nextSteps: ["get_estimate_job", "get_purchase_bill", "record_purchase_bill_refund"],
+  },
+  {
+    name: "decide_sample_fault",
+    description:
+      "Decide whose mistake a failed SAMPLE is, when the maker disagreed, did not answer in two days, or could not be told (list_estimate_jobs, fault.waiting_for jyt or not_told). Refused while the maker still has time to answer. Sensitive: requires confirm:true, because the producer and the maker are told at once (bell and email) and both read the reason. " +
+      "maker_at_fault true: the maker makes another at their own cost, and a third failure returns the producer's money. false: the sample counts as checked, the producer's balance becomes payable and the maker is paid as agreed. Moves no money itself. Never invent the reason.",
+    method: "POST",
+    path: "/admin/estimate-jobs/:jobId/fault-decision",
+    pathParams: ["jobId"],
+    bodyParams: ["maker_at_fault", "reason"],
+    write: true,
+    sensitive: true,
+    inputSchema: obj(
+      {
+        jobId: STR("Job id, pbjob_...."),
+        maker_at_fault: { type: "boolean", description: "true = the maker's mistake." },
+        reason: STR("Why, in words both sides can read."),
+      },
+      ["jobId", "maker_at_fault", "reason"]
+    ),
+    nextSteps: ["get_estimate_job"],
   },
   {
     name: "list_jyt_material_lines",
