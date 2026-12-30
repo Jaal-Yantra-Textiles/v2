@@ -1,9 +1,9 @@
 const retrievePartnerQuote = jest.fn()
-const updatePartnerQuotes = jest.fn().mockResolvedValue({})
+const listPartnerQuotes = jest.fn().mockResolvedValue([])
 const listPartnerQuoteLines = jest.fn().mockResolvedValue([])
-const createPartnerQuoteLines = jest.fn().mockResolvedValue([])
-const deletePartnerQuoteLines = jest.fn().mockResolvedValue(undefined)
-const deletePartnerQuotes = jest.fn().mockResolvedValue(undefined)
+// The one save: the quote's columns, and all its lines or null for "leave them".
+const saveQuoteWithLines = jest.fn().mockResolvedValue("pq_1")
+const deleteQuoteWithLines = jest.fn().mockResolvedValue(undefined)
 
 jest.mock("../../../../../modules/partner-quote", () => ({
   PARTNER_QUOTE_MODULE: "partner_quote",
@@ -31,11 +31,10 @@ const scope = {
       ? { execute: (_key: string, job: () => unknown) => job() }
       : ({
     retrievePartnerQuote,
-    updatePartnerQuotes,
+    listPartnerQuotes,
     listPartnerQuoteLines,
-    createPartnerQuoteLines,
-    deletePartnerQuoteLines,
-    deletePartnerQuotes,
+    saveQuoteWithLines,
+    deleteQuoteWithLines,
       } as any),
 }
 
@@ -73,7 +72,7 @@ describe("the draft rail carries a per-line trade price", () => {
       makeRes()
     )
 
-    const [row] = createPartnerQuoteLines.mock.calls[0][0]
+    const [row] = saveQuoteWithLines.mock.calls[0][1]
     expect(row.override_kind).toBe("override_unit_amount")
     expect(row.override_input_amount).toBe(1200)
   })
@@ -86,7 +85,7 @@ describe("the draft rail carries a per-line trade price", () => {
       makeRes()
     )
 
-    const [row] = createPartnerQuoteLines.mock.calls[0][0]
+    const [row] = saveQuoteWithLines.mock.calls[0][1]
     expect(row.override_kind).toBe("discount_percent")
     expect(row.override_input_amount).toBe(12.5)
   })
@@ -103,7 +102,7 @@ describe("the draft rail carries a per-line trade price", () => {
       makeRes()
     )
 
-    const [row] = createPartnerQuoteLines.mock.calls[0][0]
+    const [row] = saveQuoteWithLines.mock.calls[0][1]
     expect(row.quoted_unit_weight_grams).toBe(115)
     expect(row.quoted_weight_source).toBe("manual")
   })
@@ -124,7 +123,7 @@ describe("the draft rail carries a per-line trade price", () => {
       makeRes()
     )
 
-    const [row] = createPartnerQuoteLines.mock.calls[0][0]
+    const [row] = saveQuoteWithLines.mock.calls[0][1]
     expect(row.product_id).toBe("prod_1")
   })
 
@@ -134,7 +133,7 @@ describe("the draft rail carries a per-line trade price", () => {
       makeRes()
     )
 
-    const [row] = createPartnerQuoteLines.mock.calls[0][0]
+    const [row] = saveQuoteWithLines.mock.calls[0][1]
     expect(row.override_kind).toBeNull()
     expect(row.override_input_amount).toBeNull()
     expect(row.quoted_unit_weight_grams).toBeNull()
