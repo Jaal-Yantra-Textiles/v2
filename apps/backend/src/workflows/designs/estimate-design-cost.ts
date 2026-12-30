@@ -70,6 +70,11 @@ export type MaterialCostItem = {
   cost: number;
   quantity: number;
   cost_source: "order_history" | "unit_cost" | "component_design" | "consumption_log" | "estimated" | "default";
+  /**
+   * False: nobody said how much one piece needs, so `quantity` is an assumed 1.
+   * The total then holds a guess and is never "exact".
+   */
+  quantity_given?: boolean;
   /** Per-material commission (line cost × platform_fee_percent). Set when a fee applies. */
   commission?: number;
 };
@@ -469,7 +474,11 @@ export function computeCostBreakdown(input: {
      * available, and it must present as a guess. #1568
      */
     confidence = "guesstimate";
-  } else if (input.hasExactMaterialCosts && !productionIsEstimated) {
+  } else if (
+    input.hasExactMaterialCosts &&
+    !productionIsEstimated &&
+    materials.every((m) => m.quantity_given !== false)
+  ) {
     confidence = "exact";
   } else if (hasAnyRealData || similarDesigns.length > 0 || adminEstimate != null) {
     confidence = "estimated";
@@ -556,8 +565,9 @@ const getDesignWithInventoryStep = createStep(
         fields: ["inventory_item_id", "planned_quantity"],
       });
       for (const link of designInventoryLinks || []) {
-        if (link.inventory_item_id && link.planned_quantity != null) {
-          plannedQuantityMap[link.inventory_item_id] = Number(link.planned_quantity) || 1;
+        // 0 is no amount for a piece either.
+        if (link.inventory_item_id && Number(link.planned_quantity) > 0) {
+          plannedQuantityMap[link.inventory_item_id] = Number(link.planned_quantity);
         }
       }
     } catch {
@@ -735,12 +745,14 @@ const getMaterialCostsStep = createStep(
           allExact = false;
         }
 
+        const quantityGiven = input.plannedQuantityMap[item.id] != null;
         const quantity = input.plannedQuantityMap[item.id] ?? 1;
         materials.push({
           inventory_item_id: item.id,
           name: item.title || item.sku || item.id,
           cost,
           quantity,
+          quantity_given: quantityGiven,
           cost_source,
         });
       }

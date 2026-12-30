@@ -32,6 +32,14 @@ describe("completionMaterialRows", () => {
     ])
   })
 
+  it("leaves JYT fabric empty: the design's figure is for one piece, not what the run used", () => {
+    const link = { ...run.snapshot.inventory_links[0], planned_quantity: 1.5, metadata: { jyt_material_line_ids: ["pbmat_1"] } }
+    const jytRun = { snapshot: { inventory_links: [link] } }
+    expect(completionMaterialRows(jytRun, [])[0].quantity).toBe("")
+    expect(completionMaterialRows(jytRun, [{ inventory_item_id: "iitem_denim", planned_quantity: null }])[0].quantity).toBe("")
+    expect(completionMaterialRows(jytRun, [{ inventory_item_id: "iitem_denim", planned_quantity: 30 }])[0].quantity).toBe("30")
+  })
+
   it("prefers the run's allocation, keeping the BOM's cost for the same item", () => {
     const rows = completionMaterialRows(run, [
       {

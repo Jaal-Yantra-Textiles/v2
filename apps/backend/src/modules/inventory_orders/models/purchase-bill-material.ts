@@ -33,6 +33,8 @@ const PurchaseBillMaterial = model.define("inventory_purchase_bill_material", {
   quantity: model.bigNumber(),
   /** The maker's count (or an admin's override). Null until counted. */
   accepted_quantity: model.bigNumber().nullable(),
+  /** Null: attached by the old code, so `quantity` was added to the design's metres per piece. See lib/jyt-material-metres.ts. */
+  planned_total_added: model.boolean().nullable(),
   /** What consumption has taken off this line's stock so far. */
   consumed_quantity: model.bigNumber().nullable(),
   unit_cost: model.bigNumber(),

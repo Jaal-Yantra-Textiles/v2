@@ -2523,6 +2523,7 @@
       "maker_partner_id",
       "metadata",
       "origin_bill_id",
+      "planned_total_added",
       "producer_partner_id",
       "quantity",
       "raw_accepted_quantity",

@@ -19533,6 +19533,9 @@
                     "fromJyt": {
                       "type": "string"
                     },
+                    "price": {
+                      "type": "string"
+                    },
                     "moreMaterials_one": {
                       "type": "string"
                     },
@@ -19574,6 +19577,7 @@
                     "material",
                     "needed",
                     "fromJyt",
+                    "price",
                     "moreMaterials_one",
                     "moreMaterials_other",
                     "colours",

@@ -41,6 +41,12 @@ const str = (n: unknown) => {
 
 const unit = (u: unknown) => (typeof u === "string" && UNITS.has(u) ? u : "Meter")
 
+/**
+ * The design's figure for JYT fabric is for one piece, and on older designs may
+ * hold a total: neither is what the whole run used, so the person enters it.
+ */
+const fromJytFabric = (link: Record<string, any> | undefined) => Array.isArray(link?.metadata?.jyt_material_line_ids)
+
 /** Rows to prefill from a run detail (`GET /admin/production-runs/:id`). */
 export const completionMaterialRows = (
   run: Record<string, any> | null | undefined,
@@ -62,7 +68,7 @@ export const completionMaterialRows = (
     rows.push({
       inventory_item_id: id,
       title: item.title || item.sku || raw.name || id,
-      quantity: str(row.planned_quantity ?? link?.planned_quantity),
+      quantity: str((row === link ? null : row.planned_quantity) ?? (fromJytFabric(link) ? null : link?.planned_quantity)),
       unit_cost: str(raw.unit_cost),
       unit_of_measure: unit(raw.unit_of_measure),
     })

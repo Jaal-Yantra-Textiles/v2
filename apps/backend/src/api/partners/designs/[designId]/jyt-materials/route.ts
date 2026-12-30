@@ -31,6 +31,7 @@ export const POST = async (req: AuthenticatedMedusaRequest<PartnerAttachJytMater
       design_id: req.params.designId,
       inventory_item_id: body.inventory_item_id,
       quantity: body.quantity,
+      per_piece_quantity: body.per_piece_quantity ?? null,
       location_id: body.location_id ?? null,
       earmark_id: body.earmark_id ?? null,
       maker_partner_id: body.maker_partner_id ?? null,

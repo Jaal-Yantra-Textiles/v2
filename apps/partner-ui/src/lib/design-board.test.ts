@@ -90,6 +90,36 @@ describe("boardTiles — only what the design really has", () => {
     expect(b).toMatchObject({ kind: "material", quantity: null, photoUrl: "https://img/cotton.jpg" })
   })
 
+  it("reads the one fabric object the server really sends: its name, unit, photo and JYT's price", () => {
+    const line = {
+      id: "iitem_1",
+      inventory_item_id: "iitem_1",
+      planned_quantity: 3,
+      inventory_item: {
+        title: "Stock name",
+        raw_materials: { name: "Striped linen", unit_of_measure: "Meter", media: { files: ["https://img/stripes.jpg"] } },
+      },
+    }
+    const jytOffers = [{ id: "iitem_1", unit_price: 825, currency_code: "inr", unit: "Meter" }]
+    const [, tile] = boardTiles({ ...empty, materials: [line], jytOffers })
+    expect(tile).toMatchObject({
+      name: "Striped linen",
+      quantity: "3 m",
+      photoUrl: "https://img/stripes.jpg",
+      price: { amount: 825, currency: "inr", unit: "m" },
+    })
+  })
+
+  it("no price for fabric JYT is not offering, and the stock photo when the fabric has none", () => {
+    const line = {
+      id: "iitem_2",
+      inventory_item: { title: "Own linen", thumbnail: "https://img/thumb.jpg", raw_materials: { name: "Own linen", media: null } },
+    }
+    const jytOffers = [{ id: "iitem_1", unit_price: 825, unit: "Meter" }]
+    const [, tile] = boardTiles({ ...empty, materials: [line], jytOffers })
+    expect(tile).toMatchObject({ price: null, photoUrl: "https://img/thumb.jpg" })
+  })
+
   it("'From JYT' only when a LIVE JYT line on the design carries the same name", () => {
     const line = material("m1", "Matka silk")
     const tile = (jytLines: BoardInput["jytLines"]) =>

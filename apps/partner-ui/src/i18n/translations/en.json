@@ -5143,6 +5143,7 @@
           "material": "Material",
           "needed": "{{quantity}} needed.",
           "fromJyt": "From JYT stock.",
+          "price": "{{price}} / {{unit}} + JYT fee + GST",
           "moreMaterials_one": "+{{count}} more material",
           "moreMaterials_other": "+{{count}} more materials",
           "colours": "Colours",
