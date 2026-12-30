@@ -1,6 +1,7 @@
 import { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/framework/utils"
 
+import { withBriefLock } from "../../../../../lib/quotes/locks"
 import { PARTNER_QUOTE_MODULE } from "../../../../../modules/partner-quote"
 import { BriefAnswerError, missingRequired, questionApplies, validateBriefAnswer } from "../../../../../modules/partner-quote/lib/brief-answers"
 import { askedQuestions, colourProblems, readPart } from "../../../../../modules/partner-quote/lib/brief-parts"
@@ -61,6 +62,13 @@ export const GET = async (req: MedusaRequest, res: MedusaResponse) => {
 }
 
 export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
+  const { brief } = await loadBrief(req)
+  // A quote being sent holds this lock, so her save never undoes "quoted".
+  res.json({ brief: await withBriefLock(req.scope, brief.id, () => saveBrief(req)) })
+}
+
+const saveBrief = async (req: MedusaRequest) => {
+  // Read again: it may have changed while we waited.
   const { service, brief } = await loadBrief(req)
   const now = new Date()
   if (linkState(brief, now) !== "live" || !EDITABLE.has(brief.status)) {
@@ -254,7 +262,5 @@ export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
         .error(`[brief] CRM intake failed for ${brief.id}: ${e?.message ?? e}`)
     }
   }
-  res.json({
-    brief: { ...view, link_state: linkState(fresh, now), editable: EDITABLE.has(fresh.status) },
-  })
+  return { ...view, link_state: linkState(fresh, now), editable: EDITABLE.has(fresh.status) }
 }

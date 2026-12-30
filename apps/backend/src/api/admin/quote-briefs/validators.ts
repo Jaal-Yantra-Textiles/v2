@@ -80,7 +80,7 @@ export const AdminUpdateQuoteBriefReq = z.object({
   delivery_included: z.boolean().optional(),
   /** GST in percent, shown as its own line on a style with parts. null = say "tax" and no number. */
   gst_rate: z.number().positive().max(100).nullable().optional(),
-  /** The deposit for this buyer, put on the quote made from the brief. null = the partner's usual terms. */
+  /** The deposit for this buyer, put on the quote made from the brief. null = 30%. */
   deposit_pct: z.number().int().min(0).max(100).nullable().optional(),
   balance_trigger: z.enum(["dispatch", "sample_approved", "manual"]).nullable().optional(),
   status: z.enum(["draft", "open", "submitted", "sampling", "quoted", "closed"]).optional(),

@@ -329,7 +329,7 @@ export const TermsDrawer = ({ brief, open, onClose }: { brief: AdminBrief; open:
               onChange={(e) => setF({ ...f, deposit: e.target.value })}
             />
             <Text size="small" className="text-ui-fg-subtle">
-              Put on the quote. Leave it empty for the usual terms.
+              Put on the quote. Leave it empty for 30%.
             </Text>
           </Field>
           <Field label="The rest is due">

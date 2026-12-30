@@ -1,6 +1,7 @@
 import { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils"
-import { getPartnerStore, tryGetPartnerStore } from "../../helpers"
+import { discoverableProducts } from "../../../../lib/discover-products"
+import { tryGetPartnerStore } from "../../helpers"
 
 /**
  * GET /partners/discover/products
@@ -50,12 +51,7 @@ export const GET = async (
     },
   }, { locale: req.locale })
 
-  // Filter out products that belong to this partner's sales channel
-  const discoverable = (allProducts || []).filter((p: any) => {
-    const channels = p.sales_channels || []
-    // Exclude products in my own sales channel
-    return !channels.some((sc: any) => sc.id === mySalesChannelId)
-  })
+  const discoverable = await discoverableProducts(req.scope, allProducts || [], mySalesChannelId)
 
   // Shuffle for discovery
   for (let i = discoverable.length - 1; i > 0; i--) {

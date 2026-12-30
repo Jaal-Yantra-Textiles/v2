@@ -111,6 +111,18 @@ export type AdminCreateQuoteDraftReqType = z.infer<
   typeof AdminCreateQuoteDraftReq
 >
 
+/** Sending a draft. The body may be missing altogether. */
+export const AdminMintQuoteDraftReq = z.preprocess(
+  (body) => body ?? {},
+  z.object({
+    /** The hand-typed delivery price, for a lane no carrier rates. */
+    freight_override_amount: z.coerce.number().positive().nullish(),
+    /** Send it although the buyer changed the brief after the draft was filled in. */
+    brief_changed_ok: z.boolean().optional(),
+  })
+)
+export type AdminMintQuoteDraftReqType = z.infer<typeof AdminMintQuoteDraftReq>
+
 /**
  * A section saving its own answers (#1446).
  *

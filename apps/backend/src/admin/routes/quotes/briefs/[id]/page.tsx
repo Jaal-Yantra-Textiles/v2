@@ -652,7 +652,7 @@ const BuyerCard = ({ brief: b }: { brief: AdminBrief }) => (
     <Row label="Samples" value={b.sample_quantity ? `${b.sample_quantity} pcs${b.sample_days ? ` in ${b.sample_days} days` : ""}` : null} />
     <DeliveryIncludedRow brief={b} />
     <Row label="GST" value={b.gst_rate ? `${b.gst_rate}%` : "Not set"} />
-    <Row label="Deposit" value={b.deposit_pct != null ? `${b.deposit_pct}%` : "Usual terms"} />
+    <Row label="Deposit" value={`${b.deposit_pct ?? 30}%`} />
     {b.deposit_pct != null && <Row label="The rest" value={TRIGGER_WORDS[b.balance_trigger ?? "dispatch"]} />}
     {b.quote_id && (
       <Row

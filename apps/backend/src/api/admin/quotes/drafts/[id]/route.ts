@@ -1,7 +1,8 @@
 import { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils"
 
-import { briefOfDraft } from "../../../../../lib/quotes/brief-quote"
+import { briefOfDraft, dropDraft, readDraft } from "../../../../../lib/quotes/brief-quote"
+import { withDraftLock } from "../../../../../lib/quotes/locks"
 import { gstProblems, madeToOrderProblems } from "../../../../../lib/quotes/made-to-order-lines"
 import { PARTNER_QUOTE_MODULE } from "../../../../../modules/partner-quote"
 
@@ -21,25 +22,7 @@ import { PARTNER_QUOTE_MODULE } from "../../../../../modules/partner-quote"
  */
 const loadDraft = async (req: MedusaRequest) => {
   const service: any = req.scope.resolve(PARTNER_QUOTE_MODULE)
-  const id = String(req.params.id || "")
-
-  if (!id) {
-    throw new MedusaError(MedusaError.Types.NOT_FOUND, "Draft not found")
-  }
-
-  const quote = await service.retrievePartnerQuote(id).catch(() => null)
-  if (!quote) {
-    throw new MedusaError(MedusaError.Types.NOT_FOUND, "Draft not found")
-  }
-
-  if (quote.status !== "draft") {
-    throw new MedusaError(
-      MedusaError.Types.NOT_ALLOWED,
-      `Quote ${id} is ${quote.status}, not a draft. A minted quote's prices are frozen and cannot be edited here — use /admin/quotes/:id/adjust.`
-    )
-  }
-
-  return { service, quote }
+  return { service, quote: await readDraft(req.scope, String(req.params.id || "")) }
 }
 
 /**
@@ -113,6 +96,12 @@ const resolveProductIds = async (
   )
 }
 
+/** Kept in whole grams. */
+const typedWeight = (grams: number | null | undefined) => ({
+  quoted_unit_weight_grams: grams == null ? null : Math.max(1, Math.round(grams)),
+  quoted_weight_source: grams == null ? null : "manual",
+})
+
 const toLineRow =
   (quoteId: string, products: Map<string, string> = new Map()) =>
   (l: any, index: number) => {
@@ -139,10 +128,7 @@ const toLineRow =
           ? l.discount_percent
           : null,
 
-      quoted_unit_weight_grams: given(l.unit_weight_grams)
-        ? l.unit_weight_grams
-        : null,
-      quoted_weight_source: given(l.unit_weight_grams) ? "manual" : null,
+      ...typedWeight(l.unit_weight_grams),
     }
   }
 
@@ -174,6 +160,12 @@ const draftView = async (req: MedusaRequest, service: any, id: string) => {
  * omitted.
  */
 export const PATCH = async (req: MedusaRequest, res: MedusaResponse) => {
+  // The mint's lock: a save never lands in the middle of a quote being sent.
+  const draft = await withDraftLock(req.scope, String(req.params.id || ""), () => saveDraft(req))
+  res.json({ draft })
+}
+
+const saveDraft = async (req: MedusaRequest) => {
   const { service, quote } = await loadDraft(req)
   const body = req.validatedBody as any
 
@@ -210,16 +202,16 @@ export const PATCH = async (req: MedusaRequest, res: MedusaResponse) => {
     )
   }
 
+  if (quote.brief_id && body.currency_code != null && body.currency_code.toLowerCase() !== quote.currency_code.toLowerCase()) {
+    throw new MedusaError(MedusaError.Types.INVALID_DATA, "The prices of this draft were agreed in the brief's currency, so it cannot change here.")
+  }
+
   const patch: Record<string, unknown> = {}
   for (const key of FIELDS) {
     // `in`, not truthiness: `null` clears a field and `0` is a real deposit.
     if (key in body) patch[key] = body[key]
   }
   if ("buyer_email" in body) patch.email_sent_to = body.buyer_email
-
-  if (Object.keys(patch).length) {
-    await service.updatePartnerQuotes({ id: quote.id, ...patch })
-  }
 
   /**
    * The basket is replaced wholesale when the items section sends one.
@@ -229,62 +221,22 @@ export const PATCH = async (req: MedusaRequest, res: MedusaResponse) => {
    * A buyer section saving a company name would otherwise silently delete
    * every item.
    */
+  let lines: any[] | null = null
   if (Array.isArray(body.lines)) {
-    const existing = await service.listPartnerQuoteLines({ quote_id: quote.id })
-    if (existing?.length) {
-      await service.deletePartnerQuoteLines(existing.map((l: any) => l.id))
-    }
-    if (body.lines.length) {
-      const products = await resolveProductIds(req, body.lines)
-      await service.createPartnerQuoteLines(
-        body.lines.map(toLineRow(quote.id, products))
-      )
-    }
+    lines = body.lines.map(toLineRow(quote.id, await resolveProductIds(req, body.lines)))
+  } else if (body.made_to_order_lines) {
+    lines = body.made_to_order_lines.map(({ unit_weight_grams, ...l }: any, position: number) => ({ ...l, position, ...typedWeight(unit_weight_grams) }))
   }
 
-  if (body.made_to_order_lines) {
-    const old = await service.listPartnerQuoteLines({ quote_id: quote.id }, { take: null })
-    if (old.length) await service.deletePartnerQuoteLines(old.map((l: any) => l.id))
-    await service.createPartnerQuoteLines(
-      body.made_to_order_lines.map(({ unit_weight_grams, ...l }: any, position: number) => ({
-        ...l,
-        quote_id: quote.id,
-        position,
-        quoted_unit_weight_grams: unit_weight_grams ?? null,
-        quoted_weight_source: unit_weight_grams ? "manual" : null,
-      }))
-    )
-  }
-
-  res.json({ draft: await draftView(req, service, quote.id) })
+  if (lines || Object.keys(patch).length) await service.saveQuoteWithLines({ id: quote.id, ...patch }, lines)
+  return draftView(req, service, quote.id)
 }
 
 export const DELETE = async (req: MedusaRequest, res: MedusaResponse) => {
-  const { service, quote } = await loadDraft(req)
-
-  /**
-   * 🔴 The basket goes FIRST, or the parent delete fails.
-   *
-   * `PartnerQuoteLine` belongs to the quote, and deleting the parent while its
-   * lines still point at it answers
-   * "You tried to set relationship id: <the quote's id>, but such entity does
-   * not exist" — a 400 that names the row being deleted, so it reads as "this
-   * draft is missing" when it actually means "this draft still has children".
-   * A draft with an empty basket deleted fine, which is exactly why this only
-   * showed up once a real basket had been saved.
-   */
-  const lines = await service.listPartnerQuoteLines({ quote_id: quote.id })
-  if (lines?.length) {
-    await service.deletePartnerQuoteLines(lines.map((l: any) => l.id))
-  }
-  /**
-     * 🔴 An ARRAY, always. Given a bare string the generated delete reads it as
-     * a relationship selector and answers
-     * "You tried to set relationship id: …, but such entity does not exist" —
-     * a 400 that names the row it just refused to delete, so it reads like the
-     * row is missing rather than like the call is malformed. Same family as
-     * `updateStores({ id, ... })` being a selector rather than an update.
-     */
-    await service.deletePartnerQuotes([quote.id])
-  res.json({ id: quote.id, object: "quote_draft", deleted: true })
+  const id = String(req.params.id || "")
+  await withDraftLock(req.scope, id, async () => {
+    await readDraft(req.scope, id)
+    await dropDraft(req.scope, id)
+  })
+  res.json({ id, object: "quote_draft", deleted: true })
 }

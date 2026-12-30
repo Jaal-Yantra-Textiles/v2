@@ -117,17 +117,18 @@ export const BriefDraft = ({ draft }: { draft: AdminQuoteDraft }) => {
   const goods = round2(lines.reduce((n, l) => n + (l.agreed_unit_amount ?? 0) * l.quantity, 0))
   const gst = d.agreed_gst_rate ? round2((goods * d.agreed_gst_rate) / 100) : 0
   const total = round2(goods + gst)
+  const depositPct = d.deposit_pct ?? 30
   const pieces = lines.reduce((n, l) => n + (l.charged_once ? 0 : l.quantity), 0)
   const missing: string[] = [...(d.problems ?? []), ...(d.gst_problems ?? []), ...(d.email_sent_to ? [] : ["Fill in the buyer's email."])]
 
   const send = async () => {
     const ok = await prompt({
-      title: "Send this quote?",
-      description: `${d.email_sent_to} gets an email with the link. ${pieces} pieces, ${money(total)}${d.delivery_included ? "" : " plus delivery"}. The prices are then fixed.`,
-      confirmText: "Send the quote",
+      title: brief.changed ? "Send without the buyer's new answers?" : "Send this quote?",
+      description: `${brief.changed ? "The buyer changed the brief after this draft was filled in. " : ""}${d.email_sent_to} gets an email with the link. ${pieces} pieces, ${money(total)}${d.delivery_included ? "" : " plus delivery"}. The prices are then fixed.`,
+      confirmText: brief.changed ? "Send it as it is" : "Send the quote",
       variant: "confirmation",
     })
-    if (ok) mint()
+    if (ok) mint({ brief_changed_ok: brief.changed })
   }
   const takeAnswers = async () => {
     const ok = await prompt({
@@ -234,13 +235,13 @@ export const BriefDraft = ({ draft }: { draft: AdminQuoteDraft }) => {
                   {priced ? money(total) : "-"}
                 </Text>
               </div>
-              {priced && d.deposit_pct > 0 && d.delivery_included && (
+              {priced && depositPct > 0 && d.delivery_included && (
                 <div className="flex justify-between">
                   <Text size="small" className="text-ui-fg-subtle">
-                    To pay now ({d.deposit_pct}%)
+                    To pay now ({depositPct}%)
                   </Text>
                   <Text size="small" className="text-ui-fg-subtle">
-                    {money(round2((total * d.deposit_pct) / 100))}
+                    {money(round2((total * depositPct) / 100))}
                   </Text>
                 </div>
               )}
@@ -278,7 +279,7 @@ export const BriefDraft = ({ draft }: { draft: AdminQuoteDraft }) => {
           </Card>
           <Card title="Terms" edit={{ label: "Edit terms", onClick: () => setDrawer("terms") }}>
             <Row label="GST" value={d.agreed_gst_rate ? `${d.agreed_gst_rate}%` : "Not set"} />
-            <Row label="Deposit" value={d.deposit_pct != null ? `${d.deposit_pct}%` : "Usual terms"} />
+            <Row label="Deposit" value={`${depositPct}%`} />
             <Row label="The rest" value={TRIGGER_WORDS[d.balance_trigger ?? "dispatch"]} />
           </Card>
           <Card title="Delivery" edit={{ label: "Edit delivery", onClick: () => setDrawer("delivery") }}>
@@ -516,7 +517,7 @@ const DraftTermsDrawer = ({ draft, open, saving, onClose, onSave }: DraftDrawerP
           onChange={(e) => setF({ ...f, deposit: e.target.value })}
         />
         <Text size="small" className="text-ui-fg-subtle">
-          Leave it empty for the usual terms.
+          Leave it empty for 30%.
         </Text>
       </Field>
       <Field label="The rest is due">

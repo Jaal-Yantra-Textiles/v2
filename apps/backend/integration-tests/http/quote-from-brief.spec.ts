@@ -11,6 +11,7 @@ import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
 import { createTaxRegionsWorkflow } from "@medusajs/medusa/core-flows"
 
 import { attachStorefrontAttribution } from "../../src/api/store/ai/search/storefront-attribution"
+import { retireOldQuoteProducts } from "../../src/lib/quotes/quote-only-products"
 import { DESIGN_MODULE } from "../../src/modules/designs"
 import { PARTNER_MODULE } from "../../src/modules/partner"
 import { PARTNER_CAPABILITY_MODULE } from "../../src/modules/partner_capability"
@@ -79,7 +80,8 @@ setupSharedTestSuite(() => {
     })
 
     /** 20 plain stoles at 3,010 and 3 custom ones at 1,510, plus 400 once: 65,130 before GST. */
-    const brief = async (opts: { submit?: boolean } = {}) => {
+    const brief = async (opts: { submit?: boolean; prices?: number[] } = {}) => {
+      const [weaving, small, packing, dye] = opts.prices ?? [3000, 1500, 10, 400]
       const tag = `${seed.unique}-${++n}`
       const { brief } = await ok(
         post("/admin/quote-briefs", {
@@ -92,7 +94,7 @@ setupSharedTestSuite(() => {
           options: [
             {
               title: "Plain",
-              steps: [await step("Weaving", 3000), await step("Small weaving", 1500), await step("Packing", 10), await step("Dye lot", 400, { per_order: true })],
+              steps: [await step("Weaving", weaving), await step("Small weaving", small), await step("Packing", packing), await step("Dye lot", dye, { per_order: true })],
             },
           ],
           questions: [
@@ -306,7 +308,11 @@ setupSharedTestSuite(() => {
         expect(next).toMatchObject({ brief_id: b.id, delivery_included: true, deposit_pct: 50, status: "active" })
         expect([Number(next.quoted_freight), Number(next.courier_cost_estimate)]).toEqual([0, 640])
         expect((await get(b.at)).data.brief).toMatchObject({ status: "quoted", quote_id: next.id })
+        expect(next.agreed_gst_rate).toBe(5)
+        expect((await quotes().listPartnerQuoteLines({ quote_id: next.id })).filter((l: any) => l.charged_once).map((l: any) => l.quantity)).toEqual([1])
         expect((await quotes().retrievePartnerQuote(first.quote.id)).status).toBe("superseded")
+        // The new quote sells the same pieces, so they stay.
+        expect(await statusOf(line.product_id ?? (await lineOf(next.id)).product_id)).toBe("published")
         const page = (await ok(get(`/store/b2b/quotes/${revision.token}`, store))).quote
         expect(page).toMatchObject({ quantities_fixed: true, delivery_included: true })
         expect(page.compare.explanation).toBe("The price has not changed since this quote was sent.")
@@ -343,6 +349,309 @@ setupSharedTestSuite(() => {
       const { draft_id } = await ok(post(`${b.at}/quote`, {}))
       expect((await patch(`/admin/quotes/drafts/${draft_id}`, { lines: [{ variant_id: seed.variantA.id, quantity: 1 }] })).status).toBe(400)
       expect((await draftOf(draft_id)).lines).toHaveLength(3)
+    })
+
+    const container = () => getContainer()
+    const pause = (ms: number) => new Promise((r) => setTimeout(r, ms))
+    const lineOf = async (quoteId: string, quantity = 20) =>
+      (await quotes().listPartnerQuoteLines({ quote_id: quoteId })).find((l: any) => l.quantity === quantity)
+    const statusOf = async (productId: string) =>
+      (await (container().resolve(Modules.PRODUCT) as any).retrieveProduct(productId, { select: ["id", "status"] })).status
+    const sent = async (more: any = {}) => {
+      const b = await ready()
+      const out = await ok(post(`${b.url}/mint`, {}))
+      return { ...b, ...more, quote: out.quote, quoteToken: out.token as string, line: await lineOf(out.quote.id) }
+    }
+    const again = async (b: { at: string }) => {
+      const { draft_id } = await ok(post(`${b.at}/quote`, {}))
+      const url = `/admin/quotes/drafts/${draft_id}`
+      await ok(patch(url, { ...fill(await draftOf(draft_id)), destination_postal_code: "400001" }))
+      return ok(post(`${url}/mint`, {}))
+    }
+
+    it("🔴 a piece made for one buyer is in no partner's discover list, and cannot be copied", async () => {
+      const b = await sent()
+      const channels: any = container().resolve(Modules.SALES_CHANNEL)
+      const link: any = container().resolve(ContainerRegistrationKeys.LINK)
+      const partner = { headers: seed.headers }
+      const other = await channels.createSalesChannels({ name: `Other shop ${b.tag}` })
+      const onSale = (id: string) =>
+        link.create({ [Modules.PRODUCT]: { product_id: id }, [Modules.SALES_CHANNEL]: { sales_channel_id: other.id } })
+      const make = async (title: string, status = "published") =>
+        (
+          await ok(
+            post("/admin/products", {
+              title: `${title} ${b.tag}`, status, options: [{ title: "Size", values: ["One"] }],
+              variants: [{ title: "One", options: { Size: "One" }, prices: [{ currency_code: "inr", amount: 900 }] }],
+            })
+          )
+        ).product
+      const shown = await make("Shown")
+      const hidden = await make("Unlisted")
+      const draft = await make("Draft", "draft")
+      for (const p of [shown, draft]) await onSale(p.id)
+
+      const discover = async () => {
+        const res = await ok(get("/partners/discover/products?limit=50", partner))
+        // The list is shuffled, so all of it must be on this page.
+        expect(res.count).toBeLessThanOrEqual(50)
+        return res.products.map((p: any) => p.id)
+      }
+      const copy = async (id: string) => (await post(`/partners/discover/products/${id}/copy`, {}, partner)).status
+      const mine = [b.line.product_id, hidden.id, draft.id]
+      expect((await discover()).filter((id: string) => [...mine, shown.id].includes(id))).toEqual([shown.id])
+      expect(await Promise.all(mine.map(copy))).toEqual([404, 404, 404])
+      expect(await copy(seed.productId)).toBe(404)
+      // Also when somebody puts the piece on sale in a shop.
+      await onSale(b.line.product_id)
+      expect(await discover()).not.toContain(b.line.product_id)
+      expect(await copy(b.line.product_id)).toBe(404)
+      expect((await ok(post(`/partners/discover/products/${shown.id}/copy`, {}, partner))).copied_from).toBe(shown.id)
+    })
+
+    it("🔴 a save that is refused loses no line and changes nothing", async () => {
+      const b = await ready()
+      const read = async (id: string) => {
+        const d = await draftOf(id)
+        return [d.partner_note, d.lines.map((l: any) => [l.title, l.variant_id, l.quantity, l.quoted_unit_weight_grams])]
+      }
+      const { draft } = await ok(patch(b.url, fill(b.draft, { unit_weight_grams: 180.5 })))
+      expect(draft.lines[0].quoted_unit_weight_grams).toBe(181)
+      const before = await read(b.draft_id)
+      expect((await patch(b.url, { ...fill(b.draft, { quantity: 3_000_000_000 }), partner_note: "Changed" })).status).toBeGreaterThanOrEqual(400)
+      expect(await read(b.draft_id)).toEqual(before)
+
+      const plain = (await ok(post("/admin/quotes/drafts", { partner_id: seed.partnerId, destination_country_code: "in", currency_code: "inr" }))).draft
+      const url = `/admin/quotes/drafts/${plain.id}`
+      const item = { variant_id: seed.variantA.id, quantity: 2, unit_weight_grams: 180.5 }
+      expect((await ok(patch(url, { lines: [item] }))).draft.lines[0].quoted_unit_weight_grams).toBe(181)
+      const kept = await read(plain.id)
+      expect((await patch(url, { lines: [{ ...item, quantity: 3_000_000_000 }], partner_note: "Changed" })).status).toBeGreaterThanOrEqual(400)
+      expect(await read(plain.id)).toEqual(kept)
+      expect((await patch(b.url, { currency_code: "usd" })).data.message).toContain("agreed in the brief's currency")
+      expect((await patch(b.url, { currency_code: "INR" })).status).toBe(200)
+    })
+
+    it("🔴 is not sent when the buyer changed the brief since, unless staff say so", async () => {
+      const b = await ready()
+      await b.send("#112233")
+      const res = await post(`${b.url}/mint`, {})
+      expect([res.status, res.data.message]).toEqual([400, expect.stringContaining("The buyer changed the brief")])
+      expect(await quotes().listPartnerQuotes({ brief_id: b.id, status: "active" })).toEqual([])
+      expect(await leftovers(b.tag)).toEqual([0, 0])
+      const out = await ok(post(`${b.url}/mint`, { brief_changed_ok: true }))
+      expect((await lineOf(out.quote.id)).note).toContain("#aa3344")
+    })
+
+    it("🔴 a save, a refill, a discard and the buyer's own save wait until a quote is sent", async () => {
+      const b = await ready()
+      const locking: any = container().resolve(Modules.LOCKING)
+      const waits = async (key: string, run: () => Promise<any>, unchanged: () => Promise<any>, meanwhile = async () => {}) => {
+        const before = await unchanged()
+        let done = false
+        let call!: Promise<any>
+        await locking.execute(key, async () => {
+          call = run().finally(() => (done = true))
+          await pause(1500)
+          expect([key, done]).toEqual([key, false])
+          expect(await unchanged()).toEqual(before)
+          await meanwhile()
+        })
+        return call
+      }
+      const draftNow = async () => {
+        const d = await draftOf(b.draft_id)
+        return [d.partner_note, d.brief_fingerprint, d.lines.map((l: any) => l.id)]
+      }
+      const key = `quote-draft:${b.draft_id}`
+      expect((await waits(key, () => patch(b.url, { partner_note: "Later" }), draftNow)).status).toBe(200)
+      expect((await waits(key, () => post(`${b.at}/quote`, { refill: true }), draftNow)).status).toBe(200)
+      expect((await waits(key, () => settle(api.delete(b.url, admin)), draftNow)).status).toBe(200)
+
+      const briefNow = async () => (await quotes().retrievePartnerQuoteBrief(b.id)).status
+      const late = await waits(
+        `quote-brief:${b.id}`,
+        () => b.send("#445566").catch((e) => e),
+        briefNow,
+        () => quotes().updatePartnerQuoteBriefs({ id: b.id, status: "quoted" })
+      )
+      expect(String(late)).toContain("can no longer be changed")
+      expect(await briefNow()).toBe("quoted")
+    })
+
+    it("🔴 a draft that could not be removed is still sent only once", async () => {
+      const b = await ready()
+      const stuck = jest.spyOn(quotes(), "deleteQuoteWithLines").mockRejectedValue(new Error("no"))
+      let first: any
+      try {
+        first = await post(`${b.url}/mint`, {})
+        expect(first.status).toBe(201)
+        for (const res of [await post(`${b.url}/mint`, {}), await patch(b.url, { partner_note: "x" }), await get(b.url)]) {
+          expect([res.status, res.data.message]).toEqual([400, "This draft was already sent as a quote."])
+        }
+      } finally {
+        stuck.mockRestore()
+      }
+      expect((await quotes().listPartnerQuotes({ brief_id: b.id, status: "active" })).map((q: any) => q.id)).toEqual([first.data.quote.id])
+      // The next quote starts from a fresh draft.
+      const next = await post(`${b.at}/quote`, {})
+      expect([next.status, next.data.draft_id === b.draft_id]).toEqual([201, false])
+    })
+
+    it("🔴 no spelling of the status shows a partner a draft", async () => {
+      const b = await ready()
+      const partner = { headers: seed.headers }
+      const seen = async (q: string) => (await ok(get(`/partners/quotes?limit=100${q}`, partner))).quotes
+      for (const q of ["&status=draft", "&status=%20draft", "&status[]=draft", "&status=draft%20", "&status[]=draft&status[]=active", ""]) {
+        expect([q, (await seen(q)).filter((x: any) => x.status === "draft")]).toEqual([q, []])
+      }
+      for (const path of ["", "/adjust", "/revoke"]) {
+        const url = `/partners/quotes/${b.draft_id}${path}`
+        expect([path, (await (path ? post(url, { partner_note: "x" }, partner) : get(url, partner))).status]).toEqual([path, 404])
+      }
+      await ok(post(`${b.url}/mint`, {}))
+      expect((await seen("&status=active")).some((x: any) => x.brief_id === b.id)).toBe(true)
+    })
+
+    it("🔴 its pieces go into a cart only by accepting the quote, also while it is open", async () => {
+      const b = await sent()
+      const items = [{ variant_id: b.line.variant_id, quantity: 1 }]
+      const message = "This piece was made for one quote. Open that quote to order it."
+      const refused = async (res: any) => expect(JSON.stringify([res.status, res.data])).toContain(message)
+      await refused(await post("/store/carts", { region_id: seed.regionId, items }, store))
+      // What a request says about itself opens nothing.
+      await refused(await post("/store/carts", { region_id: seed.regionId, items, additional_data: { accepting: true, quote_id: b.quote.id } }, store))
+      const { cart } = await ok(post("/store/carts", { region_id: seed.regionId }, store))
+      await refused(await post(`/store/carts/${cart.id}/line-items`, items[0], store))
+      process.env.STORE_MCP_ENABLE_WRITE = "true"
+      const mcp = await post(
+        "/store/mcp",
+        { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "add_line_item", arguments: { id: cart.id, ...items[0], confirm: true } } },
+        { headers: { ...store.headers, accept: "application/json, text/event-stream" } }
+      )
+      delete process.env.STORE_MCP_ENABLE_WRITE
+      expect(JSON.stringify(mcp.data)).toContain(message)
+      await ok(post(`/admin/products/${b.line.product_id}/spec`, { accepting_custom_orders: true, options: [{ key: "logo", label: "Logo", values: [{ label: "None" }] }] }))
+      await refused(await post(`/store/carts/${cart.id}/made-to-spec`, { ...items[0], options: { logo: "None" } }, store))
+      expect((await query().graph({ entity: "cart", fields: ["items.id"], filters: { id: cart.id } })).data[0].items ?? []).toHaveLength(0)
+      // Another product still goes in.
+      await ok(post(`/store/carts/${cart.id}/line-items`, { variant_id: seed.variantA.id, quantity: 1 }, store))
+      await ok(post(`/store/b2b/quotes/${b.quoteToken}/accept`, {}, store))
+    })
+
+    it("🔴 takes the pieces of an old quote off sale, but not those of an accepted one", async () => {
+      const replaced = await sent()
+      const next = await again(replaced)
+      expect(await statusOf(replaced.line.product_id)).toBe("draft")
+      const newer = await lineOf(next.quote.id)
+      expect(await statusOf(newer.product_id)).toBe("published")
+
+      await ok(post(`/admin/quotes/${next.quote.id}/revoke`, { notify_buyer: false }))
+      expect(await statusOf(newer.product_id)).toBe("draft")
+
+      const expired = await sent()
+      const accepted = await sent()
+      await ok(post(`/store/b2b/quotes/${accepted.quoteToken}/accept`, {}, store))
+      const late = new Date(Date.now() + 400 * 86400_000)
+      await retireOldQuoteProducts(container())
+      expect(await statusOf(expired.line.product_id)).toBe("published")
+      await retireOldQuoteProducts(container(), null, late)
+      expect(await statusOf(expired.line.product_id)).toBe("draft")
+      expect(await statusOf(accepted.line.product_id)).toBe("published")
+      await again(accepted)
+      expect(await statusOf(accepted.line.product_id)).toBe("published")
+    })
+
+    it("🔴 two presses on accept make one cart, and a quote being taken back is not accepted", async () => {
+      const b = await sent()
+      const accept = () => post(`/store/b2b/quotes/${b.quoteToken}/accept`, {}, store)
+      const both = await Promise.all([accept(), accept()])
+      expect(both.map((r) => r.status)).toEqual([201, 201])
+      expect(both[0].data.acceptance.cart_id).toBe(both[1].data.acceptance.cart_id)
+      expect((await query().graph({ entity: "cart", fields: ["id"], filters: { email: `buyer-${b.tag}@example.com` } })).data).toHaveLength(1)
+
+      const c = await sent()
+      const locking: any = container().resolve(Modules.LOCKING)
+      let late!: Promise<any>
+      await locking.execute(`partner-quote:${c.quote.id}`, async () => {
+        late = post(`/store/b2b/quotes/${c.quoteToken}/accept`, {}, store)
+        await pause(1500)
+        await quotes().updatePartnerQuotes({ id: c.quote.id, status: "revoked" })
+      })
+      const res = await late
+      expect([res.status, res.data.message]).toEqual([400, expect.stringContaining("revoked")])
+    })
+
+    it("a buyer who accepted the old quote can still pay it, at its own price, after a new one is sent", async () => {
+      const b = await sent()
+      const { acceptance } = await ok(post(`/store/b2b/quotes/${b.quoteToken}/accept`, {}, store))
+      await again(b)
+      expect(await quotes().retrievePartnerQuote(b.quote.id)).toMatchObject({ status: "superseded" })
+      const cartId = acceptance.cart_id
+      const address = { first_name: "Asha", last_name: "Rao", address_1: "1 Test Road", city: "Mumbai", province: "Maharashtra", postal_code: "400001", country_code: "in" }
+      await ok(post(`/store/carts/${cartId}`, { shipping_address: address }, store))
+      const { data } = await query().graph({ entity: "cart", fields: ["total"], filters: { id: cartId } })
+      expect(Number(data[0].total)).toBeCloseTo(20 * 3160.5 + 3 * 1585.5 + 420, 1)
+      const pc = await ok(post("/store/payment-collections", { cart_id: cartId }, store))
+      await ok(post(`/store/payment-collections/${pc.payment_collection.id}/payment-sessions`, { provider_id: "pp_system_default" }, store))
+      await markSystemSessionPaidOutOfBand(container(), pc.payment_collection.id)
+      expect((await ok(post(`/store/carts/${cartId}/complete`, {}, store))).type).toBe("order")
+    })
+
+    it("🔴 comes to exactly the total the buyer saw on the brief, also with prices that do not divide", async () => {
+      const b = await brief({ prices: [3001.11, 1500.37, 10, 401.03] })
+      const page = (await ok(get(`/store/b2b/briefs/${b.token}`, store))).brief.options[0].order
+      const { draft_id } = await ok(post(`${b.at}/quote`, {}))
+      const url = `/admin/quotes/drafts/${draft_id}`
+      await ok(patch(url, { ...fill(await draftOf(draft_id)), destination_postal_code: "400001" }))
+      const { quote, token } = await ok(post(`${url}/mint`, {}))
+      const row = await quotes().retrievePartnerQuote(quote.id)
+      const cents = (n: unknown) => Math.round(Number(n) * 100) / 100
+      expect(page.quantity).toBe(23)
+      expect(cents(row.quoted_landed_total)).toBe(page.total_low)
+      const { acceptance } = await ok(post(`/store/b2b/quotes/${token}/accept`, {}, store))
+      const { data } = await query().graph({ entity: "cart", fields: ["total"], filters: { id: acceptance.cart_id } })
+      expect(cents(data[0].total)).toBe(page.total_low)
+    })
+
+    it("🔴 a mint that fails after the quote was written leaves nothing of it, and the old quote on offer", async () => {
+      const b = await sent()
+      const { draft_id } = await ok(post(`${b.at}/quote`, {}))
+      const url = `/admin/quotes/drafts/${draft_id}`
+      await ok(patch(url, { ...fill(await draftOf(draft_id)), destination_postal_code: "400001" }))
+      const broken = jest.spyOn(quotes(), "updatePartnerQuoteBriefs").mockRejectedValueOnce(new Error("no"))
+      try {
+        expect((await post(`${url}/mint`, {})).status).toBeGreaterThanOrEqual(400)
+        expect(broken).toHaveBeenCalled()
+      } finally {
+        broken.mockRestore()
+      }
+      const left = await quotes().listPartnerQuotes({ brief_id: b.id })
+      expect(left.map((q: any) => [q.id, q.status]).sort()).toEqual([[b.quote.id, "active"], [draft_id, "draft"]].sort())
+      expect(await statusOf(b.line.product_id)).toBe("published")
+      expect(await leftovers(b.tag)).toEqual([2, 2])
+      expect((await post(`${url}/mint`, {})).status).toBe(201)
+    })
+
+    it("refuses a typed delivery price when delivery is included", async () => {
+      const b = await ready()
+      const res = await post(`${b.url}/mint`, { freight_override_amount: 500 })
+      expect([res.status, res.data.message]).toEqual([400, expect.stringContaining("either included in the price or charged on top")])
+      expect(await leftovers(b.tag)).toEqual([0, 0])
+    })
+
+    it("🔴 keeps what staff typed on the right line when two lines have the same name", async () => {
+      const b = await ready()
+      const [plain, custom, once] = fill(b.draft).made_to_order_lines
+      await quotes().updatePartnerQuoteBriefParts(
+        (await quotes().listPartnerQuoteBriefParts({ title: [plain.title, custom.title] })).map((p: any) => ({ id: p.id, title: "Stole" }))
+      )
+      const typed = [{ ...plain, title: "Stole", unit_weight_grams: 150 }, { ...custom, title: "Stole", unit_weight_grams: 90, hs_code: "6117" }, once]
+      await ok(patch(b.url, { made_to_order_lines: typed }))
+      await ok(post(`${b.at}/quote`, { refill: true }))
+      expect((await draftOf(b.draft_id)).lines.map((l: any) => [l.title, l.quoted_unit_weight_grams, l.hs_code])).toEqual([
+        ["Stole", 150, "6214"], ["Stole", 90, "6117"], ["Dye lot", null, null],
+      ])
     })
   })
 })

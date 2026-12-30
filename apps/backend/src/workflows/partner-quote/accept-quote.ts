@@ -26,6 +26,7 @@ import {
   quoteFreightOptionName,
 } from "../../modules/partner-quote/lib/quote-freight-option"
 import { creditDepositToCart, uncreditDeposit } from "../../lib/buying-requests/deposit"
+import { whileAcceptingAQuote } from "../../lib/quotes/quote-only-products"
 import { PARTNER_QUOTE_MODULE } from "../../modules/partner-quote"
 import { resolveQuoteRegion } from "../../modules/partner-quote/lib/resolve-region"
 import { PARTNER_QUOTE_EVENTS } from "../../modules/partner-quote/events"
@@ -470,7 +471,7 @@ const createQuoteCartStep = createStep(
         })
       ).region_id
 
-    const { result: cart } = await createCartWorkflow(container).run({
+    const { result: cart } = await whileAcceptingAQuote(() => createCartWorkflow(container).run({
       input: {
         // #1787 — the store default is right for a domestic INR quote and
         // actively wrong for every foreign-currency one: payment providers
@@ -496,7 +497,7 @@ const createQuoteCartStep = createStep(
           partner_id: quote.partner_id,
         },
       } as any,
-    })
+    }))
 
     return new StepResponse({ cart_id: (cart as any).id }, { cart_id: (cart as any).id })
   },

@@ -4040,6 +4040,7 @@
       "id",
       "last_viewed_at",
       "lines",
+      "made_from_draft_id",
       "metadata",
       "partner_id",
       "partner_note",

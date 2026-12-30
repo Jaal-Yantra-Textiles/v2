@@ -148,6 +148,8 @@ const PartnerQuote = model.define("partner_quote", {
   brief_id: model.text().nullable(),
   /** What the buyer had asked for when the draft was filled (`briefFingerprint`). */
   brief_fingerprint: model.text().nullable(),
+  /** The draft this quote was sent from. Unique, so one draft can never send two quotes. */
+  made_from_draft_id: model.text().nullable(),
   /** What staff expect the courier to cost us. 🔴 Staff only: never in a buyer's or a partner's response. */
   courier_cost_estimate: model.bigNumber().nullable(),
   // Total consignment weight the frozen freight was quoted against. Which

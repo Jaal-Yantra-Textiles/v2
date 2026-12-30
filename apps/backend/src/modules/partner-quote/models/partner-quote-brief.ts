@@ -52,7 +52,7 @@ const PartnerQuoteBrief = model.define("partner_quote_brief", {
 
   /** The prices already include delivery, so the shop page must not say freight is extra. Tax is always added. */
   delivery_included: model.boolean().default(false),
-  /** The deposit in percent for this buyer, put on the quote. Null = the partner's usual terms. */
+  /** The deposit in percent for this buyer, put on the quote. Null = 30%. */
   deposit_pct: model.number().nullable(),
   /** What makes the rest due. Null = before dispatch. */
   balance_trigger: model.enum(["dispatch", "sample_approved", "manual"]).nullable(),

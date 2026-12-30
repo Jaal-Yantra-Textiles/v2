@@ -10604,7 +10604,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
         sample_days: INT("Days to make the samples."),
         delivery_included: BOOL("true = the prices already include delivery: the buyer's page says delivery is included and tax is added, instead of 'Freight and taxes not included'. Default false. Set it only when the rates really cover delivery."),
         gst_rate: NUM("GST in percent, shown as its own line on a style with parts. null = the page says tax is added and names no number. Never guess it."),
-        deposit_pct: INT("Deposit in percent for this buyer, put on the quote made from the brief. null = the partner's usual terms."),
+        deposit_pct: INT("Deposit in percent for this buyer, put on the quote made from the brief. null = 30%."),
         balance_trigger: { type: "string", enum: ["dispatch", "sample_approved", "manual"], description: "What makes the rest due. Default: before dispatch." },
         status: { type: "string", enum: ["draft", "open", "submitted", "sampling", "quoted", "closed"], description: "Moving past draft needs a link (open_quote_brief) first. 'quoted'/'closed' freeze the partners and rates." },
         quote_id: STR("The quote this brief became."),

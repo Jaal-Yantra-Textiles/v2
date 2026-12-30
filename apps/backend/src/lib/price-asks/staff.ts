@@ -10,6 +10,7 @@ import { mintQuoteWorkflow } from "../../workflows/partner-quote/mint-quote"
 import { markEnquirySupplierQuotedWorkflow } from "../../workflows/partner-quote/quote-enquiry"
 import { shopName } from "../buying-requests/notice"
 import { fetchExchangeRate } from "../fx/exchange-rate"
+import { retireOldQuoteProducts, reviveQuoteProducts } from "../quotes/quote-only-products"
 import { askGap, isBuyersFigure, quotedFigures, type Figure } from "./figures"
 import { askModule, askShopForBetterPrice, betterPriceText, tellBuyerAnswer } from "./notice"
 
@@ -247,6 +248,7 @@ async function reviseQuoteOnce(
     quantity: Number(l.quantity),
     was: Number(l.quoted_unit_amount),
     unit_amount: price.get(l.variant_id) ?? Number(l.quoted_unit_amount),
+    charged_once: !!l.charged_once,
   }))
   if (next.some((l) => !Number.isFinite(l.unit_amount) || l.unit_amount <= 0)) {
     refuse("A piece on this quote has no price. Make the new quote from the quote form instead.")
@@ -267,6 +269,8 @@ async function reviseQuoteOnce(
   const own = pickDefaultCurrency(store, "").toLowerCase()
   const rate = own && own !== String(quote.currency_code).toLowerCase() ? await fetchExchangeRate(own, quote.currency_code) : 1
 
+  // An offer that ran out has its pieces taken off sale. This one sells them again.
+  if (quote.brief_id) await reviveQuoteProducts(container, quote)
   const { result } = await mintQuoteWorkflow(container).run({
     input: {
       partner_id: quote.partner_id,
@@ -283,6 +287,7 @@ async function reviseQuoteOnce(
         quantity: next[i].quantity,
         position: l.position,
         note: l.note ?? null,
+        charged_once: next[i].charged_once,
         unit_weight_grams: l.quoted_weight_source === "manual" ? l.quoted_unit_weight_grams : null,
         override_unit_amount: next[i].unit_amount / rate,
       })),
@@ -312,9 +317,11 @@ async function reviseQuoteOnce(
       enquiry_id: quote.enquiry_id,
       buyer_partner_id: quote.buyer_partner_id,
       brief_id: quote.brief_id,
+      agreed: quote.brief_id ? { gst_rate: quote.agreed_gst_rate ?? null, goods_total: null } : null,
     },
   })
   const made = (result as any).quote
+  if (quote.brief_id) await retireOldQuoteProducts(container, quote.brief_id)
   if (quote.enquiry_id) {
     await markEnquirySupplierQuotedWorkflow(container).run({
       input: { enquiry_id: quote.enquiry_id, partner_id: quote.partner_id, quote_id: made.id },
@@ -339,7 +346,7 @@ async function reviseQuoteOnce(
     token: (result as any).token,
     partnerName: name,
     lineCount: lines.length,
-    totalQuantity: totalQuotedQuantity(next),
+    totalQuantity: totalQuotedQuantity(next.filter((l) => !l.charged_once)),
     actorType: "admin",
     actorId: input.actor,
   })

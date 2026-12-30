@@ -38,11 +38,6 @@ export const GET = async (
     return res.json({ quotes: [], count: 0 })
   }
 
-  // A draft is JYT staff still working out the offer. The partner sees what was sent.
-  if (req.query.status === "draft") {
-    return res.json({ quotes: [], count: 0 })
-  }
-
   const service: any = req.scope.resolve(PARTNER_QUOTE_MODULE)
   // 🔑 ONE `now` for the filter and the stamp (#1510). Two calls to `new Date()`
   // could straddle an `expires_at`, and a row would be selected as active and
@@ -50,7 +45,8 @@ export const GET = async (
   const now = new Date()
   const { filters, config } = buildQuoteListQuery(
     req.query as any,
-    { partner_id: partner.id },
+    // A draft is JYT staff still working out the offer. Pinned, so no spelling of ?status= reaches one.
+    { partner_id: partner.id, $and: [{ status: { $ne: "draft" } }] },
     now
   )
 

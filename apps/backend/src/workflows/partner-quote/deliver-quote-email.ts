@@ -3,7 +3,8 @@ import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
 import { BOT_SUPPRESSED_SEND_ID } from "../../lib/bot-recipients"
 import { PARTNER_QUOTE_MODULE } from "../../modules/partner-quote"
 import { PARTNER_QUOTE_EVENTS } from "../../modules/partner-quote/events"
-import { buildQuoteEmailData } from "../../modules/partner-quote/lib/quote-email"
+import { depositToTakeOff } from "../../lib/buying-requests/deposit"
+import { buildQuoteEmailData, quoteTotalWithTax } from "../../modules/partner-quote/lib/quote-email"
 import { resolveQuoteBuyerLink } from "../../modules/partner-quote/lib/quote-link"
 import { sendQuoteEmailWorkflow } from "../email/workflows/send-quote-email"
 import { sendQuoteIntroductionEmailWorkflow } from "../email/workflows/send-quote-introduction-email"
@@ -159,8 +160,11 @@ export async function deliverQuoteEmail(
     )
   }
 
+  // The page takes it off too. When it cannot be read, the email leaves the amount to the page.
+  const alreadyPaid = await depositToTakeOff(scope, { quote, total: quoteTotalWithTax(quote) }).catch(() => null)
   const quoteEmailData = buildQuoteEmailData({
-    quote,
+    quote: alreadyPaid === null ? { ...quote, deposit_pct: 0 } : quote,
+    alreadyPaid: alreadyPaid ?? 0,
     partnerName: input.partnerName ?? null,
     quoteUrl: buyerUrl,
     lineCount: input.lineCount,

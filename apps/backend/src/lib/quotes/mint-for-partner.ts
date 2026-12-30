@@ -28,6 +28,7 @@ export const mintQuoteForPartner = async (
     actor_id: string | null
     /** Only the mint of a brief's draft sends these. They are no field of any request. */
     brief_id?: string | null
+    draft_id?: string | null
     agreed?: MintQuoteInput["agreed"]
   }
 ) => {
@@ -202,6 +203,7 @@ export const mintQuoteForPartner = async (
       extras: body.extras ?? null,
       brief_id: opts.brief_id ?? null,
       agreed: opts.agreed ?? null,
+      made_from_draft_id: opts.draft_id ?? null,
       // Stamped with the ADMIN's actor id, not the partner's — otherwise an
       // admin-minted quote is indistinguishable from one the partner made
       // themselves, and "who quoted this price" is exactly the question asked

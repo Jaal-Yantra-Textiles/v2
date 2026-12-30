@@ -117,7 +117,11 @@ export const makeMadeToOrderLines = async (
   if (domestic && inclusive && gst == null) {
     throw new MedusaError(MedusaError.Types.INVALID_DATA, "Set the GST rate first: this store's prices include GST.")
   }
-  const listed = (l: MadeToOrderLine) => round2(Number(l.agreed_unit_amount) * (inclusive && gst ? 1 + gst / 100 : 1))
+  // 🔑 Not rounded to paise: 20 pieces of a rounded price can be a few paise off the total the buyer saw on the brief.
+  const listed = (l: MadeToOrderLine) => {
+    const amount = Number(l.agreed_unit_amount)
+    return inclusive && gst ? Number(((amount * (100 + gst)) / 100).toFixed(6)) : amount
+  }
 
   const designs: string[] = []
   const products: string[] = []
@@ -181,7 +185,7 @@ export const makeMadeToOrderLines = async (
     }
     return {
       lines: made,
-      agreed: { gst_rate: gst, goods_total: round2(input.lines.reduce((n, l) => n + round2(listed(l) * Number(l.quantity)), 0)) },
+      agreed: { gst_rate: gst, goods_total: round2(input.lines.reduce((n, l) => n + listed(l) * Number(l.quantity), 0)) },
       undo,
     }
   } catch (e) {

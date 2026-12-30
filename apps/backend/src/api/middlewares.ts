@@ -556,6 +556,7 @@ import { PartnerSearchMakersQuery } from "./partners/makers/validators";
 import { PartnerAcceptEstimateReq, PartnerAmendEstimateRequestReq, PartnerCreateEstimateRequestBatchReq, PartnerCreateEstimateRequestReq } from "./partners/designs/[designId]/estimate-requests/validators";
 import {
   AdminCreateQuoteDraftReq,
+  AdminMintQuoteDraftReq,
   AdminMintQuoteReq,
   AdminQuoteReadinessReq,
   AdminUpdateQuoteDraftReq,
@@ -9952,6 +9953,11 @@ export default defineMiddlewares({
       matcher: "/admin/quotes/drafts/:id",
       method: "PATCH",
       middlewares: [validateAndTransformBody(wrapSchema(AdminUpdateQuoteDraftReq))],
+    },
+    {
+      matcher: "/admin/quotes/drafts/:id/mint",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(AdminMintQuoteDraftReq as any))],
     },
     {
       matcher: "/admin/quotes/readiness",

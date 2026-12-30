@@ -1,6 +1,7 @@
 import { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils"
 import { createPartnerProductWorkflow } from "../../../../../../workflows/partner/create-partner-product"
+import { discoverableProducts } from "../../../../../../lib/discover-products"
 import { getPartnerStore } from "../../../../helpers"
 
 /**
@@ -31,6 +32,8 @@ export const POST = async (
       "*",
       "images.*",
       "options.*",
+      // Without the values every copy was refused: "Option value … does not exist".
+      "options.values.*",
       "variants.*",
       "variants.prices.*",
       "variants.options.*",
@@ -38,11 +41,13 @@ export const POST = async (
       "collection.*",
       "tags.*",
       "categories.*",
+      "sales_channels.id",
     ],
     filters: { id: sourceProductId },
   })
 
-  const source = products?.[0] as any
+  // Only what the list would show: an id from elsewhere is "not found".
+  const [source] = await discoverableProducts(req.scope, (products ?? []) as any[], salesChannelId)
   if (!source) {
     throw new MedusaError(
       MedusaError.Types.NOT_FOUND,

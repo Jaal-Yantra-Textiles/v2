@@ -544,14 +544,14 @@ export const useUpdateQuoteDraft = (
 
 export const useMintQuoteDraft = (
   id: string,
-  options?: UseMutationOptions<any, FetchError, void>
+  options?: UseMutationOptions<any, FetchError, { brief_changed_ok?: boolean } | void>
 ) => {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: () =>
+    mutationFn: (body) =>
       sdk.client.fetch<AdminMintQuoteResponse>(
         `/admin/quotes/drafts/${id}/mint`,
-        { method: "POST" }
+        { method: "POST", body: body ?? {} }
       ),
     ...options,
     onSuccess: (data, vars, _mutateResult, ctx) => {

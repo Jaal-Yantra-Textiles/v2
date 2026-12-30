@@ -1,13 +1,19 @@
 import type { MedusaContainer } from "@medusajs/framework/types"
-import { MedusaError, Modules } from "@medusajs/framework/utils"
+import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils"
 
 import { PARTNER_QUOTE_MODULE } from "../../modules/partner-quote"
+import { deliveryProblem } from "../../modules/partner-quote/lib/quote-delivery"
+import { briefOfDraft, dropDraft, readDraft } from "./brief-quote"
+import { withBriefLock, withDraftLock } from "./locks"
 import { makeMadeToOrderLines } from "./made-to-order-lines"
 import { mintQuoteForPartner } from "./mint-for-partner"
+import { retireOldQuoteProducts } from "./quote-only-products"
 
 type MintDraftOptions = {
   actor_id: string | null
   freight_override_amount?: number | null
+  /** Staff saw that the buyer changed the brief since, and send the draft as it is. */
+  brief_changed_ok?: boolean
 }
 
 /**
@@ -17,25 +23,24 @@ type MintDraftOptions = {
  * draft is deleted once that has succeeded. A mint that throws leaves the
  * draft exactly as it was.
  *
- * 🔒 One at a time per draft. Pressing the button twice must not send the
- * buyer two quotes, so the draft is read again inside the lock.
+ * 🔒 One thing at a time per draft: a save waits for the mint, and pressing the
+ * button twice must not send the buyer two quotes. The new quote also names its
+ * draft in a unique column, so a draft that could not be deleted stays used.
  */
 export const mintQuoteDraft = async (container: MedusaContainer, id: string, opts: MintDraftOptions) => {
-  const locking: any = container.resolve(Modules.LOCKING)
-  return locking.execute(`quote-draft-mint:${id}`, () => mintOnce(container, id, opts), { timeout: 60 })
+  if (!id) throw new MedusaError(MedusaError.Types.NOT_FOUND, "Draft not found")
+  const out = await withDraftLock(container, id, async () => {
+    const draft = await readDraft(container, id)
+    if (!draft.brief_id) return mintOnce(container, draft, opts)
+    // The buyer cannot change the brief between the check and the quote.
+    return withBriefLock(container, draft.brief_id, () => mintOnce(container, draft, opts))
+  })
+  if (out.quote?.brief_id) await retireOldQuoteProducts(container, out.quote.brief_id)
+  return out
 }
 
-const mintOnce = async (container: MedusaContainer, id: string, opts: MintDraftOptions) => {
+const mintOnce = async (container: MedusaContainer, draft: any, opts: MintDraftOptions) => {
   const service: any = container.resolve(PARTNER_QUOTE_MODULE)
-  const draft = id ? await service.retrievePartnerQuote(id).catch(() => null) : null
-  if (!draft) throw new MedusaError(MedusaError.Types.NOT_FOUND, "Draft not found")
-  if (draft.status !== "draft") {
-    throw new MedusaError(
-      MedusaError.Types.NOT_ALLOWED,
-      `Quote ${id} is ${draft.status}, not a draft. It has already been minted.`
-    )
-  }
-
   const lines: any[] = (await service.listPartnerQuoteLines({ quote_id: draft.id }, { take: null })).sort(
     (a: any, b: any) => (a.position ?? 0) - (b.position ?? 0)
   )
@@ -68,6 +73,8 @@ const mintOnce = async (container: MedusaContainer, id: string, opts: MintDraftO
    * draft that should REMEMBER a typed rate is a separate slice.
    */
   const freightOverride = opts.freight_override_amount
+  const problem = deliveryProblem({ delivery_included: draft.delivery_included, freight_override_amount: freightOverride })
+  if (problem) throw new MedusaError(MedusaError.Types.INVALID_DATA, problem)
 
   const body = {
     ...(freightOverride != null
@@ -139,12 +146,12 @@ const mintOnce = async (container: MedusaContainer, id: string, opts: MintDraftO
 
   const out = draft.brief_id
     ? await mintBriefDraft(container, draft, lines, body, opts)
-    : await mintQuoteForPartner(container, body, { actor_id: opts.actor_id })
+    : await mintQuoteForPartner(container, body, { actor_id: opts.actor_id, draft_id: draft.id })
 
-  // Only now. Lines first: a parent delete with children still pointing at it
-  // fails with a message that names the parent as missing.
-  await service.deletePartnerQuoteLines(lines.map((l) => l.id))
-  await service.deletePartnerQuotes([draft.id])
+  // 🔴 The quote is sent. Whatever happens to the used draft, that is the answer.
+  await dropDraft(container, draft.id).catch((e: any) =>
+    (container.resolve(ContainerRegistrationKeys.LOGGER) as any).error(`[quote] draft ${draft.id} was sent but could not be removed: ${e?.message ?? e}`)
+  )
   return { ...out, draft_id: draft.id }
 }
 
@@ -154,6 +161,12 @@ const mintBriefDraft = async (container: MedusaContainer, draft: any, lines: any
   const service: any = container.resolve(PARTNER_QUOTE_MODULE)
   const brief = await service.retrievePartnerQuoteBrief(draft.brief_id).catch(() => null)
   if (!brief || brief.status === "closed") throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "The brief of this quote is closed.")
+  if (!opts.brief_changed_ok && (await briefOfDraft(container, draft)).changed) {
+    throw new MedusaError(
+      MedusaError.Types.NOT_ALLOWED,
+      "The buyer changed the brief after this draft was filled in. Take the new answers first, or confirm that you send it as it is."
+    )
+  }
 
   const made = await makeMadeToOrderLines(container, {
     lines,
@@ -167,7 +180,7 @@ const mintBriefDraft = async (container: MedusaContainer, draft: any, lines: any
     return await mintQuoteForPartner(
       container,
       { ...body, lines: made.lines },
-      { actor_id: opts.actor_id, brief_id: draft.brief_id, agreed: made.agreed }
+      { actor_id: opts.actor_id, brief_id: draft.brief_id, draft_id: draft.id, agreed: made.agreed }
     )
   } catch (e) {
     // The quote may exist and only a step after it failed. Its products must stay.
