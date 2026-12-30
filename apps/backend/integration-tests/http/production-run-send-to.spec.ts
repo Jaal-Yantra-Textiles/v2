@@ -96,6 +96,42 @@ setupSharedTestSuite(() => {
       adminHeaders = await getAuthHeaders(api)
     })
 
+    it("🔴 a shop whose sales channel reaches several places sends from its default one", async () => {
+      const tag = `${Date.now()}-${Math.floor(Math.random() * 1e6)}`
+      const { partnerId, partnerHeaders } = await createPartner(tag)
+      const jytId = await createLocation(`JYT ${tag}`)
+      const mineId = await createLocation(`Maker Warehouse ${tag}`)
+      const container = getContainer()
+      const link: any = container.resolve(ContainerRegistrationKeys.LINK)
+      const channel = (await api.post("/admin/sales-channels", { name: `Shop ${tag}` }, adminHeaders)).data.sales_channel
+      const storeService: any = container.resolve(Modules.STORE)
+      const store = await storeService.createStores({
+        name: `Shop ${tag}`,
+        default_sales_channel_id: channel.id,
+        supported_currencies: [{ currency_code: "inr", is_default: true }],
+      })
+      await link.create([
+        { [PARTNER_MODULE]: { partner_id: partnerId }, [Modules.STORE]: { store_id: store.id } },
+        ...[jytId, mineId].map((id) => ({
+          [Modules.SALES_CHANNEL]: { sales_channel_id: channel.id },
+          [Modules.STOCK_LOCATION]: { stock_location_id: id },
+        })),
+      ])
+      const runId = await createRun(partnerId, tag)
+      await api.post(`/admin/production-runs/${runId}/send-to`, { kind: "location", location_id: jytId }, adminHeaders)
+      const send = () => api.post(`/partners/production-runs/${runId}/transfers`, {}, { headers: partnerHeaders, ...anyStatus })
+
+      // Nobody has said which place is theirs: refused, in words they can act on.
+      const refused = await send()
+      expect(refused.status).toBe(400)
+      expect(String(refused.data.message)).toMatch(/Ask JYT to set your pickup location/)
+
+      await storeService.updateStores(store.id, { default_location_id: mineId })
+      const sent = await send()
+      expect(sent.status).toBe(200)
+      expect(sent.data.goods_transfer).toMatchObject({ from_location_id: mineId, to_location_id: jytId })
+    })
+
     it("staff set a location, the partner reads it, and the transfer goes there", async () => {
       const tag = `${Date.now()}-${Math.floor(Math.random() * 1e6)}`
       const { partnerId, partnerHeaders } = await createPartner(tag)

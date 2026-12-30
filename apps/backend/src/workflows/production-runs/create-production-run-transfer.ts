@@ -539,7 +539,10 @@ async function createTransfer(
   if (!fromLocationId) {
     throw new MedusaError(
       MedusaError.Types.INVALID_DATA,
-      "Could not determine where this run's goods are. Pass an explicit source location, or link a stock location to the producing partner's sales channel."
+      // A partner's app has no source to pass: say who can fix it.
+      input.audience === "partner"
+        ? "We don't know which of your places this work is leaving from. Ask JYT to set your pickup location, then try again."
+        : "Could not determine where this run's goods are. Pass an explicit source location, or link the partner to the stock location that holds their goods."
     )
   }
   if (!input.toLocationId === !input.toOrderId) {
