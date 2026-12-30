@@ -26,9 +26,13 @@ jest.mock(
  * #2643 — the route re-aligns a deposit before opening a session, reading the
  * collection's cart through `query`. These cases are about the customer and
  * the save-card flag, so the collection has no cart: the re-align is a no-op.
+ * Nor is it a buying request's deposit (#2984), which this route refuses.
  */
 const noCartScope = () => ({
-  resolve: jest.fn(() => ({ graph: jest.fn().mockResolvedValue({ data: [] }) })),
+  resolve: jest.fn(() => ({
+    graph: jest.fn().mockResolvedValue({ data: [] }),
+    listPartnerQuoteEnquiryDeposits: jest.fn().mockResolvedValue([]),
+  })),
 })
 
 const resolveCollectionPaymentContext = jest.fn()
