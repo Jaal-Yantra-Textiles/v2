@@ -559,6 +559,8 @@ export const buildBriefView = async (
     fx,
     sample_quantity: brief.sample_quantity ?? null,
     sample_days: brief.sample_days ?? null,
+    /** The shop words its price notes by this. */
+    delivery_included: brief.delivery_included === true,
     submitted_at: brief.submitted_at ?? null,
     expires_at: brief.expires_at ?? null,
     estimate_disclaimer: ESTIMATE_DISCLAIMER,
@@ -570,6 +572,7 @@ export const buildBriefView = async (
       help: q.help ?? null,
       kind: q.kind,
       options: Array.isArray(q.options) ? q.options : null,
+      allow_custom: !!q.allow_custom,
       required: !!q.required,
       option_ids: scopeOf(q),
       answer: q.answer ?? null,

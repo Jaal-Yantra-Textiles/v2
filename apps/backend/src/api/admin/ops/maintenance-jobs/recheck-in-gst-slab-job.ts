@@ -5,6 +5,7 @@ import {
 } from "@medusajs/framework/utils"
 import { z } from "@medusajs/framework/zod"
 
+import { confirmedHandmadeShawls } from "../../../../modules/in-gst-tax/lib/handmade"
 import { recheckOrderGst, type RecheckLine } from "../../../../modules/in-gst-tax/lib/recheck"
 import { TAX_INVOICE_MODULE } from "../../../../modules/tax_invoice"
 import type {
@@ -78,7 +79,9 @@ const sumRates = (taxLines: any[] | undefined) =>
 const sumAmounts = (adj: any[] | undefined) =>
   (adj ?? []).reduce((s, a) => s + Number(a?.amount ?? 0), 0)
 
-function toLines(order: any, hsByProduct: Map<string, string | null>): RecheckLine[] {
+type ProductFacts = { hs: Map<string, string | null>; handmade: Set<string> }
+
+function toLines(order: any, facts: ProductFacts): RecheckLine[] {
   return [
     ...(order.items ?? []).map((i: any) => ({
       id: i.id,
@@ -88,7 +91,8 @@ function toLines(order: any, hsByProduct: Map<string, string | null>): RecheckLi
       quantity: Number(i.quantity ?? 1),
       discount: sumAmounts(i.adjustments),
       is_tax_inclusive: Boolean(i.is_tax_inclusive),
-      hs_code: i.product_id ? hsByProduct.get(i.product_id) ?? null : null,
+      hs_code: i.product_id ? facts.hs.get(i.product_id) ?? null : null,
+      handmade_shawl: facts.handmade.has(i.product_id),
       current_rate: sumRates(i.tax_lines),
     })),
     ...(order.shipping_methods ?? []).map((m: any) => ({
@@ -105,14 +109,15 @@ function toLines(order: any, hsByProduct: Map<string, string | null>): RecheckLi
   ]
 }
 
-async function hsCodes(query: any, orders: any[]): Promise<Map<string, string | null>> {
+async function productFacts(container: any, orders: any[]): Promise<ProductFacts> {
+  const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
   const ids = [
     ...new Set(
       orders.flatMap((o) => (o.items ?? []).map((i: any) => i.product_id)).filter(Boolean)
     ),
   ]
   const map = new Map<string, string | null>()
-  if (!ids.length) return map
+  if (!ids.length) return { hs: map, handmade: new Set() }
   // By id only: a filtered /admin/products read goes through the index engine.
   const { data } = await query.graph({
     entity: "product",
@@ -120,7 +125,8 @@ async function hsCodes(query: any, orders: any[]): Promise<Map<string, string | 
     filters: { id: ids },
   })
   for (const p of data ?? []) map.set(p.id, p.hs_code ?? null)
-  return map
+  const handmade = await confirmedHandmadeShawls(container.resolve(ContainerRegistrationKeys.PG_CONNECTION), ids)
+  return { hs: map, handmade }
 }
 
 const isIndia = (o: any) =>
@@ -131,7 +137,7 @@ export const recheckInGstSlabJob: MaintenanceJob = {
   id: JOB_ID,
   label: "Re-check GST on India orders (5% / 18% per piece)",
   description:
-    "#2973. Without `order_id`: lists open INR orders whose GST would change under the per-piece rule (5% up to ₹2,500 a piece before GST, 18% above; fabric HS 50–60 always 5%; shipping takes the highest goods rate) and the difference. Writes nothing. With `order_id`: previews that order line by line; dry_run=false replaces its tax lines and moves its stored summary. Store orders keep their total (prices include GST); design orders' totals and balances MOVE (prices exclude GST) — apply only with the founder's yes, then bill with send_order_invoice. Refuses a cancelled order, one with an issued tax invoice, and any apply before the IN tax region is on the in-gst provider.",
+    "#2973. Without `order_id`: lists open INR orders whose GST would change under the per-piece rule (5% up to ₹2,500 a piece before GST, 18% above; fabric HS 50–60 and staff-marked handmade shawls always 5%; shipping takes the highest goods rate) and the difference. Writes nothing. With `order_id`: previews that order line by line; dry_run=false replaces its tax lines and moves its stored summary. Store orders keep their total (prices include GST); design orders' totals and balances MOVE (prices exclude GST) — apply only with the founder's yes, then bill with send_order_invoice. Refuses a cancelled order, one with an issued tax invoice, and any apply before the IN tax region is on the in-gst provider.",
   params: [
     {
       name: "order_id",
@@ -166,12 +172,12 @@ export const recheckInGstSlabJob: MaintenanceJob = {
         pagination: { take: limit ?? 300, order: { created_at: "DESC" } },
       })
       const india = (orders ?? []).filter(isIndia)
-      const hs = await hsCodes(query, india)
+      const facts = await productFacts(container, india)
       const changes: MaintenanceChange[] = []
       let taxDelta = 0
       let totalDelta = 0
       for (const o of india) {
-        const r = recheckOrderGst(toLines(o, hs))
+        const r = recheckOrderGst(toLines(o, facts))
         if (!r.changed.length) continue
         taxDelta += r.tax_after - r.tax_before
         totalDelta += r.total_after - r.total_before
@@ -216,8 +222,8 @@ export const recheckInGstSlabJob: MaintenanceJob = {
     if (!isIndia(order)) return refuse("Not an INR order shipping to India.")
     if (order.status === "canceled") return refuse("This order is cancelled.")
 
-    const hs = await hsCodes(query, [order])
-    const r = recheckOrderGst(toLines(order, hs))
+    const facts = await productFacts(container, [order])
+    const r = recheckOrderGst(toLines(order, facts))
     const paid = Number(order.summary?.transaction_total ?? order.summary?.paid_total ?? 0)
 
     const changes: MaintenanceChange[] = r.changed.map((l) => ({

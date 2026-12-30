@@ -46,6 +46,7 @@ import {
   type SupplierPayRule,
 } from "./dropship-supplier-pay-rule"
 import { applyRate, fetchExchangeRate } from "./fx/exchange-rate"
+import { withHeldDeposits } from "./buying-requests/order-deposit"
 import { COLLECTED_BY_FIELDS, collectedSplit, jytPaysMaker } from "./payments/collected-by"
 
 export * from "./dropship-supplier-pay-rule"
@@ -435,6 +436,7 @@ export async function listPayableDropshipShipments(
     fields: ORDER_PAY_FIELDS,
     filters: { id: shipments.map((s) => s.order_id) },
   })
+  await withHeldDeposits(container, orders || [])
   const orderById = new Map<string, any>((orders || []).map((o: any) => [o.id, o]))
   const pickupCash = await pickupCashHolders(container, shipments.map((s) => s.order_id))
 

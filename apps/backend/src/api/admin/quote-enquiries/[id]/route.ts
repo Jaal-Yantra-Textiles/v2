@@ -5,6 +5,7 @@ import {
   buildEnquiryView,
   retrieveEnquiryRow,
 } from "../../../../modules/partner-quote/lib/enquiry-view"
+import { reviewEnquiryDeposit } from "../../../../lib/buying-requests/deposit"
 import { notifySuppliersOfEnquiry } from "../../../../lib/enquiry-supplier-notice"
 import { updateQuoteEnquiryWorkflow } from "../../../../workflows/partner-quote/quote-enquiry"
 import type { AdminUpdateQuoteEnquiryReqType } from "../validators"
@@ -31,6 +32,8 @@ export const POST = async (
       actor: { type: "admin", id: req.auth_context?.actor_id ?? null },
     },
   })
+  // Closed or cancelled with no quote sent: the buyer's deposit goes back.
+  await reviewEnquiryDeposit(req.scope, req.params.id)
   // Email only the suppliers this edit newly invited (#2856). Never fails the request.
   const notified = await notifySuppliersOfEnquiry(req.scope, {
     enquiryId: req.params.id,

@@ -496,7 +496,7 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
   {
     name: "get_onboarding_profile",
     description:
-      "Read the partner's onboarding questionnaire (what they sell, price range, person_type, team size, payment/selling mode, completion flag). Returns null-ish if the wizard hasn't been started.",
+      "Read the partner's onboarding questionnaire (what they sell, price range, person_type, team size, payment/selling mode, the agreed commission in basis points, completion flag). Returns null-ish if the wizard hasn't been started.",
     method: "GET",
     path: "/partners/onboarding-profile",
     inputSchema: obj({}),
@@ -504,7 +504,7 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
   {
     name: "update_onboarding_profile",
     description:
-      "Upsert the partner's onboarding questionnaire. Only supplied fields are written (partial progress is fine). Use during a guided onboarding conversation to record the partner's answers.",
+      "Upsert the partner's onboarding questionnaire. Only supplied fields are written (partial progress is fine). Use during a guided onboarding conversation to record the partner's answers. The agreed commission is set by JYT staff and cannot be changed here.",
     method: "PUT",
     path: "/partners/onboarding-profile",
     write: true,
@@ -519,7 +519,6 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
       "team_size",
       "payment_collection",
       "selling_mode",
-      "commission_bps",
       "supplies_to_platform",
       "completed",
     ],
@@ -556,7 +555,6 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
         type: "string",
         enum: ["dedicated_storefront", "core_channel_listing"],
       },
-      commission_bps: INT("Commission in basis points (0–10000)."),
       supplies_to_platform: BOOL("Whether they supply to the platform."),
       completed: BOOL("Mark the questionnaire complete."),
     }),

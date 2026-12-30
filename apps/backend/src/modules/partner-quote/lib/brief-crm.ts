@@ -9,6 +9,7 @@
  * 🔑 Never throws into the buyer's request: the brief is already saved, and a
  * CRM hiccup must not tell her "could not send". The caller logs the error.
  */
+import { briefAnswerText } from "../../../lib/brief-answer-text"
 import { CRM_MODULE } from "../../crm"
 import { importLeadToCrm } from "../../crm/import-lead"
 import { SOCIALS_MODULE } from "../../socials"
@@ -37,8 +38,9 @@ export const summariseBrief = (view: any): string => {
   }
   for (const q of view.questions ?? []) {
     if (q.answer == null || (Array.isArray(q.answer) && !q.answer.length)) continue
-    const a = q.kind === "file" ? (q.answer as any[]).map((f) => `${f.name} ${f.url}`).join(", ") : Array.isArray(q.answer) ? q.answer.join(", ") : String(q.answer)
-    lines.push(`${q.label} ${a}`)
+    // Files keep their address here: the note is where the team opens them.
+    const a = q.kind === "file" ? (q.answer as any[]).map((f) => `${f.name} ${f.url}`).join(", ") : briefAnswerText(q)
+    if (a) lines.push(`${q.label} ${a}`)
   }
   return lines.join("\n")
 }

@@ -1,10 +1,9 @@
 import { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import { MedusaError } from "@medusajs/framework/utils"
-import { uploadFilesWorkflow } from "@medusajs/medusa/core-flows"
 
+import { storeBuyerFile } from "../../../../../../lib/buyer-files"
 import { PARTNER_QUOTE_MODULE } from "../../../../../../modules/partner-quote"
 import {
-  BRIEF_FILE_MAX_BYTES,
   BRIEF_FILE_MAX_COUNT,
   BRIEF_FILE_TYPES,
 } from "../../../../../../modules/partner-quote/lib/brief-answers"
@@ -38,39 +37,23 @@ export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
   if (!q || q.kind !== "file") {
     throw new MedusaError(MedusaError.Types.INVALID_DATA, "That question doesn't take files.")
   }
-  const type = body.type.toLowerCase()
-  if (!BRIEF_FILE_TYPES.includes(type)) {
-    throw new MedusaError(MedusaError.Types.INVALID_DATA, "Please upload an image (JPG, PNG, WebP, GIF, SVG) or a PDF.")
-  }
-  const size = Buffer.byteLength(body.content_base64, "base64")
-  if (!size || size > BRIEF_FILE_MAX_BYTES) {
-    throw new MedusaError(MedusaError.Types.INVALID_DATA, "Files can be up to 10 MB each.")
-  }
   const current: any[] = Array.isArray(q.answer) ? q.answer : []
   if (current.length >= BRIEF_FILE_MAX_COUNT) {
     throw new MedusaError(MedusaError.Types.INVALID_DATA, `Up to ${BRIEF_FILE_MAX_COUNT} files per question.`)
   }
 
-  // A safe name: no paths, no odd characters, keep the extension.
-  const clean = body.name.split(/[\\/]/).pop()!.replace(/[^A-Za-z0-9._-]+/g, "-").slice(-120) || "file"
-  const { result } = await uploadFilesWorkflow(req.scope).run({
-    input: {
-      files: [
-        {
-          filename: `briefs/${brief.id}/${Date.now()}-${clean}`,
-          mimeType: type,
-          content: body.content_base64,
-          access: "public",
-        },
-      ],
-    },
+  const file = await storeBuyerFile(req.scope, {
+    folder: `briefs/${brief.id}`,
+    name: body.name,
+    type: body.type,
+    content_base64: body.content_base64,
+    types: BRIEF_FILE_TYPES,
+    allowed: "an image (JPG, PNG, WebP, GIF, SVG) or a PDF",
   })
-  const url = (result as any[])?.[0]?.url
-  if (!url) throw new MedusaError(MedusaError.Types.UNEXPECTED_STATE, "The upload did not return a file address.")
 
   await service.updatePartnerQuoteBriefQuestions({
     id: q.id,
-    answer: [...current, { url, name: clean, type, size, uploaded_at: new Date().toISOString() }],
+    answer: [...current, file],
     answered_at: new Date(),
   })
 

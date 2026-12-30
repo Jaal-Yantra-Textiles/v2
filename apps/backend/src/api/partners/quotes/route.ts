@@ -232,9 +232,10 @@ export const POST = async (
   // A customer-addressed quote is emailed to the customer, not the producer,
   // so the producer would otherwise hear nothing. Bell + push; never fails
   // the mint.
-  if (fromEnquiry && address?.addressed_to === "customer" && (result as any)?.quote?.id) {
+  const producerId = fromEnquiry?.enquiry.buyer_partner_id
+  if (fromEnquiry && producerId && address?.addressed_to === "customer" && (result as any)?.quote?.id) {
     await createPartnerNotification(req.scope, {
-      partner_id: fromEnquiry.enquiry.buyer_partner_id,
+      partner_id: producerId,
       title: `${partner?.name || "A supplier"} sent a quote to ${address.recipient_name || "your customer"}`,
       description: `"${fromEnquiry.enquiry.title}": the quote went to ${address.buyer_email}. They accept and pay it from that email.`,
       url: `/orders/enquiries/${fromEnquiry.enquiry.id}`,

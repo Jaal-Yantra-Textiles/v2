@@ -10,6 +10,7 @@ import { seedCommonEmailTemplates } from "../helpers/seed-email-templates"
 import orderPlacedAccrueFeeHandler from "../../src/subscribers/order-placed-accrue-fee"
 import { PARTNER_BILLING_MODULE } from "../../src/modules/partner_billing"
 import { PARTNER_MODULE } from "../../src/modules/partner"
+import { setupQuoteFixture } from "../helpers/setup-quote-fixture"
 
 jest.setTimeout(90 * 1000)
 
@@ -47,13 +48,14 @@ setupSharedTestSuite(() => {
       return res.data.partner.id as string
     }
 
-    async function createOrder(unique: number, currency = "usd") {
+    async function createOrder(unique: number, currency = "usd", salesChannelId?: string) {
       const container = getSharedTestEnv().getContainer()
       const orderService = container.resolve(
         Modules.ORDER
       ) as IOrderModuleService
       const order: any = await orderService.createOrders({
         currency_code: currency,
+        ...(salesChannelId ? { sales_channel_id: salesChannelId } : {}),
         email: `fee-order-${unique}@jyt.test`,
         items: [
           { title: "Line A", quantity: 2, unit_price: 1000 },
@@ -121,6 +123,47 @@ setupSharedTestSuite(() => {
       const billing: any = container.resolve(PARTNER_BILLING_MODULE)
       const fees = await billing.listPartnerFees({ order_id: order.id })
       expect(fees.length).toBe(0)
+    })
+
+    it("bills a store sale at the rate staff agreed, whatever the partner sends", async () => {
+      const { api, getContainer } = getSharedTestEnv()
+      const container = getContainer()
+      const shop = await setupQuoteFixture(api, getContainer)
+      const billing: any = container.resolve(PARTNER_BILLING_MODULE)
+      await api.put(`/admin/partners/${shop.partnerId}/onboarding-profile`, { commission_bps: 1800 }, adminHeaders)
+
+      const feeOnNewOrder = async (n: number) => {
+        const order = await createOrder(Date.now() + n, "inr", shop.salesChannelId)
+        await orderPlacedAccrueFeeHandler({ event: { data: { id: order.id } }, container } as any)
+        const [fee] = await billing.listPartnerFees({ order_id: order.id })
+        return fee
+      }
+      expect(Number((await feeOnNewOrder(1)).commission_bps)).toBe(1800)
+
+      const put = await api.put(
+        "/partners/onboarding-profile",
+        { team_size: 7, commission_bps: 0 },
+        { headers: shop.headers }
+      )
+      expect(put.data.onboarding_profile.team_size).toBe(7)
+      const afterRoute = await feeOnNewOrder(2)
+      expect(Number(afterRoute.commission_bps)).toBe(1800)
+      expect(Number(afterRoute.commission_amount)).toBe(450)
+
+      const mcp = await api.post(
+        "/partners/mcp",
+        {
+          jsonrpc: "2.0",
+          id: 1,
+          method: "tools/call",
+          params: { name: "update_onboarding_profile", arguments: { team_size: 9, commission_bps: 0 } },
+        },
+        { headers: { ...shop.headers, Accept: "application/json, text/event-stream" } }
+      )
+      expect(mcp.status).toBe(200)
+      const profile = (await api.get("/partners/onboarding-profile", { headers: shop.headers })).data.onboarding_profile
+      expect(profile).toMatchObject({ team_size: 9, commission_bps: 1800 })
+      expect(Number((await feeOnNewOrder(3)).commission_bps)).toBe(1800)
     })
   })
 })

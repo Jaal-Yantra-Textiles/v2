@@ -30,6 +30,19 @@ describe("partner-mcp registry + dispatch", () => {
     })
   })
 
+  it("update_onboarding_profile neither lists nor forwards the agreed commission", async () => {
+    const def = PARTNER_MCP_TOOLS.find((t) => t.name === "update_onboarding_profile")!
+    expect(def.bodyParams).not.toContain("commission_bps")
+    expect(def.inputSchema.properties.commission_bps).toBeUndefined()
+    const res: any = await dispatchPartnerTool(
+      { baseUrl: "http://localhost:9999", bearer: "t", enableWrite: true },
+      "update_onboarding_profile",
+      { dry_run: true, team_size: 4, commission_bps: 0 }
+    )
+    expect(JSON.stringify(res)).toContain('"team_size":4')
+    expect(JSON.stringify(res)).not.toContain("commission_bps\":0")
+  })
+
   describe("context framework arg", () => {
     it("is injected onto EVERY tool's input schema", () => {
       for (const def of PARTNER_MCP_TOOLS) {

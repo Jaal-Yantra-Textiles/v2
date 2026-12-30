@@ -30,6 +30,9 @@ export const STORE_EMAIL_TEMPLATE_KEYS: readonly string[] = STORE_EMAIL_TEMPLATE
 export const NOT_IN_STORE_SET: Readonly<Record<string, string>> = {
   // JYT network: their sender is switched off on a store instance
   // (`networkOnly` job/subscriber, or a route a store does not serve).
+  "buying-request-deposit-refund-requested": "buying requests live on JYT",
+  "buying-request-deposit-refunded": "buying requests live on JYT",
+  "buying-request-received": "buying requests live on JYT",
   "cart-abandoned": "sent by a visual flow; visual flows run only on JYT",
   "customer-created": "nothing sends it today, on JYT or a store",
   "delivery-claim-filed": "to staff, written in code (not a template row)",
@@ -50,6 +53,7 @@ export const NOT_IN_STORE_SET: Readonly<Record<string, string>> = {
   "order-dropship-preparing": "dropship from a JYT maker; written in code",
   "partner-dropship-new-order": "to a JYT dropship maker; its subscriber is JYT-only",
   "partner-dropship-order-cancelled": "to a JYT dropship maker; its subscriber is JYT-only",
+  "price-ask-reply": "JYT answers price asks itself",
   "production-story": "JYT design stories",
   "quote-revoked": "JYT quotes",
   "sample-next-steps": "JYT samples; job is JYT-only",
@@ -65,6 +69,7 @@ export const NOT_IN_STORE_SET: Readonly<Record<string, string>> = {
   "investor-update": "JYT investors",
   "marketing-ideas-email": "JYT marketing",
   "order-approval-decided": "to JYT's order desk",
+  "partner-better-price": "JYT asks a partner about a quote",
   "partner-created-from-admin": "JYT partner onboarding",
   "partner-email-verification": "JYT partner onboarding",
   "partner-enquiry-invite": "JYT partner portal",
@@ -75,6 +80,7 @@ export const NOT_IN_STORE_SET: Readonly<Record<string, string>> = {
   "partner-storefront-digest": "JYT partner digest",
   "partner-task-assigned": "JYT partner tasks",
   "partner-terms-update": "JYT partner terms",
+  "price-ask-staff": "to JYT staff",
   "region-request-admin": "to JYT staff",
   "tour-itinerary-confirmation": "JYT studio visits",
   "visual-flow-failure": "JYT visual flows",

@@ -37,6 +37,7 @@ import type {
 import { AbstractPaymentProvider, MedusaError, PaymentSessionStatus } from "@medusajs/framework/utils"
 
 import { linkRequest } from "../../lib/jyt-link"
+import { providerAmount } from "../../lib/payments/provider-amount"
 
 type Options = {
   /** Default return URLs (instance backend or storefront); JYT checks their origin. */
@@ -57,7 +58,7 @@ export type LinkVerifyAnswer = {
   merchant: "partner" | "jyt"
 }
 
-const money = (n: unknown) => Math.round(Number(n) * 100) / 100
+const money = (n: unknown) => Math.round(providerAmount(n) * 100) / 100
 
 /**
  * PURE: may this session be marked paid on this verified answer? Only when JYT

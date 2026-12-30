@@ -1,6 +1,7 @@
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 
 import { paymentCollectedBy } from "../dropship-supplier-pay"
+import { withHeldDeposits } from "../buying-requests/order-deposit"
 import { COLLECTED_BY_FIELDS } from "../payments/collected-by"
 import { pickupCashHolders } from "../pickup-cash"
 import {
@@ -131,6 +132,7 @@ const plansFromLedger = async (
   )
   const storeCache = new Map<string, string | null>()
   const pickupCash = await pickupCashHolders(container, orders.map((o) => o.id))
+  await withHeldDeposits(container, orders)
   for (const order of orders) {
     const cartId = carts.get(order.id)
     const own = cartId ? debits.get(cartId) : undefined

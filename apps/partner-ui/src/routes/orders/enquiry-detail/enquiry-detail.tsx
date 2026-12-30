@@ -1,4 +1,5 @@
 import { Button, Container, Heading, Text, toast, usePrompt } from "@medusajs/ui"
+import type { ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 import { Link, useParams } from "react-router-dom"
 
@@ -15,8 +16,11 @@ import {
   InvitedSupplierBadge,
   SupplierRowBadge,
 } from "../common/enquiry-badges"
+import { EnquiryPieces, hasPieces } from "../common/enquiry-pieces"
+import { formatMoney } from "../common/purchase-format"
 import {
   bestLandedQuote,
+  enquiryShipTo,
   enquirySummaryLine,
   mySupplierRow,
   quoteCreatePathForEnquiry,
@@ -63,6 +67,7 @@ export const EnquiryDetail = () => {
       ) : (
         <>
           <AskSection enquiry={enquiry} canEdit={role === "buyer"} />
+          {hasPieces(enquiry) ? <PiecesSection enquiry={enquiry} /> : null}
           {role === "buyer" ? (
             <>
               <InvitedSuppliers enquiry={enquiry} />
@@ -116,11 +121,80 @@ const AskSection = ({
           </Button>
         ) : null}
       </div>
+      {enquiry.details?.trim() || !hasPieces(enquiry) ? (
+        <div className="px-6 py-4">
+          <Text size="small" className="whitespace-pre-wrap break-words">
+            {enquiry.details?.trim() || "No further details."}
+          </Text>
+        </div>
+      ) : null}
+      {enquiry.from_shop ? <ShopBuyer enquiry={enquiry} /> : null}
+    </Container>
+  )
+}
+
+/** Who sent it from your shop, where it goes, and what they already paid. */
+const ShopBuyer = ({ enquiry: e }: { enquiry: PartnerEnquiry }) => {
+  const { t } = useTranslation()
+  const deposit = e.deposit
+  const rows: [string, ReactNode][] = [
+    [
+      t("enquiries.shop.contact", "Contact"),
+      [e.for_customer_email, e.for_customer_phone].filter(Boolean).join(" · "),
+    ],
+    [
+      t("enquiries.shop.company", "Company"),
+      [e.for_customer_company, e.for_customer_tax_id].filter(Boolean).join(" · "),
+    ],
+    [t("enquiries.shop.shipsTo", "Ships to"), enquiryShipTo(e)],
+    [t("enquiries.shop.deposit", "Deposit"), deposit ? <DepositLine deposit={deposit} /> : null],
+  ]
+  return (
+    <>
+      {rows
+        .filter(([, value]) => !!value)
+        .map(([label, value]) => (
+          <div key={label} className="flex flex-col gap-y-0.5 px-6 py-3 sm:grid sm:grid-cols-[160px_1fr]">
+            <Text size="small" weight="plus" className="text-ui-fg-subtle">
+              {label}
+            </Text>
+            <Text size="small" className="break-words">
+              {value}
+            </Text>
+          </div>
+        ))}
+    </>
+  )
+}
+
+const DepositLine = ({ deposit }: { deposit: NonNullable<PartnerEnquiry["deposit"]> }) => {
+  const { t } = useTranslation()
+  const amount = formatMoney(deposit.amount, deposit.currency_code)
+  if (deposit.status === "held") {
+    const values = { amount, date: deposit.refund_due_at ? new Date(deposit.refund_due_at).toLocaleDateString() : "" }
+    return deposit.quoted ? (
+      <>{t("enquiries.shop.depositQuoted", "{{amount}} paid. It comes off their order. If they do not buy, it goes back on {{date}}.", values)}</>
+    ) : (
+      <>{t("enquiries.shop.depositHeld", "{{amount}} paid. It comes off their order. Without a quote it goes back on {{date}}.", values)}</>
+    )
+  }
+  if (deposit.status === "credited") {
+    return <>{t("enquiries.shop.depositCredited", "{{amount}} taken off their order", { amount })}</>
+  }
+  if (deposit.status === "refunded") {
+    return <>{t("enquiries.shop.depositRefunded", "{{amount}} returned to the buyer", { amount })}</>
+  }
+  return <>{t("enquiries.shop.depositReturning", "{{amount}} going back to the buyer", { amount })}</>
+}
+
+const PiecesSection = ({ enquiry }: { enquiry: PartnerEnquiry }) => {
+  const { t } = useTranslation()
+  return (
+    <Container className="divide-y p-0">
       <div className="px-6 py-4">
-        <Text size="small" className="whitespace-pre-wrap break-words">
-          {enquiry.details?.trim() || "No further details."}
-        </Text>
+        <Heading level="h2">{t("enquiries.pieces.title", "What they want")}</Heading>
       </div>
+      <EnquiryPieces enquiry={enquiry} />
     </Container>
   )
 }
@@ -202,10 +276,20 @@ const SupplierActions = ({ enquiry }: { enquiry: PartnerEnquiry }) => {
   const handleDecline = async () => {
     const confirmed = await prompt({
       title: t("enquiries.decline.title", "Decline this buying request?"),
-      description: t(
-        "enquiries.decline.description",
-        "We will tell JYT you are not quoting for this. You cannot quote on it after declining."
-      ),
+      description: enquiry.from_shop && enquiry.wants_jyt_help
+        ? t(
+            "enquiries.decline.shopHelpDescription",
+            "JYT then looks for another maker for this buyer. You cannot quote on it after declining."
+          )
+        : enquiry.from_shop
+        ? t(
+            "enquiries.decline.shopDescription",
+            "The buyer is told, and gets their deposit back. You cannot quote on it after declining."
+          )
+        : t(
+            "enquiries.decline.description",
+            "We will tell JYT you are not quoting for this. You cannot quote on it after declining."
+          ),
       confirmText: t("enquiries.decline.confirm", "Decline"),
       cancelText: t("actions.cancel", "Cancel"),
       variant: "danger",
@@ -235,7 +319,9 @@ const SupplierActions = ({ enquiry }: { enquiry: PartnerEnquiry }) => {
               ? "You declined this buying request."
               : mine?.status === "quoted"
                 ? "You have sent a quote. You can send a new one if your prices change."
-                : "Quote from your own store at your trade prices. The producer sees your quote next to others and pays for the one they choose."}
+                : enquiry.from_shop
+                  ? "Send your price. The buyer gets it by email, and accepts and pays you from there."
+                  : "Quote from your own store at your trade prices. The producer sees your quote next to others and pays for the one they choose."}
         </Text>
         <div className="flex flex-col gap-2 sm:flex-row">
           {mine?.quote_id ? (

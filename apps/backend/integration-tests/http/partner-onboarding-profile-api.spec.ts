@@ -74,7 +74,6 @@ setupSharedTestSuite(() => {
         team_size: 12,
         payment_collection: "through_us",
         selling_mode: "core_channel_listing",
-        commission_bps: 1500,
         completed: true,
       }
 
@@ -111,27 +110,51 @@ setupSharedTestSuite(() => {
       expect(second.data.onboarding_profile.completed).toBe(true)
     })
 
-    it("PUT persists selling_mode + commission_bps (#859 S1 / #860)", async () => {
+    it("PUT persists selling_mode (#859 S1 / #860)", async () => {
       const put = await api.put(
         "/partners/onboarding-profile",
-        { selling_mode: "dedicated_storefront", commission_bps: 0 },
+        { selling_mode: "dedicated_storefront" },
         { headers: partner.headers }
       )
       expect(put.status).toBe(200)
       expect(put.data.onboarding_profile.selling_mode).toBe("dedicated_storefront")
-      expect(put.data.onboarding_profile.commission_bps).toBe(0)
     })
 
-    it("PUT rejects an out-of-range commission_bps with 400", async () => {
-      const res = await api
-        .put(
+    // An older portal page still sends the field: the rest is saved.
+    it("PUT with a commission on a first save keeps the answers and stores no rate", async () => {
+      const put = await api.put(
+        "/partners/onboarding-profile",
+        { selling_mode: "core_channel_listing", team_size: 3, commission_bps: 500 },
+        { headers: partner.headers }
+      )
+      expect(put.status).toBe(200)
+      expect(put.data.onboarding_profile).toMatchObject({ selling_mode: "core_channel_listing", team_size: 3 })
+      expect(put.data.onboarding_profile.commission_bps).toBeNull()
+    })
+
+    it.each([0, 500, 20000, null, "12.5"])(
+      "the agreed commission is set by staff: a partner's PUT with %p leaves it, and the partner can read it",
+      async (sent) => {
+        const admin = await getAuthHeaders(api)
+        const set = await api.put(
+          `/admin/partners/${partner.partnerId}/onboarding-profile`,
+          { commission_bps: 1800 },
+          admin
+        )
+        expect(set.data.onboarding_profile.commission_bps).toBe(1800)
+
+        const put = await api.put(
           "/partners/onboarding-profile",
-          { commission_bps: 20000 },
+          { price_range: "luxury", commission_bps: sent },
           { headers: partner.headers }
         )
-        .catch((e: any) => e.response)
-      expect(res.status).toBe(400)
-    })
+        expect(put.status).toBe(200)
+        expect(put.data.onboarding_profile.price_range).toBe("luxury")
+
+        const read = await api.get("/partners/onboarding-profile", { headers: partner.headers })
+        expect(read.data.onboarding_profile).toMatchObject({ price_range: "luxury", commission_bps: 1800 })
+      }
+    )
 
     it("PUT rejects an invalid enum value with 400", async () => {
       const res = await api

@@ -17,6 +17,7 @@ function makeScope(opts: {
   const scope = {
     resolve: (key: string) => {
       if (key === "partner_payment_config") return configService
+      if (key === "partnerQuote") return undefined
       return { graph }
     },
   }

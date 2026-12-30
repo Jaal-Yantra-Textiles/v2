@@ -10,7 +10,7 @@ import { queryKeysFactory } from "../../lib/query-key-factory"
  */
 export const enquiryQueryKeys = queryKeysFactory("quote_enquiries" as const)
 
-export type EnquiryStatus = "open" | "closed" | "cancelled"
+export type EnquiryStatus = "awaiting_deposit" | "open" | "closed" | "cancelled"
 export type EnquirySupplierStatus = "invited" | "quoted" | "declined"
 
 export type EnquiryPartnerRef = { id: string; name: string; handle?: string | null }
@@ -79,9 +79,36 @@ export type EnquiryQuoteSummary = {
   viewed_at?: string | null
 }
 
+export type EnquiryRequestLine = {
+  id: string
+  product_id: string | null
+  variant_id: string | null
+  title: string
+  variant_title: string | null
+  options: { label: string; value: string }[]
+  thumbnail: string | null
+  quantity: number
+  note: string | null
+}
+
+export type EnquiryDeposit = {
+  status: string
+  amount: number
+  currency_code: string
+  paid_at: string | null
+  /** The day it goes back by itself: after the first week, or after the newest quote ran out. */
+  refund_due_at: string | null
+  /** A quote is on offer, so that day follows the quote. */
+  quoted?: boolean
+  refunded_at: string | null
+  refund_reason: string | null
+  refund_error?: string | null
+}
+
 export type AdminEnquiry = {
   id: string
-  buyer_partner_id: string
+  /** Null = no producer: a buyer sent it from the partner's own shop (#2984). */
+  buyer_partner_id: string | null
   buyer_partner: EnquiryPartnerRef | null
   title: string
   details: string | null
@@ -95,8 +122,17 @@ export type AdminEnquiry = {
   ship_to_city: string | null
   ship_to_postal_code: string | null
   quotes_go_to?: "producer" | "customer"
+  ship_to_address_2?: string | null
+  ship_to_province?: string | null
+  for_customer_company?: string | null
+  for_customer_tax_id?: string | null
+  from_shop?: boolean
+  wants_jyt_help?: boolean
+  lines?: EnquiryRequestLine[]
+  files?: { url: string; name: string; type: string }[]
+  deposit?: EnquiryDeposit | null
   status: EnquiryStatus
-  created_by_type: "admin" | "partner"
+  created_by_type: "admin" | "partner" | "customer"
   created_at: string
   updated_at: string
   suppliers: EnquirySupplier[]
@@ -173,6 +209,16 @@ export const useUpdateQuoteEnquiry = (id: string) => {
       qc.setQueryData(enquiryQueryKeys.detail(id), { enquiry })
       return qc.invalidateQueries({ queryKey: enquiryQueryKeys.all })
     },
+  })
+}
+
+/** Real money: the buyer's deposit goes back through the payment provider. */
+export const useRefundEnquiryDeposit = (id: string) => {
+  const qc = useQueryClient()
+  return useMutation<{ enquiry: AdminEnquiry }, FetchError, void>({
+    mutationFn: () => sdk.client.fetch(`/admin/quote-enquiries/${id}/refund-deposit`, { method: "POST", body: {} }),
+    // Also after an error: a refused refund changes the deposit's status too.
+    onSettled: () => qc.invalidateQueries({ queryKey: enquiryQueryKeys.all }),
   })
 }
 

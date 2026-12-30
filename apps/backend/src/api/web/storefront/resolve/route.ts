@@ -50,14 +50,15 @@ export const GET = async (req: MedusaRequest, res: MedusaResponse) => {
   }
 
   // #343: a partner whose storefront moved to their own instance.
-  const resolved = applyDedicatedStorefront(
-    partners[0].id,
-    await resolveStorefrontForPartner(query, partners[0]),
-    { host }
-  )
+  const onJyt = await resolveStorefrontForPartner(query, partners[0])
+  const resolved = applyDedicatedStorefront(partners[0].id, onJyt, { host })
 
   res.status(200).json({
     host,
     ...resolved,
+    // The shop's key on JYT, also after a move: buying requests, quotes and
+    // briefs stay on JYT, which does not know the instance's key. Public, like
+    // every publishable key.
+    jyt_publishable_key: onJyt.publishable_key,
   })
 }

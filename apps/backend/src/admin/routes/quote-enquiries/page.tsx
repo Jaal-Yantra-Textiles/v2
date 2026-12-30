@@ -44,8 +44,11 @@ const QuoteEnquiriesPage = () => {
     () => [
       columnHelper.accessor("title", { header: "Buying request" }),
       columnHelper.accessor("buyer_partner", {
-        header: "Producer",
-        cell: ({ row }) => row.original.buyer_partner?.name ?? row.original.buyer_partner_id,
+        header: "Asked by",
+        cell: ({ row }) =>
+          row.original.from_shop
+            ? `${row.original.for_customer_name ?? "A buyer"} (from a shop)`
+            : row.original.buyer_partner?.name ?? row.original.buyer_partner_id,
       }),
       columnHelper.accessor("status", {
         header: "Status",
@@ -53,6 +56,11 @@ const QuoteEnquiriesPage = () => {
           const s = ENQUIRY_STATUS[getValue()]
           return <StatusBadge color={s?.color ?? "grey"}>{s?.label ?? getValue()}</StatusBadge>
         },
+      }),
+      columnHelper.display({
+        id: "help",
+        header: "Our help",
+        cell: ({ row }) => (row.original.wants_jyt_help ? <StatusBadge color="purple">Asked for</StatusBadge> : null),
       }),
       columnHelper.display({
         id: "suppliers",
@@ -109,7 +117,7 @@ const QuoteEnquiriesPage = () => {
           <div>
             <Heading>Buying requests</Heading>
             <Text size="small" className="text-ui-fg-subtle">
-              Jobs posted for a producer. Each invited supplier answers with its own quote; the producer picks one in their app.
+              Asked by a producer, or by a buyer on a partner's shop. Each supplier answers with its own quote.
             </Text>
           </div>
           <div className="flex items-center gap-x-2">

@@ -42,6 +42,8 @@ import {
   clientSecretOf,
   formatAmount,
 } from "../../../lib/payment-page"
+import { depositReturnUrl } from "../../../../../lib/buying-requests/create"
+import { depositForCollection } from "../../../../../lib/buying-requests/deposit-lookup"
 import { openPaymentLink, payuStartPath } from "../../../../../lib/payments/order-link-payu"
 import { backendOrigin } from "../../../../../lib/payments/payment-link-origin"
 import { stripePublishableKeyFor } from "../../../../../lib/payments/stripe-accounts"
@@ -67,6 +69,11 @@ export const GET = async (req: MedusaRequest, res: MedusaResponse) => {
     )
   }
 
+  // The deposit on a buying request (#2984): its own words, and a way back to the shop.
+  const deposit = await depositForCollection(req.scope, collectionId)
+  const shopUrl = deposit ? await depositReturnUrl(req.scope, deposit).catch(() => null) : null
+  if (deposit && settled && shopUrl) return res.redirect(303, shopUrl)
+
   if (collection.status === "canceled" && !settled) {
     return sendPayHtml(
       res,
@@ -74,8 +81,10 @@ export const GET = async (req: MedusaRequest, res: MedusaResponse) => {
       buildStripePaymentPageHtml({
         state: "unavailable",
         title: "Payment link",
-        message:
-          "This order has changed, so this link no longer works. Please use the newest payment link we emailed you.",
+        message: deposit
+          ? "You sent a newer request, so this deposit is no longer needed."
+          : "This order has changed, so this link no longer works. Please use the newest payment link we emailed you.",
+        backUrl: shopUrl,
       })
     )
   }
@@ -92,8 +101,9 @@ export const GET = async (req: MedusaRequest, res: MedusaResponse) => {
       buildStripePaymentPageHtml({
         state: "paid",
         title: "Payment received",
-        message:
-          "This payment has already been made. You can close this window.",
+        message: deposit
+          ? "Your deposit arrived and your request is with the shop. You can close this window."
+          : "This payment has already been made. You can close this window.",
       })
     )
   }
@@ -120,6 +130,7 @@ export const GET = async (req: MedusaRequest, res: MedusaResponse) => {
         title: "Payment link",
         message:
           "This payment link cannot be opened just now. Please contact us and we will send a new one.",
+        backUrl: shopUrl,
       })
     )
   }
@@ -140,7 +151,10 @@ export const GET = async (req: MedusaRequest, res: MedusaResponse) => {
       stripeAccount: (session?.data as any)?.connect_account_id ?? null,
       clientSecret,
       amountLabel: formatAmount(collection.amount, collection.currency_code),
-      title: "Complete your payment",
+      title: deposit ? "Refundable deposit" : "Complete your payment",
+      backUrl: shopUrl,
+      ...(deposit ? { paidMessage: "Payment received. Your request is on its way to the shop." } : {}),
+      afterPaidUrl: shopUrl,
       // Back to this same page: on return it re-reads the collection and, if
       // the money landed, renders the paid state instead of the form.
       returnUrl: `${backendOrigin()}/stripe/pay/collection/${collectionId}`,

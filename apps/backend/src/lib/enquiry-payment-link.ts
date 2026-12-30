@@ -6,6 +6,7 @@ import {
   QUOTE_PAYMENT_SENT_KEY,
   type QuoteSummary,
 } from "../modules/partner-quote/lib/enquiry"
+import { DEPOSIT_CREDIT_REFERENCE } from "../modules/partner-quote/lib/buying-request"
 import { buildEnquiryView, retrieveEnquiryRow } from "../modules/partner-quote/lib/enquiry-view"
 import { formatMoneyFor, readAmount } from "../workflows/email/workflows/order-confirmation-email-lib"
 import { sendOrderPaymentLink } from "./payments/order-payment-link"
@@ -134,6 +135,7 @@ const CART_FIELDS = [
   "shipping_methods.is_tax_inclusive",
   "shipping_methods.shipping_option_id",
   "shipping_methods.data",
+  "credit_lines.reference",
 ]
 
 export async function sendEnquiryPaymentLink(
@@ -183,6 +185,15 @@ export async function sendEnquiryPaymentLink(
       amount_due: total === null ? null : formatMoneyFor(cart.currency_code)(total),
       pay_url: null,
     }
+  }
+
+  // This order is made without the cart's credit lines, so a deposit taken off
+  // the cart (#2984) would be charged a second time.
+  if (!orderId && ((cart.credit_lines ?? []) as any[]).some((l) => l?.reference === DEPOSIT_CREDIT_REFERENCE)) {
+    throw new MedusaError(
+      MedusaError.Types.NOT_ALLOWED,
+      "The buyer's deposit is already taken off this quote. They pay it from their quote link, or refund the deposit first."
+    )
   }
 
   let created = false

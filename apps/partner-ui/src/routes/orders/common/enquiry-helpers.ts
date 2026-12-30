@@ -112,6 +112,56 @@ export const mySupplierRow = (
   return rows[0] ?? null
 }
 
+/** The street, city and country a request ships to, on one line. */
+export const enquiryShipTo = (
+  enquiry: Pick<
+    PartnerEnquiry,
+    | "ship_to_address_1"
+    | "ship_to_address_2"
+    | "ship_to_city"
+    | "ship_to_province"
+    | "ship_to_postal_code"
+    | "destination_country_code"
+  >
+): string =>
+  [
+    enquiry.ship_to_address_1,
+    enquiry.ship_to_address_2,
+    enquiry.ship_to_city,
+    enquiry.ship_to_province,
+    enquiry.ship_to_postal_code,
+    enquiry.destination_country_code?.toUpperCase(),
+  ]
+    .map((part) => part?.trim())
+    .filter(Boolean)
+    .join(", ")
+
+/**
+ * The quote lines a shop's request already names, one per variant (a quote
+ * prices a variant once, so the same piece asked for twice is added up).
+ */
+export const requestedQuoteLines = (
+  enquiry: Pick<PartnerEnquiry, "lines">
+): { product_id: string; variant_id: string; quantity: number }[] => {
+  const byVariant = new Map<
+    string,
+    { product_id: string; variant_id: string; quantity: number }
+  >()
+  for (const line of enquiry.lines ?? []) {
+    if (!line.product_id || !line.variant_id) continue
+    const seen = byVariant.get(line.variant_id)
+    if (seen) seen.quantity += line.quantity
+    else {
+      byVariant.set(line.variant_id, {
+        product_id: line.product_id,
+        variant_id: line.variant_id,
+        quantity: line.quantity,
+      })
+    }
+  }
+  return [...byVariant.values()]
+}
+
 /** The path that opens the quote form for an enquiry. */
 export const quoteCreatePathForEnquiry = (enquiryId: string) =>
   `/orders/quotes/create?enquiry_id=${encodeURIComponent(enquiryId)}`

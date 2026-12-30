@@ -180,7 +180,10 @@ export const EditEnquiryDrawer = ({
                 <Select.Value />
               </Select.Trigger>
               <Select.Content>
-                {Object.entries(ENQUIRY_STATUS).map(([value, s]) => (
+                {Object.entries(ENQUIRY_STATUS)
+                  // Only the buyer's payment sets or ends this one.
+                  .filter(([value]) => value !== "awaiting_deposit")
+                  .map(([value, s]) => (
                   <Select.Item key={value} value={value}>
                     {s.label}
                   </Select.Item>
@@ -188,7 +191,9 @@ export const EditEnquiryDrawer = ({
               </Select.Content>
             </Select>
             <Text size="small" className="text-ui-fg-subtle">
-              Only an open buying request takes new quotes, and only then can the producer edit it.
+              {e.deposit?.status === "held" && !e.quotes?.length
+                ? "Closing or cancelling before anyone has quoted refunds the buyer's deposit."
+                : "Only an open buying request takes new quotes, and only then can the producer edit it."}
             </Text>
           </div>
           {error && (
@@ -237,7 +242,7 @@ export const EditSuppliersDrawer = ({
     )
   }, [open, e.id])
 
-  const ids = nextSupplierIds(e.suppliers, picked, e.buyer_partner_id)
+  const ids = nextSupplierIds(e.suppliers, picked, e.buyer_partner_id ?? "")
   const { added, removed } = supplierChangeSummary(e.suppliers, ids)
   const nameOf = (id: string) =>
     picked.find((p) => p.id === id)?.name ??
@@ -293,13 +298,15 @@ export const EditSuppliersDrawer = ({
             <PartnerCombobox
               value={picked}
               onChange={setPicked}
-              exclude={[e.buyer_partner_id, ...locked.map((s) => s.supplier_partner_id)]}
+              exclude={[...(e.buyer_partner_id ? [e.buyer_partner_id] : []), ...locked.map((s) => s.supplier_partner_id)]}
               placeholder="Search suppliers"
               showPicked
             />
-            <Text size="small" className="text-ui-fg-muted">
-              The producer ({e.buyer_partner?.name ?? e.buyer_partner_id}) can't be a supplier on its own enquiry.
-            </Text>
+            {e.buyer_partner_id ? (
+              <Text size="small" className="text-ui-fg-muted">
+                The producer ({e.buyer_partner?.name ?? e.buyer_partner_id}) can't be a supplier on its own enquiry.
+              </Text>
+            ) : null}
           </div>
 
           {(added.length > 0 || removed.length > 0) && (

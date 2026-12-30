@@ -18,6 +18,8 @@ export type RecheckLine = {
   discount: number
   is_tax_inclusive: boolean
   hs_code: string | null
+  /** Staff-confirmed handmade shawl (`confirmedHandmadeShawls`). */
+  handmade_shawl?: boolean
   current_rate: number
 }
 
@@ -59,6 +61,7 @@ export function recheckOrderGst(lines: RecheckLine[]): RecheckResult {
         line_discount: l.discount,
         is_tax_inclusive: l.is_tax_inclusive,
         hs_code: l.hs_code,
+        handmade_shawl: l.handmade_shawl,
       }).rate
   )
   const shipRate = shippingRate(goodsRates)

@@ -50,6 +50,9 @@ const PartnerQuoteBrief = model.define("partner_quote_brief", {
   /** Our estimate: days from her brief to sample photos. Null = not said. */
   sample_days: model.number().nullable(),
 
+  /** The prices already include delivery, so the shop page must not say freight is extra. Tax is always added. */
+  delivery_included: model.boolean().default(false),
+
   /**
    * draft → open (link minted) → submitted (buyer sent answers) → sampling
    * (pieces being made, updates posted) → quoted (a priced quote exists) → closed.

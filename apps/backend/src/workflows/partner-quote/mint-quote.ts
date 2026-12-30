@@ -813,7 +813,7 @@ const mintPriceListStep = createStep(
 const supersedePriorQuotesStep = createStep(
   "supersede-prior-quotes-step",
   async (
-    input: { customer_group_id: string; now: Date },
+    input: { customer_group_id: string; partner_id: string; enquiry_id: string | null; now: Date },
     { container }
   ) => {
     const service: any = container.resolve(PARTNER_QUOTE_MODULE)
@@ -830,7 +830,23 @@ const supersedePriorQuotesStep = createStep(
     })
 
     if (!priors?.length) {
-      return new StepResponse({ superseded: [] as string[] }, null)
+      return new StepResponse({ superseded: [] as string[], enquiry_id: input.enquiry_id }, null)
+    }
+
+    /**
+     * A quote that replaces one sent for a shop buyer's request (#2984) answers
+     * that same request, also when it was made from the plain quote form.
+     * Otherwise the buyer's deposit would see its quote disappear with nothing
+     * in its place, and go back while a better offer is waiting for them.
+     */
+    let enquiryId = input.enquiry_id
+    const answered = priors.filter((p: any) => p.enquiry_id && p.partner_id === input.partner_id)
+    if (!enquiryId && answered.length) {
+      const [request] = await service.listPartnerQuoteEnquiries(
+        { id: answered.map((p: any) => p.enquiry_id), buyer_partner_id: null, status: "open" },
+        { take: 1, order: { created_at: "DESC" } }
+      )
+      enquiryId = request?.id ?? null
     }
 
     const undo: Array<{
@@ -904,7 +920,7 @@ const supersedePriorQuotesStep = createStep(
     )
 
     return new StepResponse(
-      { superseded: undo.map((u) => u.quote_id) },
+      { superseded: undo.map((u) => u.quote_id), enquiry_id: enquiryId },
       undo
     )
   },
@@ -1144,13 +1160,15 @@ export const mintQuoteWorkflow = createWorkflow(
      * minted and verified, so a failed mint never disturbs a quote the buyer
      * already holds. Its compensation restores them.
      */
-    supersedePriorQuotesStep({
+    const prior = supersedePriorQuotesStep({
       customer_group_id: buyer.customer_group_id,
+      partner_id: input.partner_id,
+      enquiry_id: transform({ input }, ({ input }) => input.enquiry_id ?? null),
       now: timing.now,
     } as any)
 
     const persisted = persistQuoteStep({
-      mint: input,
+      mint: transform({ input, prior }, ({ input, prior }) => ({ ...input, enquiry_id: prior.enquiry_id })),
       view,
       buyer,
       price_list_id: priceList.price_list_id,

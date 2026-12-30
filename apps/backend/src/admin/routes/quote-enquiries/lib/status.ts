@@ -3,6 +3,7 @@ type Color = "grey" | "blue" | "orange" | "green" | "red" | "purple"
 /** #2856 — enquiry lifecycle, as badges. */
 export const ENQUIRY_STATUS: Record<string, { label: string; color: Color }> = {
   open: { label: "Open", color: "green" },
+  awaiting_deposit: { label: "Deposit not paid", color: "orange" },
   closed: { label: "Closed", color: "grey" },
   cancelled: { label: "Cancelled", color: "red" },
 }

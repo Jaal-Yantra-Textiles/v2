@@ -54,6 +54,9 @@ import {
 } from "./partners/email-templates/validators";
 import { personSchema, listPersonsQuerySchema, UpdatePersonSchema, ReadPersonQuerySchema } from "./admin/persons/validators";
 import { listEmailEditorProductsQuerySchema } from "./admin/email-editor/products/validators";
+import { AdminConfirmHandmadeShawlReq } from "./admin/products/[id]/handmade-shawl/validators";
+import { AdminMarkJytSellerReq } from "./admin/orders/[id]/jyt-seller/validators";
+import { PartnerSaysHandmadeReq } from "./partners/products/[id]/handmade-shawl/validators";
 import { issueOrderTaxInvoiceSchema } from "./admin/orders/[id]/tax-invoices/validators";
 import { sendOrderRefundEmailSchema } from "./admin/orders/[id]/refund-email/validators";
 import {
@@ -276,7 +279,10 @@ import {
   setPartnerMePinSchema,
   updatePartnerMeSchema,
 } from "./partners/me/validators";
-import { onboardingProfileUpdateSchema } from "./partners/onboarding-profile/validators";
+import {
+  adminOnboardingProfileUpdateSchema,
+  onboardingProfileUpdateSchema,
+} from "./partners/onboarding-profile/validators";
 import { partnerTermsAcceptSchema } from "./partners/terms/validators";
 import { partnerUpdateOrderLinesSchema, partnerAddOrderChargeSchema } from "./partners/inventory-orders/change-schemas";
 import { registerDeviceTokenSchema, unregisterDeviceTokenSchema } from "./partners/device-tokens/validators";
@@ -538,6 +544,11 @@ import {
   PartnerUpdateDraftOrderReq,
 } from "./partners/draft-orders/validators";
 import { AdminCreateQuoteEnquiryReq, AdminEnquiryPaymentLinkReq, AdminUpdateQuoteEnquiryReq } from "./admin/quote-enquiries/validators";
+import { PriceAskShape } from "./store/b2b/quotes/[token]/price-ask/validators";
+import { AdminAnswerPriceAskReq, AdminAskShopReq, AdminRevisePriceAskReq } from "./admin/price-asks/validators";
+import { StoreBuyingRequestDeposit, StoreBuyingRequestFile, StoreCreateBuyingRequest } from "./store/b2b/buying-requests/validators";
+import { AdminB2bRequestSettingsReq } from "./admin/partners/[id]/b2b-request-settings/validators";
+import { PartnerB2bRequestSettings } from "./partners/b2b-request-settings/validators";
 import { PartnerAcceptEnquiryQuoteReq, PartnerUpdateEnquiryReq } from "./partners/enquiries/validators";
 import { PartnerPostInquiryAnswersReq, PartnerPostInquirySubmitReq, PartnerListInquiriesQuery, PartnerPostCapabilitySampleReq, PartnerListCapabilitySamplesQuery } from "./partners/inquiries/validators";
 import { PartnerCreateCapabilityRateReq, PartnerUpdateCapabilityRateReq, PartnerListCapabilityRatesQuery, PartnerUpdateCapabilitySampleReq, PartnerCapabilitySettingsReq } from "./partners/capabilities/validators";
@@ -557,6 +568,7 @@ import {
   AdminAddQuoteBriefStepReq,
   AdminUpdateQuoteBriefOptionReq,
   AdminUpdateQuoteBriefStepReq,
+  AdminAddQuoteBriefQuestionReq,
   AdminUpdateQuoteBriefQuestionReq,
   AdminUpdateQuoteBriefChoiceReq,
   AdminUpdateQuoteBriefReq,
@@ -2788,6 +2800,23 @@ export default defineMiddlewares({
       middlewares: [
         createCorsPartnerMiddleware(),
         authenticate("partner", ["session", "bearer"]),
+      ],
+    },
+    {
+      matcher: "/partners/products/:id/handmade-shawl",
+      method: "GET",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+      ],
+    },
+    {
+      matcher: "/partners/products/:id/handmade-shawl",
+      method: "POST",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+        validateAndTransformBody(wrapSchema(PartnerSaysHandmadeReq)),
       ],
     },
     {
@@ -6621,6 +6650,18 @@ export default defineMiddlewares({
       method: "POST",
       middlewares: [validateAndTransformBody(wrapSchema(issueOrderTaxInvoiceSchema))],
     },
+    // Staff say JYT is the seller of a partner store's order.
+    {
+      matcher: "/admin/orders/:id/jyt-seller",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(AdminMarkJytSellerReq))],
+    },
+    // Handmade shawl = GST 5% at any price. Staff set it; a partner only tells us.
+    {
+      matcher: "/admin/products/:id/handmade-shawl",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(AdminConfirmHandmadeShawlReq))],
+    },
     // Our own shipping label (courier's AWB barcode): POST stores it, takes no body.
     {
       matcher: "/admin/orders/:id/fulfillments/:fulfillmentId/branded-label",
@@ -6824,6 +6865,11 @@ export default defineMiddlewares({
       matcher: "/admin/production-runs/:id/quality-failures/:failureId/resolve",
       method: "POST",
       middlewares: [validateAndTransformBody(wrapSchema(adminResolveRunQualityFailureSchema))],
+    },
+    {
+      matcher: "/admin/partners/:id/b2b-request-settings",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(AdminB2bRequestSettingsReq))],
     },
     {
       matcher: "/admin/partners/:id/credits/:creditId/cancel",
@@ -7346,13 +7392,13 @@ export default defineMiddlewares({
     },
     // Admin Partner Onboarding Profile — the upsert behind the admin-assistant
     // filing of questionnaire answers a partner gave outside the wizard. Same
-    // schema the partner's own PUT registers, so the two surfaces cannot
-    // disagree about what an answer looks like.
+    // answers as the partner's own PUT, plus the agreed commission, which only
+    // staff set.
     {
       matcher: "/admin/partners/:id/onboarding-profile",
       method: "PUT",
       middlewares: [
-        validateAndTransformBody(wrapSchema(onboardingProfileUpdateSchema)),
+        validateAndTransformBody(wrapSchema(adminOnboardingProfileUpdateSchema)),
       ],
     },
     {
@@ -9739,6 +9785,11 @@ export default defineMiddlewares({
       middlewares: [validateAndTransformBody(wrapSchema(AdminUpdateQuoteBriefStepReq))],
     },
     {
+      matcher: "/admin/quote-briefs/:id/questions",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(AdminAddQuoteBriefQuestionReq))],
+    },
+    {
       matcher: "/admin/quote-briefs/:id/questions/:questionId",
       method: "POST",
       middlewares: [validateAndTransformBody(wrapSchema(AdminUpdateQuoteBriefQuestionReq))],
@@ -9776,6 +9827,90 @@ export default defineMiddlewares({
       matcher: "/admin/quote-enquiries/:id/payment-link",
       method: "POST",
       middlewares: [validateAndTransformBody(wrapSchema(AdminEnquiryPaymentLinkReq))],
+    },
+    /**
+     * Buying requests from a partner's shop (#2984). Public: the shop's key
+     * says whose shop, the buyer's token whose request. The deposit is the
+     * main filter; the limits stop one address from filling the table. They
+     * are wide because every buyer of a shop reaches us through the shop's
+     * own server, which may count as one address.
+     */
+    {
+      matcher: "/store/b2b/buying-requests",
+      method: "POST",
+      middlewares: [
+        createRateLimitMiddleware({ key: "buying-request", windowMs: 10 * 60_000, max: 30 }),
+        validateAndTransformBody(wrapSchema(StoreCreateBuyingRequest)),
+      ],
+    },
+    /**
+     * A buyer's own price on a quote (#2984). The limit is per address and
+     * says nothing about the quote: a limit per quote would tell the shop,
+     * who has the link too, that somebody else already asked.
+     */
+    {
+      matcher: "/store/b2b/quotes/:token/price-ask",
+      method: "POST",
+      middlewares: [
+        createRateLimitMiddleware({ key: "price-ask", windowMs: 10 * 60_000, max: 20 }),
+        validateAndTransformBody(wrapSchema(PriceAskShape)),
+      ],
+    },
+    {
+      matcher: "/store/b2b/quotes/:token/price-ask",
+      method: "GET",
+      middlewares: [createRateLimitMiddleware({ key: "price-ask-read", max: 300 })],
+    },
+    {
+      matcher: "/admin/price-asks/:id/revise",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(AdminRevisePriceAskReq))],
+    },
+    {
+      matcher: "/admin/price-asks/:id/ask-shop",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(AdminAskShopReq))],
+    },
+    {
+      matcher: "/admin/price-asks/:id/answer",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(AdminAnswerPriceAskReq))],
+    },
+    {
+      matcher: "/store/b2b/buying-requests/deposit",
+      method: "POST",
+      middlewares: [
+        createRateLimitMiddleware({ key: "buying-request-deposit", windowMs: 10 * 60_000, max: 600 }),
+        validateAndTransformBody(wrapSchema(StoreBuyingRequestDeposit)),
+      ],
+    },
+    {
+      matcher: "/store/b2b/buying-requests/:token/files",
+      method: "POST",
+      bodyParser: { sizeLimit: "15mb" },
+      middlewares: [
+        createRateLimitMiddleware({ key: "buying-request-files", windowMs: 10 * 60_000, max: 300 }),
+        validateAndTransformBody(wrapSchema(StoreBuyingRequestFile)),
+      ],
+    },
+    {
+      matcher: "/store/b2b/buying-requests/:token",
+      method: "GET",
+      middlewares: [createRateLimitMiddleware({ key: "buying-request-status", max: 300 })],
+    },
+    {
+      matcher: "/partners/b2b-request-settings",
+      method: "GET",
+      middlewares: [createCorsPartnerMiddleware(), authenticate("partner", ["session", "bearer"])],
+    },
+    {
+      matcher: "/partners/b2b-request-settings",
+      method: "POST",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+        validateAndTransformBody(wrapSchema(PartnerB2bRequestSettings)),
+      ],
     },
     {
       // Artwork upload: base64 JSON, so the body limit is raised for THIS route

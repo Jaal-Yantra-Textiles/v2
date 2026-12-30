@@ -22,8 +22,10 @@ import {
   WebhookActionResult,
 } from "@medusajs/framework/types"
 import { Logger } from "@medusajs/framework/types"
-import { newRefundToken, refundPayuPayment } from "../../lib/payments/payu-refund"
-import { isSealedSecret, openSecret, sealSecret } from "../../lib/secrets/secret-box"
+import { newRefundToken, partnerPayuCreds, refundPayuOnce, refundPayuPayment } from "../../lib/payments/payu-refund"
+import { sealSecret } from "../../lib/secrets/secret-box"
+import { providerAmount } from "../../lib/payments/provider-amount"
+import { callersRefundKey } from "../../lib/payments/refund-key"
 
 type PayUOptions = {
   merchant_key: string
@@ -144,15 +146,10 @@ class PayUPaymentProviderService extends AbstractPaymentProvider<PayUOptions> {
     // travels SEALED. A plaintext `partner_merchant_salt` is only read for a
     // session created before this change.
     let salt: string | undefined
-    if (isSealedSecret(data.partner_merchant_salt_sealed)) {
-      try {
-        salt = openSecret(data.partner_merchant_salt_sealed)
-      } catch {
-        this.logger_.warn("[PayU] Could not open the partner salt in this session")
-        return null
-      }
-    } else if (typeof data.partner_merchant_salt === "string") {
-      salt = data.partner_merchant_salt
+    try {
+      salt = partnerPayuCreds(data)?.salt
+    } catch {
+      this.logger_.warn("[PayU] Could not open the partner salt in this session")
     }
     if (!salt) return null
     return {
@@ -214,8 +211,7 @@ class PayUPaymentProviderService extends AbstractPaymentProvider<PayUOptions> {
   }
 
   private toAmount(amount: number | { valueOf(): number } | any): string {
-    const num = typeof amount === "number" ? amount : Number(amount)
-    return num.toFixed(2)
+    return providerAmount(amount).toFixed(2)
   }
 
   async initiatePayment(
@@ -363,10 +359,11 @@ class PayUPaymentProviderService extends AbstractPaymentProvider<PayUOptions> {
 
     // #2580 — one implementation of PayU's refund API (docs-cited, token ≤ 23
     // chars, PayU's own error codes in words), shared with the admin tools.
-    const out = await refundPayuPayment(
-      { key: opts.merchant_key, salt: opts.merchant_salt, mode: opts.mode },
-      { mihpayid, amount: Number(this.toAmount(amount)), token: newRefundToken("rf") }
-    )
+    const creds = { key: opts.merchant_key, salt: opts.merchant_salt, mode: opts.mode }
+    const key = callersRefundKey(input.context?.idempotency_key)
+    const out = key
+      ? await refundPayuOnce(creds, { mihpayid, amount: Number(this.toAmount(amount)), key })
+      : await refundPayuPayment(creds, { mihpayid, amount: Number(this.toAmount(amount)), token: newRefundToken("rf") })
     this.logger_.info(
       `[PayU] Refund: mihpayid=${mihpayid} accepted=${out.accepted} request_id=${out.request_id} code=${out.error_code} msg=${out.message}`
     )

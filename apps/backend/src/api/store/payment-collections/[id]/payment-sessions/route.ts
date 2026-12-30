@@ -17,6 +17,7 @@ import {
   resolvePartnerBtcpayStore,
   btcpayContext,
 } from "../../../../../modules/btcpay-payment/lib/resolve-partner-store"
+import { depositForCollection } from "../../../../../lib/buying-requests/deposit-lookup"
 import { resolveCollectionPaymentContext } from "../../../../../lib/payments/resolve-collection-customer"
 import { saveCardSessionData } from "../../../../../lib/payments/save-card-intent"
 import { stripReservedPayuSessionKeys } from "../../../../../lib/payments/payu-session-reserved-keys"
@@ -183,6 +184,11 @@ export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
 
 /** A payment link replaced after an order edit takes no new payment. */
 async function assertLinkOpen(req: MedusaRequest, collectionId: string) {
+  // A buying request deposit (#2984) is paid on its own page, which offers
+  // Stripe and PayU only. Here a caller could name any provider.
+  if (await depositForCollection(req.scope, collectionId)) {
+    throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "Please pay this deposit from its payment page.")
+  }
   const query: any = req.scope.resolve(ContainerRegistrationKeys.QUERY)
   const { data } = await query.graph({
     entity: "payment_collection",

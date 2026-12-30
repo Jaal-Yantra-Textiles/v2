@@ -41,6 +41,12 @@ export const COLLECTED_BY_FIELDS = [
   "payment_collections.payments.refunds.amount",
 ]
 
+/**
+ * On an order read through `withHeldDeposits`: the deposit paid before the
+ * order, which is not one of its payments. `{ jyt, seller }`, order currency.
+ */
+export const HELD_DEPOSIT_KEY = "held_deposit"
+
 type Part = { payment: any; collection: any }
 
 const num = (v: unknown) => (Number.isFinite(Number(v)) ? Number(v) : 0)
@@ -87,7 +93,7 @@ export type CollectedSplit = {
   seller: number
 }
 
-/** Who holds the buyer's money for this order, and how much of it. */
+/** Who holds the buyer's money for this order, and how much of it. Read the order through `withHeldDeposits`. */
 export function collectedSplit(order: any, options: WhoCollectedOptions = {}): CollectedSplit {
   const opts = { platformBtcpayStoreId: process.env.BTCPAY_SERVER_ID, ...options }
   const sides = { jyt: 0, seller: 0 }
@@ -101,6 +107,12 @@ export function collectedSplit(order: any, options: WhoCollectedOptions = {}): C
     seen[side] = true
     // A payment refunded in full leaves nobody holding anything.
     if (p.amount == null || left > 0.005) holds[side] = true
+  }
+  for (const side of ["jyt", "seller"] as const) {
+    const deposit = num(order?.[HELD_DEPOSIT_KEY]?.[side])
+    if (!(deposit > 0)) continue
+    sides[side] = round2(sides[side] + deposit)
+    holds[side] = true
   }
   const by =
     holds.seller && holds.jyt

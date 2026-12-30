@@ -32,6 +32,12 @@ const Website = model.define("website", {
   // Raw HTML/script block injected before </body> when analytics_provider === "custom".
   // Useful for GTM noscript fallbacks and providers that want a body-end tag.
   analytics_custom_body_end: model.text().nullable(),
+  /**
+   * When "custom" was last switched on, changed or switched off (#2984). Those
+   * scripts can read what a buyer types and keeps in this store, so a buyer's
+   * private price from before this moment is not shown there again.
+   */
+  own_code_last_at: model.dateTime().nullable(),
 
   // Google Search Console site-verification token (#349). Each storefront domain
   // is a separate GSC property, so this is per-Website. The storefront-starter
