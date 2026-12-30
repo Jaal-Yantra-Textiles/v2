@@ -295,35 +295,54 @@ export const StepPartDrawer = ({ briefId, target, onClose }: { briefId: string; 
   )
 }
 
-/** GST in percent, or none: then the page says tax is added and names no number. */
-export const GstDrawer = ({ brief, open, onClose }: { brief: AdminBrief; open: boolean; onClose: () => void }) => {
+/** What the quote made from this brief starts with. GST is also shown on the buyer's page. */
+export const TermsDrawer = ({ brief, open, onClose }: { brief: AdminBrief; open: boolean; onClose: () => void }) => {
   const save = useUpdateQuoteBrief(brief.id)
-  const [rate, setRate] = useState("")
+  const [f, setF] = useState({ gst: "", deposit: "", trigger: "dispatch" })
   useEffect(() => {
-    if (open) setRate(String(brief.gst_rate ?? ""))
+    if (open) setF({ gst: String(brief.gst_rate ?? ""), deposit: String(brief.deposit_pct ?? ""), trigger: brief.balance_trigger ?? "dispatch" })
   }, [open])
-  const n = rate.trim() === "" ? null : Number(rate)
+  const gst = f.gst.trim() === "" ? null : Number(f.gst)
+  const deposit = f.deposit.trim() === "" ? null : Number(f.deposit)
+  const gstOk = gst === null || (gst > 0 && gst <= 100)
+  const depositOk = deposit === null || (Number.isInteger(deposit) && deposit >= 0 && deposit <= 100)
   return (
     <Drawer open={open} onOpenChange={(o) => !o && onClose()}>
       <Drawer.Content>
         <Drawer.Header>
-          <Drawer.Title>GST rate</Drawer.Title>
+          <Drawer.Title>GST and deposit</Drawer.Title>
         </Drawer.Header>
         <Drawer.Body className="flex flex-col gap-y-4 overflow-y-auto">
-          <Field id="gst-rate" label="Percent">
-            <Input id="gst-rate" size="small" inputMode="decimal" value={rate} onChange={(e) => setRate(e.target.value)} />
+          <Field id="gst-rate" label="GST in percent">
+            <Input id="gst-rate" size="small" inputMode="decimal" aria-invalid={!gstOk} value={f.gst} onChange={(e) => setF({ ...f, gst: e.target.value })} />
+            <Text size="small" className="text-ui-fg-subtle">
+              Shown as its own line on a style with parts. Leave it empty and the page says tax is added.
+            </Text>
           </Field>
-          <Text size="small" className="text-ui-fg-subtle">
-            Shown as its own line on a style with parts. Leave it empty and the page says tax is added.
-          </Text>
+          <Field id="deposit-pct" label="Deposit in percent">
+            <Input
+              id="deposit-pct"
+              size="small"
+              inputMode="numeric"
+              aria-invalid={!depositOk}
+              value={f.deposit}
+              onChange={(e) => setF({ ...f, deposit: e.target.value })}
+            />
+            <Text size="small" className="text-ui-fg-subtle">
+              Put on the quote. Leave it empty for the usual terms.
+            </Text>
+          </Field>
+          <Field label="The rest is due">
+            <TriggerSelect value={f.trigger} onChange={(trigger) => setF({ ...f, trigger })} />
+          </Field>
         </Drawer.Body>
         <DrawerFooter
           label="Save"
           pending={save.isPending}
-          disabled={n !== null && !(n > 0 && n <= 100)}
+          disabled={!gstOk || !depositOk}
           onClick={() =>
             save.mutate(
-              { gst_rate: n },
+              { gst_rate: gst, deposit_pct: deposit, balance_trigger: f.trigger },
               {
                 onSuccess: () => {
                   toast.success("Saved")
@@ -339,7 +358,28 @@ export const GstDrawer = ({ brief, open, onClose }: { brief: AdminBrief; open: b
   )
 }
 
-const Field = ({ id, label, children }: { id?: string; label: string; children: React.ReactNode }) => (
+export const TRIGGER_WORDS: Record<string, string> = {
+  dispatch: "Before we ship",
+  sample_approved: "When the sample is approved",
+  manual: "When we ask for it",
+}
+
+export const TriggerSelect = ({ value, onChange }: { value: string; onChange: (v: string) => void }) => (
+  <Select size="small" value={value} onValueChange={onChange}>
+    <Select.Trigger aria-label="The rest is due">
+      <Select.Value />
+    </Select.Trigger>
+    <Select.Content>
+      {Object.entries(TRIGGER_WORDS).map(([k, words]) => (
+        <Select.Item key={k} value={k}>
+          {words}
+        </Select.Item>
+      ))}
+    </Select.Content>
+  </Select>
+)
+
+export const Field = ({ id, label, children }: { id?: string; label: string; children: React.ReactNode }) => (
   <div className="flex flex-col gap-y-2">
     <Label htmlFor={id} size="small" weight="plus">
       {label}
@@ -348,7 +388,7 @@ const Field = ({ id, label, children }: { id?: string; label: string; children: 
   </div>
 )
 
-const DrawerFooter = ({ label, pending, disabled, onClick }: { label: string; pending: boolean; disabled: boolean; onClick: () => void }) => (
+export const DrawerFooter = ({ label, pending, disabled, onClick }: { label: string; pending: boolean; disabled: boolean; onClick: () => void }) => (
   <Drawer.Footer>
     <Drawer.Close asChild>
       <Button variant="secondary" size="small">

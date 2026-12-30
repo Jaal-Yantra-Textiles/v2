@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import { sdk } from "../../lib/config"
 import { queryKeysFactory } from "../../lib/query-key-factory"
+import { quoteQueryKeys } from "./quotes"
 
 /** #2608 — quote briefs: the multi-partner, pre-price conversation with a buyer. */
 export const briefQueryKeys = queryKeysFactory("quote_briefs" as const)
@@ -67,6 +68,15 @@ export const useUpdateQuoteBrief = (id: string) => {
   return useMutation<{ brief: AdminBrief }, FetchError, Record<string, unknown>>({
     mutationFn: (body) => sdk.client.fetch(`/admin/quote-briefs/${id}`, { method: "POST", body }),
     onSuccess: () => qc.invalidateQueries({ queryKey: briefQueryKeys.all }),
+  })
+}
+
+/** "Make a quote": opens the brief's draft, or fills one. `refill` takes the buyer's latest answers. */
+export const useMakeBriefQuote = (id: string) => {
+  const qc = useQueryClient()
+  return useMutation<{ draft_id: string; created: boolean; to_check: string[] }, FetchError, { refill?: boolean }>({
+    mutationFn: (body) => sdk.client.fetch(`/admin/quote-briefs/${id}/quote`, { method: "POST", body }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: quoteQueryKeys.all }),
   })
 }
 

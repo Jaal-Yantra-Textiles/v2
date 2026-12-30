@@ -1,6 +1,7 @@
 import { ArrowPath, ChatBubbleLeftRight, CurrencyDollar, Eye, EyeSlash, Link as LinkIcon, PencilSquare, Plus } from "@medusajs/icons"
 import {
   Badge,
+  Button,
   Container,
   DataTable,
   Heading,
@@ -14,12 +15,12 @@ import {
   usePrompt,
 } from "@medusajs/ui"
 import { Fragment, useMemo, useState } from "react"
-import { UIMatch, useParams } from "react-router-dom"
+import { Link, UIMatch, useNavigate, useParams } from "react-router-dom"
 
 import { ActionMenu } from "../../../../components/common/action-menu"
 import { TwoColumnPage } from "../../../../components/pages/two-column-pages"
 import { TwoColumnPageSkeleton } from "../../../../components/table/skeleton"
-import { AdminBrief, useQuoteBrief, useUpdateBriefOption, useUpdateQuoteBrief } from "../../../../hooks/api/quote-briefs"
+import { AdminBrief, useQuoteBrief, useMakeBriefQuote, useUpdateBriefOption, useUpdateQuoteBrief } from "../../../../hooks/api/quote-briefs"
 import { BriefColour, briefAnswerText, colourText } from "../../../../../lib/brief-answer-text"
 import { BRIEF_STATUS } from "../page"
 import {
@@ -33,7 +34,7 @@ import {
   StyleDrawer,
   StyleTarget,
 } from "./brief-drawers"
-import { GstDrawer, PartDrawer, PartsCard, PartTarget, stepCounts, StepPartDrawer, StepTarget } from "./parts"
+import { PartDrawer, PartsCard, PartTarget, stepCounts, StepPartDrawer, StepTarget, TermsDrawer, TRIGGER_WORDS } from "./parts"
 import { QuestionDrawer, QuestionTarget } from "./question-drawer"
 
 /**
@@ -71,7 +72,7 @@ const SectionHeader = ({ title, subtitle, menu }: { title: string; subtitle?: st
 const BriefPage = () => {
   const { id } = useParams()
   const { data, isLoading, isError } = useQuoteBrief(id!)
-  const [drawer, setDrawer] = useState<null | "link" | "status" | "update" | "gst">(null)
+  const [drawer, setDrawer] = useState<null | "link" | "status" | "update" | "terms">(null)
   const [rateTarget, setRateTarget] = useState<ChoiceTarget | null>(null)
   const [addTarget, setAddTarget] = useState<AddWorkshopTarget | null>(null)
   const [styleTarget, setStyleTarget] = useState<StyleTarget | null>(null)
@@ -110,21 +111,24 @@ const BriefPage = () => {
                 {b.submitted_at ? `sent by the buyer ${new Date(b.submitted_at).toLocaleString()}` : "not sent by the buyer yet"}
               </Text>
             </div>
-            <ActionMenu
-              groups={[
-                {
-                  actions: [
-                    {
-                      icon: b.has_link ? <ArrowPath /> : <LinkIcon />,
-                      label: b.has_link ? "Issue a new link" : "Open and get the link",
-                      onClick: () => setDrawer("link"),
-                    },
-                    { icon: <PencilSquare />, label: "Change status", onClick: () => setDrawer("status") },
-                    { icon: <CurrencyDollar />, label: "Set the GST rate", onClick: () => setDrawer("gst") },
-                  ],
-                },
-              ]}
-            />
+            <div className="flex items-center gap-x-2">
+              <MakeQuoteButton brief={b} />
+              <ActionMenu
+                groups={[
+                  {
+                    actions: [
+                      {
+                        icon: b.has_link ? <ArrowPath /> : <LinkIcon />,
+                        label: b.has_link ? "Issue a new link" : "Open and get the link",
+                        onClick: () => setDrawer("link"),
+                      },
+                      { icon: <PencilSquare />, label: "Change status", onClick: () => setDrawer("status") },
+                      { icon: <CurrencyDollar />, label: "Set GST and deposit", onClick: () => setDrawer("terms") },
+                    ],
+                  },
+                ]}
+              />
+            </div>
           </Container>
 
           {/* The raw token comes back once; this card holds the only copy. */}
@@ -264,7 +268,7 @@ const BriefPage = () => {
       <StatusDrawer brief={b} open={drawer === "status"} onClose={() => setDrawer(null)} />
       <PartDrawer briefId={b.id} target={part} onClose={() => setPart(null)} />
       <StepPartDrawer briefId={b.id} target={step} onClose={() => setStep(null)} />
-      <GstDrawer brief={b} open={drawer === "gst"} onClose={() => setDrawer(null)} />
+      <TermsDrawer brief={b} open={drawer === "terms"} onClose={() => setDrawer(null)} />
       <QuestionDrawer
         briefId={b.id}
         parts={b.options.flatMap((o: any) => o.parts ?? [])}
@@ -274,6 +278,31 @@ const BriefPage = () => {
       />
       <PostUpdateDrawer briefId={b.id} open={drawer === "update"} onClose={() => setDrawer(null)} />
     </>
+  )
+}
+
+/** Only a brief the buyer sent can become a quote. An open draft is opened again, never made twice. */
+const MakeQuoteButton = ({ brief: b }: { brief: AdminBrief }) => {
+  const make = useMakeBriefQuote(b.id)
+  const navigate = useNavigate()
+  if (!["submitted", "sampling", "quoted"].includes(b.status)) return null
+  return (
+    <Button
+      size="small"
+      variant="secondary"
+      isLoading={make.isPending}
+      onClick={() =>
+        make.mutate(
+          {},
+          {
+            onSuccess: ({ draft_id }) => navigate(`/quotes/drafts/${draft_id}`),
+            onError: (e) => toast.error(e.message),
+          }
+        )
+      }
+    >
+      {b.status === "quoted" ? "Make a new quote" : "Make a quote"}
+    </Button>
   )
 }
 
@@ -622,6 +651,18 @@ const BuyerCard = ({ brief: b }: { brief: AdminBrief }) => (
     <Row label="Samples" value={b.sample_quantity ? `${b.sample_quantity} pcs${b.sample_days ? ` in ${b.sample_days} days` : ""}` : null} />
     <DeliveryIncludedRow brief={b} />
     <Row label="GST" value={b.gst_rate ? `${b.gst_rate}%` : "Not set"} />
+    <Row label="Deposit" value={b.deposit_pct != null ? `${b.deposit_pct}%` : "Usual terms"} />
+    {b.deposit_pct != null && <Row label="The rest" value={TRIGGER_WORDS[b.balance_trigger ?? "dispatch"]} />}
+    {b.quote_id && (
+      <Row
+        label="Quote"
+        value={
+          <Link to={`/quotes/${b.quote_id}`} className="text-ui-fg-interactive">
+            Open the quote
+          </Link>
+        }
+      />
+    )}
     <Row label="Link" value={b.has_link ? `Issued${b.expires_at ? `, expires ${new Date(b.expires_at).toLocaleDateString()}` : ""}` : "Not issued"} />
     <Row label="CRM" value={b.crm_opportunity_id ? <Badge size="2xsmall" color="green">{b.crm_opportunity_id}</Badge> : null} />
   </Container>

@@ -636,6 +636,8 @@ export const buildBriefView = async (
     store_id: brief.store_id,
     customer_id: brief.customer_id ?? null,
     buyer_email: brief.buyer_email ?? null,
+    deposit_pct: brief.deposit_pct ?? null,
+    balance_trigger: brief.balance_trigger ?? null,
     opened_at: brief.opened_at ?? null,
     view_count: brief.view_count ?? 0,
     last_viewed_at: brief.last_viewed_at ?? null,
