@@ -11,7 +11,7 @@ import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
 import { createTaxRegionsWorkflow } from "@medusajs/medusa/core-flows"
 
 import { attachStorefrontAttribution } from "../../src/api/store/ai/search/storefront-attribution"
-import { retireOldQuoteProducts } from "../../src/lib/quotes/quote-only-products"
+import { retireOldQuoteProducts, retireQuoteProducts } from "../../src/lib/quotes/quote-only-products"
 import { DESIGN_MODULE } from "../../src/modules/designs"
 import { PARTNER_MODULE } from "../../src/modules/partner"
 import { PARTNER_CAPABILITY_MODULE } from "../../src/modules/partner_capability"
@@ -200,6 +200,21 @@ setupSharedTestSuite(() => {
       expect(draft.lines[0]).toMatchObject({ quoted_unit_weight_grams: 120, hs_code: "6214", handmade_shawl: true })
       expect(draft.lines[0].note).toContain("#112233")
       expect(draft.problems).toEqual([])
+    })
+
+    it("🔴 what staff typed stays with its own piece when two have one name and the first is hidden", async () => {
+      const b = await ready()
+      const [plain, custom] = (await get(b.at)).data.brief.options[0].parts
+      await ok(post(`${b.at}/parts/${custom.id}`, { title: plain.title }))
+      await ok(post(`${b.at}/quote`, { refill: true }))
+      const { made_to_order_lines: lines } = fill(await draftOf(b.draft_id))
+      expect(lines[1]).toMatchObject({ title: plain.title, size: custom.size })
+      lines[1].unit_weight_grams = 90
+      await ok(patch(b.url, { made_to_order_lines: lines }))
+      await ok(post(`${b.at}/parts/${plain.id}`, { hidden: true }))
+      await ok(post(`${b.at}/quote`, { refill: true }))
+      const left = (await draftOf(b.draft_id)).lines
+      expect(left[0]).toMatchObject({ title: plain.title, size: custom.size, quoted_unit_weight_grams: 90 })
     })
 
     it("🔴 a mint that is refused sends nothing, leaves the brief and the draft, and no product behind", async () => {
@@ -557,6 +572,8 @@ setupSharedTestSuite(() => {
       expect(await statusOf(expired.line.product_id)).toBe("published")
       await retireOldQuoteProducts(container(), null, late)
       expect(await statusOf(expired.line.product_id)).toBe("draft")
+      // Accepted after the list was read: the check under its own lock is what keeps it.
+      expect(await retireQuoteProducts(container(), accepted.quote.id, late)).toEqual([])
       expect(await statusOf(accepted.line.product_id)).toBe("published")
       await again(accepted)
       expect(await statusOf(accepted.line.product_id)).toBe("published")
