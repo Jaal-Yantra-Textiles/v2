@@ -79,8 +79,8 @@ export const loadInquiryForPartner = async (
     { take: 1 }
   )
   const inquiry = inquiries?.[0]
-  if (!inquiry) {
-    // A response whose inquiry is gone. Nothing to answer.
+  if (!inquiry || (inquiry as any).waits_to_send_at) {
+    // A response whose inquiry is gone, or not sent yet. Nothing to answer.
     throw notFound()
   }
 

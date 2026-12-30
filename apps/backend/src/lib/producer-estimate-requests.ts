@@ -7,6 +7,8 @@
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 
 import { DESIGN_INQUIRY_MODULE } from "../modules/design_inquiry"
+import { readRequestFabric } from "./request-fabric"
+import { readSampleHolds } from "./sample-first"
 import { readFullOrderPrices, readSampleChain } from "./sample-stage"
 import { estimateState } from "../modules/design_inquiry/lib/estimate"
 import { ORDER_INVENTORY_MODULE } from "../modules/inventory_orders"
@@ -21,7 +23,7 @@ const n = (v: unknown) => (v === null || v === undefined ? null : Number(v))
  */
 export async function listEstimateRequests(scope: any, designId: string, producerId: string, ids?: string[]) {
   const service: any = scope.resolve(DESIGN_INQUIRY_MODULE)
-  const inquiries: any[] = await service.listDesignInquiries(
+  const found: any[] = await service.listDesignInquiries(
     {
       design_id: designId,
       kind: "estimate",
@@ -30,6 +32,18 @@ export async function listEstimateRequests(scope: any, designId: string, produce
     },
     { relations: ["responses"], order: { created_at: "DESC" }, take: 100 }
   )
+  // Not sent yet: nobody was asked, and it goes or is sent within the hour (lib/sample-first.ts).
+  const inquiries = found.filter((i) => !i.waits_to_send_at)
+  const [holds, fabric] = await Promise.all([
+    readSampleHolds(scope, inquiries.filter((i) => i.purpose !== "sample").flatMap((i) => (i.responses ?? []).map((r: any) => r.id))),
+    readRequestFabric(scope, {
+      producer_partner_id: producerId,
+      design_id: designId,
+      asks: inquiries
+        .filter((i) => !i.cancelled_at)
+        .map((i) => ({ id: i.id, materials: i.facets?.materials, pieces: Number(i.facets?.quantity), full_pieces: i.full_quantity })),
+    }),
+  ])
   const makerIds = Array.from(new Set(inquiries.flatMap((i) => (i.responses ?? []).map((r: any) => r.partner_id))))
   const names = new Map<string, string>()
   if (makerIds.length) {
@@ -125,6 +139,8 @@ export async function listEstimateRequests(scope: any, designId: string, produce
     sample: sampleState.get(i.id) ?? null,
     /** The approved sample this full order came from. */
     sample_of_request_id: i.sample_of_inquiry_id ?? null,
+    /** JYT's fabric for it: there now, or woven to order. Worked out as this is read. */
+    fabric: fabric.get(i.id) ?? [],
     /** `staff`: JYT sent it for the producer. */
     sent_by: (i.sent_by ?? "partner") as "partner" | "staff",
     cancelled_at: i.cancelled_at ?? null,
@@ -138,7 +154,9 @@ export async function listEstimateRequests(scope: any, designId: string, produce
     estimates: (i.responses ?? []).map((r: any) => ({
       response_id: r.id,
       maker: { id: r.partner_id, name: names.get(r.partner_id) ?? null },
-      state: estimateState(r, now),
+      /** `waiting_sample`: a sample comes first. `replaced`: the maker gave a new price with it. */
+      state: r.accepted_at ? estimateState(r, now) : holds.get(r.id)?.state ?? estimateState(r, now),
+      sample_request_id: holds.get(r.id)?.request_id ?? null,
       /** Why the maker turned the job down after it was given to them. */
       turned_down_reason: r.accepted_at ? null : ((r.metadata?.declined_reason ?? null) as string | null),
       verdict: r.verdict ?? null,

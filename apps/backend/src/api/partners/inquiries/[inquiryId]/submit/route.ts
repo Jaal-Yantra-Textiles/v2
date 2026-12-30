@@ -14,6 +14,7 @@ import { estimateFromSubmission } from "../../../../../modules/design_inquiry/li
 import { emailProducerEstimateAnswered, estimateAnswerChanged } from "../../../../../lib/estimate-emails"
 import { createPartnerNotification } from "../../../../../lib/notifications/create-partner-notification"
 import { formatMoney } from "../../../../../workflows/inventory_orders/lib/order-whatsapp-text"
+import { readSampleHolds } from "../../../../../lib/sample-first"
 import { estimateRequestLockKey, readFullOrderPrices, saveFullOrderPrice } from "../../../../../lib/sample-stage"
 import { fullOrderPrice, raisesAgreedPrice } from "../../../../../modules/design_inquiry/lib/sample"
 import { getPartnerFromAuthContext } from "../../../helpers"
@@ -140,6 +141,13 @@ export const POST = async (
         const [now] = await service.listDesignInquiries({ id: inquiry.id } as any, { take: 1 })
         const late = inquiryWriteRefusal(now as any)
         if (late) throw new MedusaError(MedusaError.Types.NOT_ALLOWED, late)
+        const hold = (await readSampleHolds(req.scope, [response.id])).get(response.id)
+        if (hold) {
+          throw new MedusaError(
+            MedusaError.Types.NOT_ALLOWED,
+            "The producer asked you for a sample first. Give both prices on that request"
+          )
+        }
         // Accepted a moment ago: the producer is paying the price they saw.
         const [mine] = await service.listDesignInquiryResponses({ id: response.id } as any, { take: 1 })
         if ((mine as any)?.accepted_at) {
@@ -147,7 +155,11 @@ export const POST = async (
         }
         // The full order's price first: a sample answer is never shown without it.
         if (isSample) await saveFullOrderPrice(req.scope, response as any, full, String(data.currency_code ?? "inr"))
-        return service.updateDesignInquiryResponses(data as any)
+        const saved = await service.updateDesignInquiryResponses(data as any)
+        // A new price for the full order: the earlier one it was asked instead of is closed for good.
+        const earlierId = (inquiry as any).sample_instead_of_response_id
+        if (full && earlierId) await service.updateDesignInquiryResponses({ id: earlierId, replaced_at: submittedAt } as any)
+        return saved
       },
       { timeout: 10 }
     )

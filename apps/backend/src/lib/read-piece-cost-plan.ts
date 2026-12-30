@@ -134,6 +134,9 @@ export function planMakersFrom(requests: any[], now: Date): PlanMakerInput[] {
         if (e.full_order && fullPriceHolds(e.full_order, now)) priced("firm", e.full_order)
       } else if (e.state === "accepted" || e.state === "firm") {
         if (["piece", "set"].includes(e.unit ?? "piece")) priced(e.state, e)
+      } else if (e.state === "waiting_sample") {
+        // Their earlier price until they confirm or change it with the sample.
+        if (["piece", "set"].includes(e.unit ?? "piece")) priced("estimate", e)
       } else if (e.state === "awaiting" && e.from_rate_card?.fits_quantity && e.from_rate_card.total != null) {
         const card = e.from_rate_card
         priced("estimate", { ...card, quantity: r.facets?.quantity, lead_time_days: card.lead_days })

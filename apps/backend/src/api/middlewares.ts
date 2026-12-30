@@ -555,7 +555,7 @@ import { PartnerAcceptEnquiryQuoteReq, PartnerUpdateEnquiryReq } from "./partner
 import { PartnerPostInquiryAnswersReq, PartnerPostInquirySubmitReq, PartnerListInquiriesQuery, PartnerPostCapabilitySampleReq, PartnerListCapabilitySamplesQuery } from "./partners/inquiries/validators";
 import { PartnerCreateCapabilityRateReq, PartnerUpdateCapabilityRateReq, PartnerListCapabilityRatesQuery, PartnerUpdateCapabilitySampleReq, PartnerCapabilitySettingsReq } from "./partners/capabilities/validators";
 import { PartnerSearchMakersQuery } from "./partners/makers/validators";
-import { PartnerAcceptEstimateReq, PartnerAmendEstimateRequestReq, PartnerCancelEstimateRequestReq, PartnerCreateEstimateRequestBatchReq, PartnerCreateEstimateRequestReq, PartnerDecideSampleReq } from "./partners/designs/[designId]/estimate-requests/validators";
+import { PartnerAcceptEstimateReq, PartnerAddDesignSizeReq, PartnerAmendEstimateRequestReq, PartnerCancelEstimateRequestReq, PartnerCreateEstimateRequestBatchReq, PartnerCreateEstimateRequestReq, PartnerDecideSampleReq, StaffCreateEstimateRequestReq } from "./partners/designs/[designId]/estimate-requests/validators";
 import {
   AdminCreateQuoteDraftReq,
   AdminMintQuoteDraftReq,
@@ -8823,6 +8823,21 @@ export default defineMiddlewares({
       method: "GET",
       middlewares: [authenticate("partner", ["session", "bearer"])],
     },
+    // One size added to a design; nothing already there is replaced.
+    {
+      matcher: "/partners/designs/:designId/sizes",
+      method: "POST",
+      middlewares: [
+        authenticate("partner", ["session", "bearer"]),
+        validateAndTransformBody(wrapSchema(PartnerAddDesignSizeReq)),
+      ],
+    },
+    // JYT's fabric for a price request: there now, or woven to order.
+    {
+      matcher: "/partners/designs/:designId/request-fabric",
+      method: "GET",
+      middlewares: [authenticate("partner", ["session", "bearer"])],
+    },
     // One price for the finished design: fabric and making (founder 2026-12-29).
     {
       matcher: "/partners/designs/:designId/finished-price",
@@ -8877,7 +8892,7 @@ export default defineMiddlewares({
     {
       matcher: "/admin/partners/:id/designs/:designId/estimate-requests",
       method: "POST",
-      middlewares: [validateAndTransformBody(wrapSchema(PartnerCreateEstimateRequestReq))],
+      middlewares: [validateAndTransformBody(wrapSchema(StaffCreateEstimateRequestReq))],
     },
     {
       matcher: "/partners/designs/:designId/estimate-requests/:requestId/withdraw",

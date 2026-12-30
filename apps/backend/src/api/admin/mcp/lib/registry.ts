@@ -101,6 +101,25 @@ const INT = (description: string) => ({ type: "integer", description })
  */
 const NUM = (description: string) => ({ type: "number", description })
 
+/** Pieces of each size on a price request. */
+const REQUEST_SIZES = (what: string) => ({
+  type: "array",
+  description: what,
+  items: {
+    type: "object",
+    properties: { label: STR("The size as it is on the design, e.g. 'M'."), pieces: INT("Pieces in this size.") },
+    required: ["label", "pieces"],
+    additionalProperties: false,
+  },
+})
+const REQUEST_DETAILS = {
+  sizes: REQUEST_SIZES("Pieces per size; they must add up to the quantity. Only sizes the design already has. On a sample: which size the sample is."),
+  full_sizes: REQUEST_SIZES("Sample only: pieces per size of the full order; they must add up to full_quantity."),
+  washing: { type: "string", enum: ["washed", "not_washed", "undecided"], description: "Washed before delivery or not. undecided = the maker is told it is still open." },
+  shrinkage_test: { type: "string", enum: ["maker", "lab", "not_needed", "undecided"], description: "Who tests how much the fabric shrinks." },
+  sends_reference_piece: { type: "boolean", description: "The producer will send a piece to work from. The design's photos are shown either way." },
+}
+
 const obj = (
   properties: Record<string, any>,
   required: string[] = []
@@ -2542,6 +2561,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
                 additionalProperties: false,
               },
             },
+            ...REQUEST_DETAILS,
           },
           required: ["technique", "quantity"],
         },

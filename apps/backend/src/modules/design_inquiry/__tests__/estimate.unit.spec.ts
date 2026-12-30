@@ -122,7 +122,7 @@ describe("whyNotAcceptable (S2d)", () => {
   it("refuses awaiting, declined, expired and price-less answers", () => {
     expect(whyNotAcceptable({}, [], now)).toMatch(/not sent/)
     expect(whyNotAcceptable({ verdict: "cannot_make", submitted_at: now }, [], now)).toMatch(/cannot make/)
-    expect(whyNotAcceptable({ ...firm, firm_until: "2026-12-01T00:00:00Z" }, [], now)).toMatch(/14 days/)
+    expect(whyNotAcceptable({ ...firm, firm_until: "2026-12-01T00:00:00Z" }, [], now)).toMatch(/run out/)
     expect(whyNotAcceptable({ ...firm, unit_price: null }, [], now)).toMatch(/no price/)
   })
 

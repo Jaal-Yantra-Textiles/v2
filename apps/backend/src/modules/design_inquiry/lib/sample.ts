@@ -1,3 +1,4 @@
+import { fullOrderSizes } from "./request-details"
 import { estimateTotal, prefillFromRates, type EstimateFacets, type EstimatePrefill, type RateLike } from "./estimate"
 
 /**
@@ -50,9 +51,10 @@ export function withMaterialText<T extends EstimateFacets & { materials?: Reques
   return { ...facets, material: facets.materials.map((m) => m.name).join(", ").slice(0, 200) }
 }
 
-/** The full order asks for exactly what the sample did, in the full quantity. */
-export const fullOrderFacets = <T extends { quantity: number }>(facets: T, fullQuantity: number): T => ({
+/** The full order asks for exactly what the sample did, in the full quantity and its own sizes. */
+export const fullOrderFacets = <T extends EstimateFacets>(facets: T, fullQuantity: number): T => ({
   ...facets,
+  ...fullOrderSizes(facets),
   quantity: fullQuantity,
 })
 

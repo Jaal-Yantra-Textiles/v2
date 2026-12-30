@@ -11,6 +11,8 @@ import {
 } from "../../../../modules/design_inquiry/lib/partner-inquiry-access"
 import { resolveRetailFeeRates } from "../../../../modules/partner_billing/resolve-fee-rate"
 import { facetsForMaker } from "../../../../modules/design_inquiry/lib/sample"
+import { type FabricSupply, fabricForMaker, readRequestFabric } from "../../../../lib/request-fabric"
+import { readSampleHolds } from "../../../../lib/sample-first"
 import { readFullOrderPrices } from "../../../../lib/sample-stage"
 import { getPartnerFromAuthContext } from "../../helpers"
 import { resolveMediaFiles } from "../../media-urls"
@@ -28,6 +30,20 @@ import { resolveMediaFiles } from "../../media-urls"
  * itself between being sent and being answered would make "yes we can do that"
  * unreadable, because it would no longer say which "that".
  */
+const withFabric = (shown: any, asked: any, supply: FabricSupply[]) =>
+  shown?.materials
+    ? {
+        ...shown,
+        // Same order as asked; the stock item itself is never shown.
+        materials: shown.materials.map((m: any, i: number) => ({
+          ...m,
+          ...fabricForMaker(
+            asked.materials[i].source === "jyt" ? supply.find((s) => s.inventory_item_id === asked.materials[i].inventory_item_id) : undefined
+          ),
+        })),
+      }
+    : shown
+
 export const GET = async (req: AuthenticatedMedusaRequest, res: MedusaResponse) => {
   const partner = await getPartnerFromAuthContext(req.auth_context, req.scope)
   if (!partner?.id) {
@@ -47,7 +63,7 @@ export const GET = async (req: AuthenticatedMedusaRequest, res: MedusaResponse) 
 
   const query: any = req.scope.resolve(ContainerRegistrationKeys.QUERY)
 
-  const [questions, answers, referenceMedia, fullOrder] = await Promise.all([
+  const [questions, answers, referenceMedia, fullOrder, fabric, hold] = await Promise.all([
     listInquiryQuestions(req.scope, inquiry.id),
     listResponseAnswers(req.scope, response.id),
     /**
@@ -59,6 +75,14 @@ export const GET = async (req: AuthenticatedMedusaRequest, res: MedusaResponse) 
      */
     resolveMediaFiles(req.scope, inquiry.reference_media_ids ?? []),
     inquiry.purpose === "sample" ? readFullOrderPrices(req.scope, [response.id]).then((m) => m.get(response.id) ?? null) : null,
+    inquiry.kind === "estimate" && inquiry.requested_by_partner_id
+      ? readRequestFabric(req.scope, {
+          producer_partner_id: inquiry.requested_by_partner_id,
+          design_id: inquiry.design_id,
+          asks: [{ id: inquiry.id, materials: inquiry.facets?.materials, pieces: Number(inquiry.facets?.quantity), full_pieces: inquiry.full_quantity }],
+        }).then((m) => m.get(inquiry.id) ?? [])
+      : [],
+    readSampleHolds(req.scope, [response.id]).then((m) => m.get(response.id)),
   ])
 
   let design: any = null
@@ -95,11 +119,15 @@ export const GET = async (req: AuthenticatedMedusaRequest, res: MedusaResponse) 
       status: inquiry.status,
       // #2753 S2c — an estimate request carries the ask as facets, no questions.
       kind: inquiry.kind ?? "questions",
-      facets: facetsForMaker(inquiry.facets, inquiry.full_quantity),
+      facets: withFabric(facetsForMaker(inquiry.facets, inquiry.full_quantity), inquiry.facets, fabric),
       purpose: inquiry.purpose ?? "production",
       full_quantity: inquiry.full_quantity ?? null,
       /** This full order follows a sample this maker made. */
       after_sample: !!inquiry.sample_of_inquiry_id,
+      /** The producer wants a sample before the order this maker already priced: answer there instead. */
+      sample_first_request_id: hold?.state === "waiting_sample" ? hold.request_id : null,
+      /** This sample stands before an earlier price of theirs, which is filled in for them to confirm or change. */
+      before_earlier_price: !!inquiry.sample_instead_of_response_id,
       cancelled_at: inquiry.cancelled_at ?? null,
       cancel_reason: inquiry.cancel_reason ?? null,
       created_at: inquiry.created_at,

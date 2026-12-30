@@ -19,6 +19,7 @@ import {
 } from "../../lib/design-fabric"
 import { activatePaidBillMaterials, sendBillOrdersToSuppliers } from "../../lib/payments/purchase-bill-payu"
 import { assertMakerOpen } from "../../lib/maker-search"
+import { assertNotHeldBySample } from "../../lib/sample-first"
 import { resolvePartnerTemplateSelection } from "../../lib/partner-task-templates"
 import { PLAN_FEATURE_PRODUCER, partnerHasPlanFeature } from "../../lib/partner-plan-features"
 import { DESIGN_INQUIRY_MODULE } from "../../modules/design_inquiry"
@@ -245,6 +246,8 @@ const claimEstimateStep = createStep(
       if ((taken?.rows ?? []).length) {
         throw new MedusaError(MedusaError.Types.NOT_ALLOWED, ESTIMATE_ALREADY_ACCEPTED)
       }
+      // The producer asked this maker for a sample first: the full order waits.
+      await assertNotHeldBySample(trx, input.response_id)
       await trx.raw(
         `update design_inquiry_response set accepted_at = now(), updated_at = now()
           where id = ? and inquiry_id = ? and deleted_at is null`,

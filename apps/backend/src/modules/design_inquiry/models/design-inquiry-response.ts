@@ -61,6 +61,8 @@ const DesignInquiryResponse = model.define("design_inquiry_response", {
    * can take another firm estimate.
    */
   accepted_at: model.dateTime().nullable(),
+  /** The same maker gave a new full-order price with a sample: this one is closed for good. */
+  replaced_at: model.dateTime().nullable(),
   production_run_id: model.text().nullable(),
 
   /** How this answer arrived — see PartnerCapabilitySample.source. */

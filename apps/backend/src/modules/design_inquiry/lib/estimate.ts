@@ -27,7 +27,7 @@ export type EstimateFacets = {
   finishes?: string[] | null
   /** What it is made from, from the producer's material step (see lib/sample.ts). */
   materials?: import("./sample").RequestMaterial[] | null
-}
+} & import("./request-details").RequestDetails
 
 export type RateLike = {
   id: string

@@ -17,6 +17,7 @@ import { ORDER_INVENTORY_MODULE } from "../../modules/inventory_orders"
 import { billReleased } from "../../modules/inventory_orders/lib/purchase-bill"
 import { MATERIAL_HOLD_MESSAGE } from "../../modules/inventory_orders/lib/jyt-material"
 import { makerOwedForJob } from "../../modules/inventory_orders/lib/purchase-bill-job"
+import { plannedSizes } from "../../lib/design-sizes"
 import { PRODUCTION_RUNS_MODULE } from "../../modules/production_runs"
 import type ProductionRunService from "../../modules/production_runs/service"
 import { linkDesignPartnerWorkflow } from "../designs/partner/link-design-to-partner"
@@ -94,6 +95,8 @@ type JobContext = {
   run_type: "production" | "sample"
   /** The request's technique slug — picks the default steps. */
   technique: string | null
+  /** The pieces per size the maker was asked for. */
+  planned_output: { size_label: string; color: null; quantity: number }[] | null
 }
 
 const claimBilledJobStep = createStep(
@@ -198,6 +201,11 @@ const loadBilledJobStep = createStep(
       task_template_ids: Array.isArray(job.task_template_ids) && job.task_template_ids.length ? job.task_template_ids : null,
       technique,
       run_type: runType,
+      planned_output: await plannedSizes(container, {
+        design_id: job.design_id,
+        sizes: asked?.facets?.sizes,
+        quantity: Number(job.quantity),
+      }),
     }
     return new StepResponse(ctx)
   }
@@ -215,6 +223,7 @@ const createMakerRunStep = createStep(
       design_id: parent.design_id,
       partner_id: a.maker_id,
       quantity: a.quantity,
+      planned_output: a.planned_output,
       snapshot: parent.snapshot,
       captured_at: parent.captured_at,
       run_type: parent.run_type ?? "production",
@@ -454,6 +463,7 @@ export const startEstimateJobWorkflow = createWorkflow(
       design_id: job.design_id,
       partner_id: job.producer_partner_id,
       quantity: job.quantity,
+      planned_output: job.planned_output,
       run_type: job.run_type,
       // Waits for the maker; their accept moves it to in_progress.
       status: "approved" as const,

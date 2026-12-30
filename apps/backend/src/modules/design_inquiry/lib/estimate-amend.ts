@@ -1,4 +1,5 @@
 import type { EstimateFacets } from "./estimate"
+import type { RequestDetails } from "./request-details"
 
 /**
  * #2947 — a producer fills in what an estimate request left out (the look, the
@@ -18,9 +19,9 @@ export type EstimateAmendPatch = {
   finishes?: string[] | null
   note?: string | null
   reference_media_ids?: string[] | null
-}
+} & RequestDetails
 
-const FACET_KEYS = ["style_text", "material", "size", "complexity", "finishes"] as const
+const FACET_KEYS = ["style_text", "material", "size", "complexity", "finishes", "sizes", "full_sizes", "washing", "shrinkage_test", "sends_reference_piece"] as const
 
 /** The facets after the patch. A key left out is untouched; null clears it. */
 export function amendedFacets(current: EstimateFacets, patch: EstimateAmendPatch): EstimateFacets {

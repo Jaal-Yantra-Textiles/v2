@@ -210,7 +210,7 @@ async function estimateRequests(container: any, partnerId: string, now: Date): P
   const out: PartnerAsk[] = []
   for (const r of open) {
     const inquiry = byId.get(r.inquiry_id)
-    if (!inquiry || inquiry.status !== "open") continue
+    if (!inquiry || inquiry.status !== "open" || inquiry.waits_to_send_at) continue
     const isEstimate = inquiry.kind === "estimate"
     const design = names.get(inquiry.design_id) ?? null
     out.push(

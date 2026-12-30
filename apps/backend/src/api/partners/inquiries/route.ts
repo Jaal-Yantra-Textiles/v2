@@ -130,7 +130,7 @@ export const GET = async (req: AuthenticatedMedusaRequest, res: MedusaResponse) 
   const all = (responses ?? [])
     .map((response: any) => {
       const inquiry = inquiriesById.get(response.inquiry_id)
-      if (!inquiry) return null
+      if (!inquiry || inquiry.waits_to_send_at) return null
       const design = designsById.get(inquiry.design_id)
       return {
         id: inquiry.id,

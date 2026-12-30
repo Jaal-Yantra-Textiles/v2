@@ -20,6 +20,8 @@ import {
   amendedFacets,
   patchIsEmpty,
 } from "../../../../../../modules/design_inquiry/lib/estimate-amend"
+import { sizesProblem } from "../../../../../../modules/design_inquiry/lib/request-details"
+import { facetsFromDesign } from "../../../../../../workflows/design-inquiries/create-estimate-request"
 import { assertPartnerOwnsDesign } from "../../../helpers"
 import type { PartnerAmendEstimateRequestReq } from "../validators"
 
@@ -73,10 +75,19 @@ export const POST = async (
     }
   }
 
-  const update: Record<string, unknown> = {
-    id: inquiry.id,
-    facets: amendedFacets(inquiry.facets, patch),
+  let facets = amendedFacets(inquiry.facets, patch)
+  if (patch.sizes !== undefined || patch.full_sizes !== undefined) {
+    const wrong =
+      sizesProblem(facets.sizes, facets.quantity) ??
+      (inquiry.purpose === "sample"
+        ? sizesProblem(facets.full_sizes, Number(inquiry.full_quantity), "pieces for the full order")
+        : facets.full_sizes?.length
+          ? "Only a sample has sizes for a full order apart"
+          : null)
+    if (wrong) throw new MedusaError(MedusaError.Types.INVALID_DATA, wrong)
+    facets = await facetsFromDesign(req.scope, design.id, facets)
   }
+  const update: Record<string, unknown> = { id: inquiry.id, facets }
   if (patch.note !== undefined) update.brief_note = patch.note ?? null
   if (refs !== undefined) update.reference_media_ids = refs?.length ? refs : null
   await service.updateDesignInquiries(update)

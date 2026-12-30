@@ -77,6 +77,25 @@ const BOOL = (description: string) => ({ type: "boolean", description })
 const INT = (description: string) => ({ type: "integer", description })
 const NUM = (description: string) => ({ type: "number", description })
 
+/** Pieces of each size on a price request. */
+const REQUEST_SIZES = (what: string) => ({
+  type: "array",
+  description: what,
+  items: {
+    type: "object",
+    properties: { label: STR("The size as it is on the design, e.g. 'M'."), pieces: INT("Pieces in this size.") },
+    required: ["label", "pieces"],
+    additionalProperties: false,
+  },
+})
+const REQUEST_DETAILS = {
+  sizes: REQUEST_SIZES("Pieces per size; they must add up to the quantity. Only sizes the design already has. On a sample: which size the sample is."),
+  full_sizes: REQUEST_SIZES("Sample only: pieces per size of the full order; they must add up to full_quantity."),
+  washing: { type: "string", enum: ["washed", "not_washed", "undecided"], description: "Washed before delivery or not. undecided = the maker is told it is still open." },
+  shrinkage_test: { type: "string", enum: ["maker", "lab", "not_needed", "undecided"], description: "Who tests how much the fabric shrinks." },
+  sends_reference_piece: { type: "boolean", description: "The producer will send a piece to work from. The design's photos are shown either way." },
+}
+
 /** Pagination props shared by list tools. */
 const PAGINATION = {
   limit: { type: "integer", description: "Max results (default 20)." },
@@ -5937,7 +5956,7 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
     method: "POST",
     path: "/partners/designs/:designId/estimate-requests",
     pathParams: ["designId"],
-    bodyParams: ["maker_ids", "facets", "note", "reference_media_ids", "after_request_id", "purpose", "full_quantity"],
+    bodyParams: ["maker_ids", "facets", "note", "reference_media_ids", "after_request_id", "purpose", "full_quantity", "instead_of_response_id"],
     write: true,
     sensitive: true,
     inputSchema: obj(
@@ -5970,6 +5989,7 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
                 additionalProperties: false,
               },
             },
+            ...REQUEST_DETAILS,
           },
           required: ["technique", "quantity"],
           additionalProperties: false,
@@ -5979,6 +5999,9 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
         after_request_id: STR("For a later stage: the earlier estimate request on this design it comes after."),
         purpose: { type: "string", enum: ["production", "sample"], description: "sample = a first piece or a few before the full order. Default production." },
         full_quantity: INT("Sample only, and then required: pieces in the full order. More than the sample's."),
+        instead_of_response_id: STR(
+          "Sample only: the `response_id` of a full-order price you already have from this ONE maker, for the same work. That price then waits for the sample; an acceptance you have not paid yet is TAKEN BACK and its pay link closed. The maker finds the price filled in and must send it again. Refused once anything is paid."
+        ),
       },
       ["designId", "maker_ids", "facets"]
     ),
@@ -5987,13 +6010,32 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
     nextSteps: ["list_estimate_requests", "amend_estimate_request"],
   },
   {
+    name: "add_design_size",
+    description:
+      "Add ONE size to your own design, or give the measurements (cm) of a size that has none. Never replaces or removes what is there; to change measurements use update_design. Use it before asking for a size the design does not have yet.",
+    method: "POST",
+    path: "/partners/designs/:designId/sizes",
+    pathParams: ["designId"],
+    bodyParams: ["size_label", "measurements"],
+    write: true,
+    inputSchema: obj(
+      {
+        designId: STR("Your design id."),
+        size_label: STR("e.g. 'M' or 'Free size'."),
+        measurements: { type: "object", additionalProperties: { type: "number" }, description: "In centimetres, e.g. { chest: 100, length: 72 }. Leave out what is not known; never send 0." },
+      },
+      ["designId", "size_label"]
+    ),
+    nextSteps: ["create_estimate_request"],
+  },
+  {
     name: "amend_estimate_request",
     description:
       "Fill in what a sent estimate request left out: the look, material, size, how intricate, finishes, a note, this design's photos. Works only while NO maker has sent a price. The technique and the number of pieces cannot change (send a new request for that). A field left out is untouched; null clears it. Sensitive: each maker asked gets an in-app notice that the ask changed (no WhatsApp).",
     method: "POST",
     path: "/partners/designs/:designId/estimate-requests/:requestId",
     pathParams: ["designId", "requestId"],
-    bodyParams: ["style_text", "material", "size", "complexity", "finishes", "note", "reference_media_ids"],
+    bodyParams: ["style_text", "material", "size", "complexity", "finishes", "sizes", "full_sizes", "washing", "shrinkage_test", "sends_reference_piece", "note", "reference_media_ids"],
     write: true,
     sensitive: true,
     inputSchema: obj(
@@ -6005,6 +6047,7 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
         size: STR("Size or sizes."),
         complexity: { type: "string", enum: ["simple", "moderate", "complex"], description: "How intricate." },
         finishes: { type: "array", items: { type: "string" }, description: "Finishes. Replaces the list." },
+        ...REQUEST_DETAILS,
         note: STR("The note to the makers. Replaces the old note."),
         reference_media_ids: { type: "array", items: { type: "string" }, description: "This design's own photo ids. Replaces the list." },
       },

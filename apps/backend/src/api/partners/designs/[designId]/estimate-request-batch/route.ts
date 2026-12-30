@@ -45,6 +45,7 @@ export const POST = async (
       facets: stage.facets,
       purpose: stage.purpose ?? "production",
       full_quantity: stage.full_quantity ?? null,
+      instead_of_response_id: stage.instead_of_response_id ?? null,
     })
   }
 
@@ -73,6 +74,7 @@ export const POST = async (
           after_inquiry_id: earlier,
           purpose: stage.purpose ?? "production",
           full_quantity: stage.full_quantity ?? null,
+          instead_of_response_id: stage.instead_of_response_id ?? null,
         },
       })
       createdIds.push(result.inquiry.id)
