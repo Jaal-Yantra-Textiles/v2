@@ -1,6 +1,7 @@
 import { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils"
 
+import { depositToTakeOff } from "../../../../../lib/buying-requests/deposit"
 import { PARTNER_QUOTE_MODULE } from "../../../../../modules/partner-quote"
 import { buildQuoteView } from "../../../../../modules/partner-quote/lib/build-quote-view"
 import { composeQuoteAcceptance } from "../../../../../modules/partner-quote/lib/quote-acceptance-view"
@@ -166,10 +167,13 @@ export const GET = async (req: MedusaRequest, res: MedusaResponse) => {
    * and the cart charges tax. Live first — it is what the cart will use — and
    * the frozen figure only when the live half could not be computed.
    */
+  const grossTotal =
+    (view as any)?.live?.gross_total ?? (view as any)?.quoted?.gross_total ?? null
   const acceptance = composeQuoteAcceptance({
     quote,
-    gross_total:
-      (view as any)?.live?.gross_total ?? (view as any)?.quoted?.gross_total ?? null,
+    gross_total: grossTotal,
+    // #2984: what the buyer already paid with their request comes off first.
+    already_paid: await depositToTakeOff(req.scope, { quote, total: grossTotal }),
     /**
      * 🔴 The LIFECYCLE verdict, which is the one this parameter means (#1705).
      * `live_error` used to be passed here, and it is a PRICING failure — so an
