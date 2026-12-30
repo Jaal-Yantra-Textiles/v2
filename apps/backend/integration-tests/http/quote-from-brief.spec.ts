@@ -859,5 +859,21 @@ setupSharedTestSuite(() => {
       expect(told).toHaveLength(1)
       expect(told[0]).toMatchObject({ channel: "feed", data: { title: "An order was paid on a replaced quote" } })
     })
+
+    it("🔴 names the open quotes a new one will end, before it is sent", async () => {
+      const b = await ready()
+      expect(b.draft.ends_quotes).toEqual([])
+      const email = `buyer-${b.tag}@example.com`
+      const open = await ordinary({ buyer_email: email.toUpperCase() })
+      await ordinary()
+      const shown = (await draftOf(b.draft_id)).ends_quotes
+      expect(shown.map((q: any) => [q.id, q.title, q.currency_code])).toEqual([[open.quote.id, null, "inr"]])
+      expect(shown[0].total).toBeGreaterThan(0)
+      await ok(post(`${b.url}/mint`, {}))
+      expect((await quotes().retrievePartnerQuote(open.quote.id)).status).toBe("superseded")
+      // The next quote of this brief says it ends this one, by the brief's name.
+      const next = (await ok(post(`${b.at}/quote`, {}))).draft_id
+      expect((await draftOf(next)).ends_quotes.map((q: any) => q.title)).toEqual([`Stoles ${b.tag}`])
+    })
   })
 })

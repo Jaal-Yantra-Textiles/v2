@@ -121,10 +121,17 @@ export const BriefDraft = ({ draft }: { draft: AdminQuoteDraft }) => {
   const pieces = lines.reduce((n, l) => n + (l.charged_once ? 0 : l.quantity), 0)
   const missing: string[] = [...(d.problems ?? []), ...(d.gst_problems ?? []), ...(d.email_sent_to ? [] : ["Fill in the buyer's email."])]
 
+  const endsQuotes: { id: string; title: string | null; total: number | null; currency_code: string; sent_at: string }[] = d.ends_quotes ?? []
+  const quoteName = (q: (typeof endsQuotes)[number]) =>
+    `"${q.title ?? "Quote"}"${q.total === null ? "" : ` for ${q.currency_code.toUpperCase()} ${q.total.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`}, sent on ${new Date(q.sent_at).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}`
+  const ends = endsQuotes.length
+    ? ` This ends the buyer's open ${endsQuotes.length > 1 ? "quotes" : "quote"} ${endsQuotes.map(quoteName).join(" and ")}: they can no longer accept ${endsQuotes.length > 1 ? "them" : "it"}.`
+    : ""
+
   const send = async () => {
     const ok = await prompt({
       title: brief.changed ? "Send without the buyer's new answers?" : "Send this quote?",
-      description: `${brief.changed ? "The buyer changed the brief after this draft was filled in. " : ""}${d.email_sent_to} gets an email with the link. ${pieces} pieces, ${money(total)}${d.delivery_included ? "" : " plus delivery"}. The prices are then fixed.`,
+      description: `${brief.changed ? "The buyer changed the brief after this draft was filled in. " : ""}${d.email_sent_to} gets an email with the link. ${pieces} pieces, ${money(total)}${d.delivery_included ? "" : " plus delivery"}. The prices are then fixed.${ends}`,
       confirmText: brief.changed ? "Send it as it is" : "Send the quote",
       variant: "confirmation",
     })

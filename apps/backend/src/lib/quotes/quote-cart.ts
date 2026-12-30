@@ -3,7 +3,9 @@ import type { MedusaNextFunction, MedusaRequest, MedusaResponse } from "@medusaj
 import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/framework/utils"
 
 import { PARTNER_QUOTE_MODULE } from "../../modules/partner-quote"
+import { quoteTotalWithTax } from "../../modules/partner-quote/lib/quote-email"
 import { QUOTE_FREIGHT_OPTION_TYPE_CODE } from "../../modules/partner-quote/lib/quote-freight-option"
+import { quoteUnusableReason } from "../../modules/partner-quote/lib/token"
 import { orderOfCart, paymentStanding } from "../buying-requests/deposit"
 import { isAcceptingAQuote } from "./quote-only-products"
 
@@ -177,4 +179,28 @@ export const closeOlderQuoteCarts = async (container: MedusaContainer, quote: { 
       { timeout: 30 }
     )
   }
+}
+
+/** The open quotes that end when this draft is sent: every one of this buyer in this shop, and of the same brief. */
+export const quotesEndedBy = async (
+  container: MedusaContainer,
+  draft: { id: string; store_id: string | null; email_sent_to: string | null; brief_id?: string | null }
+): Promise<{ id: string; title: string | null; total: number | null; currency_code: string; sent_at: string }[]> => {
+  const email = (v: unknown) => String(v ?? "").trim().toLowerCase()
+  const open: any[] = await quotes(container).listPartnerQuotes({ store_id: draft.store_id, status: "active" }, { take: null })
+  const ended = open.filter(
+    (q) =>
+      !q.accepted_at &&
+      !quoteUnusableReason(q, new Date()) &&
+      ((draft.brief_id && q.brief_id === draft.brief_id) || (email(q.email_sent_to) && email(q.email_sent_to) === email(draft.email_sent_to)))
+  )
+  const briefIds = [...new Set(ended.map((q) => q.brief_id).filter(Boolean))]
+  const briefs = briefIds.length ? await quotes(container).listPartnerQuoteBriefs({ id: briefIds }, { take: null }) : []
+  return ended.map((q) => ({
+    id: q.id,
+    title: briefs.find((b: any) => b.id === q.brief_id)?.title ?? null,
+    total: quoteTotalWithTax(q) ?? (q.quoted_landed_total == null ? null : Number(q.quoted_landed_total)),
+    currency_code: q.currency_code,
+    sent_at: new Date(q.created_at).toISOString(),
+  }))
 }
