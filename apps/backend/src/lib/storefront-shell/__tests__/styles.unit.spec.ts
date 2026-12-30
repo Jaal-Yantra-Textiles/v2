@@ -36,6 +36,13 @@ const refused = (doc: ShellDoc, ops: unknown[]) => {
 }
 
 describe("styles: set_style", () => {
+  it("turns the phone's floating bottom menu on and off, and takes nothing but true or false", () => {
+    const doc = ok(emptyShell(), [{ op: "set_style", set: { "mobile_menu.bottom_bar": true } }])
+    expect(doc.styles!.values).toEqual({ mobile_menu: { bottom_bar: true } })
+    refused(doc, [{ op: "set_style", set: { "mobile_menu.bottom_bar": "yes" } }])
+    expect(describeStyles().components.mobile_menu.own.bottom_bar).not.toMatch(/Not drawn yet/)
+  })
+
   it("saves store-wide tokens and component overrides, addressed scope.key", () => {
     const doc = ok(emptyShell(), [
       {
