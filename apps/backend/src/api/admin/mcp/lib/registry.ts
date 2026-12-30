@@ -4748,6 +4748,46 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     nextSteps: ["create_product_variant", "get_product"],
   },
   {
+    name: "set_variant_prices",
+    description: [
+      "Set the price of ONE variant in the currencies you name. Every price you do not name is KEPT, and nothing is ever deleted. Use this to price or reprice a variant, not update_product_variant, whose `prices` replaces the whole set. Sensitive: requires confirm:true.",
+      "Rehearse with `preview: true` first (NOT `dry_run`, which never reaches the route): `update` shows each price before and after, `add` the new ones, `will_reconvert` the converted prices that will follow, `kept` the rest.",
+      "Usually name only the currency the maker prices in, e.g. inr. The store's other currencies are then converted from it by a background job: `conversion.queued: true` means that was ASKED for, not that it is done, so read the product back a little later. Naming a currency that was converted makes it a fixed price: it stops following the rate.",
+      "Bulk-quantity steps, region prices and price lists are not touched. Never invent an amount: it comes from the human or from a price they pointed at.",
+    ].join("\n"),
+    method: "POST",
+    path: "/admin/products/:product_id/variants/:variant_id/prices",
+    pathParams: ["product_id", "variant_id"],
+    write: true,
+    sensitive: true,
+    bodyParams: ["prices", "preview"],
+    inputSchema: obj(
+      {
+        product_id: STR("Product id, e.g. 'prod_...'."),
+        variant_id: STR("Variant id, e.g. 'variant_...'."),
+        prices: {
+          type: "array",
+          minItems: 1,
+          maxItems: 50,
+          description: "Only the prices to set, each currency once, e.g. [{ amount: 17500, currency_code: 'inr' }].",
+          items: {
+            type: "object",
+            properties: {
+              amount: { type: "number", description: "More than 0, in the currency's own units (17500 is ₹17,500)." },
+              currency_code: { type: "string", description: "3-letter currency, e.g. 'inr'." },
+            },
+            required: ["amount", "currency_code"],
+          },
+        },
+        preview: { type: "boolean", description: "true = show what would change, write nothing." },
+      },
+      ["product_id", "variant_id", "prices"]
+    ),
+    sideEffects:
+      "Writes the named prices at once, live if the product is published, and asks the worker to convert them into the store's other currencies.",
+    nextSteps: ["get_product"],
+  },
+  {
     name: "bulk_update_products",
     description: [
       "Update MANY products, their variants and their stock levels in one call. Sensitive: requires confirm:true. ALWAYS rehearse with `preview: true` first — the plan names every product and variant it would touch, with the before/after quantity at each location, and there is no undo once it fires. Use `preview`, NOT `dry_run`: `dry_run` is this surface's own flag and is intercepted before the route runs, so it returns a planned request rather than the real change set. Unlike the maintenance jobs, this tool APPLIES when neither flag is given.",
@@ -4766,6 +4806,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
       "⚠️ `manage_inventory: false` is REFUSED here. Core dismisses the variant's inventory item and its levels with it, with no undo, so it is not something to do to a whole selector. Use `update_product_variant` one variant at a time.",
       "",
       "CATEGORIES & COLLECTIONS — the `selector` accepts `category_id` and `collection_id` as FILTERS to scope which products to update. You CANNOT set categories or collections via `product_update` or per-row `update` — those fields are not in the allow-list. To assign products to categories/collections in bulk, use `set_category_products` / `set_collection_products` after updating.",
+      "PRICES cannot be set here: a `prices` field is refused. Use `set_variant_prices`, one variant at a time.",
       "Capped at 200 products per call.",
     ].join("\n"),
     method: "POST",
@@ -5317,6 +5358,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     name: "update_product_variant",
     description: [
       "Update a single product variant (sku, title, customs fields, inventory flags, prices). Sensitive: requires confirm:true. For filling HS codes across many items use bulk_set_hs_codes instead.",
+      "🔴 To change a price use set_variant_prices: it keeps the others and converts the store's other currencies. `prices` here does neither.",
       "🔴🔴 `prices` REPLACES THE WHOLE SET. A currency you leave out is DELETED, not left alone — this is the save that hard-deleted 11 price rows in one request. To change ONE currency, read the variant with get_product first and re-send EVERY price you intend to keep. Omit `prices` entirely and the set is untouched; that is the safe call when you only mean to rename or re-measure something.",
       "⚠️ A variant with no price cannot be sold: it renders a dead buy button rather than an error. `prices: []` on a live variant is how a product goes quietly unbuyable.",
     ].join("\n"),

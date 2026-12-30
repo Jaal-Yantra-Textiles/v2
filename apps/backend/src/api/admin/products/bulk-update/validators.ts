@@ -6,7 +6,11 @@ import { z } from "@medusajs/framework/zod"
  * Field objects are `passthrough()` on purpose: the shared engine picks the
  * columns it accepts from an allow-list (`PRODUCT_FIELDS` / `VARIANT_FIELDS`)
  * and drops the rest, so validating the exact column set twice would mean two
- * lists to keep in step and a 400 the moment they drift.
+ * lists to keep in step and a 400 the moment they drift. What it drops, it names
+ * in `warnings`.
+ *
+ * `prices` is the exception and is refused here (#1966): it used to be dropped
+ * with a 200 and "Nothing to change", which reads as prices saved.
  */
 
 const VariantTargetSchema = z.object({
@@ -49,6 +53,8 @@ const InventorySchema = z.object({
   location_ids: z.array(z.string().min(1)).optional(),
 })
 
+const asksForPrices = (update?: Record<string, unknown>) => !!update && ("prices" in update || "price" in update)
+
 export const BulkUpdateProductsSchema = z
   .object({
     products: z.array(ProductTargetSchema).optional(),
@@ -78,6 +84,15 @@ export const BulkUpdateProductsSchema = z
       b.set_inventory ||
       b.products?.some((p) => p.update || p.variants?.some((v) => v.update)),
     { message: "Nothing to change — pass at least one update or set_inventory." }
+  )
+  .refine(
+    (b) =>
+      ![
+        b.product_update,
+        b.variant_update,
+        ...(b.products ?? []).flatMap((p) => [p.update, ...(p.variants ?? []).map((v) => v.update)]),
+      ].some(asksForPrices),
+    { message: "Prices cannot be set in bulk, and nothing was changed. Set them one variant at a time." }
   )
 
 export type BulkUpdateProductsReq = z.infer<typeof BulkUpdateProductsSchema>

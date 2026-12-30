@@ -219,6 +219,24 @@ const pick = (
 }
 
 /**
+ * The field names a caller sent that this engine will not write. They are left
+ * out on purpose, but never in silence: a save that reports success without
+ * saying what it skipped reads as done (#1966).
+ */
+export function ignoredFields(input: BulkProductUpdateInput): { product: string[]; variant: string[] } {
+  const left = (updates: Array<Record<string, any> | undefined>, allowed: readonly string[]) =>
+    Array.from(new Set(updates.flatMap((u) => Object.keys(u ?? {})))).filter((k) => !allowed.includes(k))
+  const targets = input.products ?? []
+  return {
+    product: left([input.product_update, ...targets.map((p) => p.update)], PRODUCT_FIELDS),
+    variant: left(
+      [input.variant_update, ...targets.flatMap((p) => (p.variants ?? []).map((v) => v.update))],
+      [...VARIANT_FIELDS, "manage_inventory"]
+    ),
+  }
+}
+
+/**
  * Product ids linked to a sales channel.
  *
  * Filtering products by `sales_channels.id` reads correctly but mikro-orm
@@ -482,6 +500,10 @@ export async function bulkUpdateProducts(
       errors: 1,
     }
   }
+
+  const ignored = ignoredFields(input)
+  if (ignored.product.length) warnings.push(`Not written, this call cannot set them on a product: ${ignored.product.join(", ")}.`)
+  if (ignored.variant.length) warnings.push(`Not written, this call cannot set them on a variant: ${ignored.variant.join(", ")}.`)
 
   const { ids: targetIds, rejected } = await resolveTargetIds(
     container,
