@@ -1,4 +1,10 @@
-import { STORE_MEDIA_MAX_FILES, assertStoreImages, importedFileName } from "../store-media-rules"
+import {
+  STORE_MEDIA_MAX_FILES,
+  STORE_MEDIA_MAX_INLINE_BYTES,
+  assertStoreImages,
+  decodeStoreImage,
+  importedFileName,
+} from "../store-media-rules"
 
 const img = (filename: string, mimeType = "image/jpeg") => ({ filename, mimeType })
 
@@ -31,5 +37,32 @@ describe("store media rules", () => {
     expect(name).toMatch(/\.png$/)
     expect(importedFileName("https://cdn.example.com/%2e%2e%2f%2e%2e%2fsecret", "image/png")).not.toMatch(/\//)
     expect(importedFileName("https://x.example/a.png", "image/png", "a".repeat(500)).length).toBeLessThanOrEqual(84)
+  })
+})
+
+describe("a picture sent as base64", () => {
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64")
+
+  it("knows what it is by its bytes, with or without a data: address", () => {
+    const b64 = png.toString("base64")
+    expect(decodeStoreImage(b64)).toEqual({ mimeType: "image/png", content: b64 })
+    // The type claimed in the address is not believed.
+    expect(decodeStoreImage(`data:image/svg+xml;base64,${b64}`).mimeType).toBe("image/png")
+    const pad = Buffer.alloc(12)
+    expect(decodeStoreImage(Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), pad]).toString("base64")).mimeType).toBe("image/jpeg")
+    expect(decodeStoreImage(Buffer.concat([Buffer.from("GIF89a"), pad]).toString("base64")).mimeType).toBe("image/gif")
+    expect(decodeStoreImage(Buffer.from("RIFF0000WEBPVP8 ").toString("base64")).mimeType).toBe("image/webp")
+  })
+
+  it("🔴 refuses markup, a cut-off string and a picture that is too big", () => {
+    expect(() => decodeStoreImage(Buffer.from("<svg onload=alert(1)></svg>").toString("base64"))).toThrow(/none of those/)
+    expect(() => decodeStoreImage(png.toString("base64").slice(0, 41))).toThrow(/not complete base64/)
+    expect(() => decodeStoreImage("not base64 at all!!!")).toThrow(/not complete base64/)
+    expect(() => decodeStoreImage(png.toString("base64").replace("A", "!"))).toThrow(/not complete base64/)
+    // The largest one allowed is taken whole.
+    const full = Buffer.concat([png, Buffer.alloc(STORE_MEDIA_MAX_INLINE_BYTES - png.length)]).toString("base64")
+    expect(decodeStoreImage(full).content.length).toBe(full.length)
+    const big = Buffer.concat([png, Buffer.alloc(STORE_MEDIA_MAX_INLINE_BYTES)])
+    expect(() => decodeStoreImage(big.toString("base64"))).toThrow(/5 MB at most/)
   })
 })

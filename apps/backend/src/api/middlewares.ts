@@ -322,7 +322,9 @@ import {
   adminImportShellMediaSchema,
   adminPublishShellSchema,
   adminRestoreShellSchema,
+  adminUploadShellMediaBytesSchema,
 } from "./admin/partners/[id]/storefront/shell/validators";
+import { adminUpdatePageBlockSchema } from "./admin/partners/[id]/storefront/pages/validators";
 import { PartnerAssistantChatSchema } from "./partners/assistant/chat/validators";
 import { PartnerAssistantSummarizeSchema } from "./partners/assistant/summarize/validators";
 import { CreateConversationSchema as PartnerCreateConversationSchema, UpdateConversationSchema as PartnerUpdateConversationSchema } from "./partners/assistant/conversations/validators";
@@ -6343,6 +6345,9 @@ export default defineMiddlewares({
     {
       matcher: "/admin/mcp",
       method: "POST",
+      // upload_partner_storefront_media carries a picture in its arguments;
+      // the 100kb default would refuse all but the smallest logo.
+      bodyParser: { sizeLimit: "8mb" },
       middlewares: [],
     },
     // Admin agentic assistant — streaming tool-caller over the Admin MCP registry.
@@ -7005,6 +7010,18 @@ export default defineMiddlewares({
       matcher: "/admin/partners/:id/storefront/shell/media/import",
       method: "POST",
       middlewares: [validateAndTransformBody(wrapSchema(adminImportShellMediaSchema))],
+    },
+    {
+      // A picture as base64 in JSON: 5 MB of picture is about 7 MB of text.
+      matcher: "/admin/partners/:id/storefront/shell/media/bytes",
+      method: "POST",
+      bodyParser: { sizeLimit: "8mb" },
+      middlewares: [validateAndTransformBody(wrapSchema(adminUploadShellMediaBytesSchema))],
+    },
+    {
+      matcher: "/admin/partners/:id/storefront/pages/:pageId/blocks/:blockId",
+      method: "PUT",
+      middlewares: [validateAndTransformBody(wrapSchema(adminUpdatePageBlockSchema))],
     },
     {
       matcher: "/admin/partners/:id/storefront/shell/ops",

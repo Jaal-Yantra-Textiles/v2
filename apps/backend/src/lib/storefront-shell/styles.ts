@@ -257,7 +257,13 @@ export const STYLE_COMPONENTS: Record<string, { description: string; settings: R
   },
   mobile_menu: {
     description: "The menu that slides in on phones.",
-    settings: withCommon({ side: set(oneOf(["left", "right"]), "Side it slides from (mega and drawer headers).") }),
+    settings: withCommon({
+      side: set(oneOf(["left", "right"]), "Side it slides from (mega and drawer headers)."),
+      bottom_bar: set(
+        z.boolean(),
+        "Phones: a floating menu at the foot of the screen (Menu, the first two menu links, Cart). Not shown on product and cart pages. Mega and drawer headers."
+      ),
+    }),
   },
   footer: {
     description: "The foot of every page.",
