@@ -29,6 +29,8 @@ export const PARTNER_OPEN_WORLD_TOOLS: ReadonlySet<string> = new Set([
   "reply_to_producer",
   "create_estimate_request",
   "amend_estimate_request",
+  "cancel_estimate_request",
+  "decide_sample",
   "accept_estimate",
   "withdraw_estimate_acceptance",
   "set_jyt_material_maker",

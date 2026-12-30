@@ -1259,19 +1259,27 @@
     "fields": [
       "after_inquiry_id",
       "brief_note",
+      "cancel_reason",
+      "cancelled_at",
+      "cancelled_by",
       "closed_at",
       "created_at",
       "created_by",
       "deleted_at",
       "design_id",
       "facets",
+      "full_quantity",
       "id",
       "kind",
       "metadata",
+      "purpose",
       "questions",
       "reference_media_ids",
       "requested_by_partner_id",
       "responses",
+      "sample_of_inquiry_id",
+      "sent_by",
+      "sent_by_user_id",
       "spec_version",
       "status",
       "title",
@@ -1291,6 +1299,28 @@
       "response",
       "updated_at",
       "value"
+    ]
+  },
+  "DesignInquiryPrice (modules/design_inquiry/models/design-inquiry-price.ts)": {
+    "file": "modules/design_inquiry/models/design-inquiry-price.ts",
+    "fields": [
+      "created_at",
+      "currency_code",
+      "deleted_at",
+      "firm_until",
+      "id",
+      "lead_time_days",
+      "quantity",
+      "rate_id",
+      "raw_setup_fee",
+      "raw_total",
+      "raw_unit_price",
+      "response_id",
+      "setup_fee",
+      "total",
+      "unit",
+      "unit_price",
+      "updated_at"
     ]
   },
   "DesignInquiryQuestion (modules/design_inquiry/models/design-inquiry-question.ts)": {
@@ -1320,6 +1350,7 @@
       "currency_code",
       "deleted_at",
       "firm_until",
+      "full_prefill",
       "id",
       "indicative_price",
       "inquiry",
@@ -1391,6 +1422,20 @@
       "scope",
       "scope_id",
       "token_hash",
+      "updated_at"
+    ]
+  },
+  "DesignSampleDecision (modules/design_inquiry/models/design-sample-decision.ts)": {
+    "file": "modules/design_inquiry/models/design-sample-decision.ts",
+    "fields": [
+      "created_at",
+      "decided_by_partner_id",
+      "decision",
+      "deleted_at",
+      "id",
+      "inquiry_id",
+      "notes",
+      "round",
       "updated_at"
     ]
   },

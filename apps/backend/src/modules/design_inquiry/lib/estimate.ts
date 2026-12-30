@@ -25,6 +25,8 @@ export type EstimateFacets = {
   quantity: number
   complexity?: "simple" | "moderate" | "complex" | null
   finishes?: string[] | null
+  /** What it is made from, from the producer's material step (see lib/sample.ts). */
+  materials?: import("./sample").RequestMaterial[] | null
 }
 
 export type RateLike = {
@@ -43,7 +45,8 @@ export type RateLike = {
 }
 
 export type EstimatePrefill = {
-  rate_id: string
+  /** null when the price is the maker's own earlier answer, not a saved rate. */
+  rate_id: string | null
   unit: string
   currency_code: string
   unit_price: number

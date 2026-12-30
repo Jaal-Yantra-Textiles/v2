@@ -29,6 +29,8 @@ export const POST = async (
       note: body.note ?? null,
       reference_media_ids: body.reference_media_ids ?? null,
       after_inquiry_id: body.after_request_id ?? null,
+      purpose: body.purpose ?? "production",
+      full_quantity: body.full_quantity ?? null,
     },
   })
 

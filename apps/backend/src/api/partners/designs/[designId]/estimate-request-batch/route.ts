@@ -42,6 +42,9 @@ export const POST = async (
       maker_ids: stage.maker_ids,
       reference_media_ids: stage.reference_media_ids ?? null,
       after_inquiry_id: stage.after_request_id ?? null,
+      facets: stage.facets,
+      purpose: stage.purpose ?? "production",
+      full_quantity: stage.full_quantity ?? null,
     })
   }
 
@@ -68,6 +71,8 @@ export const POST = async (
           note: stage.note ?? null,
           reference_media_ids: stage.reference_media_ids ?? null,
           after_inquiry_id: earlier,
+          purpose: stage.purpose ?? "production",
+          full_quantity: stage.full_quantity ?? null,
         },
       })
       createdIds.push(result.inquiry.id)

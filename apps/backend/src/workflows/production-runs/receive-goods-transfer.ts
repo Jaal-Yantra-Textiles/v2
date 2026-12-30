@@ -1,3 +1,4 @@
+import { isEstimateSampleRun } from "./lib/sample-run"
 import {
   createStep,
   createWorkflow,
@@ -65,6 +66,7 @@ export type ReceiveGoodsTransferResult = {
 }
 
 export type MoveSkipReason =
+  | "sample_pieces"
   | "customer_leg"
   | "same_location"
   | "zero_quantity"
@@ -89,6 +91,8 @@ export type RunApprovalFacts = {
   approval_decision?: string | null
   produced_quantity?: number | null
   rejected_quantity?: number | null
+  run_type?: string | null
+  metadata?: any
 }
 
 /**
@@ -204,6 +208,7 @@ export function planTransferMove(
     accepted_quantity: accepted,
   }
 
+  if (isEstimateSampleRun(run)) return { ...base, move: false, skip_reason: "sample_pieces" }
   if (!to) return { ...base, move: false, skip_reason: "customer_leg" }
   if (from && from === to) return { ...base, move: false, skip_reason: "same_location" }
 

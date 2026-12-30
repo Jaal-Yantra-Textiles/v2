@@ -90,6 +90,8 @@ type JobContext = {
   replacement: boolean
   /** The steps the producer picked (task template ids), or null for the defaults. */
   task_template_ids: string[] | null
+  /** `sample`: the pieces are for the producer to look at, never put on sale. */
+  run_type: "production" | "sample"
   /** The request's technique slug — picks the default steps. */
   technique: string | null
 }
@@ -147,12 +149,12 @@ const loadBilledJobStep = createStep(
     // earlier stage: the pieces it remakes were already past it.
     const replacement = !!job.replaces_transit_loss_id
     let technique: string | null = null
-    try {
-      const inquiry: any = await inquiries.retrieveDesignInquiry(job.design_inquiry_id)
-      technique = inquiry?.facets?.technique ?? null
-    } catch {
-      /* no technique: the stitching defaults */
-    }
+    let runType: "production" | "sample" = "production"
+    // Not caught: a failed read must not turn a sample into goods for sale.
+    // The job goes back to waiting and is retried. No row = the defaults.
+    const [asked]: any[] = await inquiries.listDesignInquiries({ id: job.design_inquiry_id }, { take: 1 })
+    technique = asked?.facets?.technique ?? null
+    if (asked?.purpose === "sample") runType = "sample"
 
     let afterRunId: string | null = null
     const earlier = replacement ? null : await findEarlierStage(container, job.design_inquiry_id).catch(() => null)
@@ -195,6 +197,7 @@ const loadBilledJobStep = createStep(
       replacement,
       task_template_ids: Array.isArray(job.task_template_ids) && job.task_template_ids.length ? job.task_template_ids : null,
       technique,
+      run_type: runType,
     }
     return new StepResponse(ctx)
   }
@@ -451,7 +454,7 @@ export const startEstimateJobWorkflow = createWorkflow(
       design_id: job.design_id,
       partner_id: job.producer_partner_id,
       quantity: job.quantity,
-      run_type: "production" as const,
+      run_type: job.run_type,
       // Waits for the maker; their accept moves it to in_progress.
       status: "approved" as const,
       execution_mode: "outsourced" as const,

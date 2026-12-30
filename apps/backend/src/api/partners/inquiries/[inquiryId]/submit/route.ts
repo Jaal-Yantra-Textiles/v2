@@ -1,5 +1,5 @@
 import { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework"
-import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils"
+import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/framework/utils"
 
 import { DESIGN_INQUIRY_MODULE } from "../../../../../modules/design_inquiry"
 import type DesignInquiryService from "../../../../../modules/design_inquiry/service"
@@ -14,6 +14,8 @@ import { estimateFromSubmission } from "../../../../../modules/design_inquiry/li
 import { emailProducerEstimateAnswered, estimateAnswerChanged } from "../../../../../lib/estimate-emails"
 import { createPartnerNotification } from "../../../../../lib/notifications/create-partner-notification"
 import { formatMoney } from "../../../../../workflows/inventory_orders/lib/order-whatsapp-text"
+import { estimateRequestLockKey, readFullOrderPrices, saveFullOrderPrice } from "../../../../../lib/sample-stage"
+import { fullOrderPrice, raisesAgreedPrice } from "../../../../../modules/design_inquiry/lib/sample"
 import { getPartnerFromAuthContext } from "../../../helpers"
 import type { PartnerPostInquirySubmitReq } from "../../validators"
 
@@ -51,6 +53,7 @@ export const POST = async (
     partner_id: partner.id,
   })
 
+  const isSample = (inquiry as any).purpose === "sample"
   const refusal = inquiryWriteRefusal(inquiry)
   if (refusal) {
     throw new MedusaError(MedusaError.Types.NOT_ALLOWED, refusal)
@@ -66,6 +69,7 @@ export const POST = async (
    */
   const isEstimate = (inquiry as any).kind === "estimate"
   let estimate: ReturnType<typeof estimateFromSubmission> | null = null
+  let full: ReturnType<typeof fullOrderPrice> | null = null
   if (isEstimate) {
     try {
       estimate = estimateFromSubmission(
@@ -76,9 +80,24 @@ export const POST = async (
         },
         new Date()
       )
+      if (isSample && body.verdict !== "cannot_make") {
+        if (!(Number(estimate.indicative_price) >= 1)) throw new Error("Give your price for the sample too")
+        full = fullOrderPrice(body.full_order, Number((inquiry as any).full_quantity), new Date())
+      }
     } catch (e: any) {
       throw new MedusaError(MedusaError.Types.INVALID_DATA, e.message)
     }
+  }
+
+  if (
+    (inquiry as any).sample_of_inquiry_id &&
+    estimate?.unit_price != null &&
+    raisesAgreedPrice(response as any, estimate, new Date())
+  ) {
+    throw new MedusaError(
+      MedusaError.Types.NOT_ALLOWED,
+      "The producer approved the sample at this price. You can lower it or say you can't make it, but not raise it while it holds."
+    )
   }
 
   /**
@@ -101,6 +120,7 @@ export const POST = async (
   const submittedAt = new Date()
   // Copied before the write: is this a first price, a changed one, or the same again?
   const before = { ...(response as any) }
+  const fullBefore = isSample ? (await readFullOrderPrices(req.scope, [response.id])).get(response.id) : null
 
   /**
    * 🔴 NOT array-destructured. `updateX` returns whatever the inner service
@@ -111,7 +131,27 @@ export const POST = async (
    * ran. That shipped once on the quote revoke route and is not worth
    * rediscovering here.
    */
-  const updated = await service.updateDesignInquiryResponses({
+  // Takes turns with the producer cancelling: a price never lands on a request
+  // they already took back.
+  const save = (data: Record<string, unknown>) =>
+    (req.scope.resolve(Modules.LOCKING) as any).execute(
+      [estimateRequestLockKey(inquiry.id)],
+      async () => {
+        const [now] = await service.listDesignInquiries({ id: inquiry.id } as any, { take: 1 })
+        const late = inquiryWriteRefusal(now as any)
+        if (late) throw new MedusaError(MedusaError.Types.NOT_ALLOWED, late)
+        // Accepted a moment ago: the producer is paying the price they saw.
+        const [mine] = await service.listDesignInquiryResponses({ id: response.id } as any, { take: 1 })
+        if ((mine as any)?.accepted_at) {
+          throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "The producer just accepted your price, so it can no longer change.")
+        }
+        // The full order's price first: a sample answer is never shown without it.
+        if (isSample) await saveFullOrderPrice(req.scope, response as any, full, String(data.currency_code ?? "inr"))
+        return service.updateDesignInquiryResponses(data as any)
+      },
+      { timeout: 10 }
+    )
+  const updated: any = await save({
     id: response.id,
     verdict: body.verdict,
     lead_time_days: body.lead_time_days ?? null,
@@ -133,7 +173,7 @@ export const POST = async (
     notes: body.notes ?? null,
     channel: "wizard",
     submitted_at: submittedAt,
-  } as any)
+  })
 
   const answers = await listResponseAnswers(req.scope, response.id)
 
@@ -146,7 +186,9 @@ export const POST = async (
       description:
         body.verdict === "cannot_make"
           ? `${partner.name ?? "A maker"} can't make this one.`
-          : `${partner.name ?? "A maker"}: ${formatMoney(Number(estimate?.indicative_price), updated?.currency_code)} for ${estimate?.quantity}, firm for 14 days.`,
+          : `${partner.name ?? "A maker"}: ${formatMoney(Number(estimate?.indicative_price), updated?.currency_code)} for ${estimate?.quantity}${
+              full ? ` (the sample), then ${formatMoney(full.total, updated?.currency_code)} for ${full.quantity}` : ""
+            }, firm for 14 days.`,
       url: `/designs/${(inquiry as any).design_id}`,
       resource_type: "design_inquiry",
       resource_id: inquiry.id,
@@ -161,8 +203,9 @@ export const POST = async (
       setup_fee: estimate?.setup_fee ?? null,
       lead_time_days: body.lead_time_days ?? null,
       notes: body.notes ?? null,
+      full_total: full?.total ?? null,
     }
-    if (estimateAnswerChanged(before, after)) {
+    if (estimateAnswerChanged({ ...before, full_total: fullBefore?.total ?? null }, after)) {
       const designId = String((inquiry as any).design_id)
       const query: any = req.scope.resolve(ContainerRegistrationKeys.QUERY)
       const designName = await query
@@ -185,6 +228,7 @@ export const POST = async (
           quantity: after.quantity,
           setup_fee: after.setup_fee,
           total: Number(estimate?.indicative_price ?? 0),
+          full_order: full,
           lead_time_days: after.lead_time_days,
           firm_until: estimate?.firm_until ?? null,
           note: after.notes,

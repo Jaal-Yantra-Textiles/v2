@@ -2,6 +2,7 @@ import { pickEnergyRates } from "../lib/energy-rate-pick"
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
 import type { SubscriberArgs, SubscriberConfig } from "@medusajs/framework"
 import { networkOnly } from "../lib/instance-profile"
+import { isEstimateSampleRun } from "../workflows/production-runs/lib/sample-run"
 
 const DEFAULT_PRODUCTION_OVERHEAD_PERCENT = 30
 
@@ -30,6 +31,8 @@ async function sampleRunCompletedHandler({
   }
 
   if (run.run_type !== "sample") return
+  // A producer's sample from a maker: what it costs is the price they agreed.
+  if (isEstimateSampleRun(run)) return
   if (run.status !== "completed") return
   if (!run.design_id) return
 

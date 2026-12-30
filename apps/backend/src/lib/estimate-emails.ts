@@ -107,6 +107,65 @@ export const ESTIMATE_ANSWERED_TEMPLATE = {
   ),
 }
 
+export const ESTIMATE_CANCELLED_TEMPLATE_KEY = "partner-estimate-cancelled"
+export const SAMPLE_DECIDED_TEMPLATE_KEY = "partner-sample-decided"
+
+/** To each maker asked, when the producer takes the request back. */
+export const ESTIMATE_CANCELLED_TEMPLATE = {
+  template_key: ESTIMATE_CANCELLED_TEMPLATE_KEY,
+  name: "Partner — A producer took a request back",
+  template_type: "partner",
+  from: UPDATES_FROM_EMAIL,
+  is_active: true,
+  locale: "en",
+  subject: "No price needed any more for {{{design_name}}}",
+  variables: {
+    greet_name: "Maker's first name",
+    design_name: "The design",
+    reason: "The producer's reason, may be empty",
+    current_year: "Year",
+  },
+  html_content: wrap(
+    h1("This request was taken back") +
+      p("Hello {{greet_name}}, the producer no longer needs a price for <strong>{{design_name}}</strong>. There is nothing for you to do.") +
+      `{{#if reason}}${p("They said: {{reason}}")}{{/if}}`
+  ),
+}
+
+/** To the maker, when the producer decides on their sample. */
+export const SAMPLE_DECIDED_TEMPLATE = {
+  template_key: SAMPLE_DECIDED_TEMPLATE_KEY,
+  name: "Partner — A producer decided on your sample",
+  template_type: "partner",
+  from: UPDATES_FROM_EMAIL,
+  is_active: true,
+  locale: "en",
+  subject: "{{#if approved}}Your sample of {{{design_name}}} was approved{{else}}No full order for {{{design_name}}}{{/if}}",
+  variables: {
+    greet_name: "Maker's first name",
+    design_name: "The design",
+    approved: "True when the producer goes on with the full order",
+    confirm: "True when the maker must send or confirm the full order's price",
+    full_quantity: "Pieces in the full order",
+    notes: "The producer's note, may be empty",
+    request_url: "Portal page for the full order's request (signed-in)",
+    current_year: "Year",
+  },
+  html_content: wrap(
+    `{{#if approved}}` +
+      h1("Your sample was approved") +
+      p("Hello {{greet_name}}, the producer is happy with your sample of <strong>{{design_name}}</strong> and would like the full order of {{full_quantity}} pieces.") +
+      `{{#if notes}}${p("Their note: {{notes}}")}{{/if}}` +
+      `{{#if confirm}}${p("Please send your price for the full order, so they can go ahead.")}{{else}}${p("Your price is already agreed. The job comes to you as soon as they have paid. Please wait for it before you start.")}{{/if}}` +
+      button("{{request_url}}", "{{#if confirm}}Send your price{{else}}See the full order{{/if}}") +
+      `{{else}}` +
+      h1("The producer stops after the sample") +
+      p("Hello {{greet_name}}, thank you for the sample of <strong>{{design_name}}</strong>. The producer has decided not to go on with the full order. Your sample is still paid as agreed.") +
+      `{{#if notes}}${p("Their note: {{notes}}")}{{/if}}` +
+      `{{/if}}`
+  ),
+}
+
 const day = (d: Date) =>
   d.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Kolkata" })
 
@@ -119,6 +178,8 @@ export const workName = (technique: string): string => {
 /** One line, so a name typed with a line break cannot break a subject. */
 const oneLine = (v: unknown): string => String(v ?? "").replace(/\s+/g, " ").trim()
 
+const pieces = (n: number) => `${n} ${n === 1 ? "piece" : "pieces"}`
+
 const portal = () => (process.env.PARTNER_PORTAL_URL || "https://partner.jaalyantra.com").replace(/\/+$/, "")
 
 export type EstimateAskedFacts = {
@@ -127,6 +188,8 @@ export type EstimateAskedFacts = {
   facets: { technique: string; quantity: number; material?: string | null; size?: string | null }
   note?: string | null
   photo_url?: string | null
+  /** Set on a sample request: the order that follows if the sample is approved. */
+  full_quantity?: number | null
   price_filled_in: boolean
   /** JYT's share of this maker's price, basis points; null = not known. */
   commission_bps?: number | null
@@ -161,7 +224,12 @@ export function estimateAskedData(f: EstimateAskedFacts, greetName: string | nul
     photo_url: /^https:\/\//i.test(f.photo_url ?? "") ? f.photo_url : "",
     facts: [
       { label: "Work", value: workName(f.facets.technique) },
-      { label: "Pieces", value: String(f.facets.quantity) },
+      ...(f.full_quantity
+        ? [
+            { label: "Sample", value: pieces(f.facets.quantity) },
+            { label: "Full order", value: `${pieces(f.full_quantity)}, if the sample is approved. Please give both prices.` },
+          ]
+        : [{ label: "Pieces", value: String(f.facets.quantity) }]),
       { label: "Material", value: oneLine(f.facets.material) },
       { label: "Size", value: oneLine(f.facets.size) },
     ].filter((x) => x.value),
@@ -185,6 +253,8 @@ export type EstimateAnsweredFacts = {
   quantity?: number | null
   setup_fee?: number | null
   total?: number | null
+  /** On a sample: what the full order would cost. */
+  full_order?: { quantity: number; unit_price: number; total: number } | null
   lead_time_days?: number | null
   firm_until?: Date | string | null
   note?: string | null
@@ -209,7 +279,13 @@ export function estimateAnsweredData(f: EstimateAnsweredFacts, greetName: string
           { label: `Price per ${oneLine(f.unit) || "piece"}`, value: money(f.unit_price) },
           { label: "Quantity", value: f.quantity ? String(f.quantity) : "" },
           { label: "Setup fee", value: Number(f.setup_fee) > 0 ? money(f.setup_fee) : "" },
-          { label: "Total", value: money(f.total) },
+          { label: f.full_order ? "Sample total" : "Total", value: money(f.total) },
+          {
+            label: "Full order",
+            value: f.full_order
+              ? `${pieces(f.full_order.quantity)} at ${money(f.full_order.unit_price)} each: ${money(f.full_order.total)}`
+              : "",
+          },
           { label: "Days to make", value: f.lead_time_days ? String(f.lead_time_days) : "" },
         ].filter((x) => x.value),
     note: f.note?.trim() || "",
@@ -224,7 +300,11 @@ async function emailPartner(
   container: any,
   input: {
     partner_id: string
-    template: typeof ESTIMATE_ASKED_TEMPLATE | typeof ESTIMATE_ANSWERED_TEMPLATE
+    template:
+      | typeof ESTIMATE_ASKED_TEMPLATE
+      | typeof ESTIMATE_ANSWERED_TEMPLATE
+      | typeof ESTIMATE_CANCELLED_TEMPLATE
+      | typeof SAMPLE_DECIDED_TEMPLATE
     data: (greetName: string | null) => Record<string, any>
     trigger_type: string
     inquiry_id: string
@@ -330,5 +410,58 @@ export function estimateAnswerChanged(before: any, after: any): boolean {
   const n = (v: any) => (v === null || v === undefined || v === "" ? null : Number(v))
   if (before.verdict !== after.verdict) return true
   if ((before.notes ?? "") !== (after.notes ?? "")) return true
-  return ["unit_price", "quantity", "setup_fee", "lead_time_days"].some((k) => n(before[k]) !== n(after[k]))
+  return ["unit_price", "quantity", "setup_fee", "lead_time_days", "full_total"].some((k) => n(before[k]) !== n(after[k]))
 }
+
+/** Tell a maker the request was taken back. Once per maker per request. */
+export const emailMakerEstimateCancelled = (
+  container: any,
+  makerId: string,
+  f: { inquiry_id: string; response_id: string; design_name: string; reason?: string | null }
+): Promise<string[]> =>
+  emailPartner(container, {
+    partner_id: makerId,
+    template: ESTIMATE_CANCELLED_TEMPLATE,
+    data: (name) => ({
+      greet_name: oneLine(name) || "there",
+      design_name: oneLine(f.design_name) || "a design",
+      reason: f.reason?.trim() || "",
+      current_year: String(new Date().getFullYear()),
+    }),
+    trigger_type: "estimate_cancelled",
+    inquiry_id: f.inquiry_id,
+    key: `estimate-cancelled:${f.response_id}`,
+  })
+
+/** Tell a maker what was decided on their sample. Once per decision. */
+export const emailMakerSampleDecided = (
+  container: any,
+  makerId: string,
+  f: {
+    decision_id: string
+    /** The sample's request, or the full order's when it was approved. */
+    inquiry_id: string
+    design_name: string
+    approved: boolean
+    confirm: boolean
+    full_quantity: number | null
+    notes?: string | null
+  }
+): Promise<string[]> =>
+  emailPartner(container, {
+    partner_id: makerId,
+    template: SAMPLE_DECIDED_TEMPLATE,
+    data: (name) => ({
+      greet_name: oneLine(name) || "there",
+      design_name: oneLine(f.design_name) || "a design",
+      approved: f.approved,
+      confirm: f.confirm,
+      full_quantity: f.full_quantity ? String(f.full_quantity) : "",
+      notes: f.notes?.trim() || "",
+      request_url: `${portal()}/inquiries/${f.inquiry_id}`,
+      current_year: String(new Date().getFullYear()),
+    }),
+    trigger_type: "sample_decided",
+    inquiry_id: f.inquiry_id,
+    key: `sample-decided:${f.decision_id}:${f.inquiry_id}`,
+  })
