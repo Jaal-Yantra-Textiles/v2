@@ -80,6 +80,9 @@ export const AdminUpdateQuoteBriefReq = z.object({
   delivery_included: z.boolean().optional(),
   /** GST in percent, shown as its own line on a style with parts. null = say "tax" and no number. */
   gst_rate: z.number().positive().max(100).nullable().optional(),
+  /** The deposit for this buyer, put on the quote made from the brief. null = the partner's usual terms. */
+  deposit_pct: z.number().int().min(0).max(100).nullable().optional(),
+  balance_trigger: z.enum(["dispatch", "sample_approved", "manual"]).nullable().optional(),
   status: z.enum(["draft", "open", "submitted", "sampling", "quoted", "closed"]).optional(),
   quote_id: z.string().optional().nullable(),
 })
@@ -253,3 +256,7 @@ export const StoreSubmitQuoteBriefReq = z.object({
   submit: z.boolean().optional(),
 })
 export type StoreSubmitQuoteBriefReqType = z.infer<typeof StoreSubmitQuoteBriefReq>
+
+/** "Make a quote". `refill` takes the buyer's latest answers into a draft that is already open. */
+export const AdminMakeBriefQuoteReq = z.object({ refill: z.boolean().optional() })
+export type AdminMakeBriefQuoteReqType = z.infer<typeof AdminMakeBriefQuoteReq>

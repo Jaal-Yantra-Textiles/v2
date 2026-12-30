@@ -125,7 +125,8 @@ export const attachStorefrontAttribution = async <
   if (!products.length) return [] as any
   const partnerMap = await buildPartnerSalesChannelMap(container)
 
-  return products.map((p) => {
+  // In no sales channel at all = sold in no shop: made for one buyer. Never a hit.
+  return products.filter((p) => !Array.isArray(p.sales_channels) || p.sales_channels.length > 0).map((p) => {
     const channels = p.sales_channels ?? []
     let firstPartner:
       | { partner: PartnerInfo; sc: { id: string; name?: string } }

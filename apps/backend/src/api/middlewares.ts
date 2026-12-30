@@ -562,6 +562,7 @@ import {
 } from "./admin/quotes/validators";
 import {
   AdminCreateQuoteBriefReq,
+  AdminMakeBriefQuoteReq,
   AdminOpenQuoteBriefReq,
   AdminPostQuoteBriefUpdateReq,
   AdminAddQuoteBriefChoiceReq,
@@ -9765,6 +9766,11 @@ export default defineMiddlewares({
       matcher: "/admin/quote-briefs/:id/open",
       method: "POST",
       middlewares: [validateAndTransformBody(wrapSchema(AdminOpenQuoteBriefReq))],
+    },
+    {
+      matcher: "/admin/quote-briefs/:id/quote",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(AdminMakeBriefQuoteReq))],
     },
     {
       matcher: "/admin/quote-briefs/:id/options/:optionId/parts",

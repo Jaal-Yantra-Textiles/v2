@@ -226,6 +226,14 @@ const loadQuoteForAcceptStep = createStep(
         .map((l) => [l.variant_id, Number(l.quantity)])
     )
 
+    // The price was agreed for these pieces, so the buyer takes them all or asks again.
+    if (quote.brief_id && quotedLines.some((l: any) => dial.has(l.variant_id) && dial.get(l.variant_id) !== Number(l.quantity))) {
+      throw new MedusaError(
+        MedusaError.Types.NOT_ALLOWED,
+        "This price is for the pieces in your brief. Reply to us if you need another number and we will send a new quote."
+      )
+    }
+
     if (dial.size) {
       const quoted = new Set(quotedLines.map((l: any) => l.variant_id))
       for (const [variantId, quantity] of dial) {

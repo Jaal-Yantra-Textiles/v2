@@ -150,6 +150,10 @@ export type MintQuoteInput = {
    */
   enquiry_id?: string | null
   buyer_partner_id?: string | null
+  /** The brief this quote answers (#2608). It becomes "quoted" with this mint, and its pieces are fixed. */
+  brief_id?: string | null
+  /** What staff agreed for a brief's quote, before GST rules had a say. The mint refuses anything else. */
+  agreed?: { gst_rate: number | null; goods_total: number } | null
   /** Injected so the whole mint is deterministic under test. */
   now?: Date
 }
@@ -498,6 +502,26 @@ const buildAndFreezeStep = createStep(
       )
     }
 
+    if (input.agreed) {
+      const { gst_rate, goods_total } = input.agreed
+      const goods = Number(view.live.subtotal)
+      if (Math.abs(goods - goods_total) > 0.01) {
+        throw new MedusaError(
+          MedusaError.Types.INVALID_DATA,
+          `The pieces come to ${goods}, and ${goods_total} was agreed. Nothing was sent.`
+        )
+      }
+      const rates = (view.tax?.rates ?? []).filter((r: any) => r.on === "goods").map((r: any) => Number(r.rate))
+      if (gst_rate != null && !(rates.length && rates.every((r: number) => r === gst_rate))) {
+        throw new MedusaError(
+          MedusaError.Types.INVALID_DATA,
+          rates.length
+            ? `GST comes to ${[...new Set(rates)].join("% and ")}%, and ${gst_rate}% was agreed. Check the HSN and the handmade shawl mark, or change the rate. Nothing was sent.`
+            : `GST could not be worked out, and ${gst_rate}% was agreed. Nothing was sent.`
+        )
+      }
+    }
+
     return new StepResponse(view)
   }
 )
@@ -831,7 +855,7 @@ const mintPriceListStep = createStep(
 const supersedePriorQuotesStep = createStep(
   "supersede-prior-quotes-step",
   async (
-    input: { customer_group_id: string; partner_id: string; enquiry_id: string | null; now: Date },
+    input: { customer_group_id: string; partner_id: string; enquiry_id: string | null; brief_id?: string | null; now: Date },
     { container }
   ) => {
     const service: any = container.resolve(PARTNER_QUOTE_MODULE)
@@ -843,8 +867,9 @@ const supersedePriorQuotesStep = createStep(
     const now = new Date(input.now)
 
     const priors = await service.listPartnerQuotes({
-      customer_group_id: input.customer_group_id,
       status: "active",
+      // The brief as well: its buyer may have been given another address since.
+      $or: [{ customer_group_id: input.customer_group_id }, ...(input.brief_id ? [{ brief_id: input.brief_id }] : [])],
     })
 
     if (!priors?.length) {
@@ -1069,6 +1094,8 @@ const persistQuoteStep = createStep(
       created_by: input.mint.created_by ?? null,
       enquiry_id: input.mint.enquiry_id ?? null,
       buyer_partner_id: input.mint.buyer_partner_id ?? null,
+      brief_id: input.mint.brief_id ?? null,
+      agreed_gst_rate: input.mint.agreed?.gst_rate ?? null,
       // #1440: columns, not metadata. `customer_group_id` is the key the
       // supersede step queries on, and a json key cannot be filtered.
       customer_id: input.buyer.customer_id,
@@ -1109,6 +1136,21 @@ const persistQuoteStep = createStep(
     if (!quoteId) return
     const service: any = container.resolve(PARTNER_QUOTE_MODULE)
     await service.deletePartnerQuotes([quoteId]).catch(() => {})
+  }
+)
+
+/** Last, so a brief only says "quoted" when its quote exists. */
+const markBriefQuotedStep = createStep(
+  "mark-brief-quoted-step",
+  async (input: { brief_id?: string | null; quote_id: string }, { container }) => {
+    if (!input.brief_id) return new StepResponse(null)
+    const service: any = container.resolve(PARTNER_QUOTE_MODULE)
+    const { id, status, quote_id } = await service.retrievePartnerQuoteBrief(input.brief_id)
+    await service.updatePartnerQuoteBriefs({ id, status: "quoted", quote_id: input.quote_id })
+    return new StepResponse(id, { id, status, quote_id })
+  },
+  async (before, { container }) => {
+    if (before) await (container.resolve(PARTNER_QUOTE_MODULE) as any).updatePartnerQuoteBriefs(before)
   }
 )
 
@@ -1184,6 +1226,7 @@ export const mintQuoteWorkflow = createWorkflow(
       customer_group_id: buyer.customer_group_id,
       partner_id: input.partner_id,
       enquiry_id: transform({ input }, ({ input }) => input.enquiry_id ?? null),
+      brief_id: transform({ input }, ({ input }) => input.brief_id ?? null),
       now: timing.now,
     } as any)
 
@@ -1195,6 +1238,8 @@ export const mintQuoteWorkflow = createWorkflow(
       expires_at: timing.expires_at,
       now: timing.now,
     } as any)
+
+    markBriefQuotedStep({ brief_id: input.brief_id, quote_id: persisted.quote.id } as any)
 
     return new WorkflowResponse(persisted)
   }

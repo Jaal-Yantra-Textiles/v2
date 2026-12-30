@@ -30,7 +30,25 @@ const PartnerQuoteLine = model.define("partner_quote_line", {
 
   quote: model.belongsTo(() => PartnerQuote, { mappedBy: "lines" }),
 
-  variant_id: model.text(),
+  /**
+   * Always set on a minted line. Null only on a DRAFT line that is made to
+   * order (below): its product is created at mint, so a discarded draft leaves
+   * nothing in a shop.
+   */
+  variant_id: model.text().nullable(),
+
+  // ===== A made-to-order line of a draft made from a brief (#2608) =========
+  // Staff only: no buyer or partner body can set any of these.
+  title: model.text().nullable(),
+  size: model.text().nullable(),
+  /** The agreed price of one piece BEFORE GST, in the quote's currency. Null = not filled in yet. */
+  agreed_unit_amount: model.bigNumber().nullable(),
+  /** Charged once for the order (a setup), so it is no piece: nobody makes it and it weighs nothing. */
+  charged_once: model.boolean().default(false),
+  hs_code: model.text().nullable(),
+  /** Staff confirm it is a handmade shawl: GST is 5% at any price. */
+  handmade_shawl: model.boolean().default(false),
+
   product_id: model.text().nullable(),
 
   /**

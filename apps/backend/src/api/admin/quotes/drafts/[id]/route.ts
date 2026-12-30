@@ -1,6 +1,8 @@
 import { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils"
 
+import { briefOfDraft } from "../../../../../lib/quotes/brief-quote"
+import { gstProblems, madeToOrderProblems } from "../../../../../lib/quotes/made-to-order-lines"
 import { PARTNER_QUOTE_MODULE } from "../../../../../modules/partner-quote"
 
 /**
@@ -146,8 +148,21 @@ const toLineRow =
 
 export const GET = async (req: MedusaRequest, res: MedusaResponse) => {
   const { service, quote } = await loadDraft(req)
-  const lines = await service.listPartnerQuoteLines({ quote_id: quote.id })
-  res.json({ draft: { ...quote, lines } })
+  res.json({ draft: await draftView(req, service, quote.id) })
+}
+
+/** A draft of a brief also says what is still open, and whether the buyer changed the brief since. */
+const draftView = async (req: MedusaRequest, service: any, id: string) => {
+  const quote = await service.retrievePartnerQuote(id)
+  const lines = await service.listPartnerQuoteLines({ quote_id: id }, { take: null, order: { position: "ASC" } })
+  if (!quote.brief_id) return { ...quote, lines }
+  return {
+    ...quote,
+    lines,
+    brief: await briefOfDraft(req.scope, quote),
+    problems: madeToOrderProblems(lines),
+    gst_problems: gstProblems(lines, quote.agreed_gst_rate),
+  }
 }
 
 /**
@@ -183,7 +198,17 @@ export const PATCH = async (req: MedusaRequest, res: MedusaResponse) => {
     "quoted_shipping_option_id",
     "delivery_included",
     "courier_cost_estimate",
+    "agreed_gst_rate",
   ] as const
+
+  if (quote.brief_id ? "lines" in body : "made_to_order_lines" in body || "agreed_gst_rate" in body) {
+    throw new MedusaError(
+      MedusaError.Types.INVALID_DATA,
+      quote.brief_id
+        ? "The pieces of this draft come from a brief. Send them as made_to_order_lines."
+        : "Only a draft made from a brief takes an agreed price per piece and a GST rate."
+    )
+  }
 
   const patch: Record<string, unknown> = {}
   for (const key of FIELDS) {
@@ -217,9 +242,21 @@ export const PATCH = async (req: MedusaRequest, res: MedusaResponse) => {
     }
   }
 
-  const fresh = await service.retrievePartnerQuote(quote.id)
-  const lines = await service.listPartnerQuoteLines({ quote_id: quote.id })
-  res.json({ draft: { ...fresh, lines } })
+  if (body.made_to_order_lines) {
+    const old = await service.listPartnerQuoteLines({ quote_id: quote.id }, { take: null })
+    if (old.length) await service.deletePartnerQuoteLines(old.map((l: any) => l.id))
+    await service.createPartnerQuoteLines(
+      body.made_to_order_lines.map(({ unit_weight_grams, ...l }: any, position: number) => ({
+        ...l,
+        quote_id: quote.id,
+        position,
+        quoted_unit_weight_grams: unit_weight_grams ?? null,
+        quoted_weight_source: unit_weight_grams ? "manual" : null,
+      }))
+    )
+  }
+
+  res.json({ draft: await draftView(req, service, quote.id) })
 }
 
 export const DELETE = async (req: MedusaRequest, res: MedusaResponse) => {

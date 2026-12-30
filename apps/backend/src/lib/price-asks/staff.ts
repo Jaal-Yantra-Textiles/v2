@@ -311,6 +311,7 @@ async function reviseQuoteOnce(
       created_by: input.actor,
       enquiry_id: quote.enquiry_id,
       buyer_partner_id: quote.buyer_partner_id,
+      brief_id: quote.brief_id,
     },
   })
   const made = (result as any).quote

@@ -139,6 +139,15 @@ const PartnerQuote = model.define("partner_quote", {
    * this flag means nothing was quoted (`lib/quote-delivery.ts`).
    */
   delivery_included: model.boolean().default(false),
+  /**
+   * GST in percent that staff agreed, on a quote made from a brief. The mint
+   * works the tax out itself and refuses when it comes to another rate.
+   */
+  agreed_gst_rate: model.float().nullable(),
+  /** The brief this quote answers. One open draft per brief (unique index in the migration). */
+  brief_id: model.text().nullable(),
+  /** What the buyer had asked for when the draft was filled (`briefFingerprint`). */
+  brief_fingerprint: model.text().nullable(),
   /** What staff expect the courier to cost us. 🔴 Staff only: never in a buyer's or a partner's response. */
   courier_cost_estimate: model.bigNumber().nullable(),
   // Total consignment weight the frozen freight was quoted against. Which

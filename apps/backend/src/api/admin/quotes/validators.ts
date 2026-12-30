@@ -161,6 +161,30 @@ export const AdminUpdateQuoteDraftReq = AdminCreateQuoteDraftReq.partial().exten
           )
       )
       .nullish(),
+    /**
+     * The whole basket of a draft made from a brief (#2608): pieces that are
+     * made to order at the price staff agreed. Only here. A mint body has no
+     * such field, and neither has any partner or buyer route.
+     */
+    made_to_order_lines: z
+      .array(
+        z.object({
+          title: z.string().trim().min(1).max(200),
+          size: z.string().trim().max(200).nullish(),
+          quantity: z.number().int().positive(),
+          /** One piece, before GST. */
+          agreed_unit_amount: z.number().positive().nullish(),
+          charged_once: z.boolean().default(false),
+          unit_weight_grams: z.number().positive().nullish(),
+          hs_code: z.string().trim().regex(/^[0-9][0-9 .]{2,14}$/, "An HSN is a number, such as 6214").nullish(),
+          handmade_shawl: z.boolean().default(false),
+          note: z.string().trim().max(4000).nullish(),
+        })
+      )
+      .min(1)
+      .optional(),
+    /** GST in percent that staff agreed with the buyer. Null = none agreed. */
+    agreed_gst_rate: z.number().min(0).max(100).nullish(),
     duties_prepaid: z.boolean().nullish(),
     duty_rate_percent: z.number().min(0).nullish(),
     import_tax_rate_percent: z.number().min(0).nullish(),
