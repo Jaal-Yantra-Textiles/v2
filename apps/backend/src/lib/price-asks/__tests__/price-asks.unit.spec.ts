@@ -18,6 +18,8 @@ describe("the buyer's own price stays with JYT", () => {
     /^api\/store\/b2b\/buying-requests\//,
     /^api\/middlewares\.ts$/,
     /^lib\/buying-requests\/(create|deposit|buyer-view)\.ts$/,
+    // Only names the two emails; it never reads the table.
+    /^lib\/store-email-templates\/index\.ts$/,
     /^modules\/partner-quote\/(service\.ts|models\/partner-quote-price-ask\.ts|migrations\/)/,
   ]
   it("is read nowhere else", () => {
