@@ -399,6 +399,13 @@ describe("partner-mcp registry + dispatch", () => {
       expect(isSensitive(byName("update_product_variant"))).toBe(false)
     })
 
+    it("🔴 update_product_variant always asks the route to keep the prices it does not name (#1966)", () => {
+      const t = byName("update_product_variant")
+      expect(t.defaultQuery).toEqual({ other_prices: "keep" })
+      // A caller must not be able to switch it off.
+      expect(t.queryParams ?? []).not.toContain("other_prices")
+    })
+
     it("points add_product_variant at set_inventory_level as its next step", () => {
       expect(byName("add_product_variant").nextSteps).toEqual(["set_inventory_level"])
     })
