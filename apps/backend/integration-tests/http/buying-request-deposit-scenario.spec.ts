@@ -305,6 +305,20 @@ setupSharedTestSuite(() => {
       await api.post("/partners/b2b-request-settings", { store_id: shop.storeId, receives_b2b_requests: false }, { headers: shop.headers })
       expect((await asha.status(token)).status).toBe(200)
       expect((await asha.send()).status).toBe(400)
+      await api.post("/partners/b2b-request-settings", { store_id: shop.storeId, receives_b2b_requests: true }, { headers: shop.headers })
+    })
+
+    it("a paid request carries on after JYT closes the shop; a new one is refused", async () => {
+      const { id, token } = await asha.sendPaid()
+      const url = `/admin/partners/${shop.partnerId}/b2b-request-settings`
+      await api.post(url, { store_id: shop.storeId, allowed: false }, { headers: admin })
+      expect((await asha.send()).status).toBe(400)
+      expect((await asha.status(token)).status).toBe(200)
+      expect(await asha.depositOf(id)).toMatchObject({ status: "held" })
+      const refunds = env.state.refunds.length
+      expect((await decline(id)).status).toBe(200)
+      expect(await asha.depositOf(id)).toMatchObject({ status: "refunded" })
+      expect(env.state.refunds).toHaveLength(refunds + 1)
     })
   })
 })

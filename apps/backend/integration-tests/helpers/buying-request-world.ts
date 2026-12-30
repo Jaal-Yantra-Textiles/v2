@@ -102,11 +102,16 @@ export function requestBody(shop: QuoteFixture, over: Record<string, any> = {}) 
   }
 }
 
-/** The switch on, both providers in the shop's region. */
+/** JYT opens the shop, its partner switches it on, both providers in the shop's region. */
 export async function openShop(api: any, adminHeaders: any, shop: QuoteFixture) {
   await api.post(
     `/admin/regions/${shop.regionId}`,
     { payment_providers: ["pp_payu_payu", "pp_stripe_stripe", "pp_system_default"] },
+    { headers: adminHeaders }
+  )
+  await api.post(
+    `/admin/partners/${shop.partnerId}/b2b-request-settings`,
+    { store_id: shop.storeId, allowed: true },
     { headers: adminHeaders }
   )
   await api.post(

@@ -8,6 +8,8 @@ const PartnerQuoteStoreSetting = model
     id: model.id({ prefix: "qsset" }).primaryKey(),
     store_id: model.text(),
     partner_id: model.text(),
+    /** Set by JYT staff only. Without it the shop takes no requests, whatever its own switch says. */
+    is_allowed: model.boolean().default(false),
     /** "Receive B2B buying requests" */
     receives_b2b_requests: model.boolean().default(false),
   })

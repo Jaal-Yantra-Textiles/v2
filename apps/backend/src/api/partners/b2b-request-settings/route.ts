@@ -28,7 +28,8 @@ export const GET = async (req: AuthenticatedMedusaRequest, res: MedusaResponse) 
 /** POST /partners/b2b-request-settings  { store_id, receives_b2b_requests } */
 export const POST = async (req: AuthenticatedMedusaRequest<PartnerB2bRequestSettingsType>, res: MedusaResponse) => {
   const partner = await partnerOf(req)
-  await saveRequestSetting(req.scope, partner.id, req.validatedBody)
+  const { store_id, receives_b2b_requests } = req.validatedBody
+  await saveRequestSetting(req.scope, partner.id, { store_id, receives_b2b_requests })
   // Read back: the answer is what is stored.
   res.json(await answer(req, partner.id))
 }

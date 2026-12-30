@@ -11,12 +11,12 @@ import {
 } from "../../modules/partner-quote/lib/buying-request"
 import { fetchExchangeRate } from "../fx/exchange-rate"
 
-/** "Receive B2B buying requests", per shop. No row = off. */
+/** "Receive B2B buying requests", per shop. JYT allows a shop first; then its partner has a switch. No row = off. */
 
 const service = (container: MedusaContainer): any => container.resolve(PARTNER_QUOTE_MODULE)
 const graph = (container: MedusaContainer): any => container.resolve(ContainerRegistrationKeys.QUERY)
 
-export type StoreRequestSetting = { store_id: string; name: string | null; receives_b2b_requests: boolean }
+export type StoreRequestSetting = { store_id: string; name: string | null; allowed: boolean; receives_b2b_requests: boolean }
 
 /** Every shop of this partner with its switch. */
 export async function listRequestSettings(container: MedusaContainer, partnerId: string): Promise<StoreRequestSetting[]> {
@@ -28,21 +28,35 @@ export async function listRequestSettings(container: MedusaContainer, partnerId:
   const stores = ((data?.[0]?.stores ?? []) as any[]).filter((s) => s?.id)
   if (!stores.length) return []
   const rows: any[] = await service(container).listPartnerQuoteStoreSettings({ store_id: stores.map((s) => s.id) })
-  const on = new Map(rows.map((r) => [r.store_id, r.receives_b2b_requests === true]))
-  return stores.map((s) => ({ store_id: s.id, name: s.name ?? null, receives_b2b_requests: on.get(s.id) ?? false }))
+  // A row left by the shop's previous owner says nothing about this one.
+  const own = new Map(rows.filter((r) => r.partner_id === partnerId).map((r) => [r.store_id, r]))
+  return stores.map((s) => ({
+    store_id: s.id,
+    name: s.name ?? null,
+    allowed: own.get(s.id)?.is_allowed === true,
+    receives_b2b_requests: own.get(s.id)?.receives_b2b_requests === true,
+  }))
 }
 
+/** 🔴 `allowed` comes from JYT staff only; the partner route never passes it. */
 export async function saveRequestSetting(
   container: MedusaContainer,
   partnerId: string,
-  input: { store_id: string; receives_b2b_requests: boolean }
+  input: { store_id: string; allowed?: boolean; receives_b2b_requests?: boolean }
 ): Promise<void> {
-  const mine = await listRequestSettings(container, partnerId)
-  if (!mine.some((s) => s.store_id === input.store_id)) {
-    throw new MedusaError(MedusaError.Types.NOT_FOUND, "Store not found")
+  const now = (await listRequestSettings(container, partnerId)).find((s) => s.store_id === input.store_id)
+  if (!now) throw new MedusaError(MedusaError.Types.NOT_FOUND, "Store not found")
+  const is_allowed = input.allowed ?? now.allowed
+  if (input.receives_b2b_requests && !is_allowed) {
+    throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "JYT has not opened buying requests for this store yet.")
   }
   const [row] = await service(container).listPartnerQuoteStoreSettings({ store_id: input.store_id }, { take: 1 })
-  const values = { partner_id: partnerId, receives_b2b_requests: input.receives_b2b_requests }
+  const values = {
+    partner_id: partnerId,
+    is_allowed,
+    // Taking the permission away switches it off, so giving it back later opens nothing by itself.
+    receives_b2b_requests: is_allowed && (input.receives_b2b_requests ?? now.receives_b2b_requests),
+  }
   if (row) await service(container).updatePartnerQuoteStoreSettings({ id: row.id, ...values })
   else await service(container).createPartnerQuoteStoreSettings({ store_id: input.store_id, ...values })
 }
@@ -74,7 +88,7 @@ export async function callingShop(req: any): Promise<CallingShop | null> {
 export async function shopTakesRequests(container: MedusaContainer, shop: CallingShop): Promise<boolean> {
   const [row] = await service(container).listPartnerQuoteStoreSettings({ store_id: shop.store_id }, { take: 1 })
   // The partner is checked too: a shop handed to someone else starts off.
-  return row?.receives_b2b_requests === true && row.partner_id === shop.partner.id
+  return row?.is_allowed === true && row.receives_b2b_requests === true && row.partner_id === shop.partner.id
 }
 
 export type DepositOffer = {

@@ -68,6 +68,45 @@ setupSharedTestSuite(() => {
       expect((await answer(api.get("/partners/b2b-request-settings"))).status).toBe(401)
     })
 
+    it("only JYT opens it for a shop: the partner cannot, and loses the switch when JYT closes it", async () => {
+      const theirs = { headers: { "x-publishable-api-key": other.publishableKey } }
+      const partner = { headers: other.headers }
+      const set = (body: any) => answer(api.post("/partners/b2b-request-settings", { store_id: other.storeId, ...body }, partner))
+      const staff = (body: any, partnerId = other.partnerId) =>
+        answer(api.post(`/admin/partners/${partnerId}/b2b-request-settings`, { store_id: other.storeId, ...body }, { headers: admin }))
+      const open = async () => (await api.get("/store/b2b/buying-requests/settings?country=au", theirs)).data.enabled
+
+      const early = await set({ receives_b2b_requests: true })
+      expect([early.status, early.data.message]).toEqual([400, "JYT has not opened buying requests for this store yet."])
+      expect((await set({ receives_b2b_requests: true, allowed: true })).status).toBe(400)
+      expect((await answer(api.post(`/admin/partners/${other.partnerId}/b2b-request-settings`, { store_id: other.storeId, allowed: true }, partner))).status).toBe(401)
+      expect(await open()).toBe(false)
+
+      expect((await staff({ receives_b2b_requests: true })).status).toBe(400)
+      expect((await staff({ allowed: true }, shop.partnerId)).status).toBe(404)
+      const allowed = await staff({ allowed: true })
+      expect(allowed.data.stores[0]).toMatchObject({ allowed: true, receives_b2b_requests: false })
+      expect(await open()).toBe(false)
+      expect((await set({ receives_b2b_requests: true })).status).toBe(200)
+      expect(await open()).toBe(true)
+
+      // Closed by JYT, and opening it again does not switch it on by itself.
+      expect((await staff({ allowed: false })).data.stores[0]).toMatchObject({ allowed: false, receives_b2b_requests: false })
+      expect(await open()).toBe(false)
+      await staff({ allowed: true })
+      expect(await open()).toBe(false)
+      await staff({ allowed: false })
+
+      // The shop's own request route asks for the permission too, whatever the switch says.
+      const settings: any = getContainer().resolve(PARTNER_QUOTE_MODULE)
+      const [row] = await settings.listPartnerQuoteStoreSettings({ store_id: other.storeId })
+      await settings.updatePartnerQuoteStoreSettings({ id: row.id, receives_b2b_requests: true })
+      expect(await open()).toBe(false)
+      const sent = await answer(api.post("/store/b2b/buying-requests", requestBody(other, { country_code: "au" }), theirs))
+      expect([sent.status, sent.data.message]).toEqual([400, "This shop does not take buying requests."])
+      await settings.updatePartnerQuoteStoreSettings({ id: row.id, receives_b2b_requests: false })
+    })
+
     it("says what the deposit is: the limits at today's rate abroad, and nothing when it cannot be taken", async () => {
       const at = async (country: string) => (await api.get(`/store/b2b/buying-requests/settings?country=${country}`, asha.store)).data.deposit
       const smallest = { refund_days: 7, basis: "no_price", percent: 5 }

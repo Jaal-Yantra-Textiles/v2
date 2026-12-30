@@ -547,6 +547,7 @@ import { AdminCreateQuoteEnquiryReq, AdminEnquiryPaymentLinkReq, AdminUpdateQuot
 import { PriceAskShape } from "./store/b2b/quotes/[token]/price-ask/validators";
 import { AdminAnswerPriceAskReq, AdminAskShopReq, AdminRevisePriceAskReq } from "./admin/price-asks/validators";
 import { StoreBuyingRequestDeposit, StoreBuyingRequestFile, StoreCreateBuyingRequest } from "./store/b2b/buying-requests/validators";
+import { AdminB2bRequestSettingsReq } from "./admin/partners/[id]/b2b-request-settings/validators";
 import { PartnerB2bRequestSettings } from "./partners/b2b-request-settings/validators";
 import { PartnerAcceptEnquiryQuoteReq, PartnerUpdateEnquiryReq } from "./partners/enquiries/validators";
 import { PartnerPostInquiryAnswersReq, PartnerPostInquirySubmitReq, PartnerListInquiriesQuery, PartnerPostCapabilitySampleReq, PartnerListCapabilitySamplesQuery } from "./partners/inquiries/validators";
@@ -6864,6 +6865,11 @@ export default defineMiddlewares({
       matcher: "/admin/production-runs/:id/quality-failures/:failureId/resolve",
       method: "POST",
       middlewares: [validateAndTransformBody(wrapSchema(adminResolveRunQualityFailureSchema))],
+    },
+    {
+      matcher: "/admin/partners/:id/b2b-request-settings",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(AdminB2bRequestSettingsReq))],
     },
     {
       matcher: "/admin/partners/:id/credits/:creditId/cancel",

@@ -10613,6 +10613,38 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
   // each answer with their own partner quote. A newly invited supplier is emailed
   // and gets a bell + phone push (`notifySuppliersOfEnquiry`).
   {
+    name: "get_partner_b2b_requests",
+    description:
+      "Whether each shop of a partner may take buying requests from its product pages (allowed, set by JYT) and whether it is on now (receives_b2b_requests).",
+    method: "GET",
+    path: "/admin/partners/:id/b2b-request-settings",
+    pathParams: ["id"],
+    inputSchema: obj({ id: STR("Partner id.") }, ["id"]),
+    nextSteps: ["set_partner_b2b_requests"],
+  },
+  {
+    name: "set_partner_b2b_requests",
+    description:
+      "Let ONE shop of a partner take buying requests, and switch them on or off. allowed:true with receives_b2b_requests:true opens the shop now: its product pages show 'Enquire for B2B' and buyers pay a refundable deposit through JYT. allowed:false closes it and hides the switch from the partner. Every shop starts not allowed. Sensitive: requires confirm:true.",
+    method: "POST",
+    path: "/admin/partners/:id/b2b-request-settings",
+    pathParams: ["id"],
+    write: true,
+    sensitive: true,
+    bodyParams: ["store_id", "allowed", "receives_b2b_requests"],
+    inputSchema: obj(
+      {
+        id: STR("Partner id."),
+        store_id: STR("The shop, from get_partner_b2b_requests."),
+        allowed: BOOL("JYT lets this shop take buying requests. The partner sees the switch only then."),
+        receives_b2b_requests: BOOL("The shop's own switch."),
+      },
+      ["id", "store_id"]
+    ),
+    sideEffects: "Buyers see or lose the button on their next page load. Sends nothing.",
+    nextSteps: ["get_partner_b2b_requests"],
+  },
+  {
     name: "list_quote_enquiries",
     description:
       "List buying requests, newest first: title, quantity, the producer (buyer partner), each invited supplier and their status (invited/quoted/declined), and the quotes received so far. `from_shop: true` = a buyer sent it from that partner's own shop: there is no producer, `lines` are the pieces, `files` the photos and `deposit` the refundable deposit they paid (5% of the listed price, within limits; `refund_due_at` is when it goes back by itself). A buyer's own price is NOT here: see list_price_asks. Read.",

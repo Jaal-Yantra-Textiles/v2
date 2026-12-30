@@ -7,6 +7,8 @@ import { queryClient } from "../../lib/query-client"
 export type B2bRequestSetting = {
   store_id: string
   name: string | null
+  /** JYT lets this shop take buying requests. */
+  allowed: boolean
   receives_b2b_requests: boolean
 }
 

@@ -4379,6 +4379,7 @@
       "created_at",
       "deleted_at",
       "id",
+      "is_allowed",
       "partner_id",
       "receives_b2b_requests",
       "store_id",
