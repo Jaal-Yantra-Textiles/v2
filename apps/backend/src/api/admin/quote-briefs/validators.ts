@@ -27,6 +27,8 @@ const StepSchema = z.object({
   fibre_material_id: z.string().min(1).optional().nullable(),
   /** Grams of that fibre in one piece. */
   fibre_grams: z.number().positive().max(100_000).optional().nullable(),
+  /** The part of the style this step is for (qbpart_...); omit = the whole order. */
+  part_id: z.string().min(1).optional().nullable(),
   /** Empty = "we're exploring partners for this". */
   choices: z.array(ChoiceSchema).default([]),
 })
@@ -36,7 +38,8 @@ const OptionSchema = z.object({
   description: z.string().optional().nullable(),
   /** What the buyer can tell HER customers. True statements only. */
   story: z.string().max(1000).optional().nullable(),
-  steps: z.array(StepSchema).min(1),
+  /** Parts are added to a brief that exists, so its first steps are in none. */
+  steps: z.array(StepSchema.omit({ part_id: true })).min(1),
 })
 
 const QuestionSchema = z.object({
@@ -75,6 +78,8 @@ export const AdminUpdateQuoteBriefReq = z.object({
   sample_days: z.number().int().positive().max(365).optional().nullable(),
   /** The prices already include delivery: the shop page says so, and that tax is added. */
   delivery_included: z.boolean().optional(),
+  /** GST in percent, shown as its own line on a style with parts. null = say "tax" and no number. */
+  gst_rate: z.number().positive().max(100).nullable().optional(),
   status: z.enum(["draft", "open", "submitted", "sampling", "quoted", "closed"]).optional(),
   quote_id: z.string().optional().nullable(),
 })
@@ -107,6 +112,35 @@ export const AdminUpdateQuoteBriefOptionReq = z
   })
 export type AdminUpdateQuoteBriefOptionReqType = z.infer<typeof AdminUpdateQuoteBriefOptionReq>
 
+const partFields = {
+  title: z.string().trim().min(1).max(120),
+  quantity: z.number().int().positive().max(1_000_000),
+  /** The buyer may change the quantity, but not below this. null = fixed. */
+  min_quantity: z.number().int().positive().max(1_000_000).nullable(),
+  /** In words: "70 x 200 cm". */
+  size: z.string().trim().min(1).max(120).nullable(),
+  position: z.number().int().min(0).max(1_000),
+}
+
+/** Add a part (a kind of piece with its own quantity) to one style of an existing brief. */
+export const AdminAddQuoteBriefPartReq = z.object({
+  title: partFields.title,
+  quantity: partFields.quantity,
+  min_quantity: partFields.min_quantity.optional(),
+  size: partFields.size.optional(),
+  position: partFields.position.optional(),
+})
+export type AdminAddQuoteBriefPartReqType = z.infer<typeof AdminAddQuoteBriefPartReq>
+
+/** Change one part of an existing brief. Omitted fields are left as they are. */
+export const AdminUpdateQuoteBriefPartReq = z
+  .object({ ...partFields, hidden: z.boolean() })
+  .partial()
+  .refine((b) => Object.values(b).some((v) => v !== undefined), {
+    message: "Send at least one of title, quantity, min_quantity, size, position, hidden",
+  })
+export type AdminUpdateQuoteBriefPartReqType = z.infer<typeof AdminUpdateQuoteBriefPartReq>
+
 /** Add a step to one option of an existing brief. Same link, same answers. */
 export const AdminAddQuoteBriefStepReq = StepSchema.extend({
   /** 0-based slot among the option's steps; omit = last. */
@@ -125,6 +159,8 @@ export const AdminUpdateQuoteBriefStepReq = z
     lead_days: z.number().int().positive().max(365).nullable().optional(),
     qty_per_piece: z.number().positive().nullable().optional(),
     per_order: z.boolean().optional(),
+    /** The part of the style this step is for; null = the whole order. */
+    part_id: z.string().min(1).nullable().optional(),
     /** Take the step off her page (and out of every figure) without deleting it. */
     hidden: z.boolean().optional(),
     fibre_material_id: z.string().min(1).nullable().optional(),
@@ -135,14 +171,24 @@ export const AdminUpdateQuoteBriefStepReq = z
     work_day_rate: z.number().positive().nullable().optional(),
   })
   .refine((b) => Object.values(b).some((v) => v !== undefined), {
-    message: "Send at least one of label, note, lead_days, qty_per_piece, per_order, hidden, fibre_material_id, fibre_grams, work_label, work_days, work_day_rate",
+    message: "Send at least one of label, note, lead_days, qty_per_piece, per_order, part_id, hidden, fibre_material_id, fibre_grams, work_label, work_days, work_day_rate",
   })
 export type AdminUpdateQuoteBriefStepReqType = z.infer<typeof AdminUpdateQuoteBriefStepReq>
+
+const partQuestionFields = {
+  /** Ask it inside this part's card (qbpart_...). Not with option_ids. */
+  part_id: z.string().min(1).nullable().optional(),
+  /** colours: only the preset colours may be picked. */
+  only_listed: z.boolean().optional(),
+  /** colours in a part: the pieces must add up to the part's quantity before the brief can be sent. */
+  must_add_up: z.boolean().optional(),
+}
 
 /** Add a question to an existing brief. Same link, same answers. */
 export const AdminAddQuoteBriefQuestionReq = QuestionSchema.extend({
   /** Only these styles ask it; null = every style. */
   option_ids: z.array(z.string().min(1)).min(1).nullable().optional(),
+  ...partQuestionFields,
   /** 0-based slot among the questions; omit = last. */
   position: z.number().int().min(0).optional(),
 })
@@ -159,9 +205,10 @@ export const AdminUpdateQuoteBriefQuestionReq = z
     required: z.boolean().optional(),
     /** Only these styles ask it; null = every style. */
     option_ids: z.array(z.string().min(1)).min(1).nullable().optional(),
+    ...partQuestionFields,
   })
   .refine((b) => Object.values(b).some((v) => v !== undefined), {
-    message: "Send at least one of label, help, kind, options, allow_custom, required, option_ids",
+    message: "Send at least one of label, help, kind, options, allow_custom, required, option_ids, part_id, only_listed, must_add_up",
   })
 export type AdminUpdateQuoteBriefQuestionReqType = z.infer<typeof AdminUpdateQuoteBriefQuestionReq>
 
@@ -200,6 +247,8 @@ export const StoreSubmitQuoteBriefReq = z.object({
   step_choices: z.record(z.string(), z.string().nullable()).optional(),
   /** optional step id → whether she wants that extra. */
   step_included: z.record(z.string(), z.boolean()).optional(),
+  /** part id → pieces, on a part where staff let the buyer choose. */
+  part_quantities: z.record(z.string(), z.number().int().positive().max(100_000)).optional(),
   /** true = "Send my brief"; false/omitted = save progress. */
   submit: z.boolean().optional(),
 })

@@ -10,6 +10,7 @@ import type { AdminUpdateQuoteBriefQuestionReqType } from "../../api/admin/quote
 import { briefAnswerText } from "../../lib/brief-answer-text"
 import { PARTNER_QUOTE_MODULE } from "../../modules/partner-quote"
 import { answerFits, questionProblem } from "../../modules/partner-quote/lib/brief-answers"
+import { assertQuestionPart } from "../../modules/partner-quote/lib/edit-brief-part"
 import { BRIEF_CHOICE_LOCKED_STATUSES } from "./update-quote-brief-choice"
 
 export type UpdateQuoteBriefQuestionInput = AdminUpdateQuoteBriefQuestionReqType & {
@@ -17,7 +18,7 @@ export type UpdateQuoteBriefQuestionInput = AdminUpdateQuoteBriefQuestionReqType
   question_id: string
 }
 
-const FIELDS = ["label", "help", "kind", "options", "allow_custom", "required", "option_ids"] as const
+const FIELDS = ["label", "help", "kind", "options", "allow_custom", "required", "option_ids", "part_id", "only_listed", "must_add_up"] as const
 
 /**
  * Change one question of a live brief. The key never changes. A new kind,
@@ -33,7 +34,7 @@ const updateQuoteBriefQuestionStep = createStep(
 
     const { data } = await query.graph({
       entity: "partner_quote_brief_question",
-      fields: ["id", "key", "answer", ...FIELDS, "brief.id", "brief.status", "brief.options.id"],
+      fields: ["id", "key", "answer", ...FIELDS, "brief.id", "brief.status", "brief.options.id", "brief.options.parts.id"],
       filters: { id: input.question_id },
     })
     const question = (data as any[])[0]
@@ -54,14 +55,29 @@ const updateQuoteBriefQuestionStep = createStep(
     if (newKind && !sameFamily) {
       change.options = input.options ?? null
       change.allow_custom = input.allow_custom ?? false
+      change.only_listed = input.only_listed ?? false
+      change.must_add_up = input.must_add_up ?? false
     }
-    if (input.kind !== undefined || input.options !== undefined || input.allow_custom !== undefined) {
+    // A part's question belongs to the part's own style.
+    if (input.part_id && input.option_ids === undefined) change.option_ids = null
+    assertQuestionPart(
+      {
+        part_id: (change.part_id !== undefined ? change.part_id : question.part_id) as string | null,
+        option_ids: (change.option_ids !== undefined ? change.option_ids : question.option_ids) as string[] | null,
+      },
+      question.brief.options
+    )
+    const shape = ["kind", "options", "allow_custom", "part_id", "only_listed", "must_add_up"] as const
+    if (shape.some((f) => input[f] !== undefined)) {
       const next = {
         key: question.key,
         label: question.label,
         kind: (change.kind ?? question.kind) as string,
         options: (change.options !== undefined ? change.options : question.options) as string[] | null,
         allow_custom: (change.allow_custom ?? question.allow_custom) as boolean,
+        part_id: (change.part_id !== undefined ? change.part_id : question.part_id) as string | null,
+        only_listed: (change.only_listed ?? question.only_listed) as boolean,
+        must_add_up: (change.must_add_up ?? question.must_add_up) as boolean,
       }
       const problem = questionProblem(next)
       if (problem) throw new MedusaError(MedusaError.Types.INVALID_DATA, problem)
