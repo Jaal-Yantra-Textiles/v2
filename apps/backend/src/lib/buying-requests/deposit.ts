@@ -345,6 +345,54 @@ const KEPT: Record<Kept, string> = {
   paying: "The buyer may be paying for this order right now. Try again tomorrow if no order came of it.",
 }
 
+/** Whether the deposit must stay on its cart, and the cart's payment rows. */
+async function creditStanding(container: MedusaContainer, cartId: string, now: Date) {
+  if (await orderOfCart(container, cartId)) return { kept: "ordered" as Kept, collection: null, schedule: null }
+  const { data } = await graph(container).graph({
+    entity: "cart",
+    fields: [
+      "id",
+      "payment_collection.id",
+      "payment_collection.payments.id",
+      "payment_collection.payments.canceled_at",
+      "payment_collection.payment_sessions.*",
+    ],
+    filters: { id: cartId },
+  })
+  const collection = data?.[0]?.payment_collection
+  const schedule = await (container.resolve(PAYMENT_SCHEDULE_MODULE) as any).findByCartId(cartId)
+  const paying = paymentUnderWay(collection, now) || schedule?.deposit_status === "paid"
+  return { kept: paying ? ("paying" as Kept) : null, collection, schedule }
+}
+
+/**
+ * How much of a quote the buyer already paid with their request: what
+ * `creditDepositToCart` takes off when they accept, or took off when they did.
+ * Reads only. 0 when nothing comes off.
+ */
+export async function depositToTakeOff(
+  container: MedusaContainer,
+  input: {
+    quote: { enquiry_id?: string | null; accepted_cart_id?: string | null; currency_code: string }
+    total: number | null
+  },
+  now = new Date()
+): Promise<number> {
+  const { quote, total } = input
+  if (!quote.enquiry_id || total === null) return 0
+  const [deposit] = await quotes(container).listPartnerQuoteEnquiryDeposits({ enquiry_id: quote.enquiry_id }, { take: 1 })
+  if (!deposit) return 0
+  const amount = Number(deposit.amount)
+  // Accepted: only what really came off that cart counts.
+  if (quote.accepted_cart_id) {
+    return deposit.status === "credited" && deposit.credited_cart_id === quote.accepted_cart_id ? amount : 0
+  }
+  if (deposit.status === "credited") {
+    if (!deposit.credited_cart_id || (await creditStanding(container, deposit.credited_cart_id, now)).kept) return 0
+  } else if (deposit.status !== "held") return 0
+  return creditProblem({ amount, currency_code: deposit.currency_code }, { total, currency_code: quote.currency_code }) ? 0 : amount
+}
+
 /**
  * Take the deposit back off a cart that never became an order. Null when done;
  * otherwise why it stays where it is.
@@ -356,32 +404,16 @@ async function releaseCredit(container: MedusaContainer, deposit: any, now = new
   return (container.resolve(Modules.LOCKING) as any).execute(
     cartId,
     async () => {
-      if (await orderOfCart(container, cartId)) return "ordered"
-      const readCart = async () =>
-        (
-          await graph(container).graph({
-            entity: "cart",
-            fields: [
-              "id",
-              "total",
-              "payment_collection.id",
-              "payment_collection.payments.id",
-              "payment_collection.payments.canceled_at",
-              "payment_collection.payment_sessions.*",
-            ],
-            filters: { id: cartId },
-          })
-        ).data?.[0]
-      const collection = (await readCart())?.payment_collection
-      const schedules: any = container.resolve(PAYMENT_SCHEDULE_MODULE)
-      const schedule = await schedules.findByCartId(cartId)
-      if (paymentUnderWay(collection, now) || schedule?.deposit_status === "paid") return "paying"
+      const { kept, collection, schedule } = await creditStanding(container, cartId, now)
+      if (kept) return kept
 
       await dropCreditLines(container, cartId, deposit.id)
       // The cart costs more now. Whoever still pays it must be asked for the
       // new amount, not for one the deposit was already taken off.
       if (schedule) {
-        const after = await schedules.retotal(schedule.id, Number((await readCart())?.total))
+        const { data } = await graph(container).graph({ entity: "cart", fields: ["id", "total"], filters: { id: cartId } })
+        const schedules: any = container.resolve(PAYMENT_SCHEDULE_MODULE)
+        const after = await schedules.retotal(schedule.id, Number(data?.[0]?.total))
         if (collection?.id) {
           const payments: any = container.resolve(Modules.PAYMENT)
           for (const s of collection.payment_sessions ?? []) await payments.deletePaymentSession(s.id).catch(() => {})
@@ -394,7 +426,7 @@ async function releaseCredit(container: MedusaContainer, deposit: any, now = new
   )
 }
 
-export type CreditResult = { deposit_id: string; credited: boolean } | null
+export type CreditResult = { deposit_id: string; credited: boolean; amount: number } | null
 
 /**
  * The buyer accepted a quote for this request: take the deposit off the cart.
@@ -410,7 +442,7 @@ export async function creditDepositToCart(
   return withDepositLock(container, found.id, async () => {
     const { deposit, enquiry } = await readDeposit(container, found.id)
     if (deposit.status === "credited") {
-      if (deposit.credited_cart_id === input.cart_id) return { deposit_id: deposit.id, credited: true }
+      if (deposit.credited_cart_id === input.cart_id) return { deposit_id: deposit.id, credited: true, amount: Number(deposit.amount) }
       // They accepted an earlier quote and did not pay: it moves to this one.
       if (await releaseCredit(container, deposit)) return null
       await update(container, { id: deposit.id, status: "held", credited_cart_id: null, credited_quote_id: null })
@@ -429,7 +461,7 @@ export async function creditDepositToCart(
     if (problem) {
       log(container).info(`[buying-request] deposit ${deposit.id} not taken off cart ${input.cart_id}: ${problem}; refunding it`)
       await refundLocked(container, deposit, enquiry, "not_creditable")
-      return { deposit_id: deposit.id, credited: false }
+      return { deposit_id: deposit.id, credited: false, amount: 0 }
     }
     await (container.resolve(Modules.CART) as any).createCreditLines([
       { cart_id: input.cart_id, amount, reference: DEPOSIT_CREDIT_REFERENCE, reference_id: deposit.id },
@@ -440,7 +472,7 @@ export async function creditDepositToCart(
       credited_cart_id: input.cart_id,
       credited_quote_id: input.quote_id,
     })
-    return { deposit_id: deposit.id, credited: true }
+    return { deposit_id: deposit.id, credited: true, amount }
   })
 }
 

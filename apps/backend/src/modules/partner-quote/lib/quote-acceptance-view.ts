@@ -1,4 +1,4 @@
-import { splitDeposit } from "../../payment_schedule/lib/split"
+import { quoteAmountDue } from "./quote-amount-due"
 
 /**
  * What the buyer needs to know before they press Accept (#1439 S11).
@@ -54,6 +54,9 @@ import { splitDeposit } from "../../payment_schedule/lib/split"
  * actually charge, and the cart charges tax. Quoting a deposit off the
  * pre-tax figure would ask for less than the schedule then records, and the
  * gap would surface as a balance nobody agreed.
+ *
+ * A deposit the buyer already paid with their request (#2984) comes off that
+ * total first, exactly as acceptance takes it off the cart.
  */
 
 export type QuoteAcceptance = {
@@ -67,6 +70,8 @@ export type QuoteAcceptance = {
   currency_code: string
   /** What the cart will charge in total, tax included. */
   total_due: number | null
+  /** Paid with the buyer's request and taken off `total_due`; 0 when none. */
+  already_paid: number
   deposit_pct: number
   deposit_amount: number | null
   balance_amount: number | null
@@ -77,6 +82,8 @@ export function composeQuoteAcceptance(input: {
   quote: any
   /** The gross total the cart will charge — live if we have it, else frozen. */
   gross_total: number | null | undefined
+  /** The deposit from the buyer's request that acceptance will take off. */
+  already_paid?: number | null
   /**
    * LIFECYCLE only: revoked, superseded, expired. Nothing else may be passed
    * here — see the note above on why a pricing failure must not arrive as this.
@@ -96,7 +103,11 @@ export function composeQuoteAcceptance(input: {
       ? null
       : Number(input.gross_total)
 
-  const split = splitDeposit(total ?? 0, q.deposit_pct)
+  const due = quoteAmountDue({
+    total: total ?? 0,
+    already_paid: total === null ? 0 : input.already_paid,
+    deposit_pct: q.deposit_pct,
+  })
 
   const blocked = (() => {
     if (accepted) return null
@@ -133,8 +144,9 @@ export function composeQuoteAcceptance(input: {
     blocked_reason: blocked,
     currency_code: q.currency_code ?? "",
     total_due: total,
-    deposit_pct: split.deposit_pct,
-    deposit_amount: total === null ? null : split.deposit_amount,
-    balance_amount: total === null ? null : split.balance_amount,
+    already_paid: due.already_paid,
+    deposit_pct: due.deposit_pct,
+    deposit_amount: total === null ? null : due.deposit_amount,
+    balance_amount: total === null ? null : due.balance_amount,
   }
 }

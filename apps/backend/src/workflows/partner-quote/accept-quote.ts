@@ -32,6 +32,7 @@ import { PARTNER_QUOTE_EVENTS } from "../../modules/partner-quote/events"
 import { PAYMENT_SCHEDULE_MODULE } from "../../modules/payment_schedule"
 import { quoteUnusableReason } from "../../modules/partner-quote/lib/token"
 import { buildQuoteView } from "../../modules/partner-quote/lib/build-quote-view"
+import { quoteAmountDue } from "../../modules/partner-quote/lib/quote-amount-due"
 import {
   basketPieces,
   buildQuoteExtraCartItems,
@@ -827,7 +828,7 @@ const addQuoteExtrasStep = createStep(
 const creditEnquiryDepositStep = createStep(
   "credit-enquiry-deposit-step",
   async (
-    input: { cart_id: string; quote: any; total: number; currency_code: string },
+    input: { cart_id: string; quote: any },
     { container }
   ) => {
     const credit = await creditDepositToCart(container, {
@@ -835,15 +836,9 @@ const creditEnquiryDepositStep = createStep(
       quote_id: input.quote?.id,
       cart_id: input.cart_id,
     })
-    if (!credit?.credited) return new StepResponse({ total: input.total }, null)
-    const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
-    const { data } = await query.graph({
-      entity: "cart",
-      fields: ["id", "total"],
-      filters: { id: input.cart_id },
-    })
+    if (!credit?.credited) return new StepResponse({ already_paid: 0 }, null)
     return new StepResponse(
-      { total: Number(data?.[0]?.total) },
+      { already_paid: credit.amount },
       { deposit_id: credit.deposit_id, cart_id: input.cart_id }
     )
   },
@@ -860,6 +855,7 @@ const openPaymentScheduleStep = createStep(
       cart_id: string
       quote: any
       total: number
+      already_paid: number
       currency_code: string
       tax_divergence: number | null
     },
@@ -872,10 +868,16 @@ const openPaymentScheduleStep = createStep(
       return new StepResponse({ schedule_id: existing.id }, null)
     }
 
+    // The same figures the quote page showed.
+    const due = quoteAmountDue({
+      total: input.total,
+      already_paid: input.already_paid,
+      deposit_pct: input.quote.deposit_pct,
+    })
     const schedule = await schedules.openForCart({
       cart_id: input.cart_id,
       currency_code: input.currency_code,
-      total_due: input.total,
+      total_due: due.left_to_pay,
       source_type: "quote",
       source_id: input.quote.id,
       // PayU is an INR rail and only an INR rail. Everything else goes to
@@ -883,7 +885,7 @@ const openPaymentScheduleStep = createStep(
       // lands in the following slice — until then a non-INR deal is `manual`
       // in all but name and an operator settles it against an invoice.
       rail: String(input.currency_code).toLowerCase() === "inr" ? "payu" : "stripe",
-      quote_deposit_pct: input.quote.deposit_pct ?? null,
+      quote_deposit_pct: due.deposit_pct,
       balance_trigger: input.quote.balance_trigger ?? null,
       metadata:
         input.tax_divergence !== null
@@ -1107,14 +1109,13 @@ export const acceptQuoteWorkflow = createWorkflow(
       const afterDeposit = creditEnquiryDepositStep({
         cart_id: cart.cart_id,
         quote: loaded.quote,
-        total: withExtras.total,
-        currency_code: withExtras.currency_code,
       })
 
       const schedule = openPaymentScheduleStep({
         cart_id: cart.cart_id,
         quote: loaded.quote,
-        total: afterDeposit.total,
+        total: withExtras.total,
+        already_paid: afterDeposit.already_paid,
         currency_code: withExtras.currency_code,
         tax_divergence: totals.tax_divergence,
       })
