@@ -5148,6 +5148,18 @@
           "waiting_other": "{{count}} more makers have not answered yet.",
           "seeAbove": "See the prices"
         },
+        "materials": {
+          "heading": "Materials",
+          "choices": "Fabrics to choose from. Being on this list does not mean a piece uses them all.",
+          "empty": "No material yet. Add the fabric you have in mind, or one of JYT's.",
+          "add": "Add material",
+          "perPiece": "{{quantity}} for one piece",
+          "perPieceMissing": "Amount for one piece not given",
+          "inStock": "JYT has {{amount}}",
+          "noStock": "JYT has none in stock now",
+          "noPrice": "JYT has not set a price yet",
+          "taken": "Taken from JYT for this design"
+        },
         "tiles": {
           "photoAlt": "Reference photo {{n}}",
           "openPhoto": "Open reference photo {{n}}",
@@ -5156,11 +5168,7 @@
           "addPhoto": "Add a reference photo",
           "addPhotoHint": "Makers price better from a picture.",
           "material": "Material",
-          "needed": "{{quantity}} needed.",
-          "fromJyt": "From JYT stock.",
           "price": "{{price}} / {{unit}} + JYT fee + GST",
-          "moreMaterials_one": "+{{count}} more material",
-          "moreMaterials_other": "+{{count}} more materials",
           "colours": "Colours",
           "sizes": "Sizes",
           "notes": "Notes",

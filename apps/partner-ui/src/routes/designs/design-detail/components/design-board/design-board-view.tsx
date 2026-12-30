@@ -22,7 +22,6 @@ import {
 } from "../../../../../hooks/api/partner-estimate-requests"
 import {
   BoardTile,
-  MAX_MATERIAL_TILES,
   boardMoney,
   boardQuotes,
   boardRegions,
@@ -34,7 +33,6 @@ import { stageSteps } from "../../../../../lib/design-next-step"
 import { canChangeAsk } from "../../../../../lib/estimate-request-draft"
 import { deriveDesignSizes, normalizeColorPalette } from "../../../../../lib/design-spec"
 import { summarizeMoodboardScene } from "../../../../../lib/moodboard-scene"
-import { money } from "../../../../../lib/payment-submission-money"
 import { PayEstimateButton, stageAnchorId, useEstimateActions } from "../design-estimates-section"
 import { DesignVersionsDrawer } from "../design-versions-drawer"
 import { EstimateDrawer } from "../estimate-drawer"
@@ -42,6 +40,7 @@ import { CancelRequest, FullOrderLine, SampleBadge, SampleDecision } from "../sa
 import { scrollToStage, useDesignNextStep } from "../design-next-step-section"
 import { BoardPhoto, PhotoViewer } from "./board-photo"
 import { MakerQuotes, quotesAnchorId } from "./maker-quotes"
+import { MaterialsSection } from "./materials-section"
 
 import "./design-board.css"
 
@@ -86,8 +85,6 @@ const look = {
   tileSizes: `jyt-tile ${CARD} p-4`,
   tileDashed:
     "jyt-tile min-h-[140px] items-center justify-center rounded-lg border border-dashed border-ui-border-strong p-4 text-center txt-compact-small-plus text-ui-fg-base hover:bg-ui-bg-base-hover outline-none focus-visible:shadow-borders-focus",
-  caption: "px-3 pb-3 pt-1",
-  weave: "jyt-weave-n",
   label: "txt-compact-small-plus text-ui-fg-subtle",
   small: "txt-small text-ui-fg-subtle",
   name: "txt-compact-small-plus text-ui-fg-base break-words",
@@ -179,7 +176,7 @@ export const DesignBoardView = ({ design, onShowList }: Props) => {
   const base = `/designs/${design.id}`
   // The design itself already says how many materials there are.
   const materialCount = Math.max(next.materials.length, ((design as any)?.inventory_items ?? []).length)
-  const { materials: jytOffers, isLoading: offersLoading } = useJytMaterials({
+  const { materials: jytOffers, data: jyt, isLoading: offersLoading } = useJytMaterials({
     enabled: !!design.is_owner && materialCount > 0,
   })
   const actions = useEstimateActions(design.id)
@@ -200,6 +197,7 @@ export const DesignBoardView = ({ design, onShowList }: Props) => {
           materials: next.materials,
           jytLines: next.jytLines,
           jytOffers,
+          jytAsk: jyt?.ask,
           colours: normalizeColorPalette((design as any)?.color_palette),
           sizes,
           description: (design as any)?.description,
@@ -207,7 +205,7 @@ export const DesignBoardView = ({ design, onShowList }: Props) => {
           moodboard: summarizeMoodboardScene((design as any)?.moodboard),
         })
       ),
-    [design, sizes, next.materials, next.jytLines, jytOffers]
+    [design, sizes, next.materials, next.jytLines, jytOffers, jyt?.ask]
   )
   const stages = useMemo(() => stageSteps(next.requests), [next.requests])
   const quotes = useMemo(() => boardQuotes(stages), [stages])
@@ -282,13 +280,11 @@ export const DesignBoardView = ({ design, onShowList }: Props) => {
             <div className="flex flex-col gap-y-3" data-testid="design-board-loading">
               <Skeleton className="h-[120px] w-full rounded-lg" />
               <div className="jyt-grid">
-                {regions.pictures.filter((p) => p.kind !== "material" && p.kind !== "more_materials").map((p) => (
+                {regions.pictures.map((p) => (
                   <Skeleton key={p.key} className={clx("h-full w-full rounded-lg", p.kind === "photo" && p.hero && "jyt-tile--hero")} />
                 ))}
-                {Array.from({ length: Math.min(materialCount, MAX_MATERIAL_TILES) }, (_, i) => (
-                  <Skeleton key={i} className="h-full w-full rounded-lg" />
-                ))}
               </div>
+              <MaterialsSection designId={design.id} loading={materialCount} />
             </div>
           </LoadingRegion>
         ) : (
@@ -361,12 +357,13 @@ export const DesignBoardView = ({ design, onShowList }: Props) => {
 
             <div className="jyt-grid">
               {regions.pictures.map((tile) => (
-                <Tile key={tile.key} tile={tile} base={base} onView={setViewing} />
+                <Tile key={tile.key} tile={tile} base={base} />
               ))}
             </div>
+            <MaterialsSection designId={design.id} materials={regions.materials} onView={setViewing} />
             <div className="jyt-facts">
               {regions.facts.map((tile) => (
-                <Tile key={tile.key} tile={tile} base={base} onView={setViewing} />
+                <Tile key={tile.key} tile={tile} base={base} />
               ))}
             </div>
 
@@ -434,11 +431,9 @@ const MenuLink = ({ to, children }: { to: string; children: ReactNode }) => (
 const Tile = ({
   tile,
   base,
-  onView,
 }: {
   tile: BoardTile
   base: string
-  onView: (photo: { url: string; name: string }) => void
 }) => {
   const { t } = useTranslation()
 
@@ -467,50 +462,6 @@ const Tile = ({
         <Link to={`${base}/media`} className={look.tileDashed}>
           <span>{t("partner.designs.board.tiles.addPhoto")}</span>
           <span className={clx(look.small, "font-normal")}>{t("partner.designs.board.tiles.addPhotoHint")}</span>
-        </Link>
-      )
-    case "material":
-      return (
-        <div className={look.tile}>
-          {tile.photoUrl ? (
-            <button
-              type="button"
-              className="focus-visible:shadow-borders-focus flex min-h-0 flex-1 outline-none"
-              aria-label={t("partner.designs.board.tiles.openMaterial", { name: tile.name })}
-              onClick={() => onView({ url: tile.photoUrl!, name: tile.name })}
-            >
-              <BoardPhoto key={tile.photoUrl} url={tile.photoUrl} alt="" whole />
-            </button>
-          ) : (
-            <div aria-hidden="true" className={clx("jyt-pic", look.weave)} />
-          )}
-          <div className={look.caption}>
-            <div className={look.name}>{tile.name}</div>
-            {tile.price && (
-              <div className={clx(look.small, "mt-0.5")}>
-                {t("partner.designs.board.tiles.price", {
-                  price: money(tile.price.amount, tile.price.currency),
-                  unit: tile.price.unit,
-                })}
-              </div>
-            )}
-            {(tile.quantity || tile.fromJyt) && (
-              <div className={clx(look.small, "mt-0.5")}>
-                {[
-                  tile.quantity ? t("partner.designs.board.tiles.needed", { quantity: tile.quantity }) : null,
-                  tile.fromJyt ? t("partner.designs.board.tiles.fromJyt") : null,
-                ]
-                  .filter(Boolean)
-                  .join(" ")}
-              </div>
-            )}
-          </div>
-        </div>
-      )
-    case "more_materials":
-      return (
-        <Link to={`${base}/add-inventory`} className={look.tileDashed}>
-          {t("partner.designs.board.tiles.moreMaterials", { count: tile.count })}
         </Link>
       )
     case "colours":

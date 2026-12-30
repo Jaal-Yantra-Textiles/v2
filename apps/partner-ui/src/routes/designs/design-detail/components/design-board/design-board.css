@@ -23,6 +23,14 @@
   gap: 12px;
 }
 
+/* The materials: a card each, the same fixed size, words under the swatch. */
+.jyt-materials {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr));
+  grid-auto-rows: 400px;
+  gap: 12px;
+}
+
 /* The design's own words, each as tall as it needs. */
 .jyt-facts {
   display: grid;
@@ -99,6 +107,13 @@
   scroll-margin-top: 16px;
 }
 
+/* Three photos or fewer fill one row: a tall first photo would leave a hole above the materials. */
+@container (min-width: 1041px) {
+  .jyt-grid:not(:has(> :nth-child(4))) > .jyt-tile--hero {
+    grid-row: span 1;
+  }
+}
+
 @container (max-width: 1040px) {
   .jyt-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -119,6 +134,23 @@
   }
   .jyt-stages {
     grid-template-columns: minmax(0, 1fr);
+  }
+  /* On a phone the swatch stands beside its words. */
+  .jyt-materials {
+    grid-template-columns: minmax(0, 1fr);
+    grid-auto-rows: 216px;
+  }
+  .jyt-material {
+    flex-direction: row;
+    gap: 0;
+  }
+  .jyt-material > :first-child {
+    flex: 0 0 38%;
+    height: 100%;
+  }
+  .jyt-material > .jyt-material-words {
+    flex: 1 1 0;
+    padding: 12px;
   }
   /* Touch targets on a phone. */
   .jyt-wrap button,

@@ -19563,6 +19563,54 @@
                   ],
                   "additionalProperties": false
                 },
+                "materials": {
+                  "type": "object",
+                  "properties": {
+                    "heading": {
+                      "type": "string"
+                    },
+                    "choices": {
+                      "type": "string"
+                    },
+                    "empty": {
+                      "type": "string"
+                    },
+                    "add": {
+                      "type": "string"
+                    },
+                    "perPiece": {
+                      "type": "string"
+                    },
+                    "perPieceMissing": {
+                      "type": "string"
+                    },
+                    "inStock": {
+                      "type": "string"
+                    },
+                    "noStock": {
+                      "type": "string"
+                    },
+                    "noPrice": {
+                      "type": "string"
+                    },
+                    "taken": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "heading",
+                    "choices",
+                    "empty",
+                    "add",
+                    "perPiece",
+                    "perPieceMissing",
+                    "inStock",
+                    "noStock",
+                    "noPrice",
+                    "taken"
+                  ],
+                  "additionalProperties": false
+                },
                 "tiles": {
                   "type": "object",
                   "properties": {
@@ -19590,19 +19638,7 @@
                     "material": {
                       "type": "string"
                     },
-                    "needed": {
-                      "type": "string"
-                    },
-                    "fromJyt": {
-                      "type": "string"
-                    },
                     "price": {
-                      "type": "string"
-                    },
-                    "moreMaterials_one": {
-                      "type": "string"
-                    },
-                    "moreMaterials_other": {
                       "type": "string"
                     },
                     "colours": {
@@ -19639,11 +19675,7 @@
                     "addPhoto",
                     "addPhotoHint",
                     "material",
-                    "needed",
-                    "fromJyt",
                     "price",
-                    "moreMaterials_one",
-                    "moreMaterials_other",
                     "colours",
                     "sizes",
                     "notes",
@@ -19911,6 +19943,7 @@
                 "kickerStage",
                 "quotes",
                 "chipDone",
+                "materials",
                 "tiles",
                 "work"
               ],
