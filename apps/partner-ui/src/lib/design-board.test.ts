@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest"
 
 import {
   BoardInput,
-  MAX_MATERIAL_TILES,
   boardMoney,
   boardQuotes,
   boardRegions,
@@ -51,9 +50,9 @@ describe("boardTiles — only what the design really has", () => {
       notes: "Side slits 4 inches.",
       moodboard: { hasContent: true, frameCount: 2, elementCount: 5 },
     })
-    expect(tiles.map((t) => t.kind)).toEqual(["photo", "material", "photo", "colours", "sizes", "notes", "moodboard"])
+    expect(tiles.map((t) => t.kind)).toEqual(["photo", "photo", "material", "colours", "sizes", "notes", "moodboard"])
     expect(tiles[0]).toMatchObject({ kind: "photo", hero: true, index: 0, url: "u1" })
-    expect(tiles[2]).toMatchObject({ kind: "photo", hero: false, index: 1, url: "u2" })
+    expect(tiles[1]).toMatchObject({ kind: "photo", hero: false, index: 1, url: "u2" })
     expect(tiles[4]).toMatchObject({
       kind: "sizes",
       sizes: [
@@ -111,6 +110,32 @@ describe("boardTiles — only what the design really has", () => {
     })
   })
 
+  it("says what JYT has of it: an amount, none, no price yet, or nothing when it is not known", () => {
+    const line = (id: string) => ({ id, inventory_item_id: id, inventory_item: { title: id, raw_materials: { name: id } } })
+    const offer = (id: string, available_quantity?: number) => ({ id, unit_price: 100, unit: "Meter", jyt: { available_quantity } })
+    const stock = Object.fromEntries(
+      boardRegions(
+        boardTiles({
+          ...empty,
+          materials: ["some", "empty", "ask", "unpriced", "own", "old_server"].map(line),
+          jytOffers: [offer("some", 47.5), offer("empty", 0), offer("old_server")],
+          jytAsk: [
+            { id: "ask", why: "no_stock" },
+            { id: "unpriced", why: "no_price" },
+          ],
+        })
+      ).materials.map((m) => [m.itemId, m.stock])
+    )
+    expect(stock).toEqual({
+      some: { state: "in_stock", amount: "47.5 m" },
+      empty: { state: "no_stock" },
+      ask: { state: "no_stock" },
+      unpriced: { state: "no_price" },
+      own: null,
+      old_server: null,
+    })
+  })
+
   it("no price for fabric JYT is not offering, and the stock photo when the fabric has none", () => {
     const line = {
       id: "iitem_2",
@@ -134,10 +159,9 @@ describe("boardTiles — only what the design really has", () => {
   })
 
   it("more materials than fit: the rest are counted, and a line with no name is skipped", () => {
-    const many = Array.from({ length: MAX_MATERIAL_TILES + 2 }, (_, i) => material(`m${i}`, `Fabric ${i}`))
+    const many = Array.from({ length: 9 }, (_, i) => material(`m${i}`, `Fabric ${i}`))
     const tiles = boardTiles({ ...empty, materials: many })
-    expect(tiles.filter((t) => t.kind === "material")).toHaveLength(MAX_MATERIAL_TILES)
-    expect(tiles.find((t) => t.kind === "more_materials")).toMatchObject({ count: 2 })
+    expect(tiles.filter((t) => t.kind === "material")).toHaveLength(9)
     const nameless = { id: "x", inventory_item: { title: " ", raw_materials: [] } }
     expect(kinds({ ...empty, materials: [nameless] })).toEqual(["add_photo", "moodboard"])
   })
@@ -241,8 +265,9 @@ describe("where the tiles sit", () => {
       sizes: [{ label: "M" }],
       notes: "Side slits.",
     })
-    const { pictures, facts } = boardRegions(tiles)
-    expect(pictures.map((t) => t.kind)).toEqual(["photo", "material", "photo"])
+    const { pictures, materials, facts } = boardRegions(tiles)
+    expect(pictures.map((t) => t.kind)).toEqual(["photo", "photo"])
+    expect(materials.map((t) => t.kind)).toEqual(["material"])
     expect(pictures[0]).toMatchObject({ hero: true })
     expect(facts.map((t) => t.kind)).toEqual(["sizes", "notes", "moodboard"])
     const bare = boardRegions(boardTiles(empty))

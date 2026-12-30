@@ -77,7 +77,7 @@ const requests = [
 ]
 const offers = {
   materials: materials.slice(0, 3).map((m) => ({ id: m.inventory_item_id, title: m.inventory_item.title, unit_price: 100, currency_code: "inr", unit: "Meter", photos: [], jyt: { available_quantity: 50 } })),
-  ask: [],
+  ask: [{ id: "iitem_4", title: "White muslin", photos: [], why: "no_stock" }],
   count: 3,
   available: true,
   fee_bps: 1000,
@@ -233,6 +233,43 @@ test.describe("Partner design board keeps still @partnerui", () => {
     await page.waitForTimeout(500)
     await still(page)
   })
+
+  for (const [width, height] of [
+    [1380, 900],
+    [390, 844],
+  ]) {
+    test(`materials have their own part, apart from the photos, ${width} px`, async ({ page }) => {
+      await stub(page, [])
+      await watch(page)
+      await page.setViewportSize({ width, height })
+      await page.goto(`${PARTNER_UI}/designs/design_board`)
+      const part = page.getByTestId("design-materials")
+      const cards = part.locator(".jyt-tile")
+      await expect(cards).toHaveCount(5, { timeout: 30_000 })
+      await expect(page.locator(".jyt-grid .jyt-tile")).toHaveCount(3)
+      await expect(part.getByRole("heading", { name: "Materials" })).toBeVisible()
+      await expect(part.getByRole("link", { name: "Add material" })).toHaveAttribute("href", "/designs/design_board/add-inventory")
+      await expect(part).toContainText("does not mean a piece uses them all")
+      await expect(cards.nth(0)).toContainText("2.5 m for one piece")
+      await expect(cards.nth(1)).toContainText("JYT has 50 m")
+      await expect(cards.nth(3)).toContainText("JYT has none in stock now")
+      await expect(cards.nth(4)).not.toContainText("JYT")
+
+      // All cards one size, no words cut off or outside the card, nothing wider than the screen.
+      const boxes = await cards.evaluateAll((els) => els.map((e) => [e.clientWidth, e.clientHeight].join("x")))
+      expect(new Set(boxes).size).toBe(1)
+      expect(await cards.evaluateAll((els) => els.filter((e) => [...e.querySelectorAll("*"), e].some((x) => x.clientHeight && x.scrollHeight > x.clientHeight + 1)).map((e) => e.textContent))).toEqual([])
+      const pics = await cards.locator(".jyt-pic").evaluateAll((els) => els.map((e) => [e.clientWidth, e.clientHeight]))
+      for (const [w, h] of pics) {
+        expect(w).toBeGreaterThanOrEqual(110)
+        expect(h).toBeGreaterThanOrEqual(150)
+      }
+      // Right under the photos: no empty rows between them.
+      const [photos, heading] = await Promise.all([page.locator(".jyt-grid .jyt-tile").last().boundingBox(), part.boundingBox()])
+      expect(heading!.y - (photos!.y + photos!.height)).toBeLessThan(40)
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0)
+    })
+  }
 
   test("prices sit above the pictures with one way to accept; a swatch shows whole and opens", async ({ page }) => {
     await stub(page, [])
