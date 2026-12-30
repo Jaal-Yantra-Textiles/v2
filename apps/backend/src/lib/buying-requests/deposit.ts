@@ -64,7 +64,8 @@ async function arrivedPayments(container: MedusaContainer, deposit: any): Promis
     .sort((a, b) => +new Date(a.captured_at) - +new Date(b.captured_at))
 }
 
-type Returned = { state: "done" | "pending" } | { state: "failed"; error: string }
+/** `error` says why, when it failed. */
+type Returned = { state: "done" | "pending" | "failed"; error?: string }
 
 /**
  * Send one payment back in full, or see what became of the last try.
