@@ -12031,6 +12031,86 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
       "Writes the partner website's theme column (merged into what is stored) and asks the storefront to flush its cache.",
     nextSteps: ["get_partner_storefront_website"],
   },
+  // ---- Partner website pages, staff side (#3033) --------------------------
+  // Pages made in the partner's Pages section (About, Contact, Terms). They are
+  // not in the shell, so the shell tools below can neither see nor change them,
+  // and refuse their address (slug_taken). Correcting one is all staff can do
+  // here: making and deleting a partner's pages stays with the partner.
+  {
+    name: "list_partner_storefront_pages",
+    description:
+      "List the pages in a partner's Pages section (About, Contact, Terms, ...): id, title, slug, status. NOT the shell's own custom pages: those are in get_partner_storefront_shell. Read. `website_id: null` means the partner has no storefront yet.",
+    method: "GET",
+    path: "/admin/partners/:id/storefront/pages",
+    pathParams: ["id"],
+    queryParams: ["q", "status", "page_type", "limit", "offset"],
+    inputSchema: obj(
+      {
+        id: STR("Partner id."),
+        q: STR("Only pages whose title contains this."),
+        status: STR("'Draft' | 'Published' | 'Archived'."),
+        page_type: STR("Page type filter, e.g. 'About', 'Contact'."),
+        limit: INT("Max results (default 20)."),
+        offset: INT("Pagination offset."),
+      },
+      ["id"]
+    ),
+    nextSteps: ["list_partner_storefront_page_blocks"],
+  },
+  {
+    name: "list_partner_storefront_page_blocks",
+    description:
+      "Read one page of a partner's website: its blocks (id, type, content, order, status), in the order shoppers see them. The blocks ARE the page. Read. ALWAYS call before update_partner_storefront_page_block, and copy the words to change exactly from here.",
+    method: "GET",
+    path: "/admin/partners/:id/storefront/pages/:page_id/blocks",
+    pathParams: ["id", "page_id"],
+    inputSchema: obj({ id: STR("Partner id."), page_id: STR("Page id from list_partner_storefront_pages.") }, ["id", "page_id"]),
+    nextSteps: ["update_partner_storefront_page_block"],
+  },
+  {
+    name: "update_partner_storefront_page_block",
+    description:
+      "Correct one block of a page on a partner's website. To change words use `replace_text`: each `find` must be in the block exactly once, and everything else in it (videos, pictures, other paragraphs) stays. Use `content` only to replace whole fields: a new `body` drops whatever the old one held. 🔴 There is no draft: on a Published page the change is LIVE at once, so show the human the old and the new words first. `revalidation.ok` says whether shoppers see it yet. Sensitive: requires confirm:true.",
+    method: "PUT",
+    path: "/admin/partners/:id/storefront/pages/:page_id/blocks/:block_id",
+    pathParams: ["id", "page_id", "block_id"],
+    previewPath: "/admin/partners/:id/storefront/pages/:page_id/blocks/:block_id",
+    write: true,
+    sensitive: true,
+    bodyParams: ["replace_text", "content", "order", "status"],
+    inputSchema: obj(
+      {
+        id: STR("Partner id."),
+        page_id: STR("Page id from list_partner_storefront_pages."),
+        block_id: STR("Block id from list_partner_storefront_page_blocks."),
+        replace_text: {
+          type: "array",
+          minItems: 1,
+          maxItems: 20,
+          description: "Words to change, all or none. Not together with `content`.",
+          items: {
+            type: "object",
+            properties: {
+              find: STR("The words there now, copied exactly, from one paragraph."),
+              replace: STR("The words to put there. Plain text. Empty removes them."),
+            },
+            required: ["find", "replace"],
+          },
+        },
+        content: {
+          type: "object",
+          additionalProperties: true,
+          description: "Whole fields to replace, e.g. { title }. Fields not sent stay.",
+        },
+        order: INT("Place on the page, from 0."),
+        status: { type: "string", enum: ["Active", "Inactive", "Draft"], description: "Only 'Active' blocks are shown." },
+      },
+      ["id", "page_id", "block_id"]
+    ),
+    sideEffects:
+      "Rewrites the block in place, live at once on a Published page, and asks the storefront to flush its cache. No version history: keep the old words to put them back.",
+    nextSteps: ["list_partner_storefront_page_blocks"],
+  },
   // ---- Partner store shell, staff side (#3033) ---------------------------
   // The same loop as the partner's own tools (read → checked ops as a DRAFT →
   // publish on a human's word), acting on the partner named by `id`. Versions
@@ -12112,6 +12192,28 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
         name: STR("A short file name to list it under, e.g. 'home-banner'. Optional."),
       },
       ["id", "url"]
+    ),
+    sideEffects:
+      "Stores one new file in the partner's store media folder. Changes nothing in the shop until a block uses it and the change is published. There is no delete tool: an unused picture simply stays in the list.",
+    nextSteps: ["apply_partner_storefront_shell_ops"],
+  },
+  {
+    name: "upload_partner_storefront_media",
+    description:
+      "Put ONE picture file into a partner's store media by sending the file itself, as base64. For a file you hold that has no public address; when it has one, use add_partner_storefront_media, which costs far less. JPEG, PNG, WebP or GIF, 5 MB at most: shrink it first. Never write or guess base64: it must come from reading a real file. Returns `media[0].url`: use exactly that address in apply_partner_storefront_shell_ops. Only a picture the human gave you or approved, and that the partner has the right to use: it becomes part of their public shop. Sensitive: requires confirm:true.",
+    method: "POST",
+    path: "/admin/partners/:id/storefront/shell/media/bytes",
+    pathParams: ["id"],
+    write: true,
+    sensitive: true,
+    bodyParams: ["name", "content_base64"],
+    inputSchema: obj(
+      {
+        id: STR("Partner id."),
+        name: STR("A short file name to list it under, e.g. 'logo-white'."),
+        content_base64: STR("The whole file, base64-encoded once. A data: address is accepted."),
+      },
+      ["id", "name", "content_base64"]
     ),
     sideEffects:
       "Stores one new file in the partner's store media folder. Changes nothing in the shop until a block uses it and the change is published. There is no delete tool: an unused picture simply stays in the list.",
