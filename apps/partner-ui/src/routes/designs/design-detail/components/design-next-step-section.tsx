@@ -30,7 +30,7 @@ export const useDesignNextStep = (design: PartnerDesign) => {
   const isOwner = !!design.is_owner
   const { estimate_requests, isPending: requestsPending } = useDesignEstimateRequests(design.id, isOwner)
   const { inventory_items, isPending: materialsPending } = usePartnerDesignInventory(design.id, { enabled: isOwner })
-  const { materials: jytLines } = useDesignJytMaterials(design.id, { enabled: isOwner })
+  const { materials: jytLines, isLoading: linesLoading } = useDesignJytMaterials(design.id, { enabled: isOwner })
 
   const input = { materials: inventory_items.length, jytLines, requests: estimate_requests }
   const step = designNextStep(input)
@@ -69,6 +69,7 @@ export const useDesignNextStep = (design: PartnerDesign) => {
     requests: latestRound(estimate_requests),
     materials: inventory_items,
     jytLines,
+    linesLoading,
   }
 }
 

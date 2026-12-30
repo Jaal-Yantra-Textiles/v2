@@ -19499,10 +19499,77 @@
                 "chipDone": {
                   "type": "string"
                 },
+                "quotes": {
+                  "type": "object",
+                  "properties": {
+                    "heading": {
+                      "type": "string"
+                    },
+                    "stage": {
+                      "type": "string"
+                    },
+                    "sample": {
+                      "type": "string"
+                    },
+                    "unit": {
+                      "type": "string"
+                    },
+                    "total_one": {
+                      "type": "string"
+                    },
+                    "total_other": {
+                      "type": "string"
+                    },
+                    "totalOnly": {
+                      "type": "string"
+                    },
+                    "setup": {
+                      "type": "string"
+                    },
+                    "fabricNotIncluded": {
+                      "type": "string"
+                    },
+                    "fabricIncluded": {
+                      "type": "string"
+                    },
+                    "open": {
+                      "type": "string"
+                    },
+                    "waiting_one": {
+                      "type": "string"
+                    },
+                    "waiting_other": {
+                      "type": "string"
+                    },
+                    "seeAbove": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "heading",
+                    "stage",
+                    "sample",
+                    "unit",
+                    "total_one",
+                    "total_other",
+                    "totalOnly",
+                    "setup",
+                    "fabricNotIncluded",
+                    "fabricIncluded",
+                    "open",
+                    "waiting_one",
+                    "waiting_other",
+                    "seeAbove"
+                  ],
+                  "additionalProperties": false
+                },
                 "tiles": {
                   "type": "object",
                   "properties": {
                     "photoAlt": {
+                      "type": "string"
+                    },
+                    "openMaterial": {
                       "type": "string"
                     },
                     "openPhoto": {
@@ -19565,6 +19632,7 @@
                   },
                   "required": [
                     "photoAlt",
+                    "openMaterial",
                     "openPhoto",
                     "morePhotos_one",
                     "morePhotos_other",
@@ -19841,6 +19909,7 @@
                 "waitKicker",
                 "doneKicker",
                 "kickerStage",
+                "quotes",
                 "chipDone",
                 "tiles",
                 "work"

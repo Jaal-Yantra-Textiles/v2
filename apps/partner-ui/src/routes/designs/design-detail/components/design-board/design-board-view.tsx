@@ -7,7 +7,7 @@ import {
   StatusBadge,
   clx,
 } from "@medusajs/ui"
-import { ButtonHTMLAttributes, ReactNode, forwardRef, useMemo, useState } from "react"
+import { ButtonHTMLAttributes, ReactNode, forwardRef, useMemo, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { Link } from "react-router-dom"
 
@@ -22,7 +22,9 @@ import {
 } from "../../../../../hooks/api/partner-estimate-requests"
 import {
   BoardTile,
+  MAX_MATERIAL_TILES,
   boardMoney,
+  boardQuotes,
   boardRegions,
   boardTiles,
   paidPercent,
@@ -33,18 +35,23 @@ import { canChangeAsk } from "../../../../../lib/estimate-request-draft"
 import { deriveDesignSizes, normalizeColorPalette } from "../../../../../lib/design-spec"
 import { summarizeMoodboardScene } from "../../../../../lib/moodboard-scene"
 import { money } from "../../../../../lib/payment-submission-money"
-import { FinishedLine, PayEstimateButton, stageAnchorId, useEstimateActions } from "../design-estimates-section"
+import { PayEstimateButton, stageAnchorId, useEstimateActions } from "../design-estimates-section"
 import { DesignVersionsDrawer } from "../design-versions-drawer"
 import { EstimateDrawer } from "../estimate-drawer"
 import { CancelRequest, FullOrderLine, SampleBadge, SampleDecision } from "../sample-actions"
 import { scrollToStage, useDesignNextStep } from "../design-next-step-section"
+import { BoardPhoto, PhotoViewer } from "./board-photo"
+import { MakerQuotes, quotesAnchorId } from "./maker-quotes"
 
 import "./design-board.css"
 
 /**
- * #2947 — the partner's OWN design as a board: a "next step" band, the
- * design's photos, materials, colours, sizes and notes as image-led tiles,
- * then one card per stage of the work.
+ * #2947 — the partner's OWN design as a board: a "next step" band, the makers'
+ * prices to choose from, the design's photos and materials, its colours, sizes
+ * and notes, then one card per stage of the work.
+ *
+ * It is drawn once, when everything on it has been read: until then the places
+ * are held by skeletons. After that a refetch changes words, never places.
  *
  * Everything on it is the design's real data; `lib/design-board.ts` decides
  * which tiles exist. The next step is the same rule the list view shows.
@@ -80,7 +87,6 @@ const look = {
   tileDashed:
     "jyt-tile min-h-[140px] items-center justify-center rounded-lg border border-dashed border-ui-border-strong p-4 text-center txt-compact-small-plus text-ui-fg-base hover:bg-ui-bg-base-hover outline-none focus-visible:shadow-borders-focus",
   caption: "px-3 pb-3 pt-1",
-  picture: "bg-ui-bg-component",
   weave: "jyt-weave-n",
   label: "txt-compact-small-plus text-ui-fg-subtle",
   small: "txt-small text-ui-fg-subtle",
@@ -95,9 +101,8 @@ const look = {
   stageTitle: "",
   lead: "txt-small text-ui-fg-base",
   bar: "jyt-bar-n",
-  offer: "flex flex-wrap items-center justify-between gap-3 rounded-md bg-ui-bg-subtle px-4 py-3",
-  offerWaiting:
-    "flex flex-wrap items-center justify-between gap-3 rounded-md border border-dashed border-ui-border-strong px-4 py-3",
+  offer: "rounded-md bg-ui-bg-subtle px-4 py-3",
+  offerWaiting: "rounded-md border border-dashed border-ui-border-strong px-4 py-3",
   error: "txt-small text-ui-fg-error",
 }
 
@@ -172,7 +177,16 @@ export const DesignBoardView = ({ design, onShowList }: Props) => {
   const next = useDesignNextStep(design)
   const [panelFor, setPanelFor] = useState<string | null>(null)
   const base = `/designs/${design.id}`
-  const { materials: jytOffers } = useJytMaterials({ enabled: !!design.is_owner && next.materials.length > 0 })
+  // The design itself already says how many materials there are.
+  const materialCount = Math.max(next.materials.length, ((design as any)?.inventory_items ?? []).length)
+  const { materials: jytOffers, isLoading: offersLoading } = useJytMaterials({
+    enabled: !!design.is_owner && materialCount > 0,
+  })
+  const actions = useEstimateActions(design.id)
+  // Once drawn it stays drawn: a later read never puts the skeletons back.
+  const drawn = useRef(false)
+  if (!next.isPending && !next.linesLoading && !offersLoading && !actions.priceLoading) drawn.current = true
+  const ready = drawn.current
 
   const sizes = useMemo(
     () => deriveDesignSizes((design as any)?.size_sets, (design as any)?.custom_sizes),
@@ -196,13 +210,16 @@ export const DesignBoardView = ({ design, onShowList }: Props) => {
     [design, sizes, next.materials, next.jytLines, jytOffers]
   )
   const stages = useMemo(() => stageSteps(next.requests), [next.requests])
+  const quotes = useMemo(() => boardQuotes(stages), [stages])
+  const quoted = new Set(quotes.map((q) => q.stage.request.id))
   const [versions, setVersions] = useState(false)
+  const [viewing, setViewing] = useState<{ url: string; name: string } | null>(null)
 
   const summary = [
     sizes.length
       ? t("partner.designs.board.summary.sizes", { count: sizes.length, list: sizes.map((s) => s.label).join(", ") })
       : null,
-    stages.length
+    ready && stages.length
       ? t("partner.designs.board.summary.stages", {
           count: stages.length,
           list: stages
@@ -260,118 +277,135 @@ export const DesignBoardView = ({ design, onShowList }: Props) => {
           </div>
         </Container>
 
-        {next.isPending && design.is_owner && (
+        {!ready ? (
           <LoadingRegion>
-            <Skeleton className="h-[120px] w-full rounded-lg" />
-          </LoadingRegion>
-        )}
-        {!next.isPending && (
-          <Container className={look.band} data-testid="design-next-step" role="region" aria-labelledby="jyt-board-next">
-            <div className={look.bandText}>
-              <div className={look.kicker}>
-                {next.step.stage != null && next.step.stages > 1
-                  ? t("partner.designs.board.kickerStage", {
-                      kicker,
-                      stage: next.step.stage,
-                      stages: next.step.stages,
-                    })
-                  : kicker}
+            <div className="flex flex-col gap-y-3" data-testid="design-board-loading">
+              <Skeleton className="h-[120px] w-full rounded-lg" />
+              <div className="jyt-grid">
+                {regions.pictures.filter((p) => p.kind !== "material" && p.kind !== "more_materials").map((p) => (
+                  <Skeleton key={p.key} className={clx("h-full w-full rounded-lg", p.kind === "photo" && p.hero && "jyt-tile--hero")} />
+                ))}
+                {Array.from({ length: Math.min(materialCount, MAX_MATERIAL_TILES) }, (_, i) => (
+                  <Skeleton key={i} className="h-full w-full rounded-lg" />
+                ))}
               </div>
-              <Heading level="h2" id="jyt-board-next" className={look.bandTitle}>
-                {next.title}
-              </Heading>
-              <div className={look.why}>{next.description}</div>
             </div>
-            <div className={look.bandSide}>
-              {next.actions.length > 0 && (
-                <div className={look.row}>
-                  {next.actions.map((a, i) => {
-                    const tone: Tone = a.primary ? "bandMain" : "bandSecond"
-                    if (a.type === "pay") {
-                      const bill = next.billFor(a.responseId)
-                      return bill ? <PayEstimateButton key={i} bill={bill} /> : null
-                    }
-                    const label = t(
-                      `partner.designs.nextStep.${next.step.key}.${a.label}` as "partner.designs.nextStep.add_materials.action"
-                    )
-                    if (a.type === "scroll") {
-                      return (
-                        <Btn key={i} tone={tone} onClick={() => scrollToStage(a.requestId)}>
+          </LoadingRegion>
+        ) : (
+          <>
+            <Container className={look.band} data-testid="design-next-step" role="region" aria-labelledby="jyt-board-next">
+              <div className={look.bandText}>
+                <div className={look.kicker}>
+                  {next.step.stage != null && next.step.stages > 1
+                    ? t("partner.designs.board.kickerStage", {
+                        kicker,
+                        stage: next.step.stage,
+                        stages: next.step.stages,
+                      })
+                    : kicker}
+                </div>
+                <Heading level="h2" id="jyt-board-next" className={look.bandTitle}>
+                  {next.title}
+                </Heading>
+                <div className={look.why}>{next.description}</div>
+              </div>
+              <div className={look.bandSide}>
+                {next.actions.length > 0 && (
+                  <div className={look.row}>
+                    {next.actions.map((a, i) => {
+                      const tone: Tone = a.primary ? "bandMain" : "bandSecond"
+                      if (a.type === "pay") {
+                        const bill = next.billFor(a.responseId)
+                        return bill ? <PayEstimateButton key={i} bill={bill} /> : null
+                      }
+                      const label = t(
+                        `partner.designs.nextStep.${next.step.key}.${a.label}` as "partner.designs.nextStep.add_materials.action"
+                      )
+                      if (a.type === "scroll") {
+                        // The prices are right under this band: accepting is the one thing to do.
+                        if (quoted.has(a.requestId)) return null
+                        return (
+                          <Btn key={i} tone={tone} onClick={() => scrollToStage(a.requestId)}>
+                            {label}
+                          </Btn>
+                        )
+                      }
+                      return a.type === "external" ? (
+                        <Btn key={i} tone={tone} href={a.href}>
+                          {label}
+                        </Btn>
+                      ) : (
+                        <Btn key={i} tone={tone} to={a.to}>
                           {label}
                         </Btn>
                       )
-                    }
-                    return a.type === "external" ? (
-                      <Btn key={i} tone={tone} href={a.href}>
-                        {label}
-                      </Btn>
-                    ) : (
-                      <Btn key={i} tone={tone} to={a.to}>
-                        {label}
-                      </Btn>
+                    })}
+                  </div>
+                )}
+                <ol className={look.chips}>
+                  {next.milestones.map((m) => {
+                    const name = t(`partner.designs.nextStep.milestones.${m.key}`)
+                    return (
+                      <Chip key={m.key} done={m.done} current={m.current}>
+                        {m.done ? t("partner.designs.board.chipDone", { step: name }) : name}
+                      </Chip>
                     )
                   })}
-                </div>
-              )}
-              <ol className={look.chips}>
-                {next.milestones.map((m) => {
-                  const name = t(`partner.designs.nextStep.milestones.${m.key}`)
-                  return (
-                    <Chip key={m.key} done={m.done} current={m.current}>
-                      {m.done ? t("partner.designs.board.chipDone", { step: name }) : name}
-                    </Chip>
-                  )
-                })}
-              </ol>
-            </div>
-          </Container>
-        )}
+                </ol>
+              </div>
+            </Container>
 
-        <div className="jyt-grid">
-          {regions.lead.length > 0 && (
-            <div className="jyt-lead">
-              {regions.lead.map((tile) => (
-                <Tile key={tile.key} tile={tile} base={base} />
+            {quotes.map((q) => (
+              <MakerQuotes key={q.stage.request.id} quotes={q} actions={actions} showStage={stages.length > 1} />
+            ))}
+
+            <div className="jyt-grid">
+              {regions.pictures.map((tile) => (
+                <Tile key={tile.key} tile={tile} base={base} onView={setViewing} />
               ))}
             </div>
-          )}
-          <div className="jyt-rest">
-            {regions.rest.map((tile) => (
-              <Tile key={tile.key} tile={tile} base={base} />
-            ))}
-          </div>
-        </div>
+            <div className="jyt-facts">
+              {regions.facts.map((tile) => (
+                <Tile key={tile.key} tile={tile} base={base} onView={setViewing} />
+              ))}
+            </div>
 
-        <div className={look.workHead}>
-          <Heading level="h2" className={look.workTitle}>
-            {t("partner.designs.board.work.heading")}
-          </Heading>
-          <Btn tone="second" to={`${base}/estimate-request`}>
-            {stages.length ? t("partner.designs.board.work.addStage") : t("partner.designs.board.work.ask")}
-          </Btn>
-        </div>
+            <div className={look.workHead}>
+              <Heading level="h2" className={look.workTitle}>
+                {t("partner.designs.board.work.heading")}
+              </Heading>
+              <Btn tone="second" to={`${base}/estimate-request`}>
+                {stages.length ? t("partner.designs.board.work.addStage") : t("partner.designs.board.work.ask")}
+              </Btn>
+            </div>
 
-        {stages.length > 0 && (
-          <div className={look.stages}>
-            {stages.map((s) => (
-              <StageCard
-                key={s.request.id}
-                designId={design.id}
-                request={s.request}
-                stage={s.stage}
-                after={s.after}
-                stepKey={s.step.key}
-                turn={s.step.kind === "act"}
-                done={s.step.kind === "done"}
-                blocked={s.blocked}
-                panelOpen={panelFor === s.request.id}
-                onTogglePanel={() => setPanelFor((cur) => (cur === s.request.id ? null : s.request.id))}
-              />
-            ))}
-          </div>
+            {stages.length > 0 && (
+              <div className={look.stages}>
+                {stages.map((s) => (
+                  <StageCard
+                    key={s.request.id}
+                    designId={design.id}
+                    request={s.request}
+                    stage={s.stage}
+                    after={s.after}
+                    stepKey={s.step.key}
+                    actions={actions}
+                    quoted={quoted.has(s.request.id)}
+                    turn={s.step.kind === "act"}
+                    done={s.step.kind === "done"}
+                    blocked={s.blocked}
+                    panelOpen={panelFor === s.request.id}
+                    onTogglePanel={() => setPanelFor((cur) => (cur === s.request.id ? null : s.request.id))}
+                  />
+                ))}
+              </div>
+            )}
+          </>
         )}
       </div>
 
+      {viewing ? <PhotoViewer photo={viewing} onClose={() => setViewing(null)} /> : null}
+      {actions.acceptModal}
       {versions ? <DesignVersionsDrawer design={design} onClose={() => setVersions(false)} /> : null}
 
       {panelStage && panelRun && (
@@ -397,7 +431,15 @@ const MenuLink = ({ to, children }: { to: string; children: ReactNode }) => (
 )
 
 /** One tile. What it shows is decided in `lib/design-board.ts`. */
-const Tile = ({ tile, base }: { tile: BoardTile; base: string }) => {
+const Tile = ({
+  tile,
+  base,
+  onView,
+}: {
+  tile: BoardTile
+  base: string
+  onView: (photo: { url: string; name: string }) => void
+}) => {
   const { t } = useTranslation()
 
   switch (tile.kind) {
@@ -410,13 +452,7 @@ const Tile = ({ tile, base }: { tile: BoardTile; base: string }) => {
           className={clx(look.tile, look.tileLink, tile.hero && "jyt-tile--hero")}
           aria-label={t("partner.designs.board.tiles.openPhoto", { n: tile.index + 1 })}
         >
-          {tile.hero ? (
-            <span className={clx("jyt-pic-frame", look.picture)}>
-              <img src={tile.url} alt={alt} />
-            </span>
-          ) : (
-            <img className={clx("jyt-pic", look.picture)} src={tile.url} alt={alt} loading="lazy" />
-          )}
+          <BoardPhoto key={tile.url} url={tile.url} alt={alt} big={tile.hero} />
         </Link>
       )
     }
@@ -437,9 +473,16 @@ const Tile = ({ tile, base }: { tile: BoardTile; base: string }) => {
       return (
         <div className={look.tile}>
           {tile.photoUrl ? (
-            <img className={clx("jyt-pic jyt-pic--swatch", look.picture)} src={tile.photoUrl} alt="" loading="lazy" />
+            <button
+              type="button"
+              className="focus-visible:shadow-borders-focus flex min-h-0 flex-1 outline-none"
+              aria-label={t("partner.designs.board.tiles.openMaterial", { name: tile.name })}
+              onClick={() => onView({ url: tile.photoUrl!, name: tile.name })}
+            >
+              <BoardPhoto key={tile.photoUrl} url={tile.photoUrl} alt="" whole />
+            </button>
           ) : (
-            <div aria-hidden="true" className={clx("jyt-pic jyt-pic--swatch", look.weave)} />
+            <div aria-hidden="true" className={clx("jyt-pic", look.weave)} />
           )}
           <div className={look.caption}>
             <div className={look.name}>{tile.name}</div>
@@ -541,6 +584,9 @@ type StageCardProps = {
   blocked: boolean
   panelOpen: boolean
   onTogglePanel: () => void
+  actions: ReturnType<typeof useEstimateActions>
+  /** Its prices are at the top of the board, with the button to accept one. */
+  quoted: boolean
 }
 
 /**
@@ -559,9 +605,11 @@ const StageCard = ({
   blocked,
   panelOpen,
   onTogglePanel,
+  actions,
+  quoted,
 }: StageCardProps) => {
   const { t } = useTranslation()
-  const { onAccept, onWithdraw, accepting, withdrawing, acceptModal, finishedOf } = useEstimateActions(designId)
+  const { onAccept, onWithdraw, accepting, withdrawing } = actions
   const [checking, setChecking] = useState(false)
   const [reading, setReading] = useState<MakerEstimate | null>(null)
   const makerName = (e: MakerEstimate) => (
@@ -669,7 +717,6 @@ const StageCard = ({
           const firm = e.state === "firm" && e.total != null
           return (
             <div key={e.response_id} className={firm ? look.offer : look.offerWaiting}>
-              <div className="min-w-0 flex-[1_1_180px]">
                 <div className={look.name}>{makerName(e)}</div>
                 <div className={look.small}>
                   {firm
@@ -685,22 +732,20 @@ const StageCard = ({
                     : t("partner.designs.board.work.notTaken")}
                 </div>
                 <FullOrderLine estimate={e} />
-                <FinishedLine quote={finishedOf(e)} currency={e.currency_code} />
-              </div>
-              {firm &&
-                (blocked ? (
-                  <span className={look.small}>
-                    {t("partner.designs.board.work.acceptBlocked", { n: after ?? stage - 1 })}
-                  </span>
-                ) : (
-                  <Btn tone="main" disabled={accepting} onClick={() => onAccept(request, e)}>
-                    {t("partner.designs.board.work.accept")}
-                  </Btn>
-                ))}
             </div>
           )
         })
       )}
+
+      {quoted ? (
+        <Btn
+          tone="second"
+          className="self-start"
+          onClick={() => document.getElementById(quotesAnchorId(request.id))?.scrollIntoView({ block: "center" })}
+        >
+          {t("partner.designs.board.quotes.seeAbove")}
+        </Btn>
+      ) : null}
 
       <SampleDecision request={request} designId={designId} />
 
@@ -767,7 +812,6 @@ const StageCard = ({
           onClose={() => setReading(null)}
         />
       ) : null}
-      {acceptModal}
     </Container>
   )
 }

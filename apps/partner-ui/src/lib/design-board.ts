@@ -284,16 +284,62 @@ export const workName = (technique: string | null | undefined): string => {
   return s ? s.charAt(0).toUpperCase() + s.slice(1) : ""
 }
 
+/** Tiles of words, each as tall as what it says. */
+const FACTS = new Set<BoardTile["kind"]>(["colours", "sizes", "notes", "moodboard"])
+
 /**
- * The board has two parts: the lead (the first photo, or the invitation to add
- * one) and everything else, which packs into columns beside it. The lead photo
- * grows to the height of those columns.
+ * The board has two parts: the pictures, all the same size on a grid, and under
+ * them the design's facts. Pictures never wait on, or move for, a long note.
  */
-export const boardRegions = (tiles: BoardTile[]): { lead: BoardTile[]; rest: BoardTile[] } => {
-  const isLead = (t: BoardTile, i: number) =>
-    i === 0 && ((t.kind === "photo" && t.hero) || t.kind === "add_photo")
-  return {
-    lead: tiles.filter((t, i) => isLead(t, i)),
-    rest: tiles.filter((t, i) => !isLead(t, i)),
-  }
+export const boardRegions = (tiles: BoardTile[]): { pictures: BoardTile[]; facts: BoardTile[] } => ({
+  pictures: tiles.filter((t) => !FACTS.has(t.kind)),
+  facts: tiles.filter((t) => FACTS.has(t.kind)),
+})
+
+type QuoteEstimate = {
+  state: string
+  total: number | null
+  quantity: number | null
+  currency_code: string
 }
+type QuoteRequest = { facets: { materials?: Array<{ source?: string }> | null }; estimates: QuoteEstimate[] }
+
+export type BoardQuotes<S, E> = {
+  stage: S
+  quotes: E[]
+  /** The lowest of several prices for the same number of pieces. Null when they cannot be compared. */
+  lowest: number | null
+  /** Makers asked who have not answered. */
+  waiting: number
+  /** Whether the maker's price holds the fabric, from where the producer said it comes from. Null = they did not say. */
+  fabric: "included" | "not_included" | null
+}
+
+/** The prices a producer can choose from now, per stage. A stage with none, or with a maker chosen, is left out. */
+export const boardQuotes = <S extends { request: QuoteRequest }>(
+  stages: S[]
+): BoardQuotes<S, S["request"]["estimates"][number]>[] =>
+  stages.flatMap((stage) => {
+    const { estimates, facets } = stage.request
+    if (estimates.some((e) => e.state === "accepted")) return []
+    const quotes = estimates.filter((e) => e.state === "firm" && e.total != null)
+    if (!quotes.length) return []
+    const alike = quotes.every((q) => q.quantity === quotes[0].quantity && q.currency_code === quotes[0].currency_code)
+    const sources = (facets.materials ?? []).map((m) => m.source)
+    return [
+      {
+        stage,
+        quotes,
+        lowest: quotes.length > 1 && alike ? Math.min(...quotes.map((q) => Number(q.total))) : null,
+        waiting: estimates.filter((e) => e.state === "awaiting").length,
+        fabric:
+          !sources.length || sources.some((s) => !s)
+            ? null
+            : sources.every((s) => s === "maker")
+            ? "included"
+            : sources.some((s) => s === "maker")
+            ? null
+            : "not_included",
+      },
+    ]
+  })

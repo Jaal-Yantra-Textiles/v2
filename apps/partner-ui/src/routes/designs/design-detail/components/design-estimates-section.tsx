@@ -95,7 +95,7 @@ export const useEstimateActions = (designId: string) => {
   const open = estimate_requests.some(
     (r) => !r.estimates.some((e) => e.state === "accepted") && r.estimates.some((e) => e.state === "firm")
   )
-  const { price } = useFinishedDesignPrice(designId, open)
+  const { price, isLoading: priceLoading } = useFinishedDesignPrice(designId, open)
   /** With this maker: fabric and making together. Null when there is no fabric to add up. */
   const finishedOf = (e: MakerEstimate): FinishedQuote | null => {
     const q = open && e.state === "firm" ? price?.quotes.find((x) => x.response_id === e.response_id) : null
@@ -153,7 +153,7 @@ export const useEstimateActions = (designId: string) => {
     }
   }
 
-  return { onAccept, onWithdraw, accepting, withdrawing, acceptModal, finishedOf }
+  return { onAccept, onWithdraw, accepting, withdrawing, acceptModal, finishedOf, priceLoading }
 }
 
 /** "Finished design ₹18,575, ₹464 per piece, fabric included", under a maker's price. */
