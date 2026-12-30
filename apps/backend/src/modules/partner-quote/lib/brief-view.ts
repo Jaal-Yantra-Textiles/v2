@@ -330,6 +330,7 @@ export const buildBriefView = async (
   const partsOf = (o: any): BriefPartLike[] => [...(o.parts ?? [])].sort(byPosition).map((p: any) => readPart({ ...p, option_id: o.id }))
   const allParts = options.flatMap(partsOf)
   const partById = new Map(allParts.map((p: BriefPartLike) => [p.id, p]))
+  const staffQuantity = new Map<string, number>(options.flatMap((o: any) => (o.parts ?? []).map((p: any) => [p.id, Number(p.quantity)])))
   /** A step in a hidden part is hidden too. */
   const isLive = (s: any) => !s.hidden && !partById.get(s.part_id)?.hidden
   const choices = options.flatMap((o: any) => (o.steps ?? []).flatMap((s: any) => s.choices ?? []))
@@ -523,7 +524,7 @@ export const buildBriefView = async (
       steps,
       estimate: estimateOption(counted, brief.currency_code, quantity),
       timeline: shownParts.length ? slowest(shownParts.map(timelineOf)) : timelineOf(),
-      ...(parts.length ? { parts } : {}),
+      ...(parts.length ? { parts: opts.audience === "admin" ? parts.map((p) => ({ ...p, staff_quantity: staffQuantity.get(p.id) })) : parts } : {}),
       story: {
         headline: o.story ?? null,
         points: counted
