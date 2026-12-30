@@ -1,3 +1,19 @@
+# [13.207.0](https://github.com/Jaal-Yantra-Textiles/v2/compare/v13.206.0...v13.207.0) (2026-12-30)
+
+
+### Bug Fixes
+
+* **partner-ui:** a design's fabric cards show their photo, name and JYT's price ([#3196](https://github.com/Jaal-Yantra-Textiles/v2/issues/3196)) ([c3106fe](https://github.com/Jaal-Yantra-Textiles/v2/commit/c3106fed97a659c80856e5b7484cf617a2076d66))
+* **runs:** a partner whose shop reaches several places sends from its default one ([#3191](https://github.com/Jaal-Yantra-Textiles/v2/issues/3191)) ([64f0348](https://github.com/Jaal-Yantra-Textiles/v2/commit/64f034831341a430e4fd60a4dc7052483f109699))
+* **partner-mcp:** changing one price of a variant keeps the others ([#1966](https://github.com/Jaal-Yantra-Textiles/v2/issues/1966)) ([#3192](https://github.com/Jaal-Yantra-Textiles/v2/issues/3192)) ([fa63fa5](https://github.com/Jaal-Yantra-Textiles/v2/commit/fa63fa5493f1869a0ebf055d29c82fece52cc8a2))
+* **partner-ui:** closing the buy-material pop-up no longer leaves the address form behind ([#3195](https://github.com/Jaal-Yantra-Textiles/v2/issues/3195)) ([b052b69](https://github.com/Jaal-Yantra-Textiles/v2/commit/b052b69887999e4c536fc8ba4ffc9e9d45bff496))
+* **designs:** JYT fabric taken for a design no longer goes into the metres one piece needs ([#3198](https://github.com/Jaal-Yantra-Textiles/v2/issues/3198)) ([16c4cdd](https://github.com/Jaal-Yantra-Textiles/v2/commit/16c4cdd30b9e0fd64d13dad668d3e7d0e25c79fd))
+
+
+### Features
+
+* **briefs:** staff can hide, show and reword a style on a live brief ([#3194](https://github.com/Jaal-Yantra-Textiles/v2/issues/3194)) ([22d3712](https://github.com/Jaal-Yantra-Textiles/v2/commit/22d371268510c017aea967269e56f62fd20d1bc4))
+
 # [13.206.0](https://github.com/Jaal-Yantra-Textiles/v2/compare/v13.205.0...v13.206.0) (2026-12-30)
 
 
