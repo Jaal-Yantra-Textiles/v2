@@ -3360,6 +3360,20 @@
       "updated_at"
     ]
   },
+  "MaterialWeaving (modules/raw_material/models/material_weaving.ts)": {
+    "file": "modules/raw_material/models/material_weaving.ts",
+    "fields": [
+      "created_at",
+      "days_max",
+      "days_min",
+      "deleted_at",
+      "id",
+      "raw_material_id",
+      "ready_quantity",
+      "updated_at",
+      "updated_by"
+    ]
+  },
   "McpAccessScope (modules/mcp_access/models/mcp-access-scope.ts)": {
     "file": "modules/mcp_access/models/mcp-access-scope.ts",
     "fields": [

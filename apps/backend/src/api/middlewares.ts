@@ -515,7 +515,7 @@ import {
   PartnerAttachMaterialReq,
   PartnerPostLocalMaterialReq,
 } from "./partners/inventory-items/raw-materials/validators";
-import { AdminDecidePartnerPriceReq } from "./admin/inventory-items/[id]/rawmaterials/validators";
+import { AdminDecidePartnerPriceReq, AdminSetMaterialWeavingReq } from "./admin/inventory-items/[id]/rawmaterials/validators";
 import { ListInventoryCatalogQuerySchema } from "./admin/inventory-items/catalog/validators";
 import { BulkImportSchema } from "./admin/inventory-items/bulk-import/validators";
 import { partnerAdminParityRoutes } from "./partners/admin-parity-middlewares";
@@ -3402,6 +3402,11 @@ export default defineMiddlewares({
       matcher: "/admin/inventory-items/:id/rawmaterials/:rawMaterialId/partner-price",
       method: "POST",
       middlewares: [validateAndTransformBody(wrapSchema(AdminDecidePartnerPriceReq))],
+    },
+    {
+      matcher: "/admin/inventory-items/:id/rawmaterials/:rawMaterialId/weaving",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(AdminSetMaterialWeavingReq))],
     },
     {
       // Raw-material catalog picker for the design BOM (roadmap #6).
@@ -8817,6 +8822,11 @@ export default defineMiddlewares({
       matcher: "/partners/designs/:designId/estimate-requests",
       method: "GET",
       middlewares: [authenticate("partner", ["session", "bearer"])],
+    },
+    {
+      matcher: "/partners/designs/:designId/plan",
+      method: "GET",
+      middlewares: [createCorsPartnerMiddleware(), authenticate("partner", ["session", "bearer"])],
     },
     // One price for the finished design: fabric and making (founder 2026-12-29).
     {

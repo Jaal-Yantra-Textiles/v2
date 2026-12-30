@@ -1692,6 +1692,32 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
       "approve writes unit_cost + cost_currency on the raw material, which moves the cost of every design using it.",
     nextSteps: ["list_partner_material_prices"],
   },
+  {
+    name: "set_material_weaving",
+    description:
+      "Say how many days a fabric takes to weave (a range, counted from the day JYT orders it) and how many metres its maker has ready now. Producers see the days on their design's plan. Pass days: null or ready_quantity: null when it is not known: nothing is guessed. A field left out stays as it is.",
+    method: "POST",
+    path: "/admin/inventory-items/:id/rawmaterials/:rawMaterialId/weaving",
+    pathParams: ["id", "rawMaterialId"],
+    write: true,
+    sensitive: true,
+    bodyParams: ["days", "ready_quantity"],
+    inputSchema: obj(
+      {
+        id: STR("Inventory item id."),
+        rawMaterialId: STR("Raw material id."),
+        days: {
+          type: ["object", "null"],
+          properties: { min: { type: "number" }, max: { type: "number" } },
+          required: ["min", "max"],
+          description: "Shortest and longest number of days, e.g. { min: 20, max: 30 }. null = not known.",
+        },
+        ready_quantity: { type: ["number", "null"], description: "How much the maker has ready now, in the material's unit. null = none known." },
+      },
+      ["id", "rawMaterialId"]
+    ),
+    nextSteps: ["get_raw_material"],
+  },
   // ── Inbox (#2377 S3): company email, read by the assistant and turned
   // into records. The first action: a shop's order confirmation becomes
   // inventory items + an inventory order.

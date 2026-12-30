@@ -116,7 +116,7 @@ setupSharedTestSuite(() => {
 
     // 🔴 Every door: the check, a problem report, the task, the approval.
     expect((await pass(producer, s.jobId)).data.message).toMatch(/has not reached you/)
-    const report = await post(producer, `/partners/estimate-jobs/${s.jobId}/quality-check`, { result: "failed", outcome: "rework", notes: "Crooked" })
+    const report = await post(producer, `/partners/estimate-jobs/${s.jobId}/quality-check`, { result: "failed", notes: "Crooked" })
     expect(report.status).toBe(400)
     expect(report.data.message).toMatch(/has not reached you/)
     await post(producer, `/partners/assigned-tasks/${s.taskId}/accept`)

@@ -43,14 +43,21 @@ export async function listEstimateRequests(scope: any, designId: string, produce
   const runIds = inquiries.flatMap((i) => (i.responses ?? []).map((r: any) => r.production_run_id).filter(Boolean))
   const jobs = new Map<
     string,
-    { maker_run_id: string; maker_run_status: string; producer_run_id: string | null; delivery: RunDelivery | null }
+    {
+      maker_run_id: string
+      maker_run_status: string
+      producer_run_id: string | null
+      started_at: Date | string | null
+      completed_at: Date | string | null
+      delivery: RunDelivery | null
+    }
   >()
   if (runIds.length) {
     const query = scope.resolve(ContainerRegistrationKeys.QUERY)
     const { data } = await query.graph({
       entity: "production_runs",
       fields: [
-        "id", "status", "parent_run_id", "run_type", "metadata",
+        "id", "status", "parent_run_id", "run_type", "metadata", "started_at", "completed_at",
         "send_to_kind", "send_to_location_id", "send_to_order_id", "send_to_set_by",
       ],
       filters: { id: runIds },
@@ -61,6 +68,8 @@ export async function listEstimateRequests(scope: any, designId: string, produce
         maker_run_id: run.id,
         maker_run_status: run.status,
         producer_run_id: run.parent_run_id ?? null,
+        started_at: run.started_at ?? null,
+        completed_at: run.completed_at ?? null,
         /** Where the pieces are: courier, number, how far, and whether to count them in. */
         delivery: deliveries.get(run.id) ?? null,
       })

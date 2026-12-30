@@ -92,3 +92,13 @@ export const AdminDecidePartnerPriceReq = z.object({
   note: z.string().trim().max(500).optional(),
 })
 export type AdminDecidePartnerPriceReq = z.infer<typeof AdminDecidePartnerPriceReq>
+
+/** Weaving days (a range) and what the fabric's maker has ready. null = not known. */
+export const AdminSetMaterialWeavingReq = z.object({
+  days: z
+    .object({ min: z.number().int().min(1).max(730), max: z.number().int().min(1).max(730) })
+    .refine((d) => d.max >= d.min, "The longest time cannot be shorter than the shortest")
+    .nullable()
+    .optional(),
+  ready_quantity: z.number().nonnegative().max(1_000_000).nullable().optional(),
+})
