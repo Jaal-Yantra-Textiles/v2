@@ -15,6 +15,7 @@ import { LoadingRegion, Skeleton } from "../../../../../components/common/skelet
 import { CheckDrawer } from "../../../../../components/work-orders/run-quality-section"
 import { RunStagePanel } from "../../../../../components/work-orders/run-stage-panel"
 import { PartnerDesign } from "../../../../../hooks/api/partner-designs"
+import { useJytMaterials } from "../../../../../hooks/api/partner-jyt-materials"
 import {
   EstimateRequest,
   MakerEstimate,
@@ -31,6 +32,7 @@ import { stageSteps } from "../../../../../lib/design-next-step"
 import { canChangeAsk } from "../../../../../lib/estimate-request-draft"
 import { deriveDesignSizes, normalizeColorPalette } from "../../../../../lib/design-spec"
 import { summarizeMoodboardScene } from "../../../../../lib/moodboard-scene"
+import { money } from "../../../../../lib/payment-submission-money"
 import { FinishedLine, PayEstimateButton, stageAnchorId, useEstimateActions } from "../design-estimates-section"
 import { DesignVersionsDrawer } from "../design-versions-drawer"
 import { EstimateDrawer } from "../estimate-drawer"
@@ -169,6 +171,7 @@ export const DesignBoardView = ({ design, onShowList }: Props) => {
   const next = useDesignNextStep(design)
   const [panelFor, setPanelFor] = useState<string | null>(null)
   const base = `/designs/${design.id}`
+  const { materials: jytOffers } = useJytMaterials({ enabled: !!design.is_owner && next.materials.length > 0 })
 
   const sizes = useMemo(
     () => deriveDesignSizes((design as any)?.size_sets, (design as any)?.custom_sizes),
@@ -181,6 +184,7 @@ export const DesignBoardView = ({ design, onShowList }: Props) => {
           photos: ((design as any)?.media_files ?? []) as Array<{ id?: string; url?: string }>,
           materials: next.materials,
           jytLines: next.jytLines,
+          jytOffers,
           colours: normalizeColorPalette((design as any)?.color_palette),
           sizes,
           description: (design as any)?.description,
@@ -188,7 +192,7 @@ export const DesignBoardView = ({ design, onShowList }: Props) => {
           moodboard: summarizeMoodboardScene((design as any)?.moodboard),
         })
       ),
-    [design, sizes, next.materials, next.jytLines]
+    [design, sizes, next.materials, next.jytLines, jytOffers]
   )
   const stages = useMemo(() => stageSteps(next.requests), [next.requests])
   const [versions, setVersions] = useState(false)
@@ -441,6 +445,14 @@ const Tile = ({ tile, base }: { tile: BoardTile; base: string }) => {
           )}
           <div className={look.caption}>
             <div className={look.name}>{tile.name}</div>
+            {tile.price && (
+              <div className={clx(look.small, "mt-0.5")}>
+                {t("partner.designs.board.tiles.price", {
+                  price: money(tile.price.amount, tile.price.currency),
+                  unit: tile.price.unit,
+                })}
+              </div>
+            )}
             {(tile.quantity || tile.fromJyt) && (
               <div className={clx(look.small, "mt-0.5")}>
                 {[

@@ -56,6 +56,8 @@ export type BoardTile = { key: string } & (
       /** True only when a live JYT material line on this design carries the same name. */
       fromJyt: boolean
       photoUrl: string | null
+      /** JYT's price for this fabric, before its fee and GST. Null when JYT is not offering it. */
+      price: { amount: number; currency: string; unit: string } | null
     }
   | { kind: "more_materials"; count: number }
   | { kind: "colours"; colours: BoardColour[] }
@@ -64,18 +66,31 @@ export type BoardTile = { key: string } & (
   | { kind: "moodboard"; started: boolean; frames: number; elements: number }
 )
 
+type BoardRawMaterial = { name?: string | null; unit_of_measure?: string | null; media?: unknown }
+
 export type BoardMaterialLine = {
   id: string
+  inventory_item_id?: string | null
   planned_quantity?: number | null
   inventory_item?: {
     title?: string | null
-    raw_materials?: Array<{
-      name?: string | null
-      unit_of_measure?: string | null
-      media?: unknown
-    }> | null
+    thumbnail?: string | null
+    /** The server sends ONE object (a 1:1 link); a list is read too. */
+    raw_materials?: BoardRawMaterial | BoardRawMaterial[] | null
   } | null
 }
+
+/**
+ * The fabric behind a design's material line. Reading `raw_materials[0]` found
+ * nothing on the object the server really sends, so photos, units and the
+ * fabric's own name were all missing.
+ */
+export const lineRawMaterial = (line: Pick<BoardMaterialLine, "inventory_item">): BoardRawMaterial | null => {
+  const raw = line.inventory_item?.raw_materials
+  return (Array.isArray(raw) ? raw[0] : raw) ?? null
+}
+
+export type BoardJytOffer = { id: string; unit_price: number; currency_code?: string | null; unit: string | null }
 
 export type BoardJytLine = { title: string | null; status: string }
 
@@ -83,6 +98,8 @@ export type BoardInput = {
   photos: Array<{ id?: string | null; url?: string | null } | null | undefined>
   materials: BoardMaterialLine[]
   jytLines?: BoardJytLine[]
+  /** What JYT offers this producer now, for the price on a fabric tile. */
+  jytOffers?: BoardJytOffer[]
   colours: BoardColour[]
   sizes: Array<{ label: string; measurements?: unknown }>
   description?: string | null
@@ -192,7 +209,9 @@ export const boardTiles = (input: BoardInput): BoardTile[] => {
   )
   const materials = input.materials ?? []
   for (const line of materials.slice(0, MAX_MATERIAL_TILES)) {
-    const raw = line.inventory_item?.raw_materials?.[0]
+    const raw = lineRawMaterial(line)
+    const itemId = line.inventory_item_id ?? line.id
+    const offer = input.jytOffers?.find((o) => o.id === itemId && Number(o.unit_price) > 0)
     const title = line.inventory_item?.title
     const name = (raw?.name || title || "").trim()
     if (!name) continue
@@ -202,7 +221,14 @@ export const boardTiles = (input: BoardInput): BoardTile[] => {
       name,
       quantity: formatMaterialQuantity(line.planned_quantity, raw?.unit_of_measure),
       fromJyt: liveJyt.has(norm(title)) || liveJyt.has(norm(raw?.name)),
-      photoUrl: firstMediaUrl(raw?.media) ?? null,
+      photoUrl: firstMediaUrl(raw?.media) ?? firstMediaUrl(line.inventory_item?.thumbnail) ?? null,
+      price: offer
+        ? {
+            amount: Number(offer.unit_price),
+            currency: offer.currency_code || "inr",
+            unit: (offer.unit && UNIT[offer.unit.trim().toLowerCase()]) || offer.unit?.trim().toLowerCase() || "unit",
+          }
+        : null,
     })
   }
   if (materials.length > MAX_MATERIAL_TILES) {
