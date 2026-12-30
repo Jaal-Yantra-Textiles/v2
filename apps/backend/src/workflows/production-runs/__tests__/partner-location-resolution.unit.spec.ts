@@ -151,6 +151,55 @@ describe("partner stock location resolution (#2053)", () => {
       })
     })
 
+    describe("several places, and the partner's store names its default", () => {
+      const world = (o: { linked?: any[]; channel?: any[]; stores: any[] }) =>
+        makeContainer((args) => {
+          if (args.entity === "partners" && args.fields?.includes("stock_locations.id")) {
+            return { data: [{ stock_locations: o.linked ?? [] }] }
+          }
+          if (args.entity === "partners") return { data: [{ stores: o.stores }] }
+          return { data: [{ stock_locations: o.channel ?? [] }] }
+        })
+      const store = (default_location_id: string | null) => ({ default_sales_channel_id: "sc_1", default_location_id })
+      const three = [{ id: "sloc_jyt" }, { id: "sloc_mine" }, { id: "sloc_other" }]
+
+      it("🔴 uses it when the sales channel reaches several places", async () => {
+        await expect(resolvePartnerLocation(world({ channel: three, stores: [store("sloc_mine")] }), "p_1")).resolves.toEqual({
+          location_id: "sloc_mine",
+          source: "store_default",
+        })
+      })
+
+      it("uses it when several places are linked", async () => {
+        await expect(resolvePartnerLocation(world({ linked: three, stores: [store("sloc_mine")] }), "p_1")).resolves.toEqual({
+          location_id: "sloc_mine",
+          source: "store_default",
+        })
+      })
+
+      it("still refuses when the default is none of them, missing, or two stores disagree", async () => {
+        for (const stores of [[store("sloc_elsewhere")], [store(null)], [store("sloc_mine"), store("sloc_other")]]) {
+          await expect(resolvePartnerLocation(world({ channel: three, stores }), "p_1")).resolves.toEqual({
+            reason: "sales_channel_has_no_location",
+          })
+        }
+      })
+
+      it("a single linked place still wins over the store's default", async () => {
+        await expect(
+          resolvePartnerLocation(world({ linked: [{ id: "sloc_link" }], channel: three, stores: [store("sloc_mine")] }), "p_1")
+        ).resolves.toEqual({ location_id: "sloc_link", source: "link" })
+      })
+
+      it("a pickup-only place on the channel does not count", async () => {
+        const channel = [{ id: "sloc_mine" }, { id: "sloc_pick", metadata: { partner_location_role: "pickup" } }]
+        await expect(resolvePartnerLocation(world({ channel, stores: [store(null)] }), "p_1")).resolves.toEqual({
+          location_id: "sloc_mine",
+          source: "store_chain",
+        })
+      })
+    })
+
     it("answers no_partner without touching the database", async () => {
       let called = false
       const container = makeContainer(() => {

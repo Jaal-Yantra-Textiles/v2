@@ -28,8 +28,12 @@ export type PartnerLocationFailure =
 
 export type ResolvePartnerLocationResult = {
   location_id?: string
-  /** "link" when the typed partner→location link answered, "store_chain" for the legacy walk. */
-  source?: "link" | "store_chain"
+  /**
+   * "link" when the typed partner→location link answered, "store_chain" for the
+   * legacy walk, "store_default" when either gave several places and the
+   * partner's store names one of them as its default.
+   */
+  source?: "link" | "store_chain" | "store_default"
   reason?: PartnerLocationFailure
   /** Every location the typed link returned — populated when the answer is ambiguous. */
   candidate_location_ids?: string[]
@@ -80,6 +84,24 @@ export function pickPartnerLocation(
 }
 
 /**
+ * PURE: which of several places is the partner's, when their own store says so.
+ *
+ * `store.default_location_id` is what the partner's inventory screen already
+ * treats as their home (`resolvePartnerHomeLocation`). It is a stated choice,
+ * not a guess, so it settles a tie. It only settles one: a default that is not
+ * among the candidates, or two stores naming different places, answers nothing.
+ */
+export function defaultAmong(
+  candidateIds: string[],
+  stores: Array<{ default_location_id?: string | null } | null> | null | undefined
+): string | null {
+  const stated = new Set(
+    (stores ?? []).map((s) => s?.default_location_id).filter((id): id is string => !!id && candidateIds.includes(id))
+  )
+  return stated.size === 1 ? [...stated][0] : null
+}
+
+/**
  * Resolve where a partner's finished goods are banked.
  *
  * Asks the typed `partner → stock_location` link first; the legacy
@@ -119,8 +141,17 @@ export async function resolvePartnerLocation(
     return { location_id: linkedPick.id, source: "link" }
   }
 
+  const { data: partners } = await query.graph({
+    entity: "partners",
+    fields: ["stores.default_sales_channel_id", "stores.default_location_id"],
+    filters: { id: partnerId },
+  })
+  const stores = partners?.[0]?.stores || []
+
   if (linkedLocations.length > 1) {
     const ids = linkedLocations.map((l) => l?.id).filter(Boolean) as string[]
+    const stated = defaultAmong(ids, stores)
+    if (stated) return { location_id: stated, source: "store_default" }
     log?.error(
       `[resolve-partner-location] partner ${partnerId} is linked to ${ids.length} stock locations ` +
         `(${ids.join(", ")}) — refusing to guess which one holds the goods. ` +
@@ -130,13 +161,6 @@ export async function resolvePartnerLocation(
   }
 
   // 2. Legacy chain, for partners wired before the link existed.
-  const { data: partners } = await query.graph({
-    entity: "partners",
-    fields: ["stores.default_sales_channel_id"],
-    filters: { id: partnerId },
-  })
-
-  const stores = partners?.[0]?.stores || []
   if (!stores.length) {
     log?.error(
       `[resolve-partner-location] partner ${partnerId}: no linked stock location AND no store. ` +
@@ -157,12 +181,18 @@ export async function resolvePartnerLocation(
 
   const { data: channels } = await query.graph({
     entity: "sales_channels",
-    fields: ["stock_locations.id"],
+    fields: ["stock_locations.id", "stock_locations.metadata"],
     filters: { id: scId },
   })
 
-  const chainPick = pickPartnerLocation(channels?.[0]?.stock_locations || [])
+  const reached = homeLocationCandidates<any>(channels?.[0]?.stock_locations || [])
+  const chainPick = pickPartnerLocation(reached)
   if (!chainPick) {
+    // A sales channel is often tied to JYT's own warehouse as well as the
+    // partner's, so it reaches several places. The store's default says which.
+    const ids = Array.from(new Set(reached.map((l) => l?.id).filter(Boolean))) as string[]
+    const stated = defaultAmong(ids, stores)
+    if (stated) return { location_id: stated, source: "store_default" }
     log?.error(
       `[resolve-partner-location] partner ${partnerId}: sales channel ${scId} resolves to ` +
         `no single stock location. Link a stock location to the partner directly.`
