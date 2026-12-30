@@ -16,6 +16,8 @@ import { mediaUrls } from "../../../../lib/first-media-url"
 
 import { ActionMenu } from "../../../../components/common/action-menu"
 import { PartnerDesign } from "../../../../hooks/api/partner-designs"
+import { useDesignJytMaterials, useJytMaterials } from "../../../../hooks/api/partner-jyt-materials"
+import { canTakeFromJyt } from "../../../../lib/material-need"
 import {
   PartnerDesignInventoryItem,
   useDelinkPartnerDesignInventory,
@@ -57,6 +59,8 @@ export const DesignInventoryBomSection = ({ design }: Props) => {
   const prompt = usePrompt()
   const isOwner = !!design.is_owner
   const { inventory_items, isLoading } = usePartnerDesignInventory(design.id, { enabled: isOwner })
+  const { materials: offers } = useJytMaterials({ enabled: isOwner })
+  const { materials: jytLines } = useDesignJytMaterials(design.id, { enabled: isOwner })
   const { mutateAsync: delink } = useDelinkPartnerDesignInventory(design.id)
 
   const handleRemove = async (line: PartnerDesignInventoryItem) => {
@@ -187,6 +191,13 @@ export const DesignInventoryBomSection = ({ design }: Props) => {
                 </Text>
               </div>
 
+              {canTakeFromJyt(line, offers, jytLines) ? (
+                <Button size="small" variant="secondary" asChild>
+                  <Link to={`/designs/${design.id}/add-inventory?item=${line.inventory_item_id}`}>
+                    {t("partner.designs.takeFabric.takeFromJyt")}
+                  </Link>
+                </Button>
+              ) : null}
               {isOwner && (
                 <ActionMenu
                   groups={[

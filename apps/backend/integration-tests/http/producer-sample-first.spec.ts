@@ -7,9 +7,12 @@
  */
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
 
+import { estimateRequestLockKey } from "../../src/lib/sample-stage"
 import { DESIGN_INQUIRY_MODULE } from "../../src/modules/design_inquiry"
 import { ORDER_INVENTORY_MODULE } from "../../src/modules/inventory_orders"
 import { createCapabilityRateWorkflow } from "../../src/workflows/partner/capability-rates"
+import { decideRunStockTarget } from "../../src/workflows/production-runs/lib/run-output-variants"
+import { SAMPLE_NOT_FOR_STOCK } from "../../src/workflows/production-runs/lib/sample-run"
 import { createAdminUser, getAuthHeaders } from "../helpers/create-admin-user"
 import { ensureHouseStoreRegion } from "../helpers/ensure-house-store-region"
 import { producerMakerWorld } from "../helpers/producer-maker-world"
@@ -392,6 +395,53 @@ setupSharedTestSuite(() => {
       expect(!!after.cancelled_at).toBe(c.status === 200)
       expect(!!after.estimates[0].accepted_at).toBe(a.status === 201)
     }
+  })
+
+  it("🔴 a cancel that lands while a price or an accept is under way wins, and nothing of it is saved", async () => {
+    const { producer, maker } = await people()
+    const designId = await design(producer)
+    const wait = () => new Promise((r) => setTimeout(r, 1500))
+    const cancelNow = (id: string) => ({ id, cancelled_at: new Date(), cancelled_by: "partner", status: "closed" })
+
+    // The maker's price is past its first check and waits its turn.
+    const a = (await send(producer, designId, [maker])).data.estimate_request
+    let pricing!: Promise<any>
+    await (getContainer().resolve(Modules.LOCKING) as any).execute([estimateRequestLockKey(a.id)], async () => {
+      pricing = price(maker, a.id)
+      await wait()
+      await inquiries().updateDesignInquiries(cancelNow(a.id))
+    })
+    expect((await pricing).data.message).toMatch(/took this request back/)
+    const [answer] = await inquiries().listDesignInquiryResponses({ inquiry_id: a.id })
+    expect(answer.submitted_at).toBeNull()
+    expect(await inquiries().listDesignInquiryPrices({ response_id: answer.id })).toHaveLength(0)
+
+    // The producer's accept has read the request, and waits for its row.
+    const b = (await send(producer, designId, [maker])).data.estimate_request
+    await price(maker, b.id)
+    const pg: any = getContainer().resolve(ContainerRegistrationKeys.PG_CONNECTION)
+    let accepting!: Promise<any>
+    await pg.transaction(async (trx: any) => {
+      await trx.raw("select id from design_inquiry where id = ? for update", [b.id])
+      accepting = accept(producer, designId, b.id)
+      await wait()
+      await trx.raw("update design_inquiry set cancelled_at = now(), status = 'closed' where id = ?", [b.id])
+    })
+    const res = await accepting
+    expect([res.status, res.data.message]).toEqual([400, expect.stringContaining("was cancelled")])
+    expect((await one(producer, designId, b.id)).estimates[0].accepted_at).toBeNull()
+    expect(await bills().listPurchaseBillJobs({ design_id: designId })).toHaveLength(0)
+  })
+
+  it("🔴 a sample is never banked as stock", async () => {
+    const { producer } = await people()
+    const designId = await design(producer)
+    const run = (run_type: string) => ({
+      id: "prod_run_x", design_id: designId, run_type, parent_run_id: null, metadata: { design_inquiry_id: "inq_x" }, snapshot: null, produced_output: null,
+    })
+    const plan = (run_type: string) => decideRunStockTarget(getContainer(), { run: run(run_type) as any, good_quantity: 1, has_location: true })
+    expect(await plan("sample")).toEqual({ mode: "skip", reason: SAMPLE_NOT_FOR_STOCK })
+    expect(await plan("production")).not.toMatchObject({ reason: SAMPLE_NOT_FOR_STOCK })
   })
 
   it("staff send one for a producer, by the producer's own rules", async () => {

@@ -19429,9 +19429,6 @@
                     "material": {
                       "type": "string"
                     },
-                    "fromJyt": {
-                      "type": "string"
-                    },
                     "sizes": {
                       "type": "string"
                     },
@@ -19448,7 +19445,6 @@
                   "required": [
                     "photo",
                     "material",
-                    "fromJyt",
                     "sizes",
                     "notes",
                     "moodboard",
@@ -19659,6 +19655,9 @@
                         },
                         "done": {
                           "type": "string"
+                        },
+                        "decide_sample": {
+                          "type": "string"
                         }
                       },
                       "required": [
@@ -19674,7 +19673,8 @@
                         "check_work",
                         "wait_for_rework",
                         "pay_balance",
-                        "done"
+                        "done",
+                        "decide_sample"
                       ],
                       "additionalProperties": false
                     },
@@ -19905,12 +19905,9 @@
                     },
                     "action": {
                       "type": "string"
-                    },
-                    "fromJyt": {
-                      "type": "string"
                     }
                   },
-                  "required": ["title", "description", "action", "fromJyt"],
+                  "required": ["title", "description", "action"],
                   "additionalProperties": false
                 },
                 "ask_makers": {
@@ -20163,6 +20160,22 @@
                   },
                   "required": ["title", "description", "action"],
                   "additionalProperties": false
+                },
+                "decide_sample": {
+                  "type": "object",
+                  "properties": {
+                    "title": {
+                      "type": "string"
+                    },
+                    "description": {
+                      "type": "string"
+                    },
+                    "action": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["title", "description", "action"],
+                  "additionalProperties": false
                 }
               },
               "required": [
@@ -20185,7 +20198,8 @@
                 "wait_for_rework",
                 "pay_balance",
                 "pay_material",
-                "done"
+                "done",
+                "decide_sample"
               ],
               "additionalProperties": false
             },
@@ -20421,9 +20435,21 @@
                     },
                     "makers": {
                       "type": "string"
+                    },
+                    "full": {
+                      "type": "string"
+                    },
+                    "fullTooSmall": {
+                      "type": "string"
                     }
                   },
-                  "required": ["technique", "quantity", "makers"],
+                  "required": [
+                    "technique",
+                    "quantity",
+                    "makers",
+                    "full",
+                    "fullTooSmall"
+                  ],
                   "additionalProperties": false
                 },
                 "gaps": {
@@ -20574,6 +20600,134 @@
                 },
                 "againText": {
                   "type": "string"
+                },
+                "tabOrder": {
+                  "type": "string"
+                },
+                "order": {
+                  "type": "object",
+                  "properties": {
+                    "heading": {
+                      "type": "string"
+                    },
+                    "intro": {
+                      "type": "string"
+                    },
+                    "follows": {
+                      "type": "string"
+                    },
+                    "production": {
+                      "type": "object",
+                      "properties": {
+                        "title": {
+                          "type": "string"
+                        },
+                        "text": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["title", "text"],
+                      "additionalProperties": false
+                    },
+                    "sample": {
+                      "type": "object",
+                      "properties": {
+                        "title": {
+                          "type": "string"
+                        },
+                        "text": {
+                          "type": "string"
+                        }
+                      },
+                      "required": ["title", "text"],
+                      "additionalProperties": false
+                    },
+                    "samplePieces": {
+                      "type": "string"
+                    },
+                    "fullPieces": {
+                      "type": "string"
+                    },
+                    "sampleReview": {
+                      "type": "string"
+                    },
+                    "materials": {
+                      "type": "object",
+                      "properties": {
+                        "label": {
+                          "type": "string"
+                        },
+                        "hint": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "namePlaceholder": {
+                          "type": "string"
+                        },
+                        "perPiece": {
+                          "type": "string"
+                        },
+                        "from": {
+                          "type": "string"
+                        },
+                        "source": {
+                          "type": "object",
+                          "properties": {
+                            "jyt": {
+                              "type": "string"
+                            },
+                            "partner": {
+                              "type": "string"
+                            },
+                            "own": {
+                              "type": "string"
+                            },
+                            "maker": {
+                              "type": "string"
+                            }
+                          },
+                          "required": ["jyt", "partner", "own", "maker"],
+                          "additionalProperties": false
+                        },
+                        "needNow": {
+                          "type": "string"
+                        },
+                        "needFull": {
+                          "type": "string"
+                        },
+                        "addOwn": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "label",
+                        "hint",
+                        "name",
+                        "namePlaceholder",
+                        "perPiece",
+                        "from",
+                        "source",
+                        "needNow",
+                        "needFull",
+                        "addOwn"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "heading",
+                    "intro",
+                    "follows",
+                    "production",
+                    "sample",
+                    "samplePieces",
+                    "fullPieces",
+                    "sampleReview",
+                    "materials"
+                  ],
+                  "additionalProperties": false
                 }
               },
               "required": [
@@ -20600,7 +20754,9 @@
                 "sent_other",
                 "partlySent",
                 "headingAgain",
-                "againText"
+                "againText",
+                "tabOrder",
+                "order"
               ],
               "additionalProperties": false
             },
@@ -21045,6 +21201,28 @@
                   },
                   "required": ["material", "composition", "color", "unit"],
                   "additionalProperties": false
+                },
+                "heading": {
+                  "type": "string"
+                },
+                "hint": {
+                  "type": "string"
+                },
+                "tabs": {
+                  "type": "object",
+                  "properties": {
+                    "jyt": {
+                      "type": "string"
+                    },
+                    "own": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["jyt", "own"],
+                  "additionalProperties": false
+                },
+                "ownHint": {
+                  "type": "string"
                 }
               },
               "required": [
@@ -21057,7 +21235,11 @@
                 "added_one",
                 "added_other",
                 "sku",
-                "columns"
+                "columns",
+                "heading",
+                "hint",
+                "tabs",
+                "ownHint"
               ],
               "additionalProperties": false
             },
@@ -21629,9 +21811,74 @@
                 },
                 "note": {
                   "type": "string"
+                },
+                "sample": {
+                  "type": "string"
+                },
+                "sampleThen": {
+                  "type": "string"
+                },
+                "cancelled": {
+                  "type": "string"
+                },
+                "cancelledText": {
+                  "type": "string"
+                },
+                "metres": {
+                  "type": "string"
+                },
+                "fullMetres": {
+                  "type": "string"
+                },
+                "youBring": {
+                  "type": "string"
+                },
+                "noRate": {
+                  "type": "string"
+                },
+                "samplePrice": {
+                  "type": "string"
+                },
+                "fullTitle": {
+                  "type": "string"
+                },
+                "fullHint": {
+                  "type": "string"
+                },
+                "fullMissing": {
+                  "type": "string"
+                },
+                "fullTotal": {
+                  "type": "string"
+                },
+                "youReceive": {
+                  "type": "string"
+                },
+                "afterSample": {
+                  "type": "string"
                 }
               },
-              "required": ["words", "readAll", "look", "note"],
+              "required": [
+                "words",
+                "readAll",
+                "look",
+                "note",
+                "sample",
+                "sampleThen",
+                "cancelled",
+                "cancelledText",
+                "metres",
+                "fullMetres",
+                "youBring",
+                "noRate",
+                "samplePrice",
+                "fullTitle",
+                "fullHint",
+                "fullMissing",
+                "fullTotal",
+                "youReceive",
+                "afterSample"
+              ],
               "additionalProperties": false
             },
             "fabricBill": {
@@ -21645,6 +21892,290 @@
                 }
               },
               "required": ["onBill", "pay"],
+              "additionalProperties": false
+            },
+            "takeFabric": {
+              "type": "object",
+              "properties": {
+                "noPhoto": {
+                  "type": "string"
+                },
+                "plusFee": {
+                  "type": "string"
+                },
+                "available": {
+                  "type": "string"
+                },
+                "wholeOnly": {
+                  "type": "string"
+                },
+                "minimum": {
+                  "type": "string"
+                },
+                "atMaker": {
+                  "type": "string"
+                },
+                "chooseDesign": {
+                  "type": "string"
+                },
+                "noDesigns": {
+                  "type": "string"
+                },
+                "perPiece": {
+                  "type": "string"
+                },
+                "pieces": {
+                  "type": "string"
+                },
+                "sum": {
+                  "type": "string"
+                },
+                "left": {
+                  "type": "string"
+                },
+                "takeNow": {
+                  "type": "string"
+                },
+                "whyMinimum": {
+                  "type": "string"
+                },
+                "whyShort": {
+                  "type": "string"
+                },
+                "onlyLeft": {
+                  "type": "string"
+                },
+                "takeAll": {
+                  "type": "string"
+                },
+                "smallest": {
+                  "type": "string"
+                },
+                "material": {
+                  "type": "string"
+                },
+                "fee": {
+                  "type": "string"
+                },
+                "gst": {
+                  "type": "string"
+                },
+                "totalNow": {
+                  "type": "string"
+                },
+                "totalOnAccount": {
+                  "type": "string"
+                },
+                "owed": {
+                  "type": "string"
+                },
+                "owedOfLimit": {
+                  "type": "string"
+                },
+                "overLimit": {
+                  "type": "string"
+                },
+                "noLimitYet": {
+                  "type": "string"
+                },
+                "hold": {
+                  "type": "string"
+                },
+                "attachOnAccount": {
+                  "type": "string"
+                },
+                "attachAndPay": {
+                  "type": "string"
+                },
+                "setAside": {
+                  "type": "string"
+                },
+                "onAccountDone": {
+                  "type": "string"
+                },
+                "payNow": {
+                  "type": "string"
+                },
+                "addToDesign": {
+                  "type": "string"
+                },
+                "choose": {
+                  "type": "string"
+                },
+                "nothing": {
+                  "type": "string"
+                },
+                "done": {
+                  "type": "string"
+                },
+                "doneHint": {
+                  "type": "string"
+                },
+                "doneToPay": {
+                  "type": "string"
+                },
+                "another": {
+                  "type": "string"
+                },
+                "takeFromJyt": {
+                  "type": "string"
+                },
+                "finish": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "noPhoto",
+                "plusFee",
+                "available",
+                "wholeOnly",
+                "minimum",
+                "atMaker",
+                "chooseDesign",
+                "noDesigns",
+                "perPiece",
+                "pieces",
+                "sum",
+                "left",
+                "takeNow",
+                "whyMinimum",
+                "whyShort",
+                "onlyLeft",
+                "takeAll",
+                "smallest",
+                "material",
+                "fee",
+                "gst",
+                "totalNow",
+                "totalOnAccount",
+                "owed",
+                "owedOfLimit",
+                "overLimit",
+                "noLimitYet",
+                "hold",
+                "attachOnAccount",
+                "attachAndPay",
+                "setAside",
+                "onAccountDone",
+                "payNow",
+                "addToDesign",
+                "choose",
+                "nothing",
+                "done",
+                "doneHint",
+                "doneToPay",
+                "another",
+                "takeFromJyt",
+                "finish"
+              ],
+              "additionalProperties": false
+            },
+            "sample": {
+              "type": "object",
+              "properties": {
+                "badge": {
+                  "type": "string"
+                },
+                "fullPrice": {
+                  "type": "string"
+                },
+                "fullLabel": {
+                  "type": "string"
+                },
+                "priceEnded": {
+                  "type": "string"
+                },
+                "question": {
+                  "type": "string"
+                },
+                "questionHint": {
+                  "type": "string"
+                },
+                "approve": {
+                  "type": "string"
+                },
+                "stop": {
+                  "type": "string"
+                },
+                "approveTitle": {
+                  "type": "string"
+                },
+                "approveText": {
+                  "type": "string"
+                },
+                "stopTitle": {
+                  "type": "string"
+                },
+                "stopText": {
+                  "type": "string"
+                },
+                "note": {
+                  "type": "string"
+                },
+                "back": {
+                  "type": "string"
+                },
+                "approved": {
+                  "type": "string"
+                },
+                "stopped": {
+                  "type": "string"
+                },
+                "takeRest": {
+                  "type": "string"
+                },
+                "approvedToast": {
+                  "type": "string"
+                },
+                "stoppedToast": {
+                  "type": "string"
+                },
+                "cancel": {
+                  "type": "string"
+                },
+                "cancelTitle": {
+                  "type": "string"
+                },
+                "cancelText": {
+                  "type": "string"
+                },
+                "cancelReason": {
+                  "type": "string"
+                },
+                "cancelled": {
+                  "type": "string"
+                },
+                "cancelledLine": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "badge",
+                "fullPrice",
+                "fullLabel",
+                "priceEnded",
+                "question",
+                "questionHint",
+                "approve",
+                "stop",
+                "approveTitle",
+                "approveText",
+                "stopTitle",
+                "stopText",
+                "note",
+                "back",
+                "approved",
+                "stopped",
+                "takeRest",
+                "approvedToast",
+                "stoppedToast",
+                "cancel",
+                "cancelTitle",
+                "cancelText",
+                "cancelReason",
+                "cancelled",
+                "cancelledLine"
+              ],
               "additionalProperties": false
             }
           },
@@ -21694,7 +22225,9 @@
             "fabricMaker",
             "versions",
             "answer",
-            "fabricBill"
+            "fabricBill",
+            "takeFabric",
+            "sample"
           ],
           "additionalProperties": false
         },

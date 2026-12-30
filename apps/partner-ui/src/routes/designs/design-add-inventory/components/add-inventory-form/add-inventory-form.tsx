@@ -80,18 +80,7 @@ export const AddInventoryForm = ({ designId }: Props) => {
 
   return (
     <>
-      <RouteFocusModal.Header>
-        <div className="flex items-center gap-x-2">
-          <Text size="small" className="text-ui-fg-subtle">
-            {selectedIds.length > 0
-              ? t("partner.designs.addInventory.selectedCount", {
-                  count: selectedIds.length,
-                })
-              : t("partner.designs.addInventory.selectPrompt")}
-          </Text>
-        </div>
-      </RouteFocusModal.Header>
-      <RouteFocusModal.Body className="flex size-full flex-col overflow-hidden">
+      <RouteFocusModal.Body className="flex min-h-0 w-full flex-1 flex-col overflow-hidden">
         <_DataTable
           table={table}
           columns={columns}
@@ -119,6 +108,11 @@ export const AddInventoryForm = ({ designId }: Props) => {
       </RouteFocusModal.Body>
       <RouteFocusModal.Footer>
         <div className="flex items-center justify-end gap-x-2">
+          <Text size="small" className="text-ui-fg-subtle mr-auto">
+            {selectedIds.length > 0
+              ? t("partner.designs.addInventory.selectedCount", { count: selectedIds.length })
+              : t("partner.designs.addInventory.selectPrompt")}
+          </Text>
           <RouteFocusModal.Close asChild>
             <Button variant="secondary" size="small">
               {t("actions.cancel")}

@@ -32,6 +32,12 @@ export const EstimateDrawer = ({
     e.quantity != null ? [t("partner.designs.acceptEstimate.pieces"), String(e.quantity)] : null,
     e.setup_fee ? [t("partner.designs.plan.setup"), money(e.setup_fee, e.currency_code)] : null,
     e.total != null ? [t("partner.designs.acceptEstimate.total"), money(e.total, e.currency_code)] : null,
+    e.full_order
+      ? [
+          t("partner.designs.sample.fullLabel", { count: e.full_order.quantity }),
+          money(e.full_order.total, e.full_order.currency_code),
+        ]
+      : null,
     e.lead_time_days
       ? [
           t("partner.designs.acceptEstimate.time"),

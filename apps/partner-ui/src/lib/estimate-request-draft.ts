@@ -31,6 +31,92 @@ export type StageDraft = {
   waitsForPrevious: boolean
 }
 
+export type MaterialSource = "jyt" | "partner" | "own" | "maker"
+export type AskPurpose = "sample" | "production"
+
+/** One material of the order. `perPiece` is metres; left empty for buttons, thread and the like. */
+export type MaterialDraft = {
+  key: string
+  inventory_item_id: string | null
+  name: string
+  perPiece: string
+  source: MaterialSource
+  /** Unticked: on the design, but not part of this ask. */
+  on: boolean
+}
+
+/** What is being ordered, the same for every stage of it. */
+export type OrderDraft = {
+  purpose: AskPurpose
+  /** The sample's pieces when it is for a sample, else the order's. */
+  pieces: string
+  full: string
+  materials: MaterialDraft[]
+}
+
+const whole = (v: string) => Math.max(0, Math.floor(Number(v) || 0))
+
+export const newOrder = (materials: MaterialDraft[] = []): OrderDraft => ({
+  purpose: "production",
+  pieces: "",
+  full: "",
+  materials,
+})
+
+/** Sample first: one piece now, and what was typed becomes the full order. And back. */
+export const switchPurpose = (o: OrderDraft, purpose: AskPurpose): OrderDraft => {
+  if (purpose === o.purpose) return o
+  return purpose === "sample"
+    ? { ...o, purpose, pieces: "1", full: whole(o.pieces) > 1 ? o.pieces : o.full }
+    : { ...o, purpose, pieces: o.full || o.pieces, full: "" }
+}
+
+export type OrderProblem = "quantity" | "full" | "fullTooSmall"
+
+export const orderProblem = (o: OrderDraft): OrderProblem | null => {
+  if (!whole(o.pieces)) return "quantity"
+  if (o.purpose !== "sample") return null
+  if (!whole(o.full)) return "full"
+  return whole(o.full) > whole(o.pieces) ? null : "fullTooSmall"
+}
+
+type DesignMaterialLine = {
+  inventory_item_id: string
+  name: string
+  planned_quantity?: number | null
+  /** By the metre: only then is the planned quantity metres. */
+  metres: boolean
+  fromJyt: boolean
+}
+
+/**
+ * The design's own material lines as rows. Rows already on the form keep what
+ * was typed; a line added meanwhile (fabric just taken from JYT) comes in.
+ */
+export const materialRows = (lines: DesignMaterialLine[], have: MaterialDraft[] = []): MaterialDraft[] => {
+  const fresh = lines
+    .filter((l) => l.name.trim())
+    .map((l): MaterialDraft => {
+      const old = have.find((r) => r.inventory_item_id === l.inventory_item_id)
+      const planned = l.metres && Number(l.planned_quantity) > 0 ? String(l.planned_quantity) : ""
+      if (old) return { ...old, perPiece: old.perPiece || planned }
+      return {
+        key: l.inventory_item_id,
+        inventory_item_id: l.inventory_item_id,
+        name: l.name.trim(),
+        perPiece: planned,
+        source: l.fromJyt ? "jyt" : "own",
+        on: true,
+      }
+    })
+  return [...fresh, ...have.filter((r) => !r.inventory_item_id || !lines.some((l) => l.inventory_item_id === r.inventory_item_id))]
+}
+
+const named = (o: OrderDraft) => o.materials.filter((m) => m.on && m.name.trim())
+
+/** The materials in words, for every place that shows one line. */
+export const materialWords = (o: OrderDraft) => named(o).map((m) => m.name.trim()).join(", ").slice(0, 200)
+
 /** What the design itself already says, carried into every stage. */
 export type DesignDefaults = {
   sizes: string
@@ -131,7 +217,15 @@ export type BatchStagePayload = {
     complexity: "simple" | "moderate" | "complex" | null
     finishes: string[]
     style_text: string | null
+    materials?: Array<{
+      inventory_item_id: string | null
+      name: string
+      metres_per_piece: number | null
+      source: MaterialSource
+    }>
   }
+  purpose?: AskPurpose
+  full_quantity?: number | null
   note: string | null
   reference_media_ids: string[]
   /** 0-based index of the stage in THIS batch this one waits for. */
@@ -143,9 +237,14 @@ export type BatchStagePayload = {
 /**
  * The stages as the batch route takes them. Stage 1 may come after a request
  * that already exists (`afterRequestId`, from "Add next stage"); each later
- * stage waits for the one before it unless the partner unticked that.
+ * stage waits for the one before it unless the partner unticked that. A stage
+ * that waits gets the earlier maker's pieces, so it is sent no fabric.
  */
-export const toBatchPayload = (stages: StageDraft[], afterRequestId?: string | null): { stages: BatchStagePayload[] } => ({
+export const toBatchPayload = (
+  stages: StageDraft[],
+  afterRequestId?: string | null,
+  order?: OrderDraft
+): { stages: BatchStagePayload[] } => ({
   stages: stages.map((s, i) => ({
     maker_ids: s.makers.map((m) => m.id),
     facets: {
@@ -159,7 +258,18 @@ export const toBatchPayload = (stages: StageDraft[], afterRequestId?: string | n
         .map((f) => f.trim())
         .filter(Boolean),
       style_text: s.style.trim() || null,
+      ...(order && !(i === 0 ? afterRequestId : s.waitsForPrevious) && named(order).length
+        ? {
+            materials: named(order).map((m) => ({
+              inventory_item_id: m.inventory_item_id,
+              name: m.name.trim(),
+              metres_per_piece: Number(m.perPiece) > 0 ? Number(m.perPiece) : null,
+              source: m.source,
+            })),
+          }
+        : {}),
     },
+    ...(order?.purpose === "sample" ? { purpose: "sample" as const, full_quantity: whole(order.full) } : {}),
     note: s.note.trim() || null,
     reference_media_ids: s.photoIds.slice(0, MAX_PHOTOS_PER_STAGE),
     ...(i === 0
@@ -179,7 +289,10 @@ type EarlierRequest = {
     complexity?: "simple" | "moderate" | "complex" | null
     finishes?: string[] | null
     style_text?: string | null
+    materials?: Array<{ inventory_item_id?: string | null; name: string; metres_per_piece?: number | null; source?: MaterialSource }> | null
   }
+  purpose?: AskPurpose
+  full_quantity?: number | null
   note: string | null
   reference_media_ids: string[]
   estimates: Array<{
@@ -220,6 +333,31 @@ export const againStages = (rounds: EarlierRequest[][], from: string, designPhot
       waitsForPrevious: i > 0 && r.after_request_id === source[i - 1].id,
     }
   })
+}
+
+/**
+ * What an earlier request was for, as a new order. `lines` are the design's
+ * materials today: a material taken off the design since is kept by name only.
+ */
+export const orderFrom = (r: Pick<EarlierRequest, "facets" | "purpose" | "full_quantity">, lines: DesignMaterialLine[]): OrderDraft => {
+  const asked = (r.facets.materials ?? []).map((m, i): MaterialDraft => {
+    const line = lines.find((l) => l.inventory_item_id === m.inventory_item_id)
+    return {
+      key: line?.inventory_item_id ?? `again-${i}`,
+      inventory_item_id: line?.inventory_item_id ?? null,
+      name: m.name,
+      perPiece: m.metres_per_piece ? String(m.metres_per_piece) : "",
+      source: m.source ?? "own",
+      on: true,
+    }
+  })
+  return {
+    purpose: r.purpose ?? "production",
+    pieces: String(r.facets.quantity),
+    full: r.full_quantity ? String(r.full_quantity) : "",
+    // On the design, but not in that order: listed, not ticked.
+    materials: materialRows(lines, asked).map((m) => (asked.length && !asked.some((a) => a.key === m.key) ? { ...m, on: false } : m)),
+  }
 }
 
 /** The steps picked last time for this kind of work on the design, newest first. Null = JYT's own. */

@@ -69,6 +69,29 @@ export type EstimateFacets = {
   quantity: number
   complexity?: "simple" | "moderate" | "complex" | null
   finishes?: string[] | null
+  materials?: EstimateMaterial[] | null
+}
+
+/** The producer reads where it comes from; a maker reads names, metres, and what they supply. */
+export type EstimateMaterial = {
+  name: string
+  metres_per_piece?: number | null
+  inventory_item_id?: string | null
+  source?: "jyt" | "partner" | "own" | "maker"
+  metres?: number | null
+  full_metres?: number | null
+  you_supply?: boolean
+}
+
+export type FullOrderPrice = {
+  quantity: number
+  unit_price: number
+  setup_fee: number
+  total: number
+  currency_code: string
+  lead_time_days: number | null
+  /** Still the maker's word today. */
+  holds: boolean
 }
 
 /** What the maker's own rate card said when the request arrived. */
@@ -98,6 +121,9 @@ export type InquiryResponse = {
   setup_fee?: number | null
   firm_until?: string | null
   prefill?: EstimatePrefill | null
+  /** On a sample: the card's price for the full order, and what they sent for it. */
+  full_prefill?: EstimatePrefill | null
+  full_order?: FullOrderPrice | null
   /** #2791 — JYT's share of an accepted estimate, basis points (1500 = 15%). */
   commission_bps?: number | null
   channel?: string
@@ -142,6 +168,12 @@ export type PartnerInquiryDetail = {
     status: "open" | "closed"
     kind?: InquiryKind
     facets?: EstimateFacets | null
+    purpose?: "production" | "sample"
+    full_quantity?: number | null
+    cancelled_at?: string | null
+    cancel_reason?: string | null
+    /** A full order that follows a sample this maker made. */
+    after_sample?: boolean
     created_at?: string
     closed_at?: string | null
   }
@@ -297,6 +329,8 @@ export const useSubmitPartnerInquiry = (
       quantity?: number | null
       setup_fee?: number | null
       unit?: string | null
+      /** On a sample request: the price for the full order, given with the sample's. */
+      full_order?: { unit_price: number; setup_fee?: number | null; lead_time_days?: number | null } | null
       answers?: IncomingAnswer[]
     }
   >

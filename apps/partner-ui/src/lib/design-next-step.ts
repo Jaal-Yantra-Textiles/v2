@@ -38,6 +38,11 @@ export type NextStepRequest = {
   after_request_id?: string | null
   facets: { technique: string; quantity: number }
   estimates: NextStepEstimate[]
+  /** Taken back: no longer part of the plan. */
+  cancelled_at?: string | null
+  purpose?: string | null
+  /** A sample: may the producer decide on it now? */
+  sample?: { can_decide: boolean } | null
 }
 
 export type NextStepJytLine = { id: string; status: string; pay_link?: string | null }
@@ -75,6 +80,8 @@ export type NextStepKey =
   | "wait_for_check"
   /** The maker finished; the partner checks the work. */
   | "check_work"
+  /** The sample passed the check; go on with the full order, or stop. */
+  | "decide_sample"
   /** The check failed; the maker is reworking the pieces. */
   | "wait_for_rework"
   /** Money is due now (the balance, after the check). */
@@ -150,7 +157,7 @@ const closedAt = (r: NextStepRequest): string | null => {
  */
 export const orderRounds = <R extends NextStepRequest>(requests: R[]): R[][] => {
   const chains: R[][] = []
-  for (const { request, after } of orderStages(requests)) {
+  for (const { request, after } of orderStages(requests.filter((r) => !r.cancelled_at))) {
     if (after == null || !chains.length) chains.push([request])
     else chains[chains.length - 1].push(request)
   }
@@ -220,6 +227,7 @@ export const stageStep = (r: NextStepRequest, earlierIsJob = true): StageStep =>
       if (bill.quality_check_task_id) return step("check_work", "act", accepted)
       return step("wait_for_check", "wait", accepted)
     }
+    if (r.sample?.can_decide) return step("decide_sample", "act", accepted)
     return step("done", "done", accepted)
   }
   if (status === "sent_to_partner") return step("wait_for_maker", "wait", accepted)
@@ -326,7 +334,7 @@ export const orderAgainPath = (designId: string, from: string) =>
 /** What a button for a step does. The label and the look are the renderer's. */
 export type StepActionSpec =
   /** Go to a page inside the app. */
-  | { type: "link"; to: string; label: "action" | "fromJyt"; primary: boolean }
+  | { type: "link"; to: string; label: "action"; primary: boolean }
   /** Open a payment page outside the app. */
   | { type: "external"; href: string; label: "action"; primary: true }
   /** Scroll to the stage on this page. */
@@ -335,8 +343,7 @@ export type StepActionSpec =
   | { type: "pay"; responseId: string; primary: true }
 
 /**
- * The buttons for a step: at most one main one, and for "add materials" the
- * second way to do the same thing. Links are absolute, because the design page
+ * The buttons for a step: at most one main one. Links are absolute, because the design page
  * also renders nested under an order where the design's child routes do not
  * exist. Both the list card and the board's band render from this.
  */
@@ -345,14 +352,12 @@ export const nextStepActions = (step: NextStep, designId: string): StepActionSpe
   const job = step.estimate?.job?.producer_run_id
   switch (step.key) {
     case "add_materials":
-      return [
-        { type: "link", to: `${base}/add-inventory`, label: "action", primary: true },
-        { type: "link", to: `/orders/purchases/create?design=${designId}`, label: "fromJyt", primary: false },
-      ]
+      return [{ type: "link", to: `${base}/add-inventory`, label: "action", primary: true }]
     case "ask_makers":
     case "ask_again":
       return [{ type: "link", to: `${base}/estimate-request`, label: "action", primary: true }]
     case "choose_estimate":
+    case "decide_sample":
       return step.requestId ? [{ type: "scroll", requestId: step.requestId, label: "action", primary: true }] : []
     case "wait_for_estimates":
       return step.requestId ? [{ type: "scroll", requestId: step.requestId, label: "action", primary: false }] : []

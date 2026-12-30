@@ -5114,7 +5114,6 @@
         "menu": {
           "photo": "Add or manage photos",
           "material": "Add material",
-          "fromJyt": "Take fabric from JYT",
           "sizes": "Edit sizes",
           "notes": "Edit notes",
           "moodboard": "Open the moodboard",
@@ -5177,7 +5176,8 @@
             "check_work": "Your turn",
             "wait_for_rework": "Maker is fixing the pieces",
             "pay_balance": "Your turn",
-            "done": "Finished and paid"
+            "done": "Finished and paid",
+            "decide_sample": "Your turn"
           },
           "priceLine": "{{unit}} a {{per}}, {{total}} for {{count}}.",
           "priceTotalOnly": "{{total}} in all.",
@@ -5232,9 +5232,8 @@
         },
         "add_materials": {
           "title": "Add what this design is made of",
-          "description": "Makers price better when they know the fabric. Add your own material, or take fabric from JYT.",
-          "action": "Add materials",
-          "fromJyt": "Take fabric from JYT"
+          "description": "Makers price better when they know the fabric. Take it from JYT, or add what you already have.",
+          "action": "Add materials"
         },
         "ask_makers": {
           "title": "Ask makers what it will cost",
@@ -5310,6 +5309,11 @@
           "title": "All the work is finished, checked and paid",
           "description": "Every stage of this design is complete.",
           "action": "Order again"
+        },
+        "decide_sample": {
+          "title": "The sample passed. Go on with the full order?",
+          "description": "Approve it and the same maker is asked for the full order, or stop here.",
+          "action": "Decide on the sample"
         }
       },
       "moreDetails": {
@@ -5376,7 +5380,9 @@
         "problems": {
           "technique": "Choose what needs doing",
           "quantity": "Enter how many pieces",
-          "makers": "Choose at least one maker"
+          "makers": "Choose at least one maker",
+          "full": "Enter how many pieces the full order will be",
+          "fullTooSmall": "The full order must be more pieces than the sample"
         },
         "gaps": {
           "material": "no material",
@@ -5417,7 +5423,41 @@
         "sent_other": "Asked {{count}} makers for an estimate",
         "partlySent": "Stage {{n}} was not sent: {{message}}",
         "headingAgain": "Order again",
-        "againText": "Filled in from your last order, with the same maker. They send a new price; nothing is ordered or paid until you accept it."
+        "againText": "Filled in from your last order, with the same maker. They send a new price; nothing is ordered or paid until you accept it.",
+        "tabOrder": "What you need",
+        "order": {
+          "heading": "What do you need made?",
+          "intro": "Say how many and what it is made from. Next you choose the work and the makers.",
+          "follows": "This carries on from the earlier stage. The maker gets those pieces, so no fabric is asked for.",
+          "production": {
+            "title": "The full order",
+            "text": "Makers price all the pieces now."
+          },
+          "sample": {
+            "title": "A sample first",
+            "text": "Makers price the sample and the full order. You pay for the sample only, check it, then decide."
+          },
+          "samplePieces": "Sample pieces",
+          "fullPieces": "Pieces in the full order",
+          "sampleReview": "A sample of {{pieces}} first, then {{full}} if you approve it. You pay for the sample only.",
+          "materials": {
+            "label": "What is it made from?",
+            "hint": "Makers see the name and the metres, not where you buy it.",
+            "name": "Material name",
+            "namePlaceholder": "e.g. cotton lining, 4 buttons",
+            "perPiece": "Metres for one piece",
+            "from": "Where it comes from",
+            "source": {
+              "jyt": "From JYT",
+              "partner": "From another seller",
+              "own": "I have it",
+              "maker": "The maker brings it"
+            },
+            "needNow": "{{metres}} m needed now.",
+            "needFull": "{{metres}} m for the full {{count}}.",
+            "addOwn": "Other material"
+          }
+        }
       },
       "ownerActions": {
         "yourDesign": "Your design",
@@ -5533,7 +5573,14 @@
           "composition": "Composition",
           "color": "Color",
           "unit": "Unit"
-        }
+        },
+        "heading": "Add material",
+        "hint": "Say what this design is made of.",
+        "tabs": {
+          "jyt": "From JYT",
+          "own": "Fabric I already have"
+        },
+        "ownHint": "Only names the fabric on your design. Nothing is taken from JYT and nothing is billed."
       },
       "runCreate": {
         "heading": "Create design order",
@@ -5677,11 +5724,97 @@
         "words": "What they want",
         "readAll": "Read it all",
         "look": "The look",
-        "note": "Note"
+        "note": "Note",
+        "sample": "Sample first",
+        "sampleThen": "{{pieces}} as a sample, then {{full}}",
+        "cancelled": "Cancelled",
+        "cancelledText": "The producer took this request back. Nothing for you to do.",
+        "metres": "{{per}} m a piece, {{total}} m now",
+        "fullMetres": "({{total}} m for the full order)",
+        "youBring": "You bring this.",
+        "noRate": "Your rate card has no price for this quantity. Enter your price.",
+        "samplePrice": "The sample ({{count}})",
+        "fullTitle": "The full order ({{count}} pieces)",
+        "fullHint": "If they approve your sample, this is the price they can order at.",
+        "fullMissing": "Enter your price per piece for the full order of {{count}} too",
+        "fullTotal": "{{total}} for {{count}} pieces.",
+        "youReceive": "You receive {{amount}}.",
+        "afterSample": "They approved your sample. This is the full order, at the price you gave. You can lower it or say no; a price that still holds cannot go up."
       },
       "fabricBill": {
         "onBill": "On the design's bill. You pay for it together with the making.",
         "pay": "Pay {{amount}}"
+      },
+      "takeFabric": {
+        "noPhoto": "No photo yet",
+        "plusFee": "+ fee + GST",
+        "available": "{{amount}} {{unit}} available",
+        "wholeOnly": "Whole {{amount}} {{unit}} only",
+        "minimum": "Min {{amount}} {{unit}}",
+        "atMaker": "Already at your maker",
+        "chooseDesign": "Choose your design",
+        "noDesigns": "Create a design first, then take material for it.",
+        "perPiece": "One piece needs ({{unit}})",
+        "pieces": "Pieces",
+        "sum": "{{per}} {{unit}} × {{pieces}} = {{total}} {{unit}}.",
+        "left": "{{amount}} {{unit}} is available.",
+        "takeNow": "Take now ({{unit}})",
+        "whyMinimum": "The smallest amount JYT hands out is {{amount}} {{unit}}, so that is filled in.",
+        "whyShort": "You need {{needed}} {{unit}} but only {{amount}} {{unit}} is left, so that is filled in.",
+        "onlyLeft": "Only {{amount}} {{unit}} is available.",
+        "takeAll": "Only {{amount}} {{unit}} is left. Take all of it, or choose another material.",
+        "smallest": "The smallest amount you can take is {{amount}} {{unit}}.",
+        "material": "Material",
+        "fee": "JYT fee ({{percent}})",
+        "gst": "GST ({{percent}})",
+        "totalNow": "You pay now",
+        "totalOnAccount": "On account, nothing to pay now",
+        "owed": "You will owe JYT {{owed}}.",
+        "owedOfLimit": "You will owe JYT {{owed}} of your {{limit}} limit.",
+        "overLimit": "This is more than the {{room}} left on your account, so it is paid now.",
+        "noLimitYet": "JYT has not set your account limit yet, so it is paid now.",
+        "hold": "You get a pay link. It is set aside for {{count}} days; unpaid, it goes back to JYT. Your maker starts once it is paid.",
+        "attachOnAccount": "Take it on account",
+        "attachAndPay": "Take it and pay",
+        "setAside": "Set aside for your design. Pay for it to keep it.",
+        "onAccountDone": "Added to your design on account.",
+        "payNow": "Pay now",
+        "addToDesign": "Add to a design",
+        "choose": "Choose this fabric",
+        "nothing": "JYT has no fabric in stock to take right now.",
+        "done": "Added to your design",
+        "doneHint": "It is on your account. JYT sends it to your maker.",
+        "doneToPay": "Set aside for your design",
+        "another": "Take another fabric",
+        "takeFromJyt": "Take from JYT",
+        "finish": "Done"
+      },
+      "sample": {
+        "badge": "Sample, then {{count}} pieces",
+        "fullPrice": "Then {{count}} pieces: {{total}} ({{each}} each).",
+        "fullLabel": "The full {{count}}",
+        "priceEnded": "This price has ended; the maker will be asked again.",
+        "question": "Is the sample right?",
+        "questionHint": "Go on with the full {{count}} pieces, or stop here. Nothing more is paid until you accept the maker's price.",
+        "approve": "Approve the sample",
+        "stop": "Stop here",
+        "approveTitle": "Approve this sample?",
+        "approveText": "The same maker is asked for the full {{count}} pieces at the price they gave. You still accept it and pay before they start. This cannot be changed.",
+        "stopTitle": "Stop after this sample?",
+        "stopText": "The full {{count}} pieces will not be made. The maker is told. This cannot be changed.",
+        "note": "A note for the maker (optional)",
+        "back": "Back",
+        "approved": "You approved the sample. The full order of {{count}} is in the plan.",
+        "stopped": "You stopped after the sample.",
+        "takeRest": "Take JYT fabric for the {{count}}",
+        "approvedToast": "Sample approved. The full order is ready for you to accept.",
+        "stoppedToast": "Stopped. The maker has been told.",
+        "cancel": "Cancel this request",
+        "cancelTitle": "Cancel this request?",
+        "cancelText": "The makers you asked are told, and can no longer see it or send a price.",
+        "cancelReason": "Why (optional, the makers read this)",
+        "cancelled": "Request cancelled. The makers have been told.",
+        "cancelledLine": "Cancelled: {{count}} × {{work}}."
       }
     },
     "terms": {

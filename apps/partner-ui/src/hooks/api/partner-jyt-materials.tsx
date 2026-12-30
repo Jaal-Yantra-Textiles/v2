@@ -23,6 +23,8 @@ export const finishedPriceQueryKeys = queryKeysFactory("partner-finished-design-
 const refreshLines = () => {
   queryClient.invalidateQueries({ queryKey: jytMaterialsQueryKeys.all })
   queryClient.invalidateQueries({ queryKey: finishedPriceQueryKeys.all })
+  // Taking a fabric also puts it on the design's own material list.
+  queryClient.invalidateQueries({ queryKey: ["partner-design-inventory"] })
 }
 
 export type JytMaterial = {
