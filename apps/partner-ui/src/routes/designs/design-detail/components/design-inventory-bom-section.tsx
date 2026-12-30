@@ -134,7 +134,7 @@ export const DesignInventoryBomSection = ({ design }: Props) => {
           return (
             <div
               key={line.inventory_item_id}
-              className="flex items-start gap-x-4 px-6 py-4"
+              className="flex flex-wrap items-start gap-x-4 gap-y-2 px-6 py-4 sm:flex-nowrap"
             >
               {/* Media thumbnails — what the material looks like */}
               <div className="flex shrink-0 gap-x-1">
@@ -161,8 +161,10 @@ export const DesignInventoryBomSection = ({ design }: Props) => {
                     {item?.title ?? line.inventory_item_id}
                   </Text>
                   {item?.sku && (
-                    <Badge size="2xsmall" color="grey">
-                      {t("partner.designs.bom.sku")}: {item.sku}
+                    <Badge size="2xsmall" color="grey" className="max-w-full">
+                      <span className="truncate">
+                        {t("partner.designs.bom.sku")}: {item.sku}
+                      </span>
                     </Badge>
                   )}
                 </div>
@@ -192,7 +194,7 @@ export const DesignInventoryBomSection = ({ design }: Props) => {
               </div>
 
               {canTakeFromJyt(line, offers, jytLines) ? (
-                <Button size="small" variant="secondary" asChild>
+                <Button size="small" variant="secondary" className="order-last ml-16 sm:order-none sm:ml-0" asChild>
                   <Link to={`/designs/${design.id}/add-inventory?item=${line.inventory_item_id}`}>
                     {t("partner.designs.takeFabric.takeFromJyt")}
                   </Link>

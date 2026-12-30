@@ -275,7 +275,7 @@ const StageBlock = ({
 
   return (
     <div id={stageAnchorId(r.id)} className="flex scroll-mt-4 flex-col gap-y-4 px-6 py-4">
-      <div className="flex items-start justify-between gap-x-4">
+      <div className="flex flex-col gap-x-4 gap-y-2 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <Badge size="2xsmall" color="blue">
@@ -292,7 +292,7 @@ const StageBlock = ({
               .join(" · ")}
           </Text>
         </div>
-        <div className="flex shrink-0 flex-wrap justify-end">
+        <div className="-ml-2 flex shrink-0 flex-wrap sm:ml-0 sm:justify-end">
           <CancelRequest request={r} designId={design.id} />
           <Button size="small" variant="transparent" asChild>
             {canChangeAsk(r) ? (
