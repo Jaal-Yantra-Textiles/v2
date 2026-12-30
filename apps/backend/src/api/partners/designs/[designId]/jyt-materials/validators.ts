@@ -10,6 +10,8 @@ import { z } from "@medusajs/framework/zod"
 export const partnerAttachJytMaterialSchema = z.object({
   inventory_item_id: z.string().min(1),
   quantity: z.number().positive(),
+  /** What one piece needs, same unit. Saved on the design; left out = the design's figure stays as it is. */
+  per_piece_quantity: z.number().positive().max(100000).optional(),
   location_id: z.string().min(1).optional(),
   earmark_id: z.string().min(1).optional(),
   maker_partner_id: z.string().min(1).optional(),

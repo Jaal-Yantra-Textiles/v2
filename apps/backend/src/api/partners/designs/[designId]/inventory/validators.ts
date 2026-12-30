@@ -21,7 +21,8 @@ export type PartnerDesignInventoryReq = z.infer<typeof PartnerDesignInventorySch
 
 const inventoryLinkItemSchema = z.object({
   inventoryId: z.string(),
-  plannedQuantity: z.number().int().optional(),
+  /** For ONE piece, in the material's own unit: 1.5 metres is an everyday figure. */
+  plannedQuantity: z.number().nonnegative().optional(),
   locationId: z.string().optional(),
   metadata: z.record(z.string(), z.any()).optional(),
 })
@@ -44,7 +45,7 @@ export type PartnerPostDesignInventoryReq = z.infer<
 
 export const PartnerPatchDesignInventoryLinkReq = z
   .object({
-    plannedQuantity: z.number().int().nullable().optional(),
+    plannedQuantity: z.number().nonnegative().nullable().optional(),
     locationId: z.string().nullable().optional(),
     metadata: z.record(z.string(), z.any()).nullable().optional(),
   })

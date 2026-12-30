@@ -38,6 +38,7 @@ import {
 import { billEffectiveTotal, billPaidSoFar, billRefundedTotal, billReleased, billSettledSoFar, billWaivedSoFar, nextBillStatus } from "../modules/inventory_orders/lib/purchase-bill"
 import { CONSUMPTION_LOG_MODULE } from "../modules/consumption_log"
 import { FULLFILLED_ORDERS_MODULE } from "../modules/fullfilled_orders"
+import { markMetresStated, metresAfterTakeBack } from "./jyt-material-metres"
 import { PARTNER_MODULE } from "../modules/partner"
 import { PRODUCTION_RUNS_MODULE } from "../modules/production_runs"
 import { resolveCoreLocationIds } from "../workflows/consumption-logs/lib/apply-to-inventory"
@@ -505,17 +506,18 @@ async function writeDesignLink(container: any, designId: string, itemId: string,
 
 /**
  * The design's material line for this fabric: made if the design did not list
- * it, else its planned quantity grows and it points at where the fabric is.
- * Returns what was there before, so the attach can be undone exactly.
+ * it, and pointed at where the fabric is. The metres taken stay on the bill
+ * line; the design's figure is for ONE piece, and changes only when the caller
+ * states it. Returns what was there before, so the attach can be undone.
  */
 export async function addLineToDesign(
   container: any,
-  line: { id: string; design_id: string; inventory_item_id: string; quantity: number; location_id: string }
-): Promise<{ previous: DesignLinkRow | null }> {
+  line: { id: string; design_id: string; inventory_item_id: string; per_piece_quantity?: number | null; location_id: string }
+): Promise<{ previous: DesignLinkRow | null; stated_line_ids: string[] }> {
   const previous = await readDesignLink(container, line.design_id, line.inventory_item_id)
   const ids: string[] = Array.isArray(previous?.metadata?.jyt_material_line_ids) ? previous!.metadata!.jyt_material_line_ids : []
   await writeDesignLink(container, line.design_id, line.inventory_item_id, {
-    planned_quantity: q6(Number(previous?.planned_quantity ?? 0) + line.quantity),
+    planned_quantity: line.per_piece_quantity ?? previous?.planned_quantity ?? null,
     consumed_quantity: previous?.consumed_quantity ?? null,
     consumed_at: previous?.consumed_at ?? null,
     location_id: line.location_id,
@@ -525,23 +527,28 @@ export async function addLineToDesign(
       jyt_material_line_ids: Array.from(new Set([...ids, line.id])),
     },
   })
-  return { previous }
+  const stated_line_ids =
+    line.per_piece_quantity != null ? await markMetresStated(container, line.design_id, [line.inventory_item_id]) : []
+  return { previous, stated_line_ids }
 }
 
 export async function restoreDesignLink(container: any, designId: string, itemId: string, previous: DesignLinkRow | null) {
   await writeDesignLink(container, designId, itemId, previous)
 }
 
-/** Take a line's quantity back off the design. The row goes only if this attach made it and nothing else is on it. */
-async function removeLineFromDesign(container: any, line: any, quantity: number) {
+/** Take a line off the design. The row goes only if an attach made it, no other fabric is on it and nobody said what one piece needs. */
+async function removeLineFromDesign(container: any, line: any) {
   const current = await readDesignLink(container, line.design_id, line.inventory_item_id)
   if (!current) return
   const ids: string[] = (Array.isArray(current.metadata?.jyt_material_line_ids) ? current.metadata!.jyt_material_line_ids : []).filter(
     (id: string) => id !== line.id
   )
-  const planned = q6(Math.max(0, Number(current.planned_quantity ?? 0) - quantity))
+  const planned = metresAfterTakeBack(current.planned_quantity, {
+    quantity: Number(line.quantity),
+    planned_total_added: line.planned_total_added,
+  })
   const ours = current.metadata?.source === JYT_MATERIAL_RESERVATION_SOURCE
-  if (ours && !ids.length && planned <= 0) {
+  if (ours && !ids.length && !planned) {
     await writeDesignLink(container, line.design_id, line.inventory_item_id, null)
     return
   }
@@ -947,7 +954,7 @@ export async function withdrawMaterialLine(
   if (line.transfer_id && !line.received_at) {
     await cancelMaterialTransfer(container, { transferId: line.transfer_id, reason: "JYT material withdrawn", actingUserId: input.by }).catch(() => null)
   }
-  await removeLineFromDesign(container, line, Number(line.quantity)).catch(() => null)
+  await removeLineFromDesign(container, line).catch(() => null)
 
   const bill = await svc.retrievePurchaseBill(line.bill_id, { relations: ["payments", "adjustments", "materials", "jobs", "orders"] })
   const paid = billSettledSoFar(bill.payments ?? []) > 0
@@ -2366,6 +2373,7 @@ export async function recordMaterialQualityFailure(
       location_id: shelf!.location_id,
       maker_partner_id: line.maker_partner_id ?? null,
       quantity: plan.replacement_quantity,
+      planned_total_added: false,
       unit_cost: Number(line.unit_cost),
       fee_bps: line.fee_bps,
       gst_bps: line.gst_bps,
@@ -2388,7 +2396,6 @@ export async function recordMaterialQualityFailure(
         id: created.id,
         design_id: line.design_id,
         inventory_item_id: line.inventory_item_id,
-        quantity: plan.replacement_quantity,
         location_id: shelf!.location_id,
       })
     } catch (e) {

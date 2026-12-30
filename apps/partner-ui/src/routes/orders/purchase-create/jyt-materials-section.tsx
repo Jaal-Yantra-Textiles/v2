@@ -110,6 +110,7 @@ const JytMaterialCard = ({
   const [searchParams] = useSearchParams()
   const [designId, setDesignId] = useState<string>(searchParams.get("design") ?? "")
   const [quantity, setQuantity] = useState<number>(0)
+  const [perPiece, setPerPiece] = useState("")
   const [payLink, setPayLink] = useState<string | null>(null)
   const { mutateAsync, isPending } = useAttachJytMaterial()
   const price = previewJytPrice(m.unit_price, quantity, feeBps, gstBps)
@@ -132,6 +133,7 @@ const JytMaterialCard = ({
         design_id: designId,
         inventory_item_id: m.id,
         quantity,
+        ...(Number(perPiece) > 0 ? { per_piece_quantity: Number(perPiece) } : {}),
         ...(m.jyt.earmark_id ? { earmark_id: m.jyt.earmark_id } : m.jyt.location_id ? { location_id: m.jyt.location_id } : {}),
         // A trusted account whose attach does not fit on account pays now;
         // unsaid, the server would refuse it.
@@ -147,6 +149,7 @@ const JytMaterialCard = ({
             setOpen(false)
           }
           setQuantity(0)
+          setPerPiece("")
         },
         onError: (e) => toast.error(e.message),
       }
@@ -228,7 +231,20 @@ const JytMaterialCard = ({
                   value={quantity || ""}
                   onChange={(e) => setQuantity(Math.max(0, Number(e.target.value || 0)))}
                 />
-                <Text size="xsmall" className="text-ui-fg-subtle">{unit}</Text>
+                <Text size="xsmall" className="text-ui-fg-subtle">{unit} in total</Text>
+              </div>
+              <div className="flex items-center gap-x-2">
+                <Input
+                  type="number"
+                  min={0}
+                  step="any"
+                  size="small"
+                  aria-label={`${m.title} one piece needs, in ${unit} (optional)`}
+                  className="w-[96px] text-right"
+                  value={perPiece}
+                  onChange={(e) => setPerPiece(e.target.value)}
+                />
+                <Text size="xsmall" className="text-ui-fg-subtle">{unit} for one piece (optional)</Text>
               </div>
               {belowMinimum ? (
                 <Text size="xsmall" className="text-ui-fg-error">

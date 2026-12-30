@@ -196,7 +196,8 @@ setupSharedTestSuite(() => {
         fields: ["planned_quantity", "location_id"],
         filters: { design_id: producer.design, inventory_item_id: silk },
       })
-      expect(Number(links[0].planned_quantity)).toBeCloseTo(12.5)
+      // The total taken is on the bill line; the design's figure is for ONE piece, and nobody gave it.
+      expect(links[0].planned_quantity).toBeNull()
       expect(links[0].location_id).toBe(jytWh)
 
       // Never more than stocked minus reserved.

@@ -93,9 +93,10 @@ function DesignInventorySection({ designId }: { designId: string }) {
         <Text size="xsmall" weight="plus" className="text-ui-fg-subtle text-right">Remaining</Text>
       </div>
       {items.map((item) => {
-        const planned = item.planned_quantity ?? 0
+        // Not given is not 0: nothing to take the consumption from.
+        const planned = item.planned_quantity == null ? null : Number(item.planned_quantity)
         const consumed = item.consumed_quantity ?? 0
-        const remaining = planned - consumed
+        const remaining = planned == null ? null : planned - consumed
         return (
           <div key={item.id} className="grid grid-cols-4 px-3 py-2 items-center">
             <div className="flex flex-col">
@@ -104,15 +105,15 @@ function DesignInventorySection({ designId }: { designId: string }) {
                 <Text size="xsmall" className="text-ui-fg-muted">{item.sku}</Text>
               )}
             </div>
-            <Text size="xsmall" className="text-right text-ui-fg-base">{planned.toLocaleString()}</Text>
+            <Text size="xsmall" className="text-right text-ui-fg-base">{planned?.toLocaleString() ?? "-"}</Text>
             <Text size="xsmall" className={`text-right ${consumed > 0 ? "text-ui-fg-base" : "text-ui-fg-muted"}`}>
               {consumed.toLocaleString()}
             </Text>
             <Text
               size="xsmall"
-              className={`text-right font-medium ${remaining < 0 ? "text-ui-fg-error" : remaining === 0 ? "text-ui-fg-muted" : "text-ui-fg-base"}`}
+              className={`text-right font-medium ${!remaining ? "text-ui-fg-muted" : remaining < 0 ? "text-ui-fg-error" : "text-ui-fg-base"}`}
             >
-              {remaining.toLocaleString()}
+              {remaining?.toLocaleString() ?? "-"}
             </Text>
           </div>
         )
