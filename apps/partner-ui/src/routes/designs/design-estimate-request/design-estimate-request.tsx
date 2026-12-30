@@ -31,6 +31,7 @@ import {
   useDesignEstimateRequests,
 } from "../../../hooks/api/partner-estimate-requests"
 import { MakerMatch, useSearchMakers } from "../../../hooks/api/partner-makers"
+import { lineRawMaterial } from "../../../lib/design-board"
 import {
   MAX_MAKERS_PER_STAGE,
   MAX_PHOTOS_PER_STAGE,
@@ -127,7 +128,7 @@ const EstimateRequestForm = ({ designId }: { designId: string }) => {
     () =>
       designDefaults(
         design,
-        bom.map((l) => l.inventory_item?.raw_materials?.[0]?.name || l.inventory_item?.title)
+        bom.map((l) => lineRawMaterial(l)?.name || l.inventory_item?.title)
       ),
     [design, bom]
   )

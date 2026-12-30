@@ -41,7 +41,8 @@ export type PartnerDesignInventoryItem = Record<string, any> & {
     id: string
     sku?: string | null
     title?: string | null
-    raw_materials?: PartnerDesignRawMaterial[]
+    /** One object from the server (1:1 link); read it with `lineRawMaterial`. */
+    raw_materials?: PartnerDesignRawMaterial | PartnerDesignRawMaterial[] | null
   }
 }
 
