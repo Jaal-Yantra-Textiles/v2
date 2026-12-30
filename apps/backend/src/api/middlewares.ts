@@ -8832,12 +8832,6 @@ export default defineMiddlewares({
         validateAndTransformBody(wrapSchema(PartnerAddDesignSizeReq)),
       ],
     },
-    // JYT's fabric for a price request: there now, or woven to order.
-    {
-      matcher: "/partners/designs/:designId/request-fabric",
-      method: "GET",
-      middlewares: [authenticate("partner", ["session", "bearer"])],
-    },
     // One price for the finished design: fabric and making (founder 2026-12-29).
     {
       matcher: "/partners/designs/:designId/finished-price",

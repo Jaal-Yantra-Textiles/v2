@@ -9,6 +9,7 @@
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
 
 import { settlePurchaseBillPayment } from "../../src/lib/payments/purchase-bill-payu"
+import { readRequestFabric } from "../../src/lib/request-fabric"
 import { repairHalfSentSamples } from "../../src/lib/sample-first"
 import { DESIGN_INQUIRY_MODULE } from "../../src/modules/design_inquiry"
 import { DESIGN_MODULE } from "../../src/modules/designs"
@@ -378,23 +379,27 @@ setupSharedTestSuite(() => {
     expect(await w.level(linen, w.neem.home)).toEqual({ stocked: 12, reserved: 12 })
     await attach(linen)
 
-    const look = async (q: string, who: Person = w.rina, id = designId) => answer(api.get(`/partners/designs/${id}/request-fabric?${q}`, who.headers))
-    const q = `metres=${linen}:1.75&pieces=1&full_pieces=60`
-    expect((await look(q)).data.fabric).toEqual([
+    const look = async (metres: number | null, who: Person = w.rina, id = designId) =>
+      (
+        await readRequestFabric(getContainer(), {
+          producer_partner_id: who.id,
+          design_id: id,
+          asks: [{ id: "ask", materials: [{ inventory_item_id: linen, name: "Invented linen", metres_per_piece: metres, source: "jyt" }], pieces: 1, full_pieces: 60 }],
+        })
+      ).get("ask")
+    expect(await look(1.75)).toEqual([
       {
         inventory_item_id: linen, name: "Invented linen", ready: 12,
         asked: { metres: 1.75, state: "in_stock", missing: 0 },
         full: { metres: 105, state: "woven_to_order", missing: 93 },
       },
     ])
-    expect((await look(`metres=${linen}:&pieces=1`)).data.fabric[0].asked).toEqual({ metres: null, state: "unknown", missing: 0 })
-    // Held for Rina means not there for anybody else; and only fabric on the design is answered.
+    expect((await look(null))![0].asked).toEqual({ metres: null, state: "unknown", missing: 0 })
+    // Held for Rina means not there for anybody else.
     const stranger = await w.producer("Stranger")
     const theirs = await w.design(stranger, "Theirs")
-    expect((await look(q, stranger)).status).toBeGreaterThanOrEqual(400)
-    expect((await look(q, stranger, theirs)).data.fabric).toEqual([])
     await link.create({ [DESIGN_MODULE]: { design_id: theirs }, [Modules.INVENTORY]: { inventory_item_id: linen } })
-    expect((await look(q, stranger, theirs)).data.fabric[0]).toMatchObject({ ready: 0, asked: { state: "woven_to_order", missing: 1.75 } })
+    expect((await look(1.75, stranger, theirs))![0]).toMatchObject({ ready: 0, asked: { state: "woven_to_order", missing: 1.75 } })
 
     const materials = [{ name: "Invented linen", inventory_item_id: linen, metres_per_piece: 1.75, source: "jyt" }]
     const sent = await ask(w, designId, { purpose: "sample", full_quantity: 60, facets: { materials } })
