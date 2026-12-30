@@ -8,6 +8,7 @@ import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
 import { createTaxRegionsWorkflow } from "@medusajs/medusa/core-flows"
 
 import { PARTNER_QUOTE_MODULE } from "../../src/modules/partner-quote"
+import { quoteTotalWithTax } from "../../src/modules/partner-quote/lib/quote-email"
 import { createAdminUser, getAuthHeaders } from "../helpers/create-admin-user"
 import { mintBody, setupQuoteFixture, type QuoteFixture } from "../helpers/setup-quote-fixture"
 import { getSharedTestEnv, setupSharedTestSuite } from "./shared-test-setup"
@@ -57,6 +58,33 @@ setupSharedTestSuite(() => {
       expect(Number(row.quoted_freight)).toBe(0)
       expect(Number(row.quoted_landed_total)).toBe(Number(row.quoted_subtotal))
       expect(Number(row.courier_cost_estimate)).toBe(ESTIMATE)
+    })
+
+    it("🔴 a corrected delivery price moves the tax with it, so the buyer can still accept", async () => {
+      const { quote, token } = (await mint({ freight_override_amount: 700, freight_basis: "x" })).data
+      const before = await quotes().retrievePartnerQuote(quote.id)
+      expect(Number(before.quoted_tax_total)).toBeGreaterThan(0)
+      for (const freight of [1500, 900]) {
+        const res = await post(`/admin/quotes/${quote.id}/adjust`, { freight_amount: freight, freight_basis: "x" }, admin)
+        expect([res.status, res.data.message]).toEqual([200, undefined])
+      }
+      const row = await quotes().retrievePartnerQuote(quote.id)
+      const part = before.quoted_tax_inclusive ? 0.18 / 1.18 : 0.18
+      expect(Number(row.quoted_tax_total)).toBeCloseTo(Number(before.quoted_tax_total) + 200 * part, 1)
+      const accepted = await post(`/store/b2b/quotes/${token}/accept`, {}, store)
+      expect([accepted.status, accepted.data.message]).toEqual([201, undefined])
+      const { data } = await (getContainer().resolve(ContainerRegistrationKeys.QUERY) as any).graph({ entity: "cart", fields: ["tax_total", "total"], filters: { id: accepted.data.acceptance.cart_id } })
+      expect(Number(data[0].tax_total)).toBeCloseTo(Number(row.quoted_tax_total), 2)
+      expect(Number(data[0].total)).toBeCloseTo(quoteTotalWithTax(row)!, 2)
+    })
+
+    it("🔴 a tax that cannot be worked out changes nothing", async () => {
+      const { quote } = (await mint({ freight_override_amount: 700, freight_basis: "x" })).data
+      const before = await quotes().retrievePartnerQuote(quote.id)
+      const down = jest.spyOn(getContainer().resolve(Modules.TAX) as any, "getTaxLines").mockRejectedValue(new Error("down"))
+      const res = await post(`/admin/quotes/${quote.id}/adjust`, { freight_amount: 900, freight_basis: "x" }, admin).finally(() => down.mockRestore())
+      expect([res.status, res.data.message]).toEqual([400, expect.stringContaining("could not be worked out")])
+      expect(await quotes().retrievePartnerQuote(quote.id)).toEqual(before)
     })
 
     it("🔴 never shows the estimate or a courier's rate to the buyer", async () => {

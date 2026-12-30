@@ -5,6 +5,8 @@ import {
 } from "../lib/adjust-quote"
 import { quoteTotalWithTax } from "../lib/quote-email"
 
+jest.mock("../lib/quote-tax", () => ({ ...jest.requireActual("../lib/quote-tax"), resolveQuoteTax: jest.fn(async () => ({ total: 55 })) }))
+
 /**
  * Correcting a quote in place, before the buyer accepts.
  *
@@ -117,13 +119,13 @@ describe("adjustQuote", () => {
   it("🔴 writes the landed total without the tax, as the mint does, whether or not prices include it", async () => {
     for (const inclusive of [false, true]) {
       const written: any[] = []
-      const service = { updatePartnerQuotes: async (u: any) => (written.push(u), u), recordEvent: async () => undefined }
+      const service = { listPartnerQuoteLines: async () => [], graph: async () => ({ data: [] }), updatePartnerQuotes: async (u: any) => (written.push(u), u), recordEvent: async () => undefined }
       const scope = { resolve: (key: string) => (key === "logger" ? undefined : service) }
       const quote = { ...QUOTE, status: "active", expires_at: null, quoted_subtotal: 1000, quoted_tax_total: 50, quoted_tax_inclusive: inclusive }
       await adjustQuote(scope, quote, { freight_amount: 60 }, { type: "admin" })
-      expect(written[0]).toMatchObject({ quoted_freight: 60, quoted_landed_total: 1060 })
+      expect(written[0]).toMatchObject({ quoted_freight: 60, quoted_landed_total: 1060, quoted_tax_total: 55 })
       // So the total a buyer reads counts the tax once.
-      expect(quoteTotalWithTax({ ...quote, ...written[0] })).toBe(inclusive ? 1060 : 1110)
+      expect(quoteTotalWithTax({ ...quote, ...written[0] })).toBe(inclusive ? 1060 : 1115)
     }
   })
 })

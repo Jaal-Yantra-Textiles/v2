@@ -21,7 +21,7 @@ import { completeCartFromExternalPayment } from "../../src/api/store/payu/lib/co
 import { createAdminUser, getAuthHeaders } from "../helpers/create-admin-user"
 import { markSystemSessionPaidOutOfBand } from "../helpers/pick-payment-provider"
 import { mintBody, setupQuoteFixture, type QuoteFixture } from "../helpers/setup-quote-fixture"
-import { installStripeStub } from "../helpers/stripe-stub"
+import { installStripeStub, stripeFake } from "../helpers/stripe-stub"
 import { getSharedTestEnv, setupSharedTestSuite } from "./shared-test-setup"
 
 installStripeStub()
@@ -752,15 +752,15 @@ setupSharedTestSuite(() => {
       }
     })
 
-    const startPaying = async (cartId: string) => {
+    const startPaying = async (cartId: string, provider_id = "pp_system_default") => {
       const pc = await post("/store/payment-collections", { cart_id: cartId }, store)
       if (pc.status >= 400) return pc
-      return post(`/store/payment-collections/${pc.data.payment_collection.id}/payment-sessions`, { provider_id: "pp_system_default" }, store)
+      return post(`/store/payment-collections/${pc.data.payment_collection.id}/payment-sessions`, { provider_id }, store)
     }
-    /** The payment page was opened two days ago, and left. */
-    const leaveOpen = async (cartId: string, set: Record<string, unknown> = {}) => {
+    /** The payment page was opened a while ago (two days, unless said), and left. */
+    const leaveOpen = async (cartId: string, set: Record<string, unknown> = {}, minutes = 2 * 24 * 60) => {
       const { data } = await query().graph({ entity: "cart", fields: ["payment_collection.payment_sessions.id"], filters: { id: cartId } })
-      const old = new Date(Date.now() - 2 * 86400_000)
+      const old = new Date(Date.now() - minutes * 60_000)
       await (container().resolve(ContainerRegistrationKeys.PG_CONNECTION) as any)("payment_session")
         .where({ id: data[0].payment_collection.payment_sessions[0].id })
         .update({ created_at: old, updated_at: old, ...set })
@@ -878,6 +878,117 @@ setupSharedTestSuite(() => {
       }
       expect(told).toHaveLength(1)
       expect(told[0]).toMatchObject({ channel: "feed", data: { title: "An order was paid on a replaced quote" } })
+    })
+
+    /** PayU's answer about one payment. No request leaves this machine. */
+    const payuSays = (answer: (txnid: string) => any) => {
+      const real = global.fetch
+      const asked: string[] = []
+      global.fetch = (async (url: any, init: any) => {
+        if (!/payu\.in/.test(String(url))) return real(url, init)
+        const txnid = new URLSearchParams(init.body).get("var1")!
+        asked.push(txnid)
+        return new Response(JSON.stringify(answer(txnid)), { status: 200 })
+      }) as any
+      const had = { ...process.env }
+      Object.assign(process.env, { PAYU_MERCHANT_KEY: "test-key", PAYU_MERCHANT_SALT: "test-salt" })
+      return {
+        asked,
+        stop: () => {
+          global.fetch = real
+          for (const k of ["PAYU_MERCHANT_KEY", "PAYU_MERCHANT_SALT"]) {
+            if (had[k] === undefined) delete process.env[k]
+            else process.env[k] = had[k]
+          }
+        },
+      }
+    }
+    const answered = (status: string) => (txnid: string) => ({ status: 1, transaction_details: { [txnid]: { status, transaction_amount: "1.00" } } })
+    const nobodyTried = (txnid: string) => ({ status: 0, msg: "0 out of 1 Transactions Fetched Successfully", transaction_details: { [txnid]: { mihpayid: "Not Found", status: "Not Found" } } })
+
+    it("🔴 a checkout the buyer opened and left does not stop a corrected quote, when PayU says nothing was paid", async () => {
+      const b = await sent()
+      const old = await accept(b.quoteToken)
+      const next = await again(b)
+      const { draft_id } = await ok(post(`${b.at}/quote`, {}))
+      const url = `/admin/quotes/drafts/${draft_id}`
+      await ok(patch(url, { ...fill(await draftOf(draft_id)), destination_postal_code: "400001" }))
+      await startPaying(old)
+
+      const cases: [string, number, (txnid: string) => any, string, string][] = [
+        ["unpaid and fresh", 29, nobodyTried, "Try again in 30 minutes.", "may be under way"],
+        ["pending", 40, answered("pending"), "could not say", "may be under way"],
+        ["dropped at the bank", 40, answered("dropped"), "could not say", "may be under way"],
+        ["paid", 40, answered("success"), "The buyer paid", "already paid"],
+        ["an answer that is an error", 40, () => ({ status: 0, msg: "Invalid Hash." }), "could not say", "may be under way"],
+        ["not reached", 40, () => { throw new Error("connect timeout") }, "could not say", "may be under way"],
+      ]
+      for (const [what, minutes, answer, staff, buyer] of cases) {
+        await leaveOpen(old, { provider_id: "pp_payu_payu", data: JSON.stringify({ txnid: "medusa_1" }) }, minutes)
+        const payu = payuSays(answer)
+        try {
+          const [mint, taken] = [await post(`${url}/mint`, {}), await post(`/store/b2b/quotes/${next.token}/accept`, {}, store)]
+          expect([what, mint.status, mint.data.message]).toEqual([what, 400, expect.stringContaining(staff)])
+          expect([what, taken.status, taken.data.message]).toEqual([what, 400, expect.stringContaining(buyer)])
+          expect([what, mint.data.message]).toEqual([what, expect.not.stringContaining("tomorrow")])
+          expect([what, payu.asked.length > 0]).toEqual([what, !["unpaid and fresh"].includes(what)])
+        } finally {
+          payu.stop()
+        }
+        expect(await sessionsOf(old)).toHaveLength(1)
+      }
+      // No account to ask with: that is no answer either.
+      expect((await post(`${url}/mint`, {})).data.message).toContain("could not say")
+
+      const payu = payuSays(nobodyTried)
+      try {
+        const sentNow = await ok(post(`${url}/mint`, {}))
+        expect((await post(`/store/b2b/quotes/${sentNow.token}/accept`, {}, store)).status).toBe(201)
+        expect(payu.asked).toEqual(["medusa_1", "medusa_1"])
+      } finally {
+        payu.stop()
+      }
+      // PayU cannot take its page back, so its session stays for money that still comes.
+      expect(await sessionsOf(old)).toHaveLength(1)
+      await says(await startPaying(old), REPLACED)
+    })
+
+    it("🔴 a card page left open is cancelled at Stripe before the newer quote takes over, unless it was just charged", async () => {
+      const b = await sent()
+      const old = await accept(b.quoteToken)
+      const next = await again(b)
+      const tryAccept = () => post(`/store/b2b/quotes/${next.token}/accept`, {}, store)
+      expect((await startPaying(old, "pp_stripe_stripe")).status).toBe(200)
+      const intent = (await sessionsOf(old))[0].data.id
+      const states: [string, number, string][] = [
+        ["requires_payment_method", 10, "may be under way"],
+        ["requires_action", 40, "may be under way"],
+        ["processing", 40, "may be under way"],
+        ["succeeded", 40, "already paid"],
+      ]
+      for (const [status, minutes, message] of states) {
+        await leaveOpen(old, {}, minutes)
+        stripeFake.get(intent).status = status as any
+        const res = await tryAccept()
+        expect([status, res.status, res.data.message]).toEqual([status, 400, expect.stringContaining(message)])
+        expect([status, stripeFake.get(intent).status]).toEqual([status, status])
+      }
+      // The card goes through between our question and the cancel.
+      stripeFake.get(intent).status = "requires_payment_method"
+      const providers = (container().resolve(Modules.PAYMENT) as any).paymentProviderService_
+      const race = jest.spyOn(providers, "cancelPayment").mockImplementationOnce(async () => {
+        stripeFake.succeed(intent)
+        return {}
+      })
+      const raced = await tryAccept()
+      race.mockRestore()
+      expect([raced.status, raced.data.message]).toEqual([400, expect.stringContaining("may be under way")])
+      expect((await sessionsOf(old)).map((x: any) => x.data.id)).toEqual([intent])
+
+      stripeFake.get(intent).status = "requires_payment_method"
+      expect((await tryAccept()).status).toBe(201)
+      expect(stripeFake.get(intent).status).toBe("canceled")
+      expect(await sessionsOf(old)).toEqual([])
     })
 
     it("🔴 names the open quotes a new one will end, before it is sent", async () => {

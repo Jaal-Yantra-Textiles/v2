@@ -6,7 +6,10 @@ import { PARTNER_QUOTE_MODULE } from "../../modules/partner-quote"
 import { quoteTotalWithTax } from "../../modules/partner-quote/lib/quote-email"
 import { QUOTE_FREIGHT_OPTION_TYPE_CODE } from "../../modules/partner-quote/lib/quote-freight-option"
 import { quoteUnusableReason } from "../../modules/partner-quote/lib/token"
+import { paymentUnderWay } from "../../modules/partner-quote/lib/buying-request"
 import { orderOfCart, paymentStanding } from "../buying-requests/deposit"
+import { openSessionState } from "../payments/open-payment-state"
+import { stopSession } from "../payments/order-link-refresh"
 import { isAcceptingAQuote } from "./quote-only-products"
 
 /**
@@ -115,18 +118,35 @@ export const refuseUnpaidReplacedCart = async (container: MedusaContainer, cartI
   await refuseReplacedCart(container, cartId)
 }
 
-type Busy = "ordered" | "paying"
+type Busy = "ordered" | "paid" | "typing" | "unsure"
 
-/** Whether an accepted quote's cart was paid, or may be at this moment. A cancelled order does not count. */
-const busy = async (container: MedusaContainer, cartId: string, now: Date) => {
-  const standing = await paymentStanding(container, cartId, now)
-  if (standing.kept !== "ordered") return standing
-  const { data } = await graph(container).graph({
-    entity: "order",
-    fields: ["id", "status"],
-    filters: { id: await orderOfCart(container, cartId) },
-  })
-  return data?.[0]?.status === "canceled" ? { ...standing, kept: null } : standing
+/**
+ * Whether an accepted quote's cart was paid, or may be at this moment. A
+ * cancelled order does not count.
+ *
+ * A buyer who opens the checkout and then asks us to change something leaves an
+ * open payment behind. So before that stops anybody, its provider is asked: an
+ * open payment older than half an hour on which nothing was paid stops nothing.
+ */
+const busy = async (container: MedusaContainer, cartId: string, now: Date): Promise<{ kept: Busy | null; collection: any }> => {
+  const { kept, collection, schedule } = await paymentStanding(container, cartId, now)
+  if (kept === "ordered") {
+    const { data } = await graph(container).graph({
+      entity: "order",
+      fields: ["id", "status"],
+      filters: { id: await orderOfCart(container, cartId) },
+    })
+    return { kept: data?.[0]?.status === "canceled" ? null : kept, collection }
+  }
+  if (!kept) return { kept: null, collection }
+  if (schedule?.deposit_status === "paid" || (collection?.payments ?? []).some((p: any) => p && !p.canceled_at)) return { kept: "paid", collection }
+  const states = await Promise.all(
+    (collection?.payment_sessions ?? [])
+      // Each one by the same rule that found the cart busy.
+      .filter((s: any) => paymentUnderWay({ payment_sessions: [s] }, now))
+      .map((s: any) => openSessionState(container, s, now))
+  )
+  return { kept: (["paid", "typing", "unsure"] as const).find((k) => states.includes(k)) ?? null, collection }
 }
 
 const acceptedOfBrief = async (container: MedusaContainer, briefId: string, not?: string): Promise<any[]> =>
@@ -137,11 +157,15 @@ const acceptedOfBrief = async (container: MedusaContainer, briefId: string, not?
 
 const TO_STAFF: Record<Busy, string> = {
   ordered: "The buyer already ordered on an earlier quote for this brief. Cancel that order first, or start a new brief.",
-  paying: "The buyer may be paying for the earlier quote of this brief right now. Try again tomorrow if no order came of it.",
+  paid: "The buyer paid for the earlier quote of this brief, and its order is on its way. Nothing was sent.",
+  typing: "The buyer may be paying for the earlier quote of this brief right now. Try again in 30 minutes.",
+  unsure: "The payment provider could not say whether the buyer paid for the earlier quote of this brief. Try again in 30 minutes.",
 }
 const TO_BUYER: Record<Busy, string> = {
   ordered: "You already ordered on an earlier quote for these pieces. Write to us if you want this one instead.",
-  paying: "A payment on your earlier quote for these pieces may be under way. Write to us if you want this one instead.",
+  paid: "You already paid on an earlier quote for these pieces. Write to us if you want this one instead.",
+  typing: "A payment on your earlier quote for these pieces may be under way. Try again in 30 minutes, or write to us.",
+  unsure: "A payment on your earlier quote for these pieces may be under way. Try again in 30 minutes, or write to us.",
 }
 
 /** Before a new quote of a brief is sent. */
@@ -170,9 +194,11 @@ export const closeOlderQuoteCarts = async (container: MedusaContainer, quote: { 
         for (const s of collection?.payment_sessions ?? []) {
           // PayU and Bitcoin cannot call a payment back. Their session stays, so a late one still finds its cart.
           if (/payu|bitcoin|btcpay/.test(String(s.provider_id))) continue
-          // Stripe refuses to cancel what was just paid.
+          // Cancelled first and read back: a card can be charged between our question and now,
+          // and a deleted session would leave that money without its cart.
+          if (/^pp_stripe/.test(String(s.provider_id)) && (await stopSession(container, s)) !== "stopped") throw refuse(TO_BUYER.typing)
           await payments.deletePaymentSession(s.id).catch(() => {
-            throw refuse(TO_BUYER.paying)
+            throw refuse(TO_BUYER.typing)
           })
         }
       },

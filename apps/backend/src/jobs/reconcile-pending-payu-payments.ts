@@ -5,8 +5,7 @@ import { completePayuCart } from "../api/store/payu/lib/complete-payu-cart"
 import { verifyPayuTransaction, type VerifyResult } from "../api/store/payu/lib/verify-payment"
 import { isStoreInstance } from "../lib/instance-profile"
 import { settleOrderSession } from "../lib/payments/order-link-refresh"
-import { payuProviderOptions } from "../lib/payu-provider-config"
-import { findPartnerPayuAccountByKey } from "../modules/payu-payment/lib/find-partner-account"
+import { payuAccountOfSession } from "../modules/payu-payment/lib/session-account"
 
 /**
  * PayU safety net: place the order for a checkout PayU took money for, when
@@ -127,12 +126,6 @@ export async function reconcilePendingPayuSessions(
   const verify = deps.verify ?? ((o) => verifyPayuTransaction(o))
   const complete = deps.complete ?? completePayuCart
   const now = deps.now ?? new Date()
-  const jyt = payuProviderOptions(deps.env ?? process.env)
-  const jytAccount =
-    jyt && !jyt.partner_credentials_only && jyt.merchant_key && jyt.merchant_salt
-      ? { key: jyt.merchant_key, salt: jyt.merchant_salt, mode: jyt.mode }
-      : null
-
   const counts: ReconcileCounts = {
     scanned: rows.length,
     outside_window: 0,
@@ -160,23 +153,8 @@ export async function reconcilePendingPayuSessions(
       continue
     }
 
-    let account: { key: string; salt: string; mode?: string } | null = null
-    if (data.partner_merchant_key) {
-      const found = await findPartnerPayuAccountByKey(container, data.partner_merchant_key).catch(
-        () => ({ ok: false as const, reason: "missing" as const })
-      )
-      if (found.ok) {
-        account = {
-          key: found.account.merchant_key,
-          salt: found.account.merchant_salt,
-          mode: found.account.mode,
-        }
-      } else {
-        logger.warn(`[payu-reconcile] session ${s.session_id}: partner account ${found.reason}`)
-      }
-    } else {
-      account = jytAccount
-    }
+    const { account, reason } = await payuAccountOfSession(container, data, deps.env ?? process.env)
+    if (reason) logger.warn(`[payu-reconcile] session ${s.session_id}: partner account ${reason}`)
     if (!account) {
       counts.no_account++
       continue

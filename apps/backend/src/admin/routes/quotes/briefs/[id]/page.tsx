@@ -495,7 +495,7 @@ const OptionTable = ({
               <Text size="small">{choice.partner.name}</Text>
               {choice.id === step.selected_choice_id && (
                 <Badge size="2xsmall" color="blue">
-                  Her pick
+                  Buyer's pick
                 </Badge>
               )}
             </div>

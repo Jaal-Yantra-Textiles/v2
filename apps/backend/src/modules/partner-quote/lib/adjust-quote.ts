@@ -2,6 +2,8 @@ import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/util
 import { updatePriceListsWorkflow } from "@medusajs/medusa/core-flows"
 
 import { PARTNER_QUOTE_MODULE } from ".."
+import { resolveStoreOriginCountry } from "./build-quote-view"
+import { resolveQuoteTax } from "./quote-tax"
 import { effectiveQuoteStatus } from "./token"
 
 /**
@@ -126,6 +128,45 @@ export function adjustmentNeedsNotice(diffs: AdjustmentDiff[]): boolean {
 }
 
 /**
+ * The quote's tax with another delivery price. Delivery is taxed too, and the
+ * cart is compared with this figure when the buyer accepts.
+ *
+ * The same question the mint asked, about the prices it froze.
+ */
+const taxWithFreight = async (scope: any, quote: any, freight: number): Promise<number> => {
+  const query: any = scope.resolve(ContainerRegistrationKeys.QUERY)
+  const lines: any[] = await scope.resolve(PARTNER_QUOTE_MODULE).listPartnerQuoteLines({ quote_id: quote.id }, { take: null })
+  const [{ data: stores }, { data: variants }] = await Promise.all([
+    query.graph({ entity: "store", fields: ["id", "default_location_id"], filters: { id: quote.store_id } }),
+    query.graph({ entity: "variant", fields: ["id", "product.id", "product.type_id"], filters: { id: lines.map((l) => l.variant_id) } }),
+  ])
+  const productOf = new Map<string, any>(variants.map((v: any) => [v.id, v.product]))
+  const { total } = await resolveQuoteTax(scope, {
+    region_id: quote.region_id ?? null,
+    prices_tax_inclusive: quote.quoted_tax_inclusive ?? null,
+    origin_country_code: await resolveStoreOriginCountry(scope, stores?.[0]?.default_location_id),
+    duties_prepaid: Boolean(quote.duties_prepaid),
+    destination_country_code: quote.destination_country_code,
+    destination_postal_code: quote.destination_postal_code ?? null,
+    lines: lines.map((l) => ({
+      variant_id: l.variant_id,
+      product_id: productOf.get(l.variant_id)?.id ?? l.product_id ?? null,
+      product_type_id: productOf.get(l.variant_id)?.type_id ?? null,
+      unit_amount: Number(l.quoted_unit_amount),
+      quantity: Number(l.quantity),
+    })),
+    freight: { amount: freight },
+  })
+  if (total === null) {
+    throw new MedusaError(
+      MedusaError.Types.UNEXPECTED_STATE,
+      "The tax for this delivery price could not be worked out, so nothing was changed. Try again, or send a new quote."
+    )
+  }
+  return total
+}
+
+/**
  * Apply an adjustment. Returns the updated row and what moved.
  *
  * Ownership is NOT checked here — the caller has already decided the actor may
@@ -192,6 +233,9 @@ export const adjustQuote = async (
   }
 
   const movedExpiry = changes.find((c) => c.field === "expires_at")
+  const freightChange = changes.find((c) => c.field === "quoted_freight")
+  // Worked out before anything is written, so a refusal changes nothing.
+  const tax = freightChange && quote.quoted_tax_total != null ? await taxWithFreight(scope, quote, Number(freightChange.to ?? 0)) : null
 
   /**
    * The price list FIRST — see the header. Its `ends_at` is where expiry is
@@ -218,7 +262,6 @@ export const adjustQuote = async (
 
   const update: Record<string, any> = { id: quote.id, adjusted_at: now }
 
-  const freightChange = changes.find((c) => c.field === "quoted_freight")
   if (freightChange) {
     update.quoted_freight = freightChange.to
     /**
@@ -239,6 +282,7 @@ export const adjustQuote = async (
     // 🔑 Goods plus freight, without the tax, as the mint writes it (see
     // `QuoteMoney.landed_total`): every reader adds the tax itself.
     update.quoted_landed_total = Number(quote.quoted_subtotal ?? 0) + Number(freightChange.to ?? 0)
+    if (tax !== null) update.quoted_tax_total = tax
   }
 
   if (changes.some((c) => c.field === "partner_note")) {
