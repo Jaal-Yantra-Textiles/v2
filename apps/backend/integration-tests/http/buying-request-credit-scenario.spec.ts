@@ -3,8 +3,8 @@
  * from the ordinary quote link, and pays that much less. Then the ways that can go
  * wrong: another currency, a cancelled order, an abandoned cart, the fee.
  */
-import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
-import { completeCartWorkflow } from "@medusajs/medusa/core-flows"
+import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
+import { completeCartWorkflow, createTaxRegionsWorkflow } from "@medusajs/medusa/core-flows"
 
 import { installStripeStub, stripeFake } from "../helpers/stripe-stub"
 import { depositPaidBeforeOrder, sweepEnquiryDeposits } from "../../src/lib/buying-requests/deposit"
@@ -99,6 +99,49 @@ setupSharedTestSuite(() => {
       expect([r.status, r.data.enquiry?.deposit?.status]).toEqual([200, "refunded"])
       expect((await cartOf(cartId)).credit_lines ?? []).toHaveLength(0)
       expect(env.state.refunds).toHaveLength(1)
+    })
+
+    it("JYT's tax invoice for it counts the deposit as money paid, not as a discount", async () => {
+      const staff = { headers: admin }
+      const tax: any = getContainer().resolve(Modules.TAX)
+      const [region] = await tax.listTaxRegions({ country_code: "in", parent_id: null })
+      if (region) await tax.updateTaxRegions({ id: region.id, provider_id: "tp_in-gst_in-gst" })
+      else {
+        await createTaxRegionsWorkflow(getContainer()).run({
+          input: [{ country_code: "in", provider_id: "tp_in-gst_in-gst", default_tax_rate: { name: "GST", code: "IN-GST", rate: 5 } } as any],
+        })
+      }
+      await api.post(
+        "/admin/platform-tax-identities/ptid_jyt_in/registered-address",
+        { address_1: "1 Test Road", city: "New Delhi", province: "Delhi", postal_code: "110001" },
+        staff
+      )
+
+      const { id } = await asha.sendPaid()
+      const { cartId } = await quoteAndAccept(id, { deposit_pct: 100 })
+      const { data } = await api.post("/store/payment-collections", { cart_id: cartId }, asha.store)
+      const collectionId = data.payment_collection.id
+      await api.post(`/store/payment-collections/${collectionId}/payment-sessions`, { provider_id: "pp_payu_payu" }, asha.store)
+      const session = await asha.sessionOf(collectionId, "pp_payu_payu")
+      env.paid.set(session.data.txnid, { amount: Number(session.amount), udf1: session.id })
+      const { result } = await completeCartWorkflow(getContainer()).run({ input: { id: cartId } })
+      const orderId = (result as any).id
+
+      // GST needs the buyer's state; the quote's address has none.
+      await api.post(`/admin/orders/${orderId}`, { shipping_address: { province: "Maharashtra" } }, staff)
+
+      const bill = () => answer(api.post(`/admin/orders/${orderId}/tax-invoices`, { preview: true }, staff))
+      expect((await bill()).data.message).toContain("partner's store")
+      await api.post(`/admin/orders/${orderId}/jyt-seller`, { jyt_is_seller: true, reason: "Sold by JYT" }, staff)
+      const res = await asha.until(bill, (r) => r.status === 200)
+      expect([res.status, res.data?.message]).toEqual([200, undefined])
+
+      const order = (await api.get(`/admin/orders/${orderId}?fields=id,total,item_tax_total,shipping_tax_total`, staff)).data.order
+      const { totals } = res.data.preview
+      expect(totals.grand_total).toBeCloseTo(Number(order.total) + FULL_DEPOSIT, 1)
+      expect(totals.tax).toBeCloseTo(Number(order.item_tax_total) + Number(order.shipping_tax_total), 1)
+      expect(totals.tax).toBeGreaterThan(0)
+      expect(totals.paid).toBeCloseTo(totals.grand_total, 1)
     })
 
     it("an order placed with it: the fee is on the whole sale, and a cancel gives it back", async () => {

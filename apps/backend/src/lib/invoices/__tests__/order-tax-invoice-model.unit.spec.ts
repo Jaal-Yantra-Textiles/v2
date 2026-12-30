@@ -294,6 +294,13 @@ describe("JYT store credit is a payment, not a discount", () => {
     expect(m.notes.join(" ")).not.toContain("discount")
   })
 
+  it("a deposit paid before the order is money received: GST stays on the full value", () => {
+    const m = buildOrderTaxInvoiceModel(order({ credit_total: 0, deposit_paid: 500 }))
+    expect(m.totals).toMatchObject({ taxable: 1000, tax: 50, grand_total: 1050, paid: 1050, balance_due: 0 })
+    expect(m.notes.join(" ")).toContain("500.00 INR of this invoice was paid earlier as a deposit")
+    expect(m.notes.join(" ")).not.toContain("discount")
+  })
+
   it("the same ₹500 as an ordinary order credit still lowers taxable value and GST (today's rule, unchanged)", () => {
     const m = buildOrderTaxInvoiceModel(order({ credit_total: 500 }))
     expect(m.totals.taxable).toBe(523.81)
