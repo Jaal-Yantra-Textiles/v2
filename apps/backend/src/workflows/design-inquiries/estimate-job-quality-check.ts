@@ -399,6 +399,8 @@ export type DecideJobCheckInput = {
   decided_by_type: "partner" | "admin"
   /** For a producer: the job must be on THEIR bill. */
   buyer_partner_id?: string
+  /** The maker agreed it is their mistake, or JYT tells them itself: no second message for the rework. */
+  maker_knows?: boolean
 }
 
 export type DecideJobCheckResult = {
@@ -566,7 +568,7 @@ export async function applyMakerFault(container: any, job: any, input: DecideJob
       },
     })
     await bills.updatePurchaseBillJobs({ id: job.id, rework_task_id: reworkTaskId })
-    await notify(container, {
+    if (!input.maker_knows) await notify(container, {
       partner_id: job.maker_partner_id,
       title: "Rework needed",
       description: `${designName}: the producer found a problem — ${input.notes}`,

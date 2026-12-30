@@ -16,6 +16,7 @@ import { alertAdmin } from "./payments/purchase-bill-payu"
  * billed. What each answer does is in workflows/design-inquiries/sample-fault.
  */
 export const FAULT_ANSWER_DAYS = 2
+export const SAMPLE_FAULT_RESOURCE = "sample_fault"
 
 /** PURE: the maker's last moment to answer. Null while they were not told. */
 export const faultAnswerBy = (toldAt: Date | string | null | undefined): Date | null =>
@@ -37,7 +38,8 @@ export const designNameFor = async (container: any, designId: string): Promise<s
 }
 
 /**
- * Bell and email to the maker. The two days start when the email went out:
+ * Bell, phone and email to the maker. No phone app can take the answer, so the
+ * row names a kind they do not know and a tap opens the portal page. The two days start when the email went out:
  * a bell row alone is no proof anyone was told.
  */
 export async function tellMakerOfFault(container: any, job: any, notes: string): Promise<boolean> {
@@ -45,11 +47,11 @@ export async function tellMakerOfFault(container: any, job: any, notes: string):
   const url = `/production-runs/${job.production_run_id}`
   await createPartnerNotification(container, {
     partner_id: job.maker_partner_id,
-    title: "Is this your mistake?",
-    description: `${design_name}: the producer says the sample is not right: ${notes} Please answer within ${FAULT_ANSWER_DAYS} days.`,
+    title: `Please answer about your sample of ${design_name}`,
+    description: `The producer says your sample is not right. Please answer within ${FAULT_ANSWER_DAYS} days.`,
     url,
-    resource_type: "production_run",
-    resource_id: job.production_run_id,
+    resource_type: SAMPLE_FAULT_RESOURCE,
+    resource_id: job.id,
     trigger_type: "sample_fault_asked",
     idempotency_key: `sample_fault_asked:${job.fault_check_id}`,
   }).catch(() => null)

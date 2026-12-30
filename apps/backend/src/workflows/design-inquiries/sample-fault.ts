@@ -3,7 +3,7 @@ import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/util
 import { emailSampleFaultDecided } from "../../lib/estimate-emails"
 import { createPartnerNotification } from "../../lib/notifications/create-partner-notification"
 import { alertAdmin } from "../../lib/payments/purchase-bill-payu"
-import { FAULT_ANSWER_DAYS, designNameFor, faultAnswerBy, tellMakerOfFault } from "../../lib/sample-fault-ask"
+import { FAULT_ANSWER_DAYS, SAMPLE_FAULT_RESOURCE, designNameFor, faultAnswerBy, tellMakerOfFault } from "../../lib/sample-fault-ask"
 import { ORDER_INVENTORY_MODULE } from "../../modules/inventory_orders"
 import { type DecideJobCheckResult, applyMakerFault, closeCheckTask } from "./estimate-job-quality-check"
 
@@ -36,8 +36,8 @@ const bell = (container: any, partnerId: string, job: any, checkId: string, step
     title,
     description,
     url,
-    resource_type: "design",
-    resource_id: job.design_id,
+    resource_type: SAMPLE_FAULT_RESOURCE,
+    resource_id: job.id,
     trigger_type: `sample_fault_${step}`,
     idempotency_key: `sample_fault_${step}:${checkId}:${partnerId}`,
   }).catch(() => null)
@@ -55,6 +55,7 @@ const takeAsMakerFault = async (container: any, job: any, check: any): Promise<D
       photos: check.photos ?? null,
       decided_by: check.decided_by,
       decided_by_type: check.decided_by_type,
+      maker_knows: true,
     })
   } catch (e: any) {
     // The answer stands. If nothing was started, the check is open again and staff can finish it.
@@ -162,12 +163,12 @@ export async function decideSampleFault(
   for (const s of sides) {
     const text = input.maker_at_fault
       ? s.to === "producer"
-        ? "the maker makes another at their own cost."
-        : "please make another at your own cost."
+        ? "The maker makes another one at their own cost. You pay nothing more, and you check it again when it is ready."
+        : "It has to be made again. Please make another one at your own cost."
       : s.to === "producer"
-        ? "it is not the maker's mistake, so the sample is paid as agreed."
-        : "it is not your mistake, so you are paid as agreed."
-    await bell(container, s.id, job, checkId, "decided", "JYT decided about the sample", `${design}: ${text} ${reason}`, s.path)
+        ? "It is not the maker's mistake, so this sample is paid as agreed."
+        : "It is not your mistake. You are paid for this sample as agreed."
+    await bell(container, s.id, job, checkId, "decided", `JYT decided about the sample of ${design}`, text, s.path)
     await emailSampleFaultDecided(container, s.id, { check_id: checkId, job_id: job.id, design_name: design, to: s.to, maker_at_fault: input.maker_at_fault, reason, path: s.path })
   }
   return { job_id: job.id, decision, outcome }

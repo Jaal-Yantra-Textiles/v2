@@ -45,6 +45,11 @@ setupSharedTestSuite(() => {
   const notices = async (where: any) =>
     (await (getContainer().resolve(Modules.NOTIFICATION) as any).listNotifications(where, { take: 50 })) as any[]
   const mails = (who: Who, trigger: string) => notices({ channel: "email", to: who.email, trigger_type: trigger })
+  /** What rang on their phone about this sample's check. */
+  const phone = async (who: Who, trigger?: string) =>
+    (await notices({ channel: "push", receiver_id: who.id, ...(trigger ? { trigger_type: trigger } : {}) })).filter((n) =>
+      ["sample_fault_asked", "sample_fault_agreed", "sample_fault_decided", "estimate_job_rework"].includes(n.trigger_type)
+    )
   const alerts = async (title: string, jobId: string) =>
     (await notices({ channel: "feed", template: "admin-ui" })).filter((n) => n.data?.title === title && String(n.data?.description).includes(jobId))
 
@@ -115,6 +120,18 @@ setupSharedTestSuite(() => {
       rework_task_id: null,
     })
     expect((await mails(t.maker, "sample_fault_asked"))).toHaveLength(1)
+    const told = await phone(t.maker, "sample_fault_asked")
+    expect(told).toHaveLength(1)
+    expect(told[0].data).toMatchObject({
+      title: "Please answer about your sample of Fault shirt",
+      description: "The producer says your sample is not right. Please answer within 2 days.",
+    })
+    // No app screen takes the answer: a run id here would open one that cannot.
+    expect(told[0].data.production_run_id).toBeUndefined()
+    expect(told[0].data.url).toMatch(/^\/production-runs\//)
+    const waiting = async (who: Who) => (await api.get("/partners/asks", who.headers)).data.asks.filter((a: any) => a.kind === "sample_fault")
+    expect(await waiting(t.maker)).toEqual([expect.objectContaining({ resource_id: t.jobId, line: "The collar is crooked", due_at: expect.any(String), app: { screen: "web", id: null } })])
+    expect(await waiting(t.producer)).toHaveLength(0)
     const makers = await t.view(t.maker)
     expect(makers.job).toMatchObject({ state: "fault_asked", checks: [{ outcome: "asked_maker", notes: "The collar is crooked" }] })
     expect(makers.job.fault_answer_by).toBeTruthy()
@@ -125,7 +142,10 @@ setupSharedTestSuite(() => {
     const both = await Promise.all([t.reply({ my_mistake: true }), t.reply({ my_mistake: false, note: "It was like the drawing" })])
     expect(both.filter((r) => r.status === 201)).toHaveLength(1)
     const row = await jobRow(t.jobId)
-    if (both[0].status !== 201) {
+    expect(await waiting(t.maker)).toHaveLength(0)
+    // They said it themself: their phone does not tell them.
+    if (both[0].status === 201) expect(await phone(t.maker)).toHaveLength(1)
+    else {
       expect(row.fault_with_jyt_at).toBeTruthy()
       expect((await t.decide({ maker_at_fault: true, reason: "The drawing shows it straight" })).status).toBe(201)
     }
@@ -180,7 +200,15 @@ setupSharedTestSuite(() => {
     const job = jobOf(await t.staffView())
     expect(job.state).toBe(maker ? "rework" : "checked")
     expect(job.checks.filter((c: any) => c.fault_decision)).toHaveLength(1)
-    for (const who of [t.producer, t.maker]) expect(await mails(who, "sample_fault_decided")).toHaveLength(1)
+    for (const who of [t.producer, t.maker]) {
+      expect(await mails(who, "sample_fault_decided")).toHaveLength(1)
+      const [push, ...more] = await phone(who, "sample_fault_decided")
+      expect(more).toHaveLength(0)
+      expect(push.data.title).toBe("JYT decided about the sample of Fault shirt")
+      expect(push.data.url).toMatch(who === t.maker ? /^\/production-runs\// : /^\/designs\//)
+    }
+    // Asked, then decided: never a third message about the rework.
+    expect(await phone(t.maker)).toHaveLength(2)
     if (maker) return
     expect(job.bill.balance_on_hold).toBe(false)
     // Decided is decided: no report about the same pieces afterwards.
