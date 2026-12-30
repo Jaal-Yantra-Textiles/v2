@@ -16,7 +16,7 @@ export type UpdateQuoteBriefStepInput = AdminUpdateQuoteBriefStepReqType & {
   step_id: string
 }
 
-const FIELDS = ["label", "note", "lead_days", "qty_per_piece", "per_order", "hidden", "fibre_material_id", "fibre_grams", "work_label", "work_days", "work_day_rate"] as const
+const FIELDS = ["label", "note", "lead_days", "qty_per_piece", "per_order", "part_id", "hidden", "fibre_material_id", "fibre_grams", "work_label", "work_days", "work_day_rate"] as const
 
 /**
  * Change one step of a live brief: its wording, its days, or the fibre inside
@@ -31,7 +31,7 @@ const updateQuoteBriefStepStep = createStep(
 
     const { data } = await query.graph({
       entity: "partner_quote_brief_step",
-      fields: ["id", ...FIELDS, "option.brief.id", "option.brief.status"],
+      fields: ["id", ...FIELDS, "option.brief.id", "option.brief.status", "option.parts.id"],
       filters: { id: input.step_id },
     })
     const step = (data as any[])[0]
@@ -42,6 +42,19 @@ const updateQuoteBriefStepStep = createStep(
     const status = step.option.brief.status
     if ((BRIEF_CHOICE_LOCKED_STATUSES as readonly string[]).includes(status)) {
       throw new MedusaError(MedusaError.Types.NOT_ALLOWED, `This brief is ${status}; its steps can no longer change.`)
+    }
+
+    if (input.part_id && !((step.option.parts ?? []) as any[]).some((p) => p?.id === input.part_id)) {
+      throw new MedusaError(MedusaError.Types.INVALID_DATA, `Part ${input.part_id} is not in this step's style.`)
+    }
+    // "3 pieces, charged once" turned into a per-piece step of a 3-piece part
+    // would count 3 × 3 if the old 3 stayed.
+    const inPart = input.part_id !== undefined ? input.part_id : step.part_id
+    if (inPart && step.per_order && input.per_order === false && input.qty_per_piece === undefined && Number(step.qty_per_piece ?? 1) !== 1) {
+      throw new MedusaError(
+        MedusaError.Types.INVALID_DATA,
+        `"${step.label}" was charged once with a quantity of ${Number(step.qty_per_piece)}. The part now counts the pieces, so also send qty_per_piece: how much one piece needs, usually 1.`
+      )
     }
 
     await assertFibreMaterials(container, [input.fibre_material_id])

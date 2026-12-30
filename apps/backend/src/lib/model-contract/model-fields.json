@@ -4089,6 +4089,7 @@
       "delivery_included",
       "destination_country_code",
       "expires_at",
+      "gst_rate",
       "id",
       "intro",
       "last_viewed_at",
@@ -4137,9 +4138,27 @@
       "description",
       "hidden",
       "id",
+      "parts",
       "position",
       "steps",
       "story",
+      "title",
+      "updated_at"
+    ]
+  },
+  "PartnerQuoteBriefPart (modules/partner-quote/models/partner-quote-brief-part.ts)": {
+    "file": "modules/partner-quote/models/partner-quote-brief-part.ts",
+    "fields": [
+      "buyer_quantity",
+      "created_at",
+      "deleted_at",
+      "hidden",
+      "id",
+      "min_quantity",
+      "option",
+      "position",
+      "quantity",
+      "size",
       "title",
       "updated_at"
     ]
@@ -4158,8 +4177,11 @@
       "key",
       "kind",
       "label",
+      "must_add_up",
+      "only_listed",
       "option_ids",
       "options",
+      "part_id",
       "position",
       "required",
       "updated_at"
@@ -4182,6 +4204,7 @@
       "note",
       "option",
       "optional",
+      "part_id",
       "per_order",
       "position",
       "qty_per_piece",

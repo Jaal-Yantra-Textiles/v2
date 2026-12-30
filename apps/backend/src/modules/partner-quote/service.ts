@@ -4,6 +4,7 @@ import PartnerQuoteLine from "./models/partner-quote-line"
 import PartnerQuoteEvent from "./models/partner-quote-event"
 import PartnerQuoteBrief from "./models/partner-quote-brief"
 import PartnerQuoteBriefOption from "./models/partner-quote-brief-option"
+import PartnerQuoteBriefPart from "./models/partner-quote-brief-part"
 import PartnerQuoteBriefStep from "./models/partner-quote-brief-step"
 import PartnerQuoteBriefChoice from "./models/partner-quote-brief-choice"
 import PartnerQuoteBriefQuestion from "./models/partner-quote-brief-question"
@@ -21,6 +22,7 @@ class PartnerQuoteService extends MedusaService({
   PartnerQuoteEvent,
   PartnerQuoteBrief,
   PartnerQuoteBriefOption,
+  PartnerQuoteBriefPart,
   PartnerQuoteBriefStep,
   PartnerQuoteBriefChoice,
   PartnerQuoteBriefQuestion,

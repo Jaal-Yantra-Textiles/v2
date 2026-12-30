@@ -10591,7 +10591,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     pathParams: ["id"],
     write: true,
     sensitive: true,
-    bodyParams: ["title", "intro", "sample_quantity", "sample_days", "delivery_included", "status", "quote_id"],
+    bodyParams: ["title", "intro", "sample_quantity", "sample_days", "delivery_included", "gst_rate", "status", "quote_id"],
     inputSchema: obj(
       {
         id: STR("Brief id."),
@@ -10600,6 +10600,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
         sample_quantity: INT("Pieces in the sample run."),
         sample_days: INT("Days to make the samples."),
         delivery_included: BOOL("true = the prices already include delivery: the buyer's page says delivery is included and tax is added, instead of 'Freight and taxes not included'. Default false. Set it only when the rates really cover delivery."),
+        gst_rate: NUM("GST in percent, shown as its own line on a style with parts. null = the page says tax is added and names no number. Never guess it."),
         status: { type: "string", enum: ["draft", "open", "submitted", "sampling", "quoted", "closed"], description: "Moving past draft needs a link (open_quote_brief) first. 'quoted'/'closed' freeze the partners and rates." },
         quote_id: STR("The quote this brief became."),
       },
@@ -10879,6 +10880,57 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     nextSteps: ["get_quote_brief"],
   },
   {
+    name: "add_quote_brief_part",
+    description:
+      "Add a PART to one style of an existing brief, for an order with more than one kind of piece: e.g. '20 plain stoles' and '3 extra in a custom size'. Each part gets its own card on the buyer's page with its quantity, its questions, its prices and its total. Then put steps and questions in it with part_id (update_quote_brief_step, update_quote_brief_question, or the add tools). While a style has a part, its general 'quantity' question is not asked and a per-piece step in no part counts for ALL pieces. Same link; every answer stays; sends nothing. Refused once the brief is quoted/closed. Sensitive: requires confirm:true.",
+    method: "POST",
+    path: "/admin/quote-briefs/:id/options/:optionId/parts",
+    pathParams: ["id", "optionId"],
+    write: true,
+    sensitive: true,
+    bodyParams: ["title", "quantity", "min_quantity", "size", "position"],
+    inputSchema: obj(
+      {
+        id: STR("Brief id."),
+        optionId: STR("Style id (qbopt_...) from get_quote_brief."),
+        title: STR("What this kind of piece is, without the number, e.g. 'Plain stoles'."),
+        quantity: INT("Pieces in this part."),
+        min_quantity: INT("Let the buyer change the number of pieces, but never below this. Omit = the number is fixed."),
+        size: STR("In words, e.g. '70 x 200 cm'."),
+        position: INT("Place among the parts, 0 first. Omit = last."),
+      },
+      ["id", "optionId", "title", "quantity"]
+    ),
+    sideEffects: "The buyer sees the part on their next view. Sends nothing.",
+    nextSteps: ["update_quote_brief_step", "add_quote_brief_question", "get_quote_brief"],
+  },
+  {
+    name: "update_quote_brief_part",
+    description:
+      "Change ONE part of an existing brief: title, quantity, the least the buyer may choose, size, place, or whether the buyer sees it (hidden:true = off the page with its steps, questions and money; nothing is deleted). The buyer's answers stay: if the colours no longer add up to a new quantity, the page says so and the buyer must correct them before sending again. A number the buyer chose stays too. Same link; sends nothing. Refused once the brief is quoted/closed. Sensitive: requires confirm:true.",
+    method: "POST",
+    path: "/admin/quote-briefs/:id/parts/:partId",
+    pathParams: ["id", "partId"],
+    write: true,
+    sensitive: true,
+    bodyParams: ["title", "quantity", "min_quantity", "size", "position", "hidden"],
+    inputSchema: obj(
+      {
+        id: STR("Brief id."),
+        partId: STR("Part id (qbpart_...) from get_quote_brief."),
+        title: STR("New title."),
+        quantity: INT("New number of pieces."),
+        min_quantity: INT("Let the buyer change the number of pieces, but never below this. null = the number is fixed at quantity."),
+        size: STR("New size in words; null clears."),
+        position: INT("Place among the parts, 0 first."),
+        hidden: BOOL("true = take the part off the buyer's page; false = show it again."),
+      },
+      ["id", "partId"]
+    ),
+    sideEffects: "The buyer sees the change on their next view. Sends nothing.",
+    nextSteps: ["get_quote_brief"],
+  },
+  {
     name: "update_quote_brief_step",
     description:
       "Change ONE step of an existing brief, or hide it (hidden:true = off her page, out of the estimate; reversible): its label, the note the buyer reads, its days, qty_per_piece, or the fibre inside its price (fibre_material_id = a raw material priced per kg, e.g. pashmina yarn; fibre_grams = grams per piece) for the 'what's in the price' breakdown. Omitted fields stay; null clears. Same link; her answers and picks stay; sends nothing. Refused once the brief is quoted/closed. Step ids from get_quote_brief. Sensitive: requires confirm:true.",
@@ -10887,11 +10939,12 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     pathParams: ["id", "stepId"],
     write: true,
     sensitive: true,
-    bodyParams: ["label", "note", "lead_days", "qty_per_piece", "per_order", "hidden", "fibre_material_id", "fibre_grams", "work_label", "work_days", "work_day_rate"],
+    bodyParams: ["label", "note", "lead_days", "qty_per_piece", "per_order", "part_id", "hidden", "fibre_material_id", "fibre_grams", "work_label", "work_days", "work_day_rate"],
     inputSchema: obj(
       {
         id: STR("Brief id."),
         stepId: STR("Step id (qbstep_...) from get_quote_brief."),
+        part_id: STR("Put the step in this part (qbpart_...), so it counts that part's pieces; null = back to the whole order (all pieces). A step that was charged once for N pieces becomes per piece with per_order:false AND qty_per_piece:1 in the same call."),
         hidden: BOOL("true = take the step off her page and out of every figure (steps are never deleted); false = show it again."),
         label: STR("New step label."),
         note: STR("Note shown to the buyer; null clears."),
@@ -10917,7 +10970,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     pathParams: ["id", "questionId"],
     write: true,
     sensitive: true,
-    bodyParams: ["label", "help", "kind", "options", "allow_custom", "required", "option_ids"],
+    bodyParams: ["label", "help", "kind", "options", "allow_custom", "required", "option_ids", "part_id", "only_listed", "must_add_up"],
     inputSchema: obj(
       {
         id: STR("Brief id."),
@@ -10929,6 +10982,9 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
         allow_custom: BOOL("choice / multi_choice only: she may add a note to each pick, and an 'Other' of her own."),
         required: BOOL("Must be answered before she can send the brief."),
         option_ids: { type: ["array", "null"], items: { type: "string" }, description: "Only these styles (qbopt_... ids) show the question; null = every style. A hidden question is never required." },
+        part_id: STR("Ask it inside this part's card (qbpart_...), on that part's style; clears option_ids. null = out of the part."),
+        only_listed: BOOL("colours only: the buyer may pick only the preset colours in options."),
+        must_add_up: BOOL("colours in a part only: the pieces must add up to the part's quantity before the brief can be sent."),
       },
       ["id", "questionId"]
     ),
@@ -10943,7 +10999,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     pathParams: ["id"],
     write: true,
     sensitive: true,
-    bodyParams: ["key", "label", "help", "kind", "options", "allow_custom", "required", "option_ids", "position"],
+    bodyParams: ["key", "label", "help", "kind", "options", "allow_custom", "required", "option_ids", "part_id", "only_listed", "must_add_up", "position"],
     inputSchema: obj(
       {
         id: STR("Brief id."),
@@ -10955,6 +11011,9 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
         allow_custom: BOOL("choice / multi_choice only: she may add a note to each pick, and an 'Other' of her own. Default false."),
         required: BOOL("Must be answered before she can send the brief. Default false."),
         option_ids: { type: ["array", "null"], items: { type: "string" }, description: "Only these styles (qbopt_... ids) show the question; omit = every style." },
+        part_id: STR("Ask it inside this part's card (qbpart_...). Not with option_ids."),
+        only_listed: BOOL("colours only: the buyer may pick only the preset colours in options."),
+        must_add_up: BOOL("colours in a part only: the pieces must add up to the part's quantity before the brief can be sent."),
         position: INT("0-based slot among the questions. Omit = last."),
       },
       ["id", "key", "label", "kind"]
@@ -10971,7 +11030,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     pathParams: ["id", "optionId"],
     write: true,
     sensitive: true,
-    bodyParams: ["label", "kind", "technique", "qty_per_piece", "note", "lead_days", "optional", "per_order", "fibre_material_id", "fibre_grams", "position", "choices"],
+    bodyParams: ["label", "kind", "technique", "qty_per_piece", "note", "lead_days", "optional", "per_order", "part_id", "fibre_material_id", "fibre_grams", "position", "choices"],
     inputSchema: obj(
       {
         id: STR("Brief id."),
@@ -10984,6 +11043,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
         lead_days: INT("Days for this step when the rate has none."),
         optional: BOOL("An extra the buyer may add; counted only when she turns it on. Default false."),
         per_order: BOOL("Charged ONCE for the whole order, not per piece (₹500 per colour = one dye lot). Default false."),
+        part_id: STR("The part this step is for (qbpart_...). Omit = the whole order: a per-piece step then counts for ALL pieces."),
         fibre_material_id: STR("A raw material (e.g. pashmina yarn, priced per kg) inside this step's price, for 'what's in the price'."),
         fibre_grams: NUM("Grams of that fibre in one piece."),
         position: INT("0-based slot among the option's steps (the order the work happens in). Omit = last."),

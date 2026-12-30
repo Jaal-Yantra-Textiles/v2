@@ -52,6 +52,8 @@ const PartnerQuoteBrief = model.define("partner_quote_brief", {
 
   /** The prices already include delivery, so the shop page must not say freight is extra. Tax is always added. */
   delivery_included: model.boolean().default(false),
+  /** GST in percent, given by staff. Null = not said: the page says "tax" and names no number. */
+  gst_rate: model.float().nullable(),
 
   /**
    * draft → open (link minted) → submitted (buyer sent answers) → sampling

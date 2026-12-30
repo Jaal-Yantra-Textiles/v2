@@ -29,6 +29,11 @@ export type BriefQuestionLike = {
   required?: boolean
   /** choice / multi_choice: a note per pick, and an "Other" of her own. */
   allow_custom?: boolean | null
+  /** colours: only the presets. */
+  only_listed?: boolean | null
+  /** colours: the pieces must add up to the part's quantity. */
+  must_add_up?: boolean | null
+  part_id?: string | null
 }
 
 /** Asked when a brief is created without its own list. */
@@ -115,6 +120,24 @@ const readColour = (raw: unknown, refuse: (why: string) => never): BriefColour |
 }
 
 /**
+ * Her colours as the listed ones, or a refusal. Half a colour ("Navy" with no
+ * code) becomes the listed one; the same colour twice is one line.
+ */
+const listedColours = (q: BriefQuestionLike, colours: BriefColour[], refuse: (why: string) => never): BriefColour[] => {
+  const presets = (q.options ?? []).map(parseColourPreset)
+  const picked = new Map<number, BriefColour>()
+  for (const c of colours) {
+    const i = presets.findIndex(
+      (p) => (!c.hex || c.hex === p.hex) && (!c.name || c.name.toLowerCase() === (p.name ?? "").toLowerCase())
+    )
+    if (i < 0) return refuse(`pick from the listed colours: ${(q.options ?? []).join(", ")}`)
+    const quantity = (picked.get(i)?.quantity ?? 0) + (c.quantity ?? 0)
+    picked.set(i, { ...presets[i], quantity: quantity || null })
+  }
+  return [...picked.values()]
+}
+
+/**
  * `current` is what is stored now. For a `file` question the buyer may only
  * REMOVE files (send back a subset of the stored URLs): adding goes through the
  * upload route, so a URL she types can never become "her artwork".
@@ -180,7 +203,8 @@ export const validateBriefAnswer = (q: BriefQuestionLike, raw: unknown, current?
       if (!Array.isArray(raw)) return refuse("expected a list of colours")
       if (raw.length > BRIEF_COLOUR_MAX_COUNT) return refuse(`up to ${BRIEF_COLOUR_MAX_COUNT} colours`)
       const colours = raw.map((x) => readColour(x, refuse)).filter((c): c is BriefColour => !!c)
-      return colours.length ? colours : null
+      const kept = q.only_listed ? listedColours(q, colours, refuse) : colours
+      return kept.length ? kept : null
     }
     case "file": {
       const stored = (Array.isArray(current) ? current : []) as BriefFileAnswer[]
@@ -218,6 +242,13 @@ export const questionProblem = (q: BriefQuestionLike): string | null => {
     return `Only a choice or colours question has options; this one is "${q.kind}".`
   }
   if (q.allow_custom && !isChoice) return `allow_custom is for choice and multi_choice questions; this one is "${q.kind}".`
+  if (q.only_listed && (q.kind !== "colours" || !q.options?.length)) {
+    return "only_listed is for a colours question with preset colours."
+  }
+  if (q.must_add_up && (q.kind !== "colours" || !q.part_id)) {
+    return "must_add_up is for a colours question inside a part: the pieces are counted against that part."
+  }
+  if (q.part_id && q.key === "quantity") return "A part has its own number of pieces, so the quantity question cannot go inside one."
   if (q.kind === "colours") {
     if ((q.options?.length ?? 0) > 40) return "Up to 40 preset colours."
     const bad = (q.options ?? []).find((o) => {

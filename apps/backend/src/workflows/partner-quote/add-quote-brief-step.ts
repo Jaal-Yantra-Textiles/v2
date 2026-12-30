@@ -33,7 +33,7 @@ const addQuoteBriefStepStep = createStep(
 
     const { data } = await query.graph({
       entity: "partner_quote_brief_option",
-      fields: ["id", "brief.id", "brief.status", "steps.id", "steps.position"],
+      fields: ["id", "brief.id", "brief.status", "steps.id", "steps.position", "parts.id"],
       filters: { id: input.option_id },
     })
     const option = (data as any[])[0]
@@ -44,6 +44,10 @@ const addQuoteBriefStepStep = createStep(
     const status = option.brief.status
     if ((BRIEF_CHOICE_LOCKED_STATUSES as readonly string[]).includes(status)) {
       throw new MedusaError(MedusaError.Types.NOT_ALLOWED, `This brief is ${status}; its steps can no longer change.`)
+    }
+
+    if (input.part_id && !((option.parts ?? []) as any[]).some((p) => p?.id === input.part_id)) {
+      throw new MedusaError(MedusaError.Types.INVALID_DATA, `Part ${input.part_id} is not in this style.`)
     }
 
     const choices = input.choices ?? []
@@ -73,6 +77,7 @@ const addQuoteBriefStepStep = createStep(
 
     const step = await service.createPartnerQuoteBriefSteps({
       option_id: option.id,
+      part_id: input.part_id ?? null,
       position: slot,
       label: input.label,
       kind: input.kind ?? (input.technique ? "process" : "fabric"),

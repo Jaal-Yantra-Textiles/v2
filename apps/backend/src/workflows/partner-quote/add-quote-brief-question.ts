@@ -9,6 +9,7 @@ import {
 import type { AdminAddQuoteBriefQuestionReqType } from "../../api/admin/quote-briefs/validators"
 import { PARTNER_QUOTE_MODULE } from "../../modules/partner-quote"
 import { questionProblem } from "../../modules/partner-quote/lib/brief-answers"
+import { assertQuestionPart } from "../../modules/partner-quote/lib/edit-brief-part"
 import { BRIEF_CHOICE_LOCKED_STATUSES } from "./update-quote-brief-choice"
 
 export type AddQuoteBriefQuestionInput = AdminAddQuoteBriefQuestionReqType & { brief_id: string }
@@ -25,7 +26,7 @@ const addQuoteBriefQuestionStep = createStep(
 
     const { data } = await query.graph({
       entity: "partner_quote_brief",
-      fields: ["id", "status", "options.id", "questions.id", "questions.key", "questions.position"],
+      fields: ["id", "status", "options.id", "options.parts.id", "questions.id", "questions.key", "questions.position"],
       filters: { id: input.brief_id },
     })
     const brief = (data as any[])[0]
@@ -47,6 +48,8 @@ const addQuoteBriefQuestionStep = createStep(
       throw new MedusaError(MedusaError.Types.INVALID_DATA, `Not styles of this brief: ${foreign.join(", ")}`)
     }
 
+    assertQuestionPart(input, brief.options)
+
     const slot = Math.min(input.position ?? existing.length, existing.length)
     const question = await service.createPartnerQuoteBriefQuestions({
       brief_id: brief.id,
@@ -58,6 +61,9 @@ const addQuoteBriefQuestionStep = createStep(
       allow_custom: !!input.allow_custom,
       required: !!input.required,
       option_ids: input.option_ids ?? null,
+      part_id: input.part_id ?? null,
+      only_listed: !!input.only_listed,
+      must_add_up: !!input.must_add_up,
       position: slot,
     })
     // Renumber the rest too: old positions can have gaps or repeats.

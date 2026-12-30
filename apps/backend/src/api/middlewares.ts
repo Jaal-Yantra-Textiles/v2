@@ -565,6 +565,8 @@ import {
   AdminOpenQuoteBriefReq,
   AdminPostQuoteBriefUpdateReq,
   AdminAddQuoteBriefChoiceReq,
+  AdminAddQuoteBriefPartReq,
+  AdminUpdateQuoteBriefPartReq,
   AdminAddQuoteBriefStepReq,
   AdminUpdateQuoteBriefOptionReq,
   AdminUpdateQuoteBriefStepReq,
@@ -9763,6 +9765,16 @@ export default defineMiddlewares({
       matcher: "/admin/quote-briefs/:id/open",
       method: "POST",
       middlewares: [validateAndTransformBody(wrapSchema(AdminOpenQuoteBriefReq))],
+    },
+    {
+      matcher: "/admin/quote-briefs/:id/options/:optionId/parts",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(AdminAddQuoteBriefPartReq))],
+    },
+    {
+      matcher: "/admin/quote-briefs/:id/parts/:partId",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(AdminUpdateQuoteBriefPartReq))],
     },
     {
       matcher: "/admin/quote-briefs/:id/options/:optionId/steps",

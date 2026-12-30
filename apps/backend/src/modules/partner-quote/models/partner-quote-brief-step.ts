@@ -13,6 +13,9 @@ const PartnerQuoteBriefStep = model.define("partner_quote_brief_step", {
   id: model.id({ prefix: "qbstep" }).primaryKey(),
   option: model.belongsTo(() => PartnerQuoteBriefOption, { mappedBy: "steps" }),
 
+  /** The part of the style this step is for. Null = the whole order (a per-piece step then counts for every piece). */
+  part_id: model.text().nullable(),
+
   position: model.number().default(0),
   label: model.text(),
   /** `fabric` is material bought by length; `process` is work done to it. */
