@@ -50,8 +50,9 @@ const Row = ({ label, value }: { label: string; value: React.ReactNode }) => (
   </div>
 )
 
+const grouped = (v: number) => Number(v).toLocaleString("en-IN")
 const money = (cur: string, low: number, high: number) =>
-  `${String(cur).toUpperCase()} ${low}${high !== low ? `–${high}` : ""}`
+  `${String(cur).toUpperCase()} ${grouped(low)}${high !== low ? `–${grouped(high)}` : ""}`
 
 const SectionHeader = ({ title, subtitle, menu }: { title: string; subtitle?: string; menu?: React.ReactNode }) => (
   <div className="flex items-center justify-between px-6 py-4">
@@ -227,7 +228,7 @@ const BriefPage = () => {
           <Container className="divide-y p-0">
             <SectionHeader
               title="Updates"
-              subtitle="Shown on her page"
+              subtitle="Shown on the buyer's page"
               menu={
                 <ActionMenu
                   groups={[

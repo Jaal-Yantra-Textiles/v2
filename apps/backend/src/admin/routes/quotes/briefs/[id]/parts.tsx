@@ -14,7 +14,8 @@ export type PartTarget = { optionId: string; styleTitle: string; part: any | nul
 export type StepTarget = { step: any; parts: any[] }
 
 const ALL = "__all__"
-const range = (low: number, high: number) => `${low}${high !== low ? `–${high}` : ""}`
+const n = (v: number) => Number(v).toLocaleString("en-IN")
+const range = (low: number, high: number) => `${n(low)}${high !== low ? `–${n(high)}` : ""}`
 const wholeNumber = (s: string) => (/^\d+$/.test(s.trim()) && Number(s) > 0 ? Number(s) : null)
 
 /** Which pieces a step counts. A per-piece step in no part is easy to miss, so it says so. */
