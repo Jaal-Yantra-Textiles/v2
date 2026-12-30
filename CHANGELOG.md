@@ -1,3 +1,10 @@
+# [13.208.0](https://github.com/Jaal-Yantra-Textiles/v2/compare/v13.207.0...v13.208.0) (2026-12-30)
+
+
+### Features
+
+* **b2b:** buying requests from a partner's shop, brief colours, GST on shawls ([#2984](https://github.com/Jaal-Yantra-Textiles/v2/issues/2984), [#2608](https://github.com/Jaal-Yantra-Textiles/v2/issues/2608)) ([#3197](https://github.com/Jaal-Yantra-Textiles/v2/issues/3197)) ([b9d866d](https://github.com/Jaal-Yantra-Textiles/v2/commit/b9d866d7503d78badcea684b58685e9e68c5c3ba))
+
 # [13.207.0](https://github.com/Jaal-Yantra-Textiles/v2/compare/v13.206.0...v13.207.0) (2026-12-30)
 
 
