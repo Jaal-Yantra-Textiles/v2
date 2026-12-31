@@ -6,6 +6,7 @@
  * task), and the maker is paid only once the producer's bill is paid in full.
  * The deposit is untouched: it is what sends the job to the maker.
  */
+import { type BillAdjustmentLike, type BillLike, type BillPaymentLike, billHasAnyPayment, billRemainingOwed } from "./purchase-bill"
 
 export type BillJobLike = {
   status: "awaiting_payment" | "sent" | "cancelled" | string
@@ -54,6 +55,13 @@ export function balanceHeldForQualityCheck(
 
 export type MakerPayoutHold = "awaiting_quality_check" | "bill_not_paid" | "job_cancelled" | null
 
+/** All that is still owed is courier cost, which the maker's pay never waits for. */
+const onlyCourierOwed = (bill: any): boolean => {
+  const courier = Number(bill?.courier_rupees ?? 0)
+  if (!(courier > 0) || bill.status === "cancelled" || !bill.payments) return false
+  return billHasAnyPayment(bill.payments) && billRemainingOwed(bill, bill.payments, bill.adjustments ?? []) <= courier
+}
+
 /**
  * Why the maker's payout for this job may not be approved yet, or null.
  *
@@ -63,13 +71,16 @@ export type MakerPayoutHold = "awaiting_quality_check" | "bill_not_paid" | "job_
  */
 export function makerPayoutHold(
   job: BillJobLike | null | undefined,
-  bill: { status?: string | null } | null | undefined
+  bill:
+    | (Partial<BillLike> & { courier_rupees?: number | null; payments?: BillPaymentLike[] | null; adjustments?: BillAdjustmentLike[] | null })
+    | null
+    | undefined
 ): MakerPayoutHold {
   if (!job) return null
   // Withdrawn, declined, or failed its last check: the maker is owed nothing.
   if (job.status === "cancelled") return "job_cancelled"
   if (!job.quality_checked_at) return "awaiting_quality_check"
-  if (bill?.status !== "paid") return "bill_not_paid"
+  if (bill?.status !== "paid" && !onlyCourierOwed(bill)) return "bill_not_paid"
   return null
 }
 

@@ -48,6 +48,8 @@ const PurchaseBillMaterial = model.define("inventory_purchase_bill_material", {
   freight_amount: model.bigNumber().nullable(),
   /** The full freight JYT actually paid. `freight_actual_amount - freight_amount` is what JYT absorbed. */
   freight_actual_amount: model.bigNumber().nullable(),
+  /** The producer's share of the freight, as agreed when this was attached. NULL = attached before that: half. */
+  freight_producer_share: model.float().nullable(),
   /** cost + fee + GST in whole rupees: what this line put on the bill. */
   amount: model.bigNumber(),
   terms: model.enum(["prepaid", "on_account"]),

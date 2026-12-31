@@ -55,6 +55,12 @@ const DesignInquiryResponse = model.define("design_inquiry_response", {
   full_prefill: model.json().nullable(),
 
   /**
+   * The packed parcel for all the pieces asked for, as the maker weighed it:
+   * { weight_grams, length, breadth, height }. Null = not known, never guessed.
+   */
+  parcel: model.json().nullable(),
+
+  /**
    * #2753 S2d — the producer took THIS estimate. Set once; the run it became
    * is `production_run_id` (the maker's run, a child of the producer's). If
    * the maker then declines that run, both are cleared again so the producer

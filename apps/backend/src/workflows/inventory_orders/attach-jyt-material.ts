@@ -18,6 +18,7 @@ import {
   resolveMakerWarehouse,
   restoreDesignLink,
 } from "../../lib/jyt-materials"
+import { producerPaysCourier } from "../../lib/courier-terms"
 import { undoMetresStated } from "../../lib/jyt-material-metres"
 import { PLAN_FEATURE_PRODUCER, partnerHasPlanFeature } from "../../lib/partner-plan-features"
 import { ORDER_INVENTORY_MODULE } from "../../modules/inventory_orders"
@@ -60,6 +61,8 @@ export type AttachJytMaterialInput = {
   maker_partner_id?: string | null
   /** Omit to use the account's default: on account for a trusted partner, else pay first. */
   terms?: "prepaid" | "on_account"
+  /** The producer was shown that they pay the whole freight. */
+  freight_terms_shown?: boolean
 }
 
 type AttachPlan = {
@@ -83,6 +86,7 @@ type AttachPlan = {
   gst_amount: number
   amount: number
   terms: "prepaid" | "on_account"
+  freight_producer_share: number | null
   expires_at: string | null
 }
 
@@ -165,6 +169,7 @@ const validateAttachStep = createStep(
       gst_bps: cfg.gst_bps,
       ...price,
       terms,
+      freight_producer_share: input.freight_terms_shown && producerPaysCourier() ? 1 : null,
       expires_at: terms === "prepaid" ? new Date(Date.now() + cfg.hold_days * 86400000).toISOString() : null,
     }
     return new StepResponse(plan)
@@ -198,6 +203,7 @@ const billMaterialStep = createStep(
       maker_partner_id: plan.maker_partner_id,
       quantity: plan.quantity,
       planned_total_added: false,
+      freight_producer_share: plan.freight_producer_share,
       unit_cost: plan.unit_cost,
       fee_bps: plan.fee_bps,
       gst_bps: plan.gst_bps,

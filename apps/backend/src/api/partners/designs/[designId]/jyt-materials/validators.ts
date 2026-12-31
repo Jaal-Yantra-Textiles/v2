@@ -16,6 +16,8 @@ export const partnerAttachJytMaterialSchema = z.object({
   earmark_id: z.string().min(1).optional(),
   maker_partner_id: z.string().min(1).optional(),
   terms: z.enum(["prepaid", "on_account"]).optional(),
+  /** Send true once `freight.text` (GET on this route) was shown: the producer then pays the whole freight. */
+  freight_terms_shown: z.boolean().optional(),
 })
 
 export type PartnerAttachJytMaterialReq = z.infer<typeof partnerAttachJytMaterialSchema>

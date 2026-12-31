@@ -41,6 +41,7 @@ import { FULLFILLED_ORDERS_MODULE } from "../modules/fullfilled_orders"
 import { markMetresStated, metresAfterTakeBack } from "./jyt-material-metres"
 import { PARTNER_MODULE } from "../modules/partner"
 import { PRODUCTION_RUNS_MODULE } from "../modules/production_runs"
+import { moveBillTotal, withBillLock } from "./bill-total"
 import { resolveCoreLocationIds } from "../workflows/consumption-logs/lib/apply-to-inventory"
 import { findEarlierStage } from "../workflows/design-inquiries/earlier-stage"
 // From lib/payments, NOT workflows/inventory_orders/purchase-bill: that file
@@ -1073,7 +1074,8 @@ export async function recheckWaitingJobs(container: any, designId: string): Prom
 }
 
 /**
- * Freight to the maker: the producer is billed HALF the actual cost (founder
+ * Freight to the maker: the producer is billed the share agreed on the line
+ * (all of it on new ones, see lib/courier-terms.ts), else HALF the cost (founder
  * 2026-12-21, `JYT_FREIGHT_PRODUCER_SHARE`), rounded down to the paisa; JYT
  * absorbs the rest. No fee on freight. Both figures are kept on the line so
  * the absorbed half is visible. Stating it again replaces the earlier figure.
@@ -1091,28 +1093,33 @@ export async function setMaterialFreight(
     throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "Freight is billed once the material is paid for (or on account) and on its way.")
   }
   const actual = Math.round(Number(input.amount) * 100) / 100
-  const billed = producerFreightShare(actual)
-  const before = Number(line.freight_amount ?? 0)
-  const bill = await svc.retrievePurchaseBill(line.bill_id, { relations: ["payments", "adjustments"] })
-  if (bill.status === "cancelled") throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "This bill is cancelled.")
+  // The share agreed when the fabric was attached; lines from before that keep half.
+  const agreed = line.freight_producer_share == null ? null : Number(line.freight_producer_share)
+  const billed = producerFreightShare(actual, agreed ?? undefined)
   // The line keeps the share to the paisa. Bills are paid in whole rupees
   // (PayU, and every bill total rounds), so the bill carries it rounded DOWN
   // to the rupee: a rounding never goes against the producer.
-  const total = Math.max(0, Math.round(Number(bill.total)) + Math.floor(billed) - Math.floor(before))
-  await svc.updatePurchaseBillMaterials({
-    id: line.id,
-    freight_amount: billed,
-    freight_actual_amount: actual,
-    metadata: { ...(line.metadata ?? {}), freight: { notes: input.notes ?? null, by: input.by, at: new Date().toISOString() } },
-  })
-  await svc.updatePurchaseBills({
-    id: bill.id,
-    total,
-    status: nextBillStatus({ ...bill, total }, bill.payments ?? [], bill.adjustments ?? []),
-  })
+  // One transaction, the line row locked: two people stating it at once bill it once.
+  const pg: any = container.resolve(ContainerRegistrationKeys.PG_CONNECTION)
+  const { total, billId } = await withBillLock<{ total: number; billId: string }>(container, line.bill_id, () => pg.transaction(async (trx: any) => {
+    const row = (
+      await trx.raw(`select bill_id, freight_amount from inventory_purchase_bill_material where id = ? and status = 'active' for update`, [line.id])
+    ).rows[0]
+    if (!row) throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "This material was just changed. Reload and try again.")
+    const raw = (n: number) => JSON.stringify({ value: String(n), precision: 20 })
+    await trx.raw(
+      `update inventory_purchase_bill_material
+          set freight_amount = ?, raw_freight_amount = ?::jsonb, freight_actual_amount = ?, raw_freight_actual_amount = ?::jsonb,
+              metadata = coalesce(metadata, '{}'::jsonb) || ?::jsonb, updated_at = now()
+        where id = ?`,
+      [billed, raw(billed), actual, raw(actual), JSON.stringify({ freight: { notes: input.notes ?? null, by: input.by, at: new Date().toISOString() } }), line.id]
+    )
+    const diff = Math.floor(billed) - Math.floor(Number(row.freight_amount ?? 0))
+    return { total: await moveBillTotal(trx, row.bill_id, diff, agreed !== null), billId: row.bill_id as string }
+  }))
   return {
     line_id: line.id as string,
-    bill_id: bill.id as string,
+    bill_id: billId,
     freight_actual_amount: actual,
     freight_amount: billed,
     freight_absorbed_by_jyt: Math.round((actual - billed) * 100) / 100,
@@ -2432,6 +2439,8 @@ export async function recordMaterialQualityFailure(
       terms: line.terms,
       status: "claiming",
       replaces_line_id: line.id,
+      // Fabric we got wrong travels again at our cost.
+      freight_producer_share: line.freight_producer_share == null ? null : 0,
       metadata: { replacement: { of_line_id: line.id, reason: "quality_check" } },
     })
     replacementId = created.id

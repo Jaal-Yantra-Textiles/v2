@@ -1358,6 +1358,7 @@
       "lead_time_days",
       "metadata",
       "notes",
+      "parcel",
       "partner_id",
       "prefill",
       "production_run_id",
@@ -2472,6 +2473,7 @@
     "fields": [
       "adjustments",
       "buyer_partner_id",
+      "courier_rupees",
       "created_at",
       "currency_code",
       "deleted_at",
@@ -2516,6 +2518,23 @@
       "updated_at"
     ]
   },
+  "InventoryPurchaseBillCourier (modules/inventory_orders/models/purchase-bill-courier.ts)": {
+    "file": "modules/inventory_orders/models/purchase-bill-courier.ts",
+    "fields": [
+      "actual_paise",
+      "bill_id",
+      "billed_rupees",
+      "created_at",
+      "created_by",
+      "deleted_at",
+      "goods_transfer_id",
+      "id",
+      "notes",
+      "purchase_bill_job_id",
+      "shipment_id",
+      "updated_at"
+    ]
+  },
   "InventoryPurchaseBillJob (modules/inventory_orders/models/purchase-bill-job.ts)": {
     "file": "modules/inventory_orders/models/purchase-bill-job.ts",
     "fields": [
@@ -2523,6 +2542,8 @@
       "bill",
       "checks",
       "commission_bps",
+      "courier_estimate_paise",
+      "courier_payer",
       "created_at",
       "deleted_at",
       "design_id",
@@ -2582,6 +2603,7 @@
       "fee_bps",
       "freight_actual_amount",
       "freight_amount",
+      "freight_producer_share",
       "gst_amount",
       "gst_bps",
       "id",

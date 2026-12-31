@@ -135,6 +135,8 @@ export const PartnerAcceptEstimateReq = z.object({
    */
   jyt_material_line_ids: z.array(z.string().min(1)).max(50).optional(),
   purchase_ids: z.array(z.string().min(1)).max(50).optional(),
+  /** Send true once the courier terms (GET .../courier-estimate) were shown. */
+  courier_terms_shown: z.boolean().optional(),
 })
 export type PartnerAcceptEstimateReq = z.infer<typeof PartnerAcceptEstimateReq>
 

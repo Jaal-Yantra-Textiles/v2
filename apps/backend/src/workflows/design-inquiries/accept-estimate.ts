@@ -18,6 +18,7 @@ import {
   settleOpenFabricLinks,
 } from "../../lib/design-fabric"
 import { activatePaidBillMaterials, sendBillOrdersToSuppliers } from "../../lib/payments/purchase-bill-payu"
+import { estimateCourier, producerPaysCourier } from "../../lib/courier-terms"
 import { assertMakerOpen } from "../../lib/maker-search"
 import { resolvePartnerTemplateSelection } from "../../lib/partner-task-templates"
 import { PLAN_FEATURE_PRODUCER, partnerHasPlanFeature } from "../../lib/partner-plan-features"
@@ -75,6 +76,8 @@ export type AcceptEstimateInput = {
    */
   jyt_material_line_ids?: string[] | null
   purchase_ids?: string[] | null
+  /** The producer was shown who pays the courier and what it may cost. Without it the courier is never billed. */
+  courier_terms_shown?: boolean
 }
 
 export type AcceptedEstimate = {
@@ -272,6 +275,7 @@ const billEstimateJobStep = createStep(
       deposit_pct?: number
       task_template_ids?: string[] | null
       plan: ClubPlan
+      courier_terms_shown?: boolean
     },
     { container }
   ) => {
@@ -301,6 +305,14 @@ const billEstimateJobStep = createStep(
     // change of rate never moves a job already agreed. The maker's own
     // commission override wins over the platform default (15%).
     const { commission_bps } = await resolveRetailFeeRates(container, { partnerId: a.maker_id })
+    const courier = !!input.courier_terms_shown && producerPaysCourier()
+    const estimate = courier
+      ? await estimateCourier(container, {
+          producer_partner_id: input.producer_partner_id,
+          inquiry_id: a.inquiry_id,
+          response_id: a.response_id,
+        })
+      : null
     const job = await svc.createPurchaseBillJobs({
       bill_id: bill.id,
       design_id: input.design_id,
@@ -311,6 +323,8 @@ const billEstimateJobStep = createStep(
       amount: Math.round(a.total),
       commission_bps,
       task_template_ids: input.task_template_ids?.length ? Array.from(new Set(input.task_template_ids)) : null,
+      courier_payer: courier ? "producer" : null,
+      courier_estimate_paise: estimate ? Math.round(estimate.amount * 100) : null,
     })
     return new StepResponse({ bill_id: bill.id as string, job_id: job.id as string }, { bill_id: bill.id, job_id: job.id })
   },
@@ -397,6 +411,7 @@ export const acceptEstimateWorkflow = createWorkflow(
         payment_mode: input.payment_mode,
         deposit_pct: input.deposit_pct,
         task_template_ids: input.task_template_ids ?? null,
+        courier_terms_shown: input.courier_terms_shown,
       }))
     )
     moveFabricStep(transform({ billed, planned }, ({ billed, planned }) => ({ bill_id: billed.bill_id, plan: planned.plan })))

@@ -3,6 +3,7 @@ import { MedusaError, Modules } from "@medusajs/framework/utils"
 import { z } from "@medusajs/framework/zod"
 
 import { indiaPostBooker } from "../../../../../lib/courier-booking/booker"
+import { firstCarrier } from "../../../../../lib/courier-booking/first-carrier"
 import { partnerCourierBooking, pickupOffer } from "../../../../../lib/courier-booking/rules"
 import { courierBookingsOf } from "../../../../../lib/courier-booking/store"
 import { ownCourierSchema } from "../../../../../lib/own-courier"
@@ -186,6 +187,8 @@ export async function GET(
       can_count_in: isProducer && delivery.can_count_in,
       can_count_in_by_hand: isProducer && delivery.can_count_in_by_hand,
     },
+    // The carrier the form starts with. Null carrier: as before, and `reason` says why.
+    preselected_carrier: await firstCarrier(req.scope, run),
     // How a parcel can go by India Post through JYT, or null when it cannot.
     india_post: booker ? pickupOffer(booker.pickup, new Date()) : null,
   })

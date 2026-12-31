@@ -515,6 +515,7 @@ import {
   PartnerAttachMaterialReq,
   PartnerPostLocalMaterialReq,
 } from "./partners/inventory-items/raw-materials/validators";
+import { courierCostSchema } from "./admin/production-runs/[id]/transfers/validators";
 import { AdminDecidePartnerPriceReq, AdminSetMaterialWeavingReq } from "./admin/inventory-items/[id]/rawmaterials/validators";
 import { ListInventoryCatalogQuerySchema } from "./admin/inventory-items/catalog/validators";
 import { BulkImportSchema } from "./admin/inventory-items/bulk-import/validators";
@@ -3402,6 +3403,11 @@ export default defineMiddlewares({
       matcher: "/admin/inventory-items/:id/rawmaterials/:rawMaterialId/partner-price",
       method: "POST",
       middlewares: [validateAndTransformBody(wrapSchema(AdminDecidePartnerPriceReq))],
+    },
+    {
+      matcher: "/admin/production-runs/:id/transfers/:transferId/courier-cost",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(courierCostSchema))],
     },
     {
       matcher: "/admin/inventory-items/:id/rawmaterials/:rawMaterialId/weaving",
@@ -8822,6 +8828,11 @@ export default defineMiddlewares({
       matcher: "/partners/designs/:designId/estimate-requests",
       method: "GET",
       middlewares: [authenticate("partner", ["session", "bearer"])],
+    },
+    {
+      matcher: "/partners/designs/:designId/estimate-requests/:requestId/courier-estimate",
+      method: "GET",
+      middlewares: [createCorsPartnerMiddleware(), authenticate("partner", ["session", "bearer"])],
     },
     {
       matcher: "/partners/designs/:designId/plan",

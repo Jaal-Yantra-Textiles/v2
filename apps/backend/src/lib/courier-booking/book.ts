@@ -1,5 +1,6 @@
 import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/framework/utils"
 
+import { courierOfRun, isJytWarehouse } from "../courier-charge"
 import InventoryOrdersStockLocationsLink from "../../links/inventory-orders-stock-locations"
 import { DESIGN_MODULE } from "../../modules/designs"
 import { FULLFILLED_ORDERS_MODULE } from "../../modules/fullfilled_orders"
@@ -54,15 +55,6 @@ const nowOf = (deps: Deps) => (deps.now ?? (() => new Date()))()
 
 /* ------------------------------------------------------------- who pays */
 
-/** Is this one of JYT's own warehouses? Throws when that cannot be read. */
-async function isJytWarehouse(container: any, locationId: string | null | undefined): Promise<boolean> {
-  if (!locationId) return false
-  const rows = await container
-    .resolve("location_ownership")
-    .listLocationOwnerships({ stock_location_id: locationId, is_core: true }, { take: 1 })
-  return rows.length > 0
-}
-
 type Cost = { bearer: CostBearer | null; reason: string }
 /** A record we could not read decides nothing: staff say. */
 const orAskStaff = (read: () => Promise<Cost>): Promise<Cost> =>
@@ -90,6 +82,9 @@ export const transferCost = (
   askedBy: string | null
 ): Promise<Cost> =>
   orAskStaff(async () => {
+    // The producer agreed to pay it: JYT's wallet pays India Post, their bill carries the cost.
+    const job = await courierOfRun(container, run.id, toLocationId)
+    if (job.billed !== null) return { bearer: "jyt", reason: job.reason }
     const design = run.design_id
       ? await container.resolve(DESIGN_MODULE).retrieveDesign(run.design_id, { select: ["id", "owner_partner_id"] })
       : null

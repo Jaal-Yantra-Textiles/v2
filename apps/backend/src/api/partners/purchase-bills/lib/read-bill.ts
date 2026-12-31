@@ -88,6 +88,8 @@ export async function readPurchaseBill(container: any, buyerPartnerId: string | 
     paid_by_credit: billPaidByCredit(bill as any, payments as any, adjustments as any),
     currency_code: bill.currency_code,
     total: Number(bill.total),
+    /** Part of `total`: what couriers really cost, with no JYT fee. */
+    courier_total: Number(bill.courier_rupees ?? 0),
     payment_mode: bill.payment_mode,
     deposit_pct: bill.deposit_pct ?? null,
     /** Fabric and making on one bill: what had to be in first (all of the fabric, and the making's deposit). */

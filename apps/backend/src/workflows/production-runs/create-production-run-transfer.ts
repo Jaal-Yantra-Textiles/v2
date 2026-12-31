@@ -421,6 +421,31 @@ export function transferInsurance(input: {
 
 const isIndiaPost = (carrier?: string) => String(carrier || "").trim().toLowerCase() === "india_post"
 
+/** Two boxes alike are real, but not a moment apart: that is one press too many, and India Post can't cancel. */
+const SAME_PRESS_MS = 2 * 60_000
+
+async function refuseSecondPress(container: MedusaContainer, run: any, input: CreateProductionRunTransferInput) {
+  const goods: any = container.resolve(FULLFILLED_ORDERS_MODULE)
+  const recent: any[] = await goods.listGoodsTransfers(
+    {
+      production_run_id: run.id,
+      status: ["draft", "in_transit"],
+      to_location_id: input.toLocationId ?? null,
+      created_at: { $gt: new Date(Date.now() - SAME_PRESS_MS) },
+    },
+    { take: null }
+  )
+  const same = recent.filter((t) => t.shipment_id && Number(t.quantity) === transferQuantity(run, input.quantity)).map((t) => t.shipment_id)
+  if (!same.length) return
+  const booked = await goods.listInventoryShipments({ id: same, carrier: "india_post" }, { take: 1 })
+  if (booked.length) {
+    throw new MedusaError(
+      MedusaError.Types.NOT_ALLOWED,
+      "You just sent a parcel like this by India Post. If this is a second box, wait two minutes and send it again."
+    )
+  }
+}
+
 /** Everything that can refuse an India Post parcel, before anything is saved. */
 async function prepareIndiaPost(
   container: MedusaContainer,
@@ -446,6 +471,7 @@ async function prepareIndiaPost(
       usual: await resolveRunGoodsLocation(container, run),
     })
   }
+  await refuseSecondPress(container, run, input)
   const parcel = readParcel(input)
   const ends = transferParcelEnds(container, { fromLocationId, toLocationId: input.toLocationId, toOrderId: input.toOrderId })
   return {

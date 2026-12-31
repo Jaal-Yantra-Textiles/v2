@@ -13,6 +13,7 @@
 import { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import { MedusaError } from "@medusajs/framework/utils"
 
+import { actorEmail } from "../../../../../lib/actor-email"
 import { bookMaterialTransferCourier } from "../../../../../workflows/inventory-transfers/book-material-transfer-courier"
 import { bookMaterialTransferCourierSchema } from "../../validators"
 
@@ -32,6 +33,8 @@ export const POST = async (req: AuthenticatedMedusaRequest, res: MedusaResponse)
     weightGrams: parsed.data.weight_grams,
     dimensionsCm: (parsed.data.dimensions_cm as any) ?? null,
     declaredUnitValue: parsed.data.declared_unit_value,
+    pickupDate: parsed.data.pickup_date,
+    actingEmail: await actorEmail(req),
     autoReceiveOnDelivery: parsed.data.auto_receive_on_delivery,
   })
   res.status(200).json(result)

@@ -56,6 +56,13 @@ const PurchaseBillJob = model.define("inventory_purchase_bill_job", {
    * Read when the job starts and the maker's run gets its tasks.
    */
   task_template_ids: model.json().nullable(),
+  /**
+   * Who pays the courier of the finished pieces, as shown to the producer when
+   * they accepted. NULL = agreed before that, or not shown: never billed.
+   */
+  courier_payer: model.enum(["producer"]).nullable(),
+  /** The estimate they saw. Null with a payer = they were told it is not known yet. */
+  courier_estimate_paise: model.number().nullable(),
   /** Every check decision on this job, newest last. */
   checks: model.hasMany(() => PurchaseBillJobCheck, { mappedBy: "job" }),
   bill: model.belongsTo(() => PurchaseBill, { mappedBy: "jobs" }),

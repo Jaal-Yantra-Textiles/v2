@@ -148,7 +148,7 @@ const assertEstimateJobPayoutReleasedStep = createStep(
     const owed = new Map<string, number>()
     for (const run of estimateRuns) {
       const job: any = await bills
-        .retrievePurchaseBillJob(run.metadata.purchase_bill_job_id, { relations: ["bill", "checks"] })
+        .retrievePurchaseBillJob(run.metadata.purchase_bill_job_id, { relations: ["bill", "bill.payments", "bill.adjustments", "checks"] })
         .catch(() => null)
       // Founder 2026-12-28: a maker whose job moved on (swapped out) is paid for
       // the pieces they made without waiting on the new maker's check.

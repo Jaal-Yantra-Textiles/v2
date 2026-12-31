@@ -47,7 +47,9 @@ export const cancelMaterialTransferSchema = z.object({
  * register a Shiprocket pickup for it).
  */
 export const bookMaterialTransferCourierSchema = z.object({
-  carrier: z.enum(["delhivery", "shiprocket"]),
+  carrier: z.enum(["delhivery", "shiprocket", "india_post"]),
+  /** India Post only: the day the postman comes. Omitted: the first possible. */
+  pickup_date: z.string().optional(),
   weight_grams: z.number().int().positive().optional(),
   dimensions_cm: z
     .object({

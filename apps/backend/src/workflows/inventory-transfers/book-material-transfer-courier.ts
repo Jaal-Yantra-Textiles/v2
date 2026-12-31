@@ -1,6 +1,10 @@
 import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/framework/utils"
 import type { MedusaContainer } from "@medusajs/framework/types"
 
+import { openCourierBooking, transferParcelEnds } from "../../lib/courier-booking/book"
+import { indiaPostBooker } from "../../lib/courier-booking/booker"
+import { offeredPricePaise, priceParcel } from "../../lib/courier-booking/price"
+import { readParcel, readPickupDate } from "../../lib/courier-booking/rules"
 import { tellParcelMoved } from "../../lib/parcel-bells"
 import { FULLFILLED_ORDERS_MODULE } from "../../modules/fullfilled_orders"
 import { resolveShippingProvider } from "../../modules/shipping-providers/resolver"
@@ -42,6 +46,8 @@ export type BookMaterialTransferCourierInput = {
   declaredUnitValue?: number
   autoReceiveOnDelivery?: boolean
   actingEmail?: string
+  /** India Post only. */
+  pickupDate?: string
 }
 
 export type BookMaterialTransferCourierResult = {
@@ -52,6 +58,64 @@ export type BookMaterialTransferCourierResult = {
   label_url?: string
   shipment_id?: string
   auto_receive_on_delivery: boolean
+  /** India Post: it waits for JYT to approve and confirm. */
+  booking_stage?: "waiting_confirm"
+}
+
+/**
+ * India Post on JYT's contract. Approval, booking and confirm are the same as
+ * for every India Post parcel (`lib/courier-booking`). Fabric waits as it is
+ * until JYT confirms.
+ */
+async function sendMaterialByIndiaPost(
+  container: MedusaContainer,
+  input: BookMaterialTransferCourierInput,
+  transfer: any
+): Promise<BookMaterialTransferCourierResult> {
+  const service: any = container.resolve(FULLFILLED_ORDERS_MODULE)
+  const booker = indiaPostBooker()
+  if (!booker) throw new MedusaError(MedusaError.Types.INVALID_DATA, "India Post is switched off. Choose another courier.")
+  const parcel = readParcel({ weightGrams: input.weightGrams, dimensionsCm: input.dimensionsCm })
+  const pickupDate = readPickupDate(input.pickupDate, booker.pickup, new Date())
+  const ends = transferParcelEnds(container, { fromLocationId: transfer.from_location_id, toLocationId: transfer.to_location_id })
+  const quotedPaise = offeredPricePaise(await priceParcel(ends, parcel))
+  const autoReceive = input.autoReceiveOnDelivery !== false
+  const shipment = await service.createInventoryShipments({
+    carrier: "india_post",
+    pickup_stock_location_id: transfer.from_location_id,
+    status: "booking_pending",
+    weight_grams: parcel.weightGrams,
+    dimensions_cm: parcel.box,
+    metadata: { context: "goods_transfer", goods_transfer_id: transfer.id, [AUTO_RECEIVE_KEY]: autoReceive },
+  })
+  await service.updateGoodsTransfers({ id: transfer.id, shipment_id: shipment.id })
+  try {
+    await openCourierBooking(
+      container,
+      {
+        shipmentId: shipment.id,
+        transferId: transfer.id,
+        partnerId: null,
+        requestedBy: input.actingEmail ?? null,
+        pickupDate,
+        quotedPaise,
+        cost: { bearer: "jyt", reason: "JYT sends its own material." },
+      },
+      { booker }
+    )
+  } catch (e) {
+    // Never saved, so nothing was asked of India Post.
+    await service.updateInventoryShipments({ id: shipment.id, status: "cancelled" }).catch(() => undefined)
+    await service.updateGoodsTransfers({ id: transfer.id, shipment_id: null }).catch(() => undefined)
+    throw e
+  }
+  return {
+    transfer_id: transfer.id,
+    carrier: "india_post",
+    shipment_id: shipment.id,
+    auto_receive_on_delivery: autoReceive,
+    booking_stage: "waiting_confirm",
+  }
 }
 
 async function getStockLocation(container: MedusaContainer, id: string): Promise<any | null> {
@@ -68,7 +132,16 @@ async function getStockLocation(container: MedusaContainer, id: string): Promise
   }
 }
 
-export async function bookMaterialTransferCourier(
+/** One booking of a transfer at a time: a second press finds the first one. */
+export const bookMaterialTransferCourier = (
+  container: MedusaContainer,
+  input: BookMaterialTransferCourierInput
+): Promise<BookMaterialTransferCourierResult> =>
+  (container.resolve(Modules.LOCKING) as any).execute(`material-transfer-courier:${input.transferId}`, () => book(container, input), {
+    timeout: 30,
+  })
+
+async function book(
   container: MedusaContainer,
   input: BookMaterialTransferCourierInput
 ): Promise<BookMaterialTransferCourierResult> {
@@ -83,6 +156,8 @@ export async function bookMaterialTransferCourier(
       refusal
     )
   }
+
+  if (input.carrier === "india_post") return sendMaterialByIndiaPost(container, input, transfer)
 
   const [fromLocation, toLocation] = await Promise.all([
     getStockLocation(container, transfer.from_location_id),
