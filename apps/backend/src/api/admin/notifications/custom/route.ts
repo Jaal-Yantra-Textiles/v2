@@ -100,6 +100,7 @@ export const GET = async (
     status,
     fields,
     id,
+    trigger_type,
   } = (req.validatedQuery || {}) as Partial<AdminNotificationsQueryParams>
 
   const selectedFields =
@@ -136,6 +137,10 @@ export const GET = async (
 
   if (id) {
     filters.id = id
+  }
+
+  if (trigger_type) {
+    filters.trigger_type = trigger_type
   }
 
   /**

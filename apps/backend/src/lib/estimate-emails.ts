@@ -407,7 +407,7 @@ export function estimateAnsweredData(f: EstimateAnsweredFacts, greetName: string
 }
 
 /** Email one partner's active admins. Returns the addresses a send was queued for; never throws. */
-async function emailPartner(
+export async function emailPartner(
   container: any,
   input: {
     partner_id: string

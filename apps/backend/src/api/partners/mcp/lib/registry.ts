@@ -806,11 +806,16 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
   },
   {
     name: "list_notifications",
-    description: "List the partner's notifications.",
+    description:
+      "List the partner's notifications, newest first, each with `is_unread`. Reminders about their own samples and prices are trigger_type producer_nudge_pick_fabric, producer_nudge_price_waiting, producer_nudge_fabric_arrived and producer_nudge_price_ending.",
     method: "GET",
     path: "/partners/notifications",
-    queryParams: ["limit", "offset"],
-    inputSchema: obj({ ...PAGINATION }),
+    queryParams: ["trigger_type", "only_unread", "limit", "offset"],
+    inputSchema: obj({
+      trigger_type: STR("Only what this event sent, e.g. 'producer_nudge_price_waiting'."),
+      only_unread: { type: "boolean", description: "Only what they have not seen yet." },
+      ...PAGINATION,
+    }),
   },
 
   // ===== Design workflow ====================================================

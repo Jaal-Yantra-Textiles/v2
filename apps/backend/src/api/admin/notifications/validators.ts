@@ -18,6 +18,8 @@ export const AdminNotificationsQueryParams = z.object({
   id: z.union([z.string(), z.array(z.string())]).optional(),
   /** Only this recipient's rows (a partner id), e.g. to see what a partner was told. */
   receiver_id: z.string().optional(),
+  /** Only what this event sent, e.g. "producer_nudge_price_waiting". */
+  trigger_type: z.string().optional(),
   /** With channel=feed, include partner-scoped rows (hidden by default). */
   include_partner: z.preprocess((v) => (v === "true" || v === true ? "true" : undefined), z.string().optional()),
   // IMPORTANT: keep as string. Medusa's internal query config builder expects a string and calls fields.split(",").
