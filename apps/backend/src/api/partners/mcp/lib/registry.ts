@@ -3916,7 +3916,8 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
   },
   {
     name: "get_fulfillment_tracking",
-    description: "Get tracking numbers/links for an order's fulfillment.",
+    description:
+      "Ask the courier where an order's parcel is right now: current status (for example 'Picked up', 'In transit', 'Delivered'), origin, destination and every scan with its time. Read. Use it to answer 'has it been picked up?'. `source` is 'carrier' when the courier answered; anything else is put together from saved dates and may be older. The waybill (AWB) is in `waybill`. Each call asks the courier once, so do not poll.",
     method: "GET",
     path: "/partners/orders/:id/fulfillments/:fulfillmentId/tracking",
     pathParams: ["id", "fulfillmentId"],
