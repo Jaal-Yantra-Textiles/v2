@@ -13,10 +13,12 @@ type Props = {
   onView?: (photo: { url: string; name: string }) => void
   /** One more line at the foot of a card, when there is more to say about that material. */
   extra?: (material: MaterialTile) => ReactNode
+  /** What ties a card to its activity. */
+  marks?: (material: MaterialTile) => Record<string, string | undefined>
 } & ({ materials: MaterialTile[]; loading?: undefined } | { loading: number; materials?: undefined })
 
 /** The design's materials, apart from its photos: a card each. */
-export const MaterialsSection = ({ designId, materials, loading, onView, extra }: Props) => {
+export const MaterialsSection = ({ designId, materials, loading, onView, extra, marks }: Props) => {
   const { t } = useTranslation()
   const count = materials?.length ?? loading ?? 0
 
@@ -42,7 +44,7 @@ export const MaterialsSection = ({ designId, materials, loading, onView, extra }
       ) : (
         <div className="jyt-materials">
           {materials
-            ? materials.map((m) => <MaterialCard key={m.key} material={m} onView={onView} extra={extra?.(m)} />)
+            ? materials.map((m) => <MaterialCard key={m.key} material={m} onView={onView} extra={extra?.(m)} marks={marks?.(m)} />)
             : Array.from({ length: count }, (_, i) => <Skeleton key={i} className="h-full w-full rounded-lg" />)}
         </div>
       )}
@@ -54,10 +56,12 @@ const MaterialCard = ({
   material: m,
   onView,
   extra,
+  marks,
 }: {
   material: MaterialTile
   onView?: Props["onView"]
   extra?: ReactNode
+  marks?: Record<string, string | undefined>
 }) => {
   const { t } = useTranslation()
   const stock = m.fromJyt
@@ -71,7 +75,7 @@ const MaterialCard = ({
     : null
 
   return (
-    <div className="jyt-tile jyt-material bg-ui-bg-base shadow-elevation-card-rest overflow-hidden rounded-lg">
+    <div className="jyt-tile jyt-material bg-ui-bg-base shadow-elevation-card-rest overflow-hidden rounded-lg" {...marks}>
       {m.photoUrl ? (
         <button
           type="button"

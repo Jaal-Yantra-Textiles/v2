@@ -21,6 +21,7 @@ import {
   withTermsAcceptedFor,
 } from "../../apps/backend/src/lib/seller-terms"
 import Scrypt from "scrypt-kdf"
+import { seedDesignActivities } from "./e2e-design-activities"
 import { seedDesignSizes } from "./e2e-design-sizes"
 import * as fs from "fs"
 import * as path from "path"
@@ -3862,10 +3863,15 @@ export default async function e2eSeed({ container }: ExecArgs) {
   logger.info("E2E seed: creating payment-methods partner + two methods (settings/payments spec)...")
   const paymentMethods = await seedPaymentMethodsPartner(container)
 
+  logger.info("E2E seed: creating a producer and a maker (partner-design-activities-live spec)...")
+  const designActivities = await seedDesignActivities(container)
+
   logger.info("E2E seed: creating a producer's designs with sizes (partner-design-sizes spec)...")
   const designSizes = await seedDesignSizes(container)
 
   const seedData = {
+    // partner-design-activities-live.spec.ts (@partnerui)
+    designActivities,
     // partner-design-sizes.spec.ts (@partnerui). It changes these designs: one seed per run.
     designSizes,
     email,

@@ -112,6 +112,7 @@ node_modules 2/
 .e2e-orders-one-list-seed.json
 test-results/
 test-results-storefront/
+playwright-report/
 apps/backend/test-results/
 
 # Hyperbee/autobase stores the backend writes on startup. Created at runtime,
