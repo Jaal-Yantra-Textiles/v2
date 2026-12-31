@@ -145,7 +145,11 @@ export const GET = async (req: AuthenticatedMedusaRequest, res: MedusaResponse) 
         spec_version: inquiry.spec_version ?? null,
         // #2753 S2c — "estimate" = a producer asking this maker for a price.
         kind: inquiry.kind ?? "questions",
-        facets: facetsForMaker(inquiry.facets, inquiry.full_quantity),
+        facets: facetsForMaker(
+          inquiry.facets,
+          inquiry.full_quantity,
+          inquiry.pick_one_fabric ? { picked_id: response.accepted_at ? inquiry.picked_fabric_id : null } : null
+        ),
         // A sample first: `facets.quantity` is the sample's, this is the order that may follow.
         purpose: inquiry.purpose ?? "production",
         full_quantity: inquiry.full_quantity ?? null,

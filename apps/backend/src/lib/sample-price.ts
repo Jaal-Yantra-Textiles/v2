@@ -6,6 +6,7 @@
 import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/framework/utils"
 
 import { DESIGN_INQUIRY_MODULE } from "../modules/design_inquiry"
+import { makingIn, pickedFabric } from "../modules/design_inquiry/lib/fabric-options"
 import type { RequestMaterial } from "../modules/design_inquiry/lib/sample"
 import { ORDER_INVENTORY_MODULE } from "../modules/inventory_orders"
 import { jytMaterialConfig, minimumAttachQuantity, priceJytMaterial, q6, unitCostFor } from "../modules/inventory_orders/lib/jyt-material"
@@ -56,6 +57,8 @@ export type SamplePrice = {
   job: SampleJobPrice | null
   /** Fabric and the job together, before courier. Null until everything is known. */
   total: number | null
+  /** The producer picks one of these: each with its own price. Null on every other request. */
+  options: (Omit<SamplePrice, "options"> & { inventory_item_id: string; name: string; picked: boolean })[] | null
 }
 
 const fabricUsed = (p: { fabric: SampleFabricLine[] }) =>
@@ -95,8 +98,8 @@ export async function readSamplePrices(
   if (!asks.length) return out
 
   // The fabric belongs to the first stage: a later one works on the pieces, so it is not counted twice.
-  const jyt = (i: any) => ((i.after_inquiry_id ? [] : i.facets?.materials ?? []) as RequestMaterial[]).filter((m) => m.source === "jyt" && m.inventory_item_id)
-  const itemIds = Array.from(new Set(asks.flatMap((i) => jyt(i).map((m) => m.inventory_item_id as string))))
+  const jytOnly = (i: any, materials: RequestMaterial[]) => (i.after_inquiry_id ? [] : materials).filter((m) => m.source === "jyt" && m.inventory_item_id)
+  const itemIds = Array.from(new Set(asks.flatMap((i) => jytOnly(i, i.facets?.materials ?? []).map((m) => m.inventory_item_id as string))))
   const [offers, lines, jobs] = await Promise.all([
     itemIds.length ? listJytOffers(container, input.producer_partner_id, { design_id: input.design_id }) : ([] as JytOffer[]),
     itemIds.length
@@ -113,99 +116,121 @@ export async function readSamplePrices(
     sampleJobs(container, input.design_id),
   ])
   const cfg = jytMaterialConfig()
+  const fabricLines = (i: any, r: any, materials: RequestMaterial[], pieces: number) => {
+    const fabric: SampleFabricLine[] = []
+    const unknown: string[] = []
+    for (const m of jytOnly(i, materials)) {
+      const used = q6(Number(m.metres_per_piece ?? 0) * pieces)
+      const mine = (offers as JytOffer[]).filter((o) => o.inventory_item_id === m.inventory_item_id)
+      const line = (lines as any[]).find(
+        (l) =>
+          l.inventory_item_id === m.inventory_item_id &&
+          !l.replaces_line_id &&
+          (!l.maker_partner_id || l.maker_partner_id === r.partner_id)
+      )
+      const here = mine.find((o) => o.source === "earmark" && o.holder_partner_id === r.partner_id && o.available_quantity >= used)
+      const offer = here ?? pickJytOffer(mine.filter((o) => o.source === "jyt_location"), {})
+      if (!(used > 0) || (!line && !offer)) {
+        unknown.push(m.name)
+        continue
+      }
+      const base = { inventory_item_id: m.inventory_item_id as string, name: m.name, metres_used: used }
+      if (line) {
+        fabric.push({
+          ...base,
+          metres_billed: Number(line.quantity),
+          price_per_metre: Number(line.unit_cost),
+          cost: Number(line.cost_amount),
+          fee: Number(line.fee_amount),
+          gst: Number(line.gst_amount),
+          amount: Number(line.amount),
+          taken: true,
+          at_maker: line.source === "earmark",
+        })
+        continue
+      }
+      const least = here ? 0 : minimumAttachQuantity({ unit: offer!.unit, available: offer!.available_quantity }) ?? 0
+      const billed = Math.max(used, least)
+      const { unit_cost } = unitCostFor({ unit_cost: offer!.unit_cost, quantity: billed, pack: offer!.pack, available: offer!.available_quantity })
+      const p = priceJytMaterial({ unit_cost, quantity: billed, fee_bps: cfg.fee_bps, gst_bps: cfg.gst_bps })
+      fabric.push({
+        ...base,
+        metres_billed: billed,
+        price_per_metre: unit_cost,
+        cost: p.cost_amount,
+        fee: p.fee_amount,
+        gst: p.gst_amount,
+        amount: p.amount,
+        taken: false,
+        at_maker: !!here,
+      })
+    }
+    return { fabric, unknown }
+  }
 
   for (const i of asks) {
     const rule = ruleOnRequest(i)!
     const pieces = Number(i.facets?.quantity ?? 1)
     for (const r of i.responses ?? []) {
-      const fabric: SampleFabricLine[] = []
-      const unknown: string[] = []
-      for (const m of jyt(i)) {
-        const used = q6(Number(m.metres_per_piece ?? 0) * pieces)
-        const mine = (offers as JytOffer[]).filter((o) => o.inventory_item_id === m.inventory_item_id)
-        const line = (lines as any[]).find(
-          (l) =>
-            l.inventory_item_id === m.inventory_item_id &&
-            !l.replaces_line_id &&
-            (!l.maker_partner_id || l.maker_partner_id === r.partner_id)
-        )
-        const here = mine.find((o) => o.source === "earmark" && o.holder_partner_id === r.partner_id && o.available_quantity >= used)
-        const offer = here ?? pickJytOffer(mine.filter((o) => o.source === "jyt_location"), {})
-        if (!(used > 0) || (!line && !offer)) {
-          unknown.push(m.name)
-          continue
-        }
-        const base = { inventory_item_id: m.inventory_item_id as string, name: m.name, metres_used: used }
-        if (line) {
-          fabric.push({
-            ...base,
-            metres_billed: Number(line.quantity),
-            price_per_metre: Number(line.unit_cost),
-            cost: Number(line.cost_amount),
-            fee: Number(line.fee_amount),
-            gst: Number(line.gst_amount),
-            amount: Number(line.amount),
-            taken: true,
-            at_maker: line.source === "earmark",
-          })
-          continue
-        }
-        const least = here ? 0 : minimumAttachQuantity({ unit: offer!.unit, available: offer!.available_quantity }) ?? 0
-        const billed = Math.max(used, least)
-        const { unit_cost } = unitCostFor({ unit_cost: offer!.unit_cost, quantity: billed, pack: offer!.pack, available: offer!.available_quantity })
-        const p = priceJytMaterial({ unit_cost, quantity: billed, fee_bps: cfg.fee_bps, gst_bps: cfg.gst_bps })
-        fabric.push({
-          ...base,
-          metres_billed: billed,
-          price_per_metre: unit_cost,
-          cost: p.cost_amount,
-          fee: p.fee_amount,
-          gst: p.gst_amount,
-          amount: p.amount,
-          taken: false,
-          at_maker: !!here,
-        })
-      }
       const madeAt = patternMadeAt(jobs, r.partner_id, r.id)
       const agreed = r.accepted_at ? jobs.find((j) => j.design_inquiry_response_id === r.id && j.status !== "cancelled") : null
-      const price: SamplePrice = {
-        rule,
-        fabric,
-        fabric_not_priced: unknown,
-        pattern_made_before: !!madeAt,
-        job: null,
-        total: null,
-      }
-      if (r.verdict && r.verdict !== "cannot_make" && Number(r.indicative_price) > 0) {
+      const answered = r.verdict && r.verdict !== "cannot_make" && Number(r.indicative_price) > 0
+      const priceIn = (materials: RequestMaterial[], itemId: string | null): SamplePrice => {
+        const { fabric, unknown } = fabricLines(i, r, materials, pieces)
+        const price: SamplePrice = { rule, fabric, fabric_not_priced: unknown, pattern_made_before: !!madeAt, job: null, total: null, options: null }
+        if (!answered) return price
         // Once accepted it is what was agreed, whatever the fabric costs now.
         price.job = samplePriceOnJob(agreed) ?? priceSampleJob({
           rule,
-          making: Number(r.indicative_price),
+          making: makingIn(r, itemId).total,
           fabric_used: fabricUsed(price),
           pattern: patternCost({ rule, given: r.pattern_fee, given_at: r.pattern_fee_given_at, made_at: madeAt }),
           gst_bps: cfg.gst_bps,
         })
         price.total = unknown.length ? null : price.job.amount + fabric.reduce((s, f) => s + f.amount, 0)
+        return price
       }
-      out.set(r.id, price)
+      if (!i.pick_one_fabric) {
+        out.set(r.id, priceIn(i.facets?.materials ?? [], null))
+        continue
+      }
+      const materials = (i.facets?.materials ?? []) as RequestMaterial[]
+      const picked = pickedFabric(i)
+      const price: SamplePrice = picked
+        ? priceIn([picked], picked.inventory_item_id as string)
+        : { rule, fabric: [], fabric_not_priced: [], pattern_made_before: !!madeAt, job: null, total: null, options: null }
+      // Alternatives, each with a price of its own; never added up. Once accepted only the picked one is left.
+      const options = agreed
+        ? null
+        : materials.map((m) => {
+            const { options: _none, ...own } = priceIn([m], m.inventory_item_id as string)
+            return { ...own, inventory_item_id: m.inventory_item_id as string, name: m.name, picked: m === picked }
+          })
+      out.set(r.id, { ...price, options })
     }
   }
   return out
 }
 
 /** For the MAKER: their own lines, never the fabric's price as such, JYT's half or the producer's total. */
+const makersLines = (p: Pick<SamplePrice, "fabric" | "rule" | "job">) => ({
+  /** The part of their extra that comes from the fabric; the rest is on their own price. */
+  extra_on_fabric: Math.round((fabricUsed(p) * p.rule.maker_bps) / 100) / 100,
+  your_price: p.job?.making_amount ?? null,
+  your_extra: p.job?.maker_extra_amount ?? null,
+  pattern: p.job?.pattern_amount ?? null,
+  you_receive: p.job?.maker_amount ?? null,
+})
+
 export const samplePriceForMaker = (p: SamplePrice | undefined) =>
   p
     ? {
         extra_percent: p.rule.maker_bps / 100,
-        /** The part of their extra that comes from the fabric; the rest is on their own price. */
-        extra_on_fabric: Math.round((fabricUsed(p) * p.rule.maker_bps) / 100) / 100,
         pattern_usual: p.rule.pattern_fee,
         pattern_made_before: p.pattern_made_before,
-        your_price: p.job?.making_amount ?? null,
-        your_extra: p.job?.maker_extra_amount ?? null,
-        pattern: p.job?.pattern_amount ?? null,
-        you_receive: p.job?.maker_amount ?? null,
+        ...makersLines(p),
+        /** One per fabric the producer picks from, by its place in the list. */
+        options: p.options?.map((o, option) => ({ option, name: o.name, ...makersLines(o) })) ?? null,
       }
     : null
 

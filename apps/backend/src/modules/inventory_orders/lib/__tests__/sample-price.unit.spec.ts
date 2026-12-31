@@ -84,7 +84,7 @@ describe("the pattern when the job does not end as planned", () => {
     expect(makerPayoutHold({ ...job, status: "cancelled" } as any, { status: "paid" })).toBe("job_cancelled")
   })
   it("comes in full with a short sample: 1 of 2 pieces pays half the work and all of the pattern", () => {
-    const run = { quantity: 2, produced_quantity: 1, cost_type: "total", partner_cost_estimate: 1560, fixed_pay: 1000, metadata: { source: "estimate_accepted" } } as any
+    const run = { quantity: 2, produced_quantity: 1, cost_type: "total", partner_cost_estimate: 1560, fixed_pay: 1000, metadata: { source: ESTIMATE_RUN_SOURCE } } as any
     expect(runPayableOffer(run).amount).toBe(1280)
     const owed = makerOwedOnJob(job, [])
     expect(owed.fixed + owed.pieces * estimatePieceShare(run)).toBe(1280)

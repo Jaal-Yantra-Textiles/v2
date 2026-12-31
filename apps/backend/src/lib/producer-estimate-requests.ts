@@ -7,6 +7,7 @@
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 
 import { DESIGN_INQUIRY_MODULE } from "../modules/design_inquiry"
+import { readItemPhotos } from "./jyt-materials"
 import { readRequestFabric } from "./request-fabric"
 import { readSampleHolds } from "./sample-first"
 import { readSamplePrices, type SamplePrice } from "./sample-price"
@@ -145,6 +146,10 @@ export async function listEstimateRequests(scope: any, designId: string, produce
       })
     }
   }
+  const photos = await readItemPhotos(
+    scope,
+    inquiries.filter((i) => i.pick_one_fabric).flatMap((i) => (i.facets?.materials ?? []).map((m: any) => m.inventory_item_id))
+  )
   const now = new Date()
   return inquiries.map((i) => ({
     id: i.id,
@@ -157,6 +162,24 @@ export async function listEstimateRequests(scope: any, designId: string, produce
     sample_of_request_id: i.sample_of_inquiry_id ?? null,
     /** JYT's fabric for it: there now, or woven to order. Worked out as this is read. */
     fabric: fabric.get(i.id) ?? [],
+    /** On a sample whose fabrics are a choice: what to pick from and what is picked. Null = all of them are used. */
+    fabric_pick: i.pick_one_fabric
+      ? {
+          picked_id: i.picked_fabric_id ?? null,
+          picked_at: i.picked_fabric_at ?? null,
+          /** Until the sample is paid for. */
+          can_change:
+            !i.cancelled_at &&
+            !(i.responses ?? []).some((r: any) => r.accepted_at && (r.production_run_id || (billsByResponse.get(r.id)?.paid ?? 0) > 0)),
+          options: (i.facets?.materials ?? []).map((m: any) => ({
+            inventory_item_id: m.inventory_item_id,
+            name: m.name,
+            photo: photos.get(m.inventory_item_id) ?? null,
+            source: m.source,
+            metres_per_piece: m.metres_per_piece ?? null,
+          })),
+        }
+      : null,
     /** `staff`: JYT sent it for the producer. */
     sent_by: (i.sent_by ?? "partner") as "partner" | "staff",
     cancelled_at: i.cancelled_at ?? null,
@@ -192,6 +215,8 @@ export async function listEstimateRequests(scope: any, designId: string, produce
       full_order: fullOrders.get(r.id) ?? null,
       /** On a sample: every line of what it costs, before the courier. Once accepted, see `bill.sample_price`. */
       sample_price: samplePrices.get(r.id) ?? null,
+      /** Fabrics of the choice this maker sews at another price. */
+      fabric_prices: r.fabric_prices ?? [],
       accepted_at: r.accepted_at ?? null,
       /** The MAKER's run this estimate became (S2d); its parent is the producer's. */
       production_run_id: r.production_run_id ?? null,

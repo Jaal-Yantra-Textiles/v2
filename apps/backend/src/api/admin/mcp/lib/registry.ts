@@ -2523,11 +2523,11 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
   {
     name: "send_partner_estimate_request",
     description:
-      "Ask makers for a price FOR a producer partner, on the producer's own design. Sensitive: requires confirm:true, because every maker named is messaged at once (bell, WhatsApp, email) and it cannot be recalled. The producer's own rules apply (their plan, 1 to 5 makers who take outside work). The producer is told, and the prices show on their design; they accept and pay, never staff. purpose 'sample' + full_quantity asks for both a sample's price and the full order's.",
+      "Ask makers for a price FOR a producer partner, on the producer's own design. Sensitive: requires confirm:true, because every maker named is messaged at once (bell, WhatsApp, email) and it cannot be recalled. The producer's own rules apply (their plan, 1 to 5 makers who take outside work). The producer is told, and the prices show on their design; they accept and pay, never staff. purpose 'sample' + full_quantity asks for both a sample's price and the full order's. When the producer has not chosen the fabric yet, list the design's fabrics in facets.materials with pick_one_fabric true: they pick one before they accept.",
     method: "POST",
     path: "/admin/partners/:id/designs/:designId/estimate-requests",
     pathParams: ["id", "designId"],
-    bodyParams: ["maker_ids", "facets", "note", "reference_media_ids", "after_request_id", "purpose", "full_quantity"],
+    bodyParams: ["maker_ids", "facets", "note", "reference_media_ids", "after_request_id", "purpose", "full_quantity", "pick_one_fabric"],
     write: true,
     sensitive: true,
     inputSchema: obj(
@@ -2570,6 +2570,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
         after_request_id: STR("For a later stage: the request it comes after."),
         purpose: { type: "string", enum: ["production", "sample"], description: "Default production." },
         full_quantity: INT("Sample only, and then required: pieces in the full order."),
+        pick_one_fabric: { type: "boolean", description: "Sample only: `facets.materials` are a CHOICE, not all used. The producer picks exactly one before accepting a price; makers read that it is a choice. Every fabric needs its inventory_item_id." },
       },
       ["id", "designId", "maker_ids", "facets"]
     ),

@@ -12,6 +12,8 @@ import {
   readSampleChain,
 } from "../../lib/sample-stage"
 import { DESIGN_INQUIRY_MODULE } from "../../modules/design_inquiry"
+import type { EstimateFacets } from "../../modules/design_inquiry/lib/estimate"
+import { facetsInUse } from "../../modules/design_inquiry/lib/fabric-options"
 import { type SamplePurpose, fullOrderFacets, fullPriceUntilOnceApproved } from "../../modules/design_inquiry/lib/sample"
 import { grantProspectAccessStep } from "./create-design-inquiry"
 
@@ -122,7 +124,7 @@ const createFullOrderRequestsStep = createStep(
             kind: "estimate",
             purpose: "production" as SamplePurpose,
             requested_by_partner_id: input.request.producer_partner_id,
-            facets: fullOrderFacets(s.sample.facets, quantity),
+            facets: fullOrderFacets(facetsInUse(s.sample) as EstimateFacets, quantity),
             after_inquiry_id: after,
             sample_of_inquiry_id: s.sample.id,
           })

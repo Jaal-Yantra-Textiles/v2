@@ -97,6 +97,34 @@ setupSharedTestSuite(() => {
     ).data.design.id as string
     await api.post(`/admin/designs/${designId}/inventory`, { inventoryIds: [cloth] }, admin)
 
+    /** One more fabric on the design: `stock` metres at JYT, `at` metres held for the producer at the first maker. */
+    const fabric = async (name: string, { cost = 600, stock = 40, at = 0 } = {}) => {
+      const id = (await api.post("/admin/inventory-items", { title: name, sku: `${name}-${u}` }, admin)).data.inventory_item.id as string
+      await api.post(
+        `/admin/inventory-items/${id}/rawmaterials`,
+        { rawMaterialData: { name, composition: "100% test fibre", unit_of_measure: "Meter", unit_cost: cost, cost_currency: "inr", media: { files: [`https://img.example/${name}.jpg`] } } },
+        admin
+      )
+      await inventory.createInventoryLevels([{ inventory_item_id: id, location_id: store, stocked_quantity: stock }])
+      if (at) {
+        await inventory.createInventoryLevels([{ inventory_item_id: id, location_id: tailors[0].workshop, stocked_quantity: at }])
+        await bills().createMaterialEarmarks({
+          inventory_item_id: id,
+          location_id: tailors[0].workshop,
+          holder_partner_id: tailors[0].id,
+          held_for_partner_id: producer.id,
+          quantity: at,
+          status: "active",
+        })
+      }
+      await api.post(`/admin/designs/${designId}/inventory`, { inventoryIds: [id] }, admin)
+      return id
+    }
+    const pick = (requestId: string, inventory_item_id: string, headers = producer.headers) =>
+      caught(api.post(`/partners/designs/${designId}/estimate-requests/${requestId}/fabric`, { inventory_item_id }, headers))
+    const attach = (body: any) => caught(api.post(`/partners/designs/${designId}/jyt-materials`, { quantity: 3, ...body }, producer.headers))
+    const lines = (filter: any = {}) => bills().listPurchaseBillMaterials({ design_id: designId, ...filter }, { order: { created_at: "ASC" } })
+
     const ask = async (who: Who[], over: any = {}, quantity = 1) =>
       (
         await api.post(
@@ -139,7 +167,7 @@ setupSharedTestSuite(() => {
       const job = await jobRow(t.jobId)
       return { ...t, runId: job.production_run_id as string }
     }
-    return { producer, maker: tailors[0], tailors, cloth, store, earmark, designId, ask, price, read, accept, accepted, paid, seenBy }
+    return { fabric, pick, attach, lines, inventory, producer, maker: tailors[0], tailors, cloth, store, earmark, designId, ask, price, read, accept, accepted, paid, seenBy }
   }
 
   it("shows every line before accepting, bills them, and pays the maker theirs", async () => {
@@ -263,7 +291,7 @@ setupSharedTestSuite(() => {
   it("gives the pattern back before work starts, and keeps it for the maker after", async () => {
     const t = await setup()
     const early = await t.paid(t.maker)
-    await caught(api.post(`/partners/production-runs/${early.runId}/decline`, { reason: "too_busy", notes: "No time" }, t.maker.headers))
+    await caught(api.post(`/partners/production-runs/${early.runId}/decline`, { reason: "capacity" }, t.maker.headers))
     const back = await until(() => jobRow(early.jobId), (j: any) => j.status === "cancelled")
     await until(() => jobRow(early.jobId), (j: any) => j.bill.adjustments.length === 1)
     expect(Number((await jobRow(early.jobId)).bill.adjustments[0].amount)).toBe(1602)
@@ -337,5 +365,222 @@ setupSharedTestSuite(() => {
     const job = await jobRow(took.data.job_id)
     expect(job).toMatchObject({ maker_amount: null, commission_bps: 1500 })
     expect(await runs().retrieveProductionRun(job.production_run_id)).toMatchObject({ partner_cost_estimate: 340, fixed_pay: null })
+  })
+
+  describe("the fabric is picked later", () => {
+    /** Plain at 600, Slub at 800, Dyed at 1,000 a metre; 2 m each; stitching 400, Dyed 500. */
+    const choice = async (over: any = {}, setupOver: any = {}) => {
+      const t = await setup(setupOver)
+      const slub = await t.fabric("Slub", { cost: 800, at: 11.8 })
+      const dyed = await t.fabric("Dyed", { cost: 1000 })
+      const facets = {
+        technique: "stitching",
+        quantity: 1,
+        materials: [
+          { inventory_item_id: t.cloth, name: "Plain cloth", metres_per_piece: 2, source: "jyt" },
+          { inventory_item_id: slub, name: "Slub", metres_per_piece: 2, source: "jyt" },
+          { inventory_item_id: dyed, name: "Dyed", metres_per_piece: 2, source: "jyt" },
+        ],
+      }
+      const request = await t.ask([t.maker], { facets, pick_one_fabric: true, ...over })
+      const responseId = request.estimates[0].response_id as string
+      return { ...t, slub, dyed, facets, request, responseId, estimate: async () => (await t.read(request.id)).estimates[0] }
+    }
+
+    it("shows the maker the choice, and the producer a total for each fabric, never one for all", async () => {
+      const t = await choice()
+      const seen = await t.seenBy(t.maker, t.request.id)
+      expect(seen.inquiry.facets).toMatchObject({
+        pick_one_fabric: true,
+        picked_fabric: null,
+        material: "The producer picks one of these: Plain cloth, Slub, Dyed",
+        materials: [
+          { option: 0, name: "Plain cloth", held_here: 0, fabric: "in_stock" },
+          { option: 1, name: "Slub", held_here: 11.8, fabric: "in_stock", photo: "https://img.example/Slub.jpg" },
+          { option: 2, name: "Dyed", held_here: 0 },
+        ],
+      })
+      for (const secret of [t.cloth, t.slub, "jyt_location", "800"]) expect(JSON.stringify(seen.inquiry)).not.toContain(secret)
+
+      expect((await t.price(t.maker, t.request.id, { fabric_prices: [{ option: 2, unit_price: 500 }] })).status).toBe(200)
+      const mine = (await t.seenBy(t.maker, t.request.id)).response.sample_price
+      expect(mine).toMatchObject({ your_price: null, you_receive: null })
+      expect(mine.options.map((o: any) => [o.name, o.your_price, o.your_extra, o.you_receive])).toEqual([
+        ["Plain cloth", 400, 160, 1560],
+        ["Slub", 400, 200, 1600],
+        ["Dyed", 500, 250, 1750],
+      ])
+
+      const e = await t.estimate()
+      expect(e.sample_price).toMatchObject({ job: null, total: null, fabric: [] })
+      const rows = e.sample_price.options
+      expect(rows.map((o: any) => [o.name, o.picked, o.fabric.length, o.fabric[0].metres_billed, o.job.amount, o.total])).toEqual([
+        ["Plain cloth", false, 1, 3, 1602, 1602 + 2079],
+        ["Slub", false, 1, 2, 1642, 1642 + 1848],
+        ["Dyed", false, 1, 3, 1803, 1803 + 3465],
+      ])
+      expect((await t.read(t.request.id)).fabric_pick).toMatchObject({ picked_id: null, can_change: true, options: [{ name: "Plain cloth" }, { name: "Slub" }, { name: "Dyed" }] })
+      expect(await t.lines()).toHaveLength(0)
+    })
+
+    it("refuses to accept, or to take fabric for the sample, before one is picked", async () => {
+      const t = await choice()
+      await t.price(t.maker, t.request.id)
+      const early = await t.accept(t.request.id, t.responseId)
+      expect(early.status).toBe(400)
+      expect(early.data.message).toMatch(/Pick one of the fabrics first/)
+      expect((await t.attach({ inventory_item_id: t.cloth, sample_response_id: t.responseId })).data.message).toMatch(/Pick one of the fabrics first/)
+      expect((await t.estimate()).accepted_at).toBeNull()
+      expect(await bills().listPurchaseBills({ buyer_partner_id: t.producer.id })).toHaveLength(0)
+    })
+
+    it("takes only a fabric from the list, and only from the producer", async () => {
+      const t = await choice()
+      const other = await t.fabric("Elsewhere")
+      expect((await t.pick(t.request.id, other)).data.message).toMatch(/not one of the choices/)
+      expect((await t.pick(t.request.id, t.cloth, t.maker.headers)).status).toBeGreaterThanOrEqual(400)
+      expect((await t.read(t.request.id)).fabric_pick.picked_id).toBeNull()
+      // A request that uses all its fabric has nothing to pick, and takes no price per fabric.
+      const plain = await t.ask([t.maker], { facets: t.facets })
+      expect(plain.fabric_pick).toBeNull()
+      expect((await t.pick(plain.id, t.cloth)).data.message).toMatch(/no fabric to pick/)
+      expect((await t.price(t.maker, plain.id, { fabric_prices: [{ option: 0, unit_price: 1 }] })).data.message).toMatch(/one price for all/)
+      expect((await t.price(t.maker, t.request.id, { fabric_prices: [{ option: 7, unit_price: 1 }] })).data.message).toMatch(/not on this request/)
+      // And there it stays the sum of all three, as before.
+      await t.price(t.maker, plain.id)
+      expect((await t.read(plain.id)).estimates[0].sample_price).toMatchObject({ options: null, fabric: [{ name: "Plain cloth" }, { name: "Slub" }, { name: "Dyed" }] })
+    })
+
+    it("bills the picked fabric's price; a new pick takes the unpaid acceptance back and lets the first fabric go; paying ends it", async () => {
+      const t = await choice()
+      await t.price(t.maker, t.request.id, { fabric_prices: [{ option: 2, unit_price: 500 }] })
+      expect((await t.pick(t.request.id, t.cloth)).data).toMatchObject({ accept_again: false, estimate_request: { fabric_pick: { picked_id: t.cloth } } })
+      expect((await t.attach({ inventory_item_id: t.dyed, sample_response_id: t.responseId })).data.message).toMatch(/You picked Plain cloth/)
+      const taken = await t.attach({ inventory_item_id: t.cloth, sample_response_id: t.responseId })
+      expect(taken.status).toBe(201)
+      const [line] = await t.lines({ status: "awaiting_payment" })
+      const first = await t.accept(t.request.id, t.responseId, { jyt_material_line_ids: [line.id], expected_amount: 1602 })
+      expect(first.data.bill.total).toBe(1602 + 2079)
+
+      const again = await t.pick(t.request.id, t.dyed)
+      expect(again.data).toMatchObject({ accept_again: true, estimate_request: { fabric_pick: { picked_id: t.dyed, can_change: true } } })
+      expect((await t.estimate()).accepted_at).toBeNull()
+      expect((await bills().retrievePurchaseBill(first.data.bill.id)).status).toBe("cancelled")
+      expect(await t.lines({ status: ["awaiting_payment", "active"] })).toHaveLength(0)
+      // The old total is not the price of the new fabric.
+      expect((await t.accept(t.request.id, t.responseId, { expected_amount: 1602 })).data.message).toMatch(/price changed/)
+      const second = await t.accept(t.request.id, t.responseId, { expected_amount: 1803 })
+      expect(second.data.bill.total).toBe(1803)
+      await world.payBill(second.data.bill.id)
+
+      const late = await t.pick(t.request.id, t.cloth)
+      expect(late.status).toBe(400)
+      expect(late.data.message).toMatch(/paid for this sample in Dyed/)
+      expect((await t.read(t.request.id)).fabric_pick).toMatchObject({ picked_id: t.dyed, can_change: false })
+
+      const job = await jobRow(second.data.job_id)
+      expect(await runs().retrieveProductionRun(job.production_run_id)).toMatchObject({ partner_cost_estimate: 1750 })
+      const notes = (await api.get("/partners/notifications", t.maker.headers)).data.notifications
+      expect(JSON.stringify(notes)).toContain("1 piece in Dyed for")
+      expect((await t.seenBy(t.maker, t.request.id)).inquiry.facets.picked_fabric).toBe("Dyed")
+
+      // The full order is made from what the sample was made from.
+      await world.finishJob(t.maker, job.production_run_id, 1)
+      await until(() => jobRow(job.id), (j: any) => !!j.quality_check_task_id && j.quality_check_task_id !== "claiming")
+      await api.post(`/partners/estimate-jobs/${job.id}/quality-check`, { result: "passed" }, t.producer.headers)
+      await api.post(`/partners/designs/${t.designId}/estimate-requests/${t.request.id}/sample-decision`, { decision: "approve" }, t.producer.headers)
+      const all = (await api.get(`/partners/designs/${t.designId}/estimate-requests`, t.producer.headers)).data.estimate_requests
+      const full = all.find((r: any) => r.sample_of_request_id === t.request.id)
+      expect(full).toMatchObject({ fabric_pick: null, facets: { material: "Dyed", materials: [{ name: "Dyed" }] } })
+      expect(full.facets.materials).toHaveLength(1)
+    })
+
+    it("does not change once the picked fabric is paid for on its own", async () => {
+      const t = await choice()
+      await t.price(t.maker, t.request.id)
+      await t.pick(t.request.id, t.cloth)
+      await t.attach({ inventory_item_id: t.cloth, sample_response_id: t.responseId })
+      const [line] = await t.lines()
+      await world.payBill(line.bill_id)
+      expect((await t.pick(t.request.id, t.dyed)).data.message).toMatch(/paid for this sample in Plain cloth/)
+    })
+
+    it("says when the picked fabric ran out, and lets another be picked", async () => {
+      const t = await choice()
+      await t.price(t.maker, t.request.id)
+      await t.pick(t.request.id, t.dyed)
+      const [level] = await t.inventory.listInventoryLevels({ inventory_item_id: t.dyed })
+      await t.inventory.updateInventoryLevels([{ inventory_item_id: t.dyed, location_id: level.location_id, stocked_quantity: 1 }])
+      expect((await t.accept(t.request.id, t.responseId)).data.message).toMatch(/Dyed has run out since you picked it: 1 m left, 2 m needed/)
+      expect((await t.attach({ inventory_item_id: t.dyed, quantity: 2, sample_response_id: t.responseId })).data.message).toMatch(/Only 1 .*pick another fabric/)
+      // None at all: no price either.
+      await t.inventory.updateInventoryLevels([{ inventory_item_id: t.dyed, location_id: level.location_id, stocked_quantity: 0 }])
+      expect((await t.pick(t.request.id, t.dyed)).status).toBe(200)
+      expect((await t.accept(t.request.id, t.responseId)).data.message).toMatch(/no price for Dyed now/)
+      expect((await t.estimate()).accepted_at).toBeNull()
+      await t.pick(t.request.id, t.cloth)
+      expect((await t.accept(t.request.id, t.responseId)).status).toBe(201)
+    })
+
+    it("settles a pick and an accept in the same moment on one fabric", async () => {
+      const t = await choice()
+      await t.price(t.maker, t.request.id, { fabric_prices: [{ option: 2, unit_price: 500 }] })
+      await t.pick(t.request.id, t.cloth)
+      const [took] = await Promise.all([t.accept(t.request.id, t.responseId), t.pick(t.request.id, t.dyed)])
+      const now = await t.read(t.request.id)
+      if (now.estimates[0].accepted_at) {
+        const [job] = await bills().listPurchaseBillJobs({ design_inquiry_response_id: t.responseId, status: "awaiting_payment" })
+        expect(Number(job.amount)).toBe(now.fabric_pick.picked_id === t.dyed ? 1803 : 1602)
+      } else {
+        expect(now.fabric_pick.picked_id).toBe(t.dyed)
+        expect([201, 400]).toContain(took.status)
+      }
+    })
+
+    it("counts a single listed fabric as picked, and refuses a choice that makes no sense", async () => {
+      const t = await choice()
+      const send = (body: any, facets: any = {}) => caught(t.ask([t.maker], { facets: { ...t.facets, ...facets }, pick_one_fabric: true, ...body }))
+      const one = await send({}, { materials: [t.facets.materials[1]] })
+      expect(one.fabric_pick.picked_id).toBe(t.slub)
+      await t.price(t.maker, one.id)
+      expect((await t.accept(one.id, one.estimates[0].response_id)).status).toBe(201)
+      expect((await send({ purpose: "production", full_quantity: null })).data.message).toMatch(/Only a sample/)
+      expect((await send({}, { materials: [] })).data.message).toMatch(/List the fabrics/)
+      expect((await send({}, { materials: [t.facets.materials[0], { name: "Mystery", source: "own" }] })).data.message).toMatch(/Add every fabric/)
+      expect((await send({}, { materials: [t.facets.materials[0], t.facets.materials[0]] })).data.message).toMatch(/listed twice/)
+      expect((await send({ after_request_id: t.request.id })).data.message).toMatch(/first stage/)
+    })
+
+    it("can be sent by JYT for the producer, with sizes and both quantities", async () => {
+      const t = await choice()
+      await api.post(`/partners/designs/${t.designId}/sizes`, { size_label: "M" }, t.producer.headers)
+      const sent = await caught(
+        api.post(
+          `/admin/partners/${t.producer.id}/designs/${t.designId}/estimate-requests`,
+          {
+            maker_ids: [t.maker.id],
+            facets: { ...t.facets, sizes: [{ label: "M", pieces: 1 }], full_sizes: [{ label: "M", pieces: 80 }] },
+            purpose: "sample",
+            full_quantity: 80,
+            pick_one_fabric: true,
+          },
+          admin
+        )
+      )
+      expect(sent.status).toBe(201)
+      expect(sent.data.estimate_request).toMatchObject({
+        sent_by: "staff",
+        purpose: "sample",
+        full_quantity: 80,
+        facets: { sizes: [{ label: "M", pieces: 1 }], full_sizes: [{ label: "M", pieces: 80 }] },
+        fabric_pick: { picked_id: null, options: [{}, {}, {}] },
+      })
+      // The producer picks; the price is theirs to take.
+      const id = sent.data.estimate_request.id
+      await t.price(t.maker, id)
+      expect((await t.accept(id, sent.data.estimate_request.estimates[0].response_id)).data.message).toMatch(/Pick one/)
+      await t.pick(id, t.slub)
+      expect((await t.accept(id, sent.data.estimate_request.estimates[0].response_id)).status).toBe(201)
+    })
   })
 })

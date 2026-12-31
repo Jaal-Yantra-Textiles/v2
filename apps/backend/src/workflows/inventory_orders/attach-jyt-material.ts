@@ -22,6 +22,7 @@ import { undoMetresStated } from "../../lib/jyt-material-metres"
 import { PLAN_FEATURE_PRODUCER, partnerHasPlanFeature } from "../../lib/partner-plan-features"
 import { DESIGN_INQUIRY_MODULE } from "../../modules/design_inquiry"
 import { whyNotAcceptable } from "../../modules/design_inquiry/lib/estimate"
+import { NO_FABRIC_PICKED, pickedFabric } from "../../modules/design_inquiry/lib/fabric-options"
 import { ORDER_INVENTORY_MODULE } from "../../modules/inventory_orders"
 import { ruleOnRequest } from "../../modules/inventory_orders/lib/sample-price"
 import {
@@ -97,8 +98,8 @@ type AttachPlan = {
   for_sample_response_id: string | null
 }
 
-/** The maker who gave this sample price, if it is a live one for this design under the sample rule. */
-async function sampleMaker(container: any, input: AttachJytMaterialInput): Promise<string | null> {
+/** The maker who gave this sample price, if it is a live one for this design under the sample rule. With a choice of fabrics, only the picked one is taken for it. */
+async function sampleMaker(container: any, input: AttachJytMaterialInput): Promise<{ maker_id: string; can_pick_another: boolean } | null> {
   if (!input.sample_response_id) return null
   const service: any = container.resolve(DESIGN_INQUIRY_MODULE)
   const [response] = await service.listDesignInquiryResponses({ id: input.sample_response_id }, { relations: ["inquiry"], take: 1 })
@@ -114,7 +115,14 @@ async function sampleMaker(container: any, input: AttachJytMaterialInput): Promi
   }
   const why = response.accepted_at ? null : whyNotAcceptable(response, [response], new Date())
   if (why) throw new MedusaError(MedusaError.Types.NOT_ALLOWED, why)
-  return response.partner_id
+  if (inquiry.pick_one_fabric) {
+    const picked = pickedFabric(inquiry)
+    if (!picked) throw new MedusaError(MedusaError.Types.NOT_ALLOWED, NO_FABRIC_PICKED)
+    if (picked.inventory_item_id !== input.inventory_item_id) {
+      throw new MedusaError(MedusaError.Types.NOT_ALLOWED, `You picked ${picked.name} for this sample. Pick this fabric first to take it instead.`)
+    }
+  }
+  return { maker_id: response.partner_id, can_pick_another: !!inquiry.pick_one_fabric }
 }
 
 const validateAttachStep = createStep(
@@ -133,11 +141,17 @@ const validateAttachStep = createStep(
     }
 
     const quantity = q6(Number(input.quantity))
-    const offer = await resolveJytOffer(container, input)
-    const forMaker = await sampleMaker(container, input)
+    const sample = await sampleMaker(container, input)
+    const another = sample?.can_pick_another ? " Or pick another fabric for this sample." : ""
+    const offer = await resolveJytOffer(container, input).catch((e: any) => {
+      if (!another || e?.type !== MedusaError.Types.NOT_FOUND) throw e
+      throw new MedusaError(MedusaError.Types.NOT_ALLOWED, `This fabric has run out.${another}`)
+    })
+    const forMaker = sample?.maker_id ?? null
     const noMinimum = !!forMaker && offer.source === "earmark" && offer.holder_partner_id === forMaker
+    const runOut = claimRefusal({ available: offer.available_quantity, wanted: quantity, unit: offer.unit })
     const short =
-      claimRefusal({ available: offer.available_quantity, wanted: quantity, unit: offer.unit }) ??
+      (runOut && runOut + another) ??
       (noMinimum ? null : minimumRefusal({ unit: offer.unit, available: offer.available_quantity, wanted: quantity }))
     if (short) throw new MedusaError(MedusaError.Types.NOT_ALLOWED, short)
 
@@ -205,7 +219,8 @@ const validateAttachStep = createStep(
       ...price,
       terms,
       expires_at: terms === "prepaid" ? new Date(Date.now() + cfg.hold_days * 86400000).toISOString() : null,
-      for_sample_response_id: noMinimum ? input.sample_response_id! : null,
+      // Held for the producer at ANOTHER maker: not cloth for this sample.
+      for_sample_response_id: forMaker && (noMinimum || offer.source !== "earmark") ? input.sample_response_id! : null,
     }
     return new StepResponse(plan)
   }

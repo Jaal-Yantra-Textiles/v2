@@ -35,6 +35,7 @@ import {
   MAX_MAKERS_PER_REQUEST,
   prefillFromRates,
 } from "../../modules/design_inquiry/lib/estimate"
+import { fabricOptionsProblem } from "../../modules/design_inquiry/lib/fabric-options"
 import {
   type SamplePurpose,
   prefillForQuantity,
@@ -76,6 +77,8 @@ export type CreateEstimateRequestInput = {
   /** `sample`: `facets.quantity` is the sample's, `full_quantity` the order that may follow. */
   purpose?: SamplePurpose
   full_quantity?: number | null
+  /** Sample only: the materials are a choice, and the producer picks one before accepting. */
+  pick_one_fabric?: boolean | null
   /** A sample asked for after this maker's full-order price is in: that answer (lib/sample-first.ts). */
   instead_of_response_id?: string | null
   /** JYT staff sending it for the producer. The producer's own rules still apply. */
@@ -104,6 +107,7 @@ export async function assertEstimateRequestAllowed(
     | "facets"
     | "purpose"
     | "full_quantity"
+    | "pick_one_fabric"
     | "instead_of_response_id"
   >
 ): Promise<{ maker_ids: string[] }> {
@@ -159,6 +163,8 @@ export async function assertEstimateRequestAllowed(
       full_quantity: input.full_quantity,
     })
     if (problem) throw new MedusaError(MedusaError.Types.INVALID_DATA, problem)
+    const noChoice = fabricOptionsProblem({ ...input, purpose, materials: input.facets.materials })
+    if (noChoice) throw new MedusaError(MedusaError.Types.INVALID_DATA, noChoice)
 
     const itemIds = Array.from(
       new Set((input.facets.materials ?? []).map((m) => m.inventory_item_id).filter(Boolean))
@@ -250,7 +256,7 @@ export async function facetsFromDesign(container: any, designId: string, facets:
 }
 
 const readFacetsStep = createStep("read-estimate-facets", async (input: CreateEstimateRequestInput, { container }) =>
-  new StepResponse(withMaterialText(await facetsFromDesign(container, input.design_id, input.facets)))
+  new StepResponse(withMaterialText(await facetsFromDesign(container, input.design_id, input.facets), !!input.pick_one_fabric))
 )
 
 /** The price the sample goes in front of, read under its lock; what an earlier press left unsent is gone. */
@@ -351,6 +357,7 @@ const createEstimateInquiryStep = createStep(
       prefills: Record<string, { price: EstimatePrefill | null; full: EstimatePrefill | null }>
       purpose: SamplePurpose
       full_quantity: number | null
+      pick_one_fabric: boolean
       sent_by_user_id: string | null
       earlier: EarlierPrice | null
     },
@@ -358,6 +365,8 @@ const createEstimateInquiryStep = createStep(
   ) => {
     const service: DesignInquiryService = container.resolve(DESIGN_INQUIRY_MODULE)
     const rule = input.purpose === "sample" ? samplePriceRule() : null
+    // One fabric listed is no choice: it counts as picked.
+    const only = input.pick_one_fabric && input.facets.materials?.length === 1 ? input.facets.materials[0].inventory_item_id : null
     const inquiry: any = await createStageAfter(container, input.after_inquiry_id, () =>
       service.createDesignInquiries({
         design_id: input.design_id,
@@ -375,6 +384,9 @@ const createEstimateInquiryStep = createStep(
         sample_maker_bps: rule?.maker_bps ?? null,
         sample_jyt_bps: rule?.jyt_bps ?? null,
         sample_pattern_fee: rule?.pattern_fee ?? null,
+        pick_one_fabric: input.pick_one_fabric,
+        picked_fabric_id: only ?? null,
+        picked_fabric_at: only ? new Date() : null,
         sent_by: input.sent_by_user_id ? "staff" : "partner",
         sent_by_user_id: input.sent_by_user_id,
         sample_instead_of_response_id: input.earlier?.response_id ?? null,
@@ -568,6 +580,7 @@ export const createEstimateRequestWorkflow = createWorkflow(
       prefills,
       purpose: input.purpose ?? ("production" as const),
       full_quantity: input.full_quantity ?? null,
+      pick_one_fabric: !!input.pick_one_fabric,
       sent_by_user_id: input.sent_by_user_id ?? null,
     }))
     const created = createEstimateInquiryStep(createInput)

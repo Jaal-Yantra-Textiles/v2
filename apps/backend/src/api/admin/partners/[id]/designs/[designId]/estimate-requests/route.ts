@@ -49,6 +49,7 @@ export const POST = async (req: AuthenticatedMedusaRequest<PartnerCreateEstimate
       after_inquiry_id: body.after_request_id ?? null,
       purpose: body.purpose ?? "production",
       full_quantity: body.full_quantity ?? null,
+      pick_one_fabric: body.pick_one_fabric ?? null,
       sent_by_user_id: req.auth_context.actor_id,
     },
   })

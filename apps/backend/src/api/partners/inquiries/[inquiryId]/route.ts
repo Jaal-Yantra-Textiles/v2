@@ -10,7 +10,9 @@ import {
   loadInquiryForPartner,
 } from "../../../../modules/design_inquiry/lib/partner-inquiry-access"
 import { resolveRetailFeeRates } from "../../../../modules/partner_billing/resolve-fee-rate"
+import type { FabricPrice } from "../../../../modules/design_inquiry/lib/fabric-options"
 import { facetsForMaker } from "../../../../modules/design_inquiry/lib/sample"
+import { readItemPhotos } from "../../../../lib/jyt-materials"
 import { type FabricSupply, fabricForMaker, readRequestFabric } from "../../../../lib/request-fabric"
 import { readSampleHolds } from "../../../../lib/sample-first"
 import { readSamplePrices, samplePriceForMaker } from "../../../../lib/sample-price"
@@ -31,17 +33,31 @@ import { resolveMediaFiles } from "../../media-urls"
  * itself between being sent and being answered would make "yes we can do that"
  * unreadable, because it would no longer say which "that".
  */
-const withFabric = (shown: any, asked: any, supply: FabricSupply[]) =>
+type Choice = { maker_id: string; photos: Map<string, string | null>; prices: FabricPrice[] }
+
+const withFabric = (shown: any, asked: any, supply: FabricSupply[], choice: Choice | null) =>
   shown?.materials
     ? {
         ...shown,
         // Same order as asked; the stock item itself is never shown.
-        materials: shown.materials.map((m: any, i: number) => ({
-          ...m,
-          ...fabricForMaker(
-            asked.materials[i].source === "jyt" ? supply.find((s) => s.inventory_item_id === asked.materials[i].inventory_item_id) : undefined
-          ),
-        })),
+        materials: shown.materials.map((m: any, i: number) => {
+          const id = asked.materials[i].inventory_item_id
+          const stock = asked.materials[i].source === "jyt" ? supply.find((s) => s.inventory_item_id === id) : undefined
+          return {
+            ...m,
+            ...fabricForMaker(stock),
+            ...(choice
+              ? {
+                  /** How the maker names it when they give it a price of its own. */
+                  option: i,
+                  photo: choice.photos.get(id) ?? null,
+                  /** Metres of it already with this maker, for this producer. */
+                  held_here: stock ? stock.held_at[choice.maker_id] ?? 0 : null,
+                  your_unit_price: choice.prices.find((p) => p.inventory_item_id === id)?.unit_price ?? null,
+                }
+              : {}),
+          }
+        }),
       }
     : shown
 
@@ -64,7 +80,8 @@ export const GET = async (req: AuthenticatedMedusaRequest, res: MedusaResponse) 
 
   const query: any = req.scope.resolve(ContainerRegistrationKeys.QUERY)
 
-  const [questions, answers, referenceMedia, fullOrder, fabric, hold, samplePrice] = await Promise.all([
+  const choice = !!inquiry.pick_one_fabric
+  const [questions, answers, referenceMedia, fullOrder, fabric, hold, samplePrice, photos] = await Promise.all([
     listInquiryQuestions(req.scope, inquiry.id),
     listResponseAnswers(req.scope, response.id),
     /**
@@ -91,6 +108,7 @@ export const GET = async (req: AuthenticatedMedusaRequest, res: MedusaResponse) 
           inquiries: [{ ...inquiry, responses: [response] }],
         }).then((m) => m.get(response.id))
       : undefined,
+    readItemPhotos(req.scope, choice ? (inquiry.facets?.materials ?? []).map((m: any) => m.inventory_item_id) : []),
   ])
 
   let design: any = null
@@ -127,7 +145,12 @@ export const GET = async (req: AuthenticatedMedusaRequest, res: MedusaResponse) 
       status: inquiry.status,
       // #2753 S2c — an estimate request carries the ask as facets, no questions.
       kind: inquiry.kind ?? "questions",
-      facets: withFabric(facetsForMaker(inquiry.facets, inquiry.full_quantity), inquiry.facets, fabric),
+      facets: withFabric(
+        facetsForMaker(inquiry.facets, inquiry.full_quantity, choice ? { picked_id: response.accepted_at ? inquiry.picked_fabric_id : null } : null),
+        inquiry.facets,
+        fabric,
+        choice ? { maker_id: partner.id, photos, prices: response.fabric_prices ?? [] } : null
+      ),
       purpose: inquiry.purpose ?? "production",
       full_quantity: inquiry.full_quantity ?? null,
       /** This full order follows a sample this maker made. */

@@ -47,6 +47,8 @@ const DesignInquiryResponse = model.define("design_inquiry_response", {
   pattern_fee_given_at: model.dateTime().nullable(),
   /** The staff user who set it. */
   pattern_fee_set_by: model.text().nullable(),
+  /** When the producer picks one fabric: the ones this maker charges differently for, [{ inventory_item_id, unit_price }]. */
+  fabric_prices: model.json().nullable(),
 
   /**
    * What the maker's own rate card said when the request arrived — the

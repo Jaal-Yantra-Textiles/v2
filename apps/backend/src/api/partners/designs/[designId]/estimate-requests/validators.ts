@@ -65,6 +65,8 @@ export const PartnerCreateEstimateRequestReq = z.object({
   /** `sample`: `facets.quantity` is the sample's; makers price the full order too. */
   purpose: z.enum(["production", "sample"]).optional(),
   full_quantity: z.number().int().positive().max(100000).optional().nullable(),
+  /** Sample only: `facets.materials` are a choice. The producer picks one before accepting; they are never added up. */
+  pick_one_fabric: z.boolean().optional().nullable(),
   /** Sample only: the maker's full-order price it comes before. That price then waits, and an unpaid acceptance is taken back. */
   instead_of_response_id: z.string().min(1).optional().nullable(),
 })
@@ -98,6 +100,9 @@ export const PartnerCreateEstimateRequestBatchReq = z
   .superRefine((body, ctx) => {
     body.stages.forEach((stage, i) => {
       if (stage.after_stage == null) return
+      if (stage.pick_one_fabric) {
+        ctx.addIssue({ code: "custom", path: ["stages", i, "pick_one_fabric"], message: "The fabrics to pick from belong to the first stage" })
+      }
       if (stage.after_request_id) {
         ctx.addIssue({
           code: "custom",
@@ -172,6 +177,10 @@ export const PartnerAcceptEstimateReq = z.object({
   expected_amount: z.number().positive().optional(),
 })
 export type PartnerAcceptEstimateReq = z.infer<typeof PartnerAcceptEstimateReq>
+
+/** Which of the request's fabrics the sample is made from. */
+export const PartnerPickSampleFabricReq = z.object({ inventory_item_id: z.string().min(1) }).strict()
+export type PartnerPickSampleFabricReq = z.infer<typeof PartnerPickSampleFabricReq>
 
 /** Take a request back. The reason, when given, is shown to the makers asked. */
 export const PartnerCancelEstimateRequestReq = z

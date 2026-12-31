@@ -91,6 +91,18 @@ const DesignInquiry = model.define("design_inquiry", {
   sample_pattern_fee: model.number().nullable(),
 
   /**
+   * On a SAMPLE: the materials in `facets` are a choice, and the producer picks
+   * one of them before accepting a price (lib/fabric-options.ts). False: all of
+   * them go into the piece.
+   */
+  pick_one_fabric: model.boolean().default(false),
+  /** The stock item picked. It can change until the sample is paid for. */
+  picked_fabric_id: model.text().nullable(),
+  picked_fabric_at: model.dateTime().nullable(),
+  /** Whether JYT had enough of it when it was picked, so running out since can be told. Null = not known. */
+  picked_fabric_in_stock: model.boolean().nullable(),
+
+  /**
    * The approved sample request this full order came from. Unique, so one
    * sample can never become two orders.
    */

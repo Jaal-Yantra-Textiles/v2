@@ -104,6 +104,17 @@ const photosOf = (item: any, rm: any): string[] => {
   )
 }
 
+/** One photo for each stock item, or null. */
+export async function readItemPhotos(container: any, itemIds: string[]): Promise<Map<string, string | null>> {
+  if (!itemIds.length) return new Map()
+  const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
+    entity: "inventory_item",
+    fields: ["id", "thumbnail", "raw_materials.media"],
+    filters: { id: itemIds },
+  })
+  return new Map(((data ?? []) as any[]).map((i) => [i.id, photosOf(i, rawOf(i))[0] ?? null]))
+}
+
 const bills = (container: any): any => container.resolve(ORDER_INVENTORY_MODULE)
 
 /** The single warehouse a maker receives into. 0 or 2+ warehouses is refused, as for staged jobs (#2935). */
@@ -460,7 +471,7 @@ export async function claimMaterialLine(
       // since the producer looked (then only the whole remainder may go).
       // A free replacement is the failed metres, whatever they come to: no minimum.
       // Nor for a sample cut from cloth already at its maker.
-      (line.replaces_line_id || line.for_sample_response_id ? null : minimumRefusal({ unit: line.unit, available, wanted: Number(line.quantity) }))
+      (line.replaces_line_id || (line.for_sample_response_id && line.source === "earmark") ? null : minimumRefusal({ unit: line.unit, available, wanted: Number(line.quantity) }))
     if (refusal) throw new MedusaError(MedusaError.Types.NOT_ALLOWED, refusal)
 
     await trx.raw(

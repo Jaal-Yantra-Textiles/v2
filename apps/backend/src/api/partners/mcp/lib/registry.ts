@@ -5766,6 +5766,7 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
       "setup_fee",
       "unit",
       "pattern_fee",
+      "fabric_prices",
       "full_order",
     ],
     previewPath: "/partners/inquiries/:inquiryId",
@@ -5793,6 +5794,17 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
           type: "number",
           description:
             "ESTIMATE requests only (inquiry kind 'estimate'): the price per piece the partner will hold for 14 days. Required unless the verdict is 'cannot_make'. The total is computed server-side as unit_price × quantity + setup_fee — never send a total. Must be a number the partner said, or the pre-filled rate-card figure they confirmed.",
+        },
+        fabric_prices: {
+          type: "array",
+          description:
+            "SAMPLE requests where the producer picks one fabric (facets.pick_one_fabric): only the fabrics the partner sews at ANOTHER price than `unit_price`. `option` is the fabric's `option` in facets.materials. Leave out when one price fits all.",
+          items: {
+            type: "object",
+            properties: { option: INT("The fabric's place in the list, from 0."), unit_price: { type: "number", description: "Price per piece in this fabric, as the partner said it." } },
+            required: ["option", "unit_price"],
+            additionalProperties: false,
+          },
         },
         full_order: {
           type: "object",
@@ -5960,7 +5972,7 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
     method: "POST",
     path: "/partners/designs/:designId/estimate-requests",
     pathParams: ["designId"],
-    bodyParams: ["maker_ids", "facets", "note", "reference_media_ids", "after_request_id", "purpose", "full_quantity", "instead_of_response_id"],
+    bodyParams: ["maker_ids", "facets", "note", "reference_media_ids", "after_request_id", "purpose", "full_quantity", "pick_one_fabric", "instead_of_response_id"],
     write: true,
     sensitive: true,
     inputSchema: obj(
@@ -6003,6 +6015,7 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
         after_request_id: STR("For a later stage: the earlier estimate request on this design it comes after."),
         purpose: { type: "string", enum: ["production", "sample"], description: "sample = a first piece or a few before the full order. Default production." },
         full_quantity: INT("Sample only, and then required: pieces in the full order. More than the sample's."),
+        pick_one_fabric: { type: "boolean", description: "Sample only: `facets.materials` are a CHOICE, not all used. You pick exactly one before accepting a price (pick_sample_fabric); makers read that it is a choice. Every fabric needs its inventory_item_id." },
         instead_of_response_id: STR(
           "Sample only: the `response_id` of a full-order price you already have from this ONE maker, for the same work. That price then waits for the sample; an acceptance you have not paid yet is TAKEN BACK and its pay link closed. The maker finds the price filled in and must send it again. Refused once anything is paid."
         ),
@@ -6130,6 +6143,26 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
     path: "/partners/designs/:designId/finished-price",
     pathParams: ["designId"],
     inputSchema: obj({ designId: STR("Your design id.") }, ["designId"]),
+    nextSteps: ["accept_estimate"],
+  },
+  {
+    name: "pick_sample_fabric",
+    description:
+      "Pick which of a sample request's fabrics the sample is made from (`fabric_pick.options` in list_estimate_requests; each maker's price in each fabric is in `sample_price.options`). Needed before accept_estimate, and allowed until the sample is paid for. 🔑 A price already accepted but not paid is TAKEN BACK when the pick changes (`accept_again` true), because it was for the other fabric. Sensitive: the user picks, never you.",
+    method: "POST",
+    path: "/partners/designs/:designId/estimate-requests/:requestId/fabric",
+    pathParams: ["designId", "requestId"],
+    bodyParams: ["inventory_item_id"],
+    write: true,
+    sensitive: true,
+    inputSchema: obj(
+      {
+        designId: STR("Your design id."),
+        requestId: STR("The sample request's id."),
+        inventory_item_id: STR("The fabric to use, from `fabric_pick.options`."),
+      },
+      ["designId", "requestId", "inventory_item_id"]
+    ),
     nextSteps: ["accept_estimate"],
   },
   {

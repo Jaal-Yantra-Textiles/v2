@@ -11,6 +11,7 @@ import {
 } from "../../../../../modules/design_inquiry/lib/partner-inquiry-access"
 import { saveInquiryAnswers } from "../../../../../modules/design_inquiry/lib/save-inquiry-answers"
 import { estimateFromSubmission } from "../../../../../modules/design_inquiry/lib/estimate"
+import { fabricPricesFromMaker } from "../../../../../modules/design_inquiry/lib/fabric-options"
 import { emailProducerEstimateAnswered, estimateAnswerChanged } from "../../../../../lib/estimate-emails"
 import { createPartnerNotification } from "../../../../../lib/notifications/create-partner-notification"
 import { formatMoney } from "../../../../../workflows/inventory_orders/lib/order-whatsapp-text"
@@ -87,7 +88,10 @@ export const POST = async (
         if (!(Number(estimate.indicative_price) >= 1)) throw new Error("Give your price for the sample too")
         full = fullOrderPrice(body.full_order, Number((inquiry as any).full_quantity), new Date())
       }
-      pattern = patternFromMaker(inquiry, response, body.pattern_fee, new Date())
+      pattern = {
+        ...patternFromMaker(inquiry, response, body.pattern_fee, new Date()),
+        ...fabricPricesFromMaker(inquiry as any, body.fabric_prices),
+      }
     } catch (e: any) {
       throw new MedusaError(MedusaError.Types.INVALID_DATA, e.message)
     }

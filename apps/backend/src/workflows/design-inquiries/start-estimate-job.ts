@@ -13,6 +13,7 @@ import { materialHoldForJob } from "../../lib/jyt-materials"
 import { createPartnerNotification } from "../../lib/notifications/create-partner-notification"
 import { notifyMakersNotChosen } from "../../lib/estimate-not-chosen-notice"
 import { DESIGN_INQUIRY_MODULE } from "../../modules/design_inquiry"
+import { makingIn, pickedFabric } from "../../modules/design_inquiry/lib/fabric-options"
 import { ORDER_INVENTORY_MODULE } from "../../modules/inventory_orders"
 import { billReleased } from "../../modules/inventory_orders/lib/purchase-bill"
 import { MATERIAL_HOLD_MESSAGE } from "../../modules/inventory_orders/lib/jyt-material"
@@ -98,6 +99,8 @@ type JobContext = {
   run_type: "production" | "sample"
   /** The request's technique slug — picks the default steps. */
   technique: string | null
+  /** The fabric the producer picked from the ones on the request. */
+  picked_fabric: string | null
   /** The pieces per size the maker was asked for. */
   planned_output: { size_label: string; color: null; quantity: number }[] | null
 }
@@ -161,6 +164,8 @@ const loadBilledJobStep = createStep(
     const [asked]: any[] = await inquiries.listDesignInquiries({ id: job.design_inquiry_id }, { take: 1 })
     technique = asked?.facets?.technique ?? null
     if (asked?.purpose === "sample") runType = "sample"
+    const picked = pickedFabric(asked)
+    const agreed = picked ? makingIn(response, picked.inventory_item_id) : { unit_price: Number(response.unit_price ?? 0), total: Number(response.indicative_price ?? job.amount) }
 
     let afterRunId: string | null = null
     const earlier = replacement ? null : await findEarlierStage(container, job.design_inquiry_id).catch(() => null)
@@ -185,15 +190,15 @@ const loadBilledJobStep = createStep(
       maker_id: job.maker_partner_id,
       quantity: Number(job.quantity),
       unit: response.unit ?? "piece",
-      unit_price: replacement ? Math.round((Number(job.amount) / Math.max(1, Number(job.quantity))) * 100) / 100 : Number(response.unit_price ?? 0),
+      unit_price: replacement ? Math.round((Number(job.amount) / Math.max(1, Number(job.quantity))) * 100) / 100 : agreed.unit_price,
       setup_fee: replacement ? 0 : Number(response.setup_fee ?? 0),
       // The estimate's own total (paise and all) is what the maker is owed;
       // the bill carries it rounded to whole rupees for PayU. A replacement's
       // job carries its own price: the lost pieces only.
       // A sample: their price, their 10% and the pattern.
-      total: isSamplePriced(job) ? makerOwedOnJob(job, []).total : replacement ? Number(job.amount) : Number(response.indicative_price ?? job.amount),
+      total: isSamplePriced(job) ? makerOwedOnJob(job, []).total : replacement ? Number(job.amount) : agreed.total,
       // #2791 — the maker's run carries what the MAKER is paid (JYT's share off).
-      maker_total: isSamplePriced(job) ? makerOwedOnJob(job, []).total : makerOwedForJob(replacement ? Number(job.amount) : Number(response.indicative_price ?? job.amount), [], job.commission_bps),
+      maker_total: isSamplePriced(job) ? makerOwedOnJob(job, []).total : makerOwedForJob(replacement ? Number(job.amount) : agreed.total, [], job.commission_bps),
       fixed_pay: jobPattern(job) || null,
       commission_bps: job.commission_bps ?? null,
       currency_code: String(job.bill?.currency_code || "inr").toLowerCase(),
@@ -205,6 +210,7 @@ const loadBilledJobStep = createStep(
       replacement,
       task_template_ids: Array.isArray(job.task_template_ids) && job.task_template_ids.length ? job.task_template_ids : null,
       technique,
+      picked_fabric: picked?.name ?? null,
       run_type: runType,
       planned_output: await plannedSizes(container, {
         design_id: job.design_id,
@@ -380,7 +386,7 @@ const notifyMakerOfJobStep = createStep(
     const money = pct
       ? `${formatMoney(a.total, a.currency_code)} (you receive ${formatMoney(a.maker_total, a.currency_code)} after JYT's ${pct}%)`
       : formatMoney(a.total, a.currency_code)
-    const what = `${a.quantity} ${a.unit}${a.quantity === 1 ? "" : "s"}`
+    const what = `${a.quantity} ${a.unit}${a.quantity === 1 ? "" : "s"}${a.picked_fabric ? ` in ${a.picked_fabric}` : ""}`
     const sent = { bell: false, whatsapp: false }
     if (a.replacement) {
       // Founder 2026-12-28 — pieces lost in transit, remade at JYT's cost.

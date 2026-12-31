@@ -1,3 +1,4 @@
+import { optionsText } from "./fabric-options"
 import { fullOrderSizes } from "./request-details"
 import { estimateTotal, prefillFromRates, type EstimateFacets, type EstimatePrefill, type RateLike } from "./estimate"
 
@@ -29,12 +30,19 @@ export const metresFor = (perPiece: number | null | undefined, pieces: number): 
  * stock item or who it is bought from. `you_supply` is the one thing about the
  * source that is the maker's business.
  */
-export function facetsForMaker(facets: any, fullQuantity?: number | null) {
+export function facetsForMaker(
+  facets: any,
+  fullQuantity?: number | null,
+  /** The producer picks one of the materials; `picked_id` once this maker's price is accepted. */
+  pick?: { picked_id: string | null } | null
+) {
   if (!facets) return null
   const { materials, ...rest } = facets
   if (!Array.isArray(materials) || !materials.length) return rest
+  const picked = pick?.picked_id ? (materials as RequestMaterial[]).find((m) => m.inventory_item_id === pick.picked_id) : null
   return {
     ...rest,
+    ...(pick ? { pick_one_fabric: true, picked_fabric: picked?.name ?? null } : {}),
     materials: (materials as RequestMaterial[]).map((m) => ({
       name: m.name,
       metres_per_piece: m.metres_per_piece ?? null,
@@ -46,9 +54,10 @@ export function facetsForMaker(facets: any, fullQuantity?: number | null) {
 }
 
 /** `material` in words, for every place that shows one line: what was typed, else the names. */
-export function withMaterialText<T extends EstimateFacets & { materials?: RequestMaterial[] | null }>(facets: T): T {
+export function withMaterialText<T extends EstimateFacets & { materials?: RequestMaterial[] | null }>(facets: T, pickOne = false): T {
   if (facets.material?.trim() || !facets.materials?.length) return facets
-  return { ...facets, material: facets.materials.map((m) => m.name).join(", ").slice(0, 200) }
+  const names = facets.materials.map((m) => m.name)
+  return { ...facets, material: (pickOne ? optionsText(names) : names.join(", ")).slice(0, 200) }
 }
 
 /** The full order asks for exactly what the sample did, in the full quantity and its own sizes. */
