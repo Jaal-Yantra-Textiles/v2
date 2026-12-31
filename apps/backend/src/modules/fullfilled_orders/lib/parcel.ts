@@ -100,7 +100,7 @@ const PROBLEM: Record<string, Parcel["problem"]> = {
 export function parcelState(
   t: TransferRow,
   s: ShipmentRow | null | undefined,
-  /** Fabric waits as a plan until a courier takes it; pieces with no courier are handed over. */
+  /** Fabric is recorded as moving before anyone has it, so with no courier it is still being prepared. */
   goods: "pieces" | "fabric" = "pieces"
 ): ParcelState {
   if (t.status === "delivered") {
@@ -110,7 +110,7 @@ export function parcelState(
   // A courier row we could not read: say no more than the transfer does.
   if (t.shipment_id && !s) return t.status === "draft" ? "not_sent" : "sent"
   if (s && !s.own_courier) return FROM_COURIER[String(s.status)] ?? "sent"
-  if (goods === "fabric" && t.status === "draft" && !s) return "not_sent"
+  if (goods === "fabric" && !s) return "not_sent"
   return "sent"
 }
 
@@ -158,7 +158,7 @@ export function readParcel(
     delivered_at: iso(s?.delivered_at),
     received_at: iso(t.received_at),
     expected_at: open ? iso(s?.expected_delivery_at) : null,
-    can_count_in: opts.may_count_in && open && !waiting && (opts.goods !== "fabric" || state !== "not_sent"),
+    can_count_in: opts.may_count_in && open && !waiting && (opts.goods !== "fabric" || state !== "not_sent" || t.status === "in_transit"),
     problem: open ? PROBLEM[String(s?.status)] ?? null : null,
   }
 }
