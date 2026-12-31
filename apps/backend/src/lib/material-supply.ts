@@ -17,12 +17,6 @@ export type MaterialSupplyInput = {
   pack?: { size: number; discount_percent: number; from_supplier: boolean } | null
 }
 
-/** A material as any partner may read it: who gives the pack discount is between JYT and its supplier. */
-export function withoutSupplyTerms<T>(item: T): T {
-  for (const rm of [(item as any)?.raw_materials].flat()) if (rm) delete rm.pack_discount_from_supplier
-  return item
-}
-
 const materialOf = async (container: any, inventoryItemId: string, rawMaterialId: string) => {
   const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
   const { data } = await query.graph({ entity: "inventory_item", fields: ["id", "raw_materials.*"], filters: { id: inventoryItemId } })

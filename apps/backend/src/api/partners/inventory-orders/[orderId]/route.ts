@@ -149,7 +149,7 @@ import { carrierSupportsPickup, findOpenBooking, partnerBookingStage } from "../
 import { readSupplierPaymentAllowance } from "../../../../workflows/inventory_orders/lib/supplier-payment-billable";
 import { supplierShipTo } from "../../../../lib/supplier-to-maker";
 import { normalizeLineInventoryItems } from "./normalize-line-items";
-import { withoutSupplyTerms } from "../../../../lib/material-supply"
+import { withoutSupplyTerms } from "../../../../lib/material-supply-terms"
 
 export async function GET(
     req: AuthenticatedMedusaRequest,

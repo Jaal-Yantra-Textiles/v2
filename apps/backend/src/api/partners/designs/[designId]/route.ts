@@ -127,7 +127,7 @@ import { updateDesignWorkflow } from "../../../../workflows/designs/update-desig
 import { deleteDesignWorkflow } from "../../../../workflows/designs/delete-design"
 import { PartnerUpdateDesign } from "../validators"
 import { assertPartnerOwnsDesign } from "../helpers"
-import { withoutSupplyTerms } from "../../../../lib/material-supply"
+import { withoutSupplyTerms } from "../../../../lib/material-supply-terms"
 
 
 export const GET = async (

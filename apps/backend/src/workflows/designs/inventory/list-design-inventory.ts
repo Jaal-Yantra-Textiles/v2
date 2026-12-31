@@ -1,7 +1,7 @@
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils"
 import { createStep, createWorkflow, StepResponse, WorkflowResponse } from "@medusajs/framework/workflows-sdk"
 import DesignInventoryLink from "../../../links/design-inventory-link"
-import { withoutSupplyTerms } from "../../../lib/material-supply"
+import { withoutSupplyTerms } from "../../../lib/material-supply-terms"
 
 export const sanitizeBigInt = (value: any): any => {
   if (typeof value === "bigint") {
