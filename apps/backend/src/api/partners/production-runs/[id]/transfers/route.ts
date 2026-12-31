@@ -1,10 +1,12 @@
 import { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/http"
-import { MedusaError } from "@medusajs/framework/utils"
+import { MedusaError, Modules } from "@medusajs/framework/utils"
 import { z } from "@medusajs/framework/zod"
 
-import { retrieveRunForProducer } from "../../../../../lib/producer-run-access"
+import { indiaPostBooker } from "../../../../../lib/courier-booking/booker"
+import { partnerCourierBooking, pickupOffer } from "../../../../../lib/courier-booking/rules"
+import { courierBookingsOf } from "../../../../../lib/courier-booking/store"
+import { retrieveRunForMaker, retrieveRunForProducer } from "../../../../../lib/producer-run-access"
 import { assertMakerSendAllowed } from "../../../../../lib/producer-run-sends"
-import { PRODUCTION_RUNS_MODULE } from "../../../../../modules/production_runs"
 import { FULLFILLED_ORDERS_MODULE } from "../../../../../modules/fullfilled_orders"
 import { listRunTransfersWithCarrier } from "../../../../../modules/fullfilled_orders/lib/transfer-carrier"
 import { createProductionRunTransfer } from "../../../../../workflows/production-runs/create-production-run-transfer"
@@ -60,24 +62,9 @@ const CreateTransferSchema = z.object({
    */
   ...transferFreightFields,
   notes: z.string().optional(),
+  /** India Post only: the day the postman comes. Omitted: the first possible. */
+  pickup_date: z.string().optional(),
 })
-
-/** 404 (never 403) for a run that isn't this partner's — don't confirm it exists. */
-async function assertPartnerOwnsRun(
-  req: AuthenticatedMedusaRequest,
-  runId: string,
-  partnerId: string
-) {
-  const runService: any = req.scope.resolve(PRODUCTION_RUNS_MODULE)
-  const run = await runService.retrieveProductionRun(runId).catch(() => null)
-  if (!run || (run.partner_id !== partnerId && run.sub_partner_id !== partnerId)) {
-    throw new MedusaError(
-      MedusaError.Types.NOT_FOUND,
-      `Production run ${runId} not found`
-    )
-  }
-  return run
-}
 
 export async function POST(
   req: AuthenticatedMedusaRequest & { params: { id: string } },
@@ -90,7 +77,7 @@ export async function POST(
       .json({ error: "Partner authentication required - no actor ID" })
   }
 
-  const run = await assertPartnerOwnsRun(req, req.params.id, partnerId)
+  const run = await retrieveRunForMaker(req.scope, req.params.id, partnerId)
 
   const parsed = CreateTransferSchema.safeParse(
     (req as any).validatedBody || req.body || {}
@@ -132,6 +119,8 @@ export async function POST(
     freightMode: body.freight_mode,
     billingAddress: body.billing_address as any,
     notes: body.notes,
+    pickupDate: body.pickup_date,
+    partnerId,
     // Carrier-account failures must read as something a partner can act on.
     audience: "partner",
   })
@@ -152,7 +141,7 @@ export async function GET(
 
   // The maker's own hops, and — read-only — the producer who hired them,
   // who confirms the last hop with `.../transfers/:transferId/receive`.
-  await assertPartnerOwnsRun(req, req.params.id, partnerId).catch(() =>
+  const run: any = await retrieveRunForMaker(req.scope, req.params.id, partnerId).catch(() =>
     retrieveRunForProducer(req.scope, req.params.id, partnerId)
   )
 
@@ -160,5 +149,26 @@ export async function GET(
   /** Same carrier hydration the admin route returns (#1553). */
   const transfers = await listRunTransfersWithCarrier(service, req.params.id)
 
-  return res.status(200).json({ goods_transfers: transfers })
+  const booker = run.send_to_kind === "customer" ? null : indiaPostBooker()
+  const bookings = await courierBookingsOf(req.scope, transfers.map((t: any) => t.shipment_id))
+
+  // The place by name: the viewer's own location list does not hold a next maker's workshop.
+  const placeIds = [...new Set(transfers.map((t: any) => t.to_location_id).filter(Boolean))] as string[]
+  const places: any[] = placeIds.length
+    ? await (req.scope.resolve(Modules.STOCK_LOCATION) as any).listStockLocations(
+        { id: placeIds },
+        { select: ["id", "name"], take: placeIds.length }
+      )
+    : []
+  const names = new Map(places.map((l) => [l.id, l.name]))
+
+  return res.status(200).json({
+    goods_transfers: transfers.map((t: any) => ({
+      ...t,
+      to_location_name: names.get(t.to_location_id) ?? null,
+      courier_booking: partnerCourierBooking(bookings.get(t.shipment_id)),
+    })),
+    // How a parcel can go by India Post through JYT, or null when it cannot.
+    india_post: booker ? pickupOffer(booker.pickup, new Date()) : null,
+  })
 }

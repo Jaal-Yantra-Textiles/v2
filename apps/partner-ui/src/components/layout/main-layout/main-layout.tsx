@@ -1,19 +1,18 @@
 import {
   Adjustments,
+  ArchiveBox,
   BuildingStorefront,
   CogSixTooth,
   DocumentSeries,
   EllipsisHorizontal,
   EyeMini,
   EyeSlashMini,
-  FolderOpen,
   House,
   MagnifyingGlass,
   OpenRectArrowOut,
+  Photo,
   ShoppingCart,
   Sparkles,
-  Cash,
-  ReceiptPercent,
   Tag,
   TimelineVertical,
   Users,
@@ -42,13 +41,24 @@ import { Shell } from "../../layout/shell"
 import { TermsReacceptGate } from "../terms-gate/terms-reaccept-gate"
 import { SupplyTermsGate } from "../terms-gate/supply-terms-gate"
 
-import { Link, useNavigate } from "react-router-dom"
+import { Link, useLocation, useNavigate } from "react-router-dom"
 import { useLogout } from "../../../hooks/api"
 import { queryClient } from "../../../lib/query-client"
 import {
   resolveWorkspaceType,
   type WorkspaceType,
 } from "../../../lib/workspace-type"
+import {
+  CUSTOMERS_GROUP_ID,
+  MEDIA_GROUP_ID,
+  STOCK_GROUP_ID,
+  activeMenuPath,
+  carryOverSidebar,
+  customizeChildren,
+  menuId,
+  visibleMenu,
+  type MenuRoute,
+} from "../../../lib/sidebar-menu"
 import { contextualSidebarPreset, mergePresets, sidebarSignals } from "../../../lib/sidebar-fit"
 import { UserMenu } from "../user-menu"
 import { useDocumentDirection } from "../../../hooks/use-document-direction"
@@ -261,14 +271,17 @@ const Header = () => {
 // original home of the type and are imported by name across the app.
 export type { WorkspaceType }
 
+/** A menu row: what NavItem draws, plus its saved-settings id. */
+type CoreRoute = INavItem & Pick<MenuRoute, "id" | "ownPageLabel">
+
 // #2948 — Orders is ONE list (the kinds are a Type filter on the page,
 // components/orders-area). Its one sub-item is Quotes & requests: the quotes a
 // partner sends and the buying requests they answer (founder, 2026-12-20).
-const ordersNavItem = (t: TFunction): Omit<INavItem, "pathname"> => ({
+const ordersNavItem = (t: TFunction): CoreRoute => ({
   icon: <ShoppingCart />,
   label: t("app.nav.main.orders"),
   to: "/orders",
-  items: [{ label: "Quotes & requests", to: "/orders/quotes" }],
+  items: [{ label: t("app.nav.main.quotesAndRequests"), to: "/orders/quotes" }],
 })
 
 /**
@@ -282,160 +295,140 @@ const ordersNavItem = (t: TFunction): Omit<INavItem, "pathname"> => ({
  *  - Payment submissions left the main menu for Settings
  *    (/settings/payment-submissions). /payment-submissions redirects there.
  */
-const tasksNavItem = (t: TFunction): Omit<INavItem, "pathname"> => ({
+const tasksNavItem = (t: TFunction): CoreRoute => ({
   icon: <TimelineVertical />,
   label: t("app.nav.main.tasks"),
   to: "/tasks",
 })
 
+/** What the partner's catalogue is made of. Stock and buying have their own group. */
+const productsNavItem = (t: TFunction): CoreRoute => ({
+  icon: <Tag />,
+  label: t("app.nav.main.products"),
+  to: "/products",
+  items: [
+    { label: t("app.nav.main.categories"), to: "/categories" },
+    { label: t("app.nav.main.collections"), to: "/collections" },
+    { label: t("app.nav.main.productTypes"), to: "/product-types" },
+    // #2732 — your work sold on other sellers' stores.
+    { label: t("app.nav.main.madeByYou"), to: "/products/made-by-you" },
+  ],
+})
+
+/**
+ * What you hold and where you get more. A grouping row: it has no page of its
+ * own, so its header opens the first item that is showing (lib/sidebar-menu).
+ */
+const stockNavItem = (t: TFunction): CoreRoute => ({
+  id: STOCK_GROUP_ID,
+  icon: <ArchiveBox />,
+  label: t("app.nav.main.stockAndBuying"),
+  to: "/products/inventory",
+  items: [
+    { label: t("app.nav.main.stock"), to: "/products/inventory" },
+    // #2732 — buying material from weavers.
+    { label: t("app.nav.main.buyHandwoven"), to: "/orders/purchases" },
+    // Makers who can ship your products straight to your buyers.
+    { label: t("app.nav.main.findDropshipMakers"), to: "/products/dropship-makers" },
+  ],
+})
+
+/** The partner's own files, and the folders JYT shares with them. */
+const mediaNavItem = (t: TFunction): CoreRoute => ({
+  id: MEDIA_GROUP_ID,
+  icon: <Photo />,
+  label: t("app.nav.main.media"),
+  to: "/media",
+  items: [
+    { label: t("app.nav.main.allMedia"), to: "/media" },
+    { label: t("app.nav.main.sharedFolders"), to: "/shared-folders" },
+  ],
+})
+
+/** Customers of the partner's own store, and what the partner gives them. */
+const customersNavItem = (t: TFunction): CoreRoute => ({
+  id: CUSTOMERS_GROUP_ID,
+  icon: <Users />,
+  label: t("app.nav.main.customers"),
+  ownPageLabel: t("app.nav.main.allCustomers"),
+  to: "/customers",
+  items: [
+    // Coupons for the partner's own store (server-fenced to it).
+    { label: t("app.nav.main.coupons"), to: "/promotions" },
+    // One budget and one set of dates for several of those coupons.
+    { label: t("campaigns.domain"), to: "/campaigns" },
+    // Store credit the partner gives for their own store (they pay for it).
+    { label: t("app.nav.main.storeCredit"), to: "/store-credits" },
+  ],
+})
+
+const webStoreNavItem = (t: TFunction): CoreRoute => ({
+  icon: <DocumentSeries />,
+  label: t("app.nav.main.webStore"),
+  to: "/content",
+  items: [
+    { label: t("app.nav.main.content"), to: "/content" },
+    { label: t("app.nav.main.theme"), to: "/webstore/theme" },
+    { label: t("app.nav.main.analytics"), to: "/webstore/analytics" },
+  ],
+})
+
+/**
+ * The menu of each kind of partner. The rows are the same shared pieces; only
+ * which ones, and in what order, differs.
+ */
 export const buildCoreRoutes = (
   workspaceType: WorkspaceType | undefined,
   t: TFunction
-): Omit<INavItem, "pathname">[] => {
-  // #338/#958 — Designer persona. A lean, design-first sidebar: the authoring
-  // + production loop up top, with the full commerce surface present but
-  // hidden by default (see DESIGNER_COMMERCE_ROUTE_IDS) and revealed on demand.
-  if (workspaceType === "designer") {
-    return [
-      { icon: <House />, label: t("app.nav.main.home"), to: "/" },
-      { icon: <Sparkles />, label: t("app.nav.main.assistant"), to: "/assistant" },
-      // #2943 — Designs live inside Orders › Design (founder 2026-12-20).
-      // #2944 — Tasks are their own work, not part of a design.
-      tasksNavItem(t),
-      ordersNavItem(t),
-      { icon: <FolderOpen />, label: t("app.nav.main.sharedFolders"), to: "/shared-folders" },
-      // Commerce group — hidden by default for designers (DESIGNER_COMMERCE_ROUTE_IDS).
-      {
-        icon: <Tag />,
-        label: t("app.nav.main.products"),
-        to: "/products",
-        items: [
-          { label: t("app.nav.main.categories"), to: "/categories" },
-          { label: t("app.nav.main.collections"), to: "/collections" },
-          { label: t("app.nav.main.productTypes"), to: "/product-types" },
-          { label: t("app.nav.main.stock"), to: "/products/inventory" },
-          // #2732 — your work sold on other sellers' stores.
-          { label: "Made by you", to: "/products/made-by-you" },
-          // #2732 — buying material from weavers sits beside your stock.
-          { label: "Buy handwoven material", to: "/orders/purchases" },
-          // Makers who can ship your products straight to your buyers.
-          { label: "Find drop-ship makers", to: "/products/dropship-makers" },
-        ],
-      },
-      { icon: <Users />, label: t("app.nav.main.customers"), to: "/customers" },
-      // Coupons for the partner's own store (server-fenced to it).
-      { icon: <ReceiptPercent />, label: t("app.nav.main.coupons", "Coupons"), to: "/promotions" },
-      // Store credit the partner gives for their own store (they pay for it).
-      { icon: <Cash />, label: t("app.nav.main.storeCredit"), to: "/store-credits" },
-      {
-        icon: <DocumentSeries />,
-        label: t("app.nav.main.webStore"),
-        to: "/content",
-        items: [
-          { label: t("app.nav.main.content"), to: "/content" },
-          { label: t("app.nav.main.theme"), to: "/webstore/theme" },
-          { label: t("app.nav.main.analytics"), to: "/webstore/analytics" },
-        ],
-      },
-    ]
-  }
-
-  if (workspaceType === "seller") {
-    return [
-      { icon: <House />, label: t("app.nav.main.home"), to: "/" },
-      { icon: <Sparkles />, label: t("app.nav.main.assistant"), to: "/assistant" },
-      { icon: <FolderOpen />, label: t("app.nav.main.sharedFolders"), to: "/shared-folders" },
-      {
-        icon: <Tag />,
-        label: t("app.nav.main.products"),
-        to: "/products",
-        items: [
-          { label: t("app.nav.main.categories"), to: "/categories" },
-          { label: t("app.nav.main.collections"), to: "/collections" },
-          { label: t("app.nav.main.productTypes"), to: "/product-types" },
-          { label: t("app.nav.main.stock"), to: "/products/inventory" },
-          // #2732 — your work sold on other sellers' stores.
-          { label: "Made by you", to: "/products/made-by-you" },
-          // #2732 — buying material from weavers sits beside your stock.
-          { label: "Buy handwoven material", to: "/orders/purchases" },
-          // Makers who can ship your products straight to your buyers.
-          { label: "Find drop-ship makers", to: "/products/dropship-makers" },
-        ],
-      },
-      ordersNavItem(t),
-      { icon: <Users />, label: t("app.nav.main.customers"), to: "/customers" },
-      // Coupons for the partner's own store (server-fenced to it).
-      { icon: <ReceiptPercent />, label: t("app.nav.main.coupons", "Coupons"), to: "/promotions" },
-      // Store credit the partner gives for their own store (they pay for it).
-      { icon: <Cash />, label: t("app.nav.main.storeCredit"), to: "/store-credits" },
-      {
-        icon: <DocumentSeries />,
-        label: t("app.nav.main.webStore"),
-        to: "/content",
-        items: [
-          { label: t("app.nav.main.content"), to: "/content" },
-          { label: t("app.nav.main.theme"), to: "/webstore/theme" },
-          { label: t("app.nav.main.analytics"), to: "/webstore/analytics" },
-        ],
-      },
-    ]
-  }
-
-  if (workspaceType === "individual") {
-    return [
-      { icon: <House />, label: t("app.nav.main.home"), to: "/" },
-      { icon: <Sparkles />, label: t("app.nav.main.assistant"), to: "/assistant" },
-      tasksNavItem(t),
-      { icon: <FolderOpen />, label: t("app.nav.main.sharedFolders"), to: "/shared-folders" },
-    ]
-  }
-
-  return [
+): CoreRoute[] => {
+  const top: CoreRoute[] = [
     { icon: <House />, label: t("app.nav.main.home"), to: "/" },
     { icon: <Sparkles />, label: t("app.nav.main.assistant"), to: "/assistant" },
-    ordersNavItem(t),
-    // #2943 — Designs live inside Orders › Design (founder 2026-12-20).
-    // #2944 — Tasks are their own work, not part of a design.
-    tasksNavItem(t),
-    { icon: <FolderOpen />, label: t("app.nav.main.sharedFolders"), to: "/shared-folders" },
-    {
-      icon: <Tag />,
-      label: t("app.nav.main.products"),
-      to: "/products",
-      items: [
-        { label: t("app.nav.main.categories"), to: "/categories" },
-        { label: t("app.nav.main.collections"), to: "/collections" },
-        { label: t("app.nav.main.productTypes"), to: "/product-types" },
-        { label: t("app.nav.main.stock"), to: "/products/inventory" },
-        // #2732 — your work sold on other sellers' stores.
-        { label: "Made by you", to: "/products/made-by-you" },
-          // #2732 — buying material from weavers sits beside your stock.
-          { label: "Buy handwoven material", to: "/orders/purchases" },
-          // Makers who can ship your products straight to your buyers.
-          { label: "Find drop-ship makers", to: "/products/dropship-makers" },
-      ],
-    },
-    { icon: <Users />, label: t("app.nav.main.customers"), to: "/customers" },
-      // Coupons for the partner's own store (server-fenced to it).
-      { icon: <ReceiptPercent />, label: t("app.nav.main.coupons", "Coupons"), to: "/promotions" },
-      // Store credit the partner gives for their own store (they pay for it).
-      { icon: <Cash />, label: t("app.nav.main.storeCredit"), to: "/store-credits" },
-    {
-      icon: <DocumentSeries />,
-      label: t("app.nav.main.webStore"),
-      to: "/content",
-      items: [
-        { label: t("app.nav.main.content"), to: "/content" },
-        { label: t("app.nav.main.theme"), to: "/webstore/theme" },
-        { label: t("app.nav.main.analytics"), to: "/webstore/analytics" },
-      ],
-    },
   ]
+  const store = [customersNavItem(t), webStoreNavItem(t)]
+
+  // #2943 — Designs live inside Orders › Design (founder 2026-12-20).
+  // #2944 — Tasks are their own work, not part of a design.
+  switch (workspaceType) {
+    // #338/#958 — design and production up top; the commerce rows are here but
+    // hidden until the designer asks for them (DESIGNER_COMMERCE_ROUTE_IDS).
+    case "designer":
+      return [
+        ...top,
+        tasksNavItem(t),
+        ordersNavItem(t),
+        mediaNavItem(t),
+        productsNavItem(t),
+        stockNavItem(t),
+        ...store,
+      ]
+    case "seller":
+      return [
+        ...top,
+        mediaNavItem(t),
+        productsNavItem(t),
+        stockNavItem(t),
+        ordersNavItem(t),
+        ...store,
+      ]
+    case "individual":
+      return [...top, tasksNavItem(t), mediaNavItem(t)]
+    default:
+      return [
+        ...top,
+        ordersNavItem(t),
+        tasksNavItem(t),
+        mediaNavItem(t),
+        productsNavItem(t),
+        stockNavItem(t),
+        ...store,
+      ]
+  }
 }
 
 const useCoreRoutes = (
   workspaceType?: WorkspaceType
-): Omit<INavItem, "pathname">[] => {
+): CoreRoute[] => {
   const { t } = useTranslation()
   return buildCoreRoutes(workspaceType, t)
 }
@@ -482,7 +475,9 @@ const CoreRouteSection = () => {
   const { mutate: saveLayout, isPending: isSavingLayout } =
     useSetPartnerLayoutConfiguration(SIDEBAR_ZONE)
 
-  const widgets = personal_configuration?.configuration?.widgets ?? {}
+  // Arrangements saved before the menu was regrouped keep working.
+  const savedWidgets = personal_configuration?.configuration?.widgets
+  const widgets = useMemo(() => carryOverSidebar(savedWidgets ?? {}), [savedWidgets])
 
   // The persona's pre-saved layout preset — the bootstrap default before any
   // personal config. Apply precedence: personal override → persona preset →
@@ -506,24 +501,13 @@ const CoreRouteSection = () => {
   )
 
   // Visible routes with saved ordering applied. Sub-items take the same
-  // hidden flags as groups (widget ids are their `to` paths).
-  const visibleRoutes = useMemo(() => {
-    const hidden = (to: string) =>
-      widgets[to]?.hidden ?? preset[to]?.hidden ?? false
-    return coreRoutes
-      .map((route, index) => ({ route, index }))
-      .filter(({ route }) => !hidden(route.to))
-      .sort((a, b) => {
-        const oa = widgets[a.route.to]?.order ?? preset[a.route.to]?.order ?? a.index
-        const ob = widgets[b.route.to]?.order ?? preset[b.route.to]?.order ?? b.index
-        return oa - ob
-      })
-      .map(({ route }) =>
-        route.items?.length
-          ? { ...route, items: route.items.filter((item) => !hidden(item.to)) }
-          : route
-      )
-  }, [coreRoutes, widgets, preset])
+  // hidden flags as groups.
+  const visibleRoutes = useMemo(
+    () => visibleMenu(coreRoutes, widgets, preset),
+    [coreRoutes, widgets, preset]
+  )
+  const { pathname } = useLocation()
+  const activePath = activeMenuPath(coreRoutes, pathname)
 
   // Commerce toggle (designer persona only): reveal or collapse the commerce
   // group, persisting the choice as explicit overrides on the current widgets.
@@ -547,10 +531,10 @@ const CoreRouteSection = () => {
         <LayoutCustomizer
           zone={SIDEBAR_ZONE}
           items={coreRoutes.map((r) => ({
-            id: r.to,
+            id: menuId(r),
             label: r.label,
             icon: r.icon,
-            children: r.items?.map((i) => ({ id: i.to, label: i.label })),
+            children: customizeChildren(r),
           }))}
           widgets={widgets}
           preset={preset}
@@ -564,13 +548,17 @@ const CoreRouteSection = () => {
     <nav className="flex flex-col gap-y-1 py-3">
       <Searchbar />
       {/* 2.18 moved the side padding off NavItem onto its container. */}
-      {visibleRoutes.map((route) => {
-        return (
-          <div key={route.to} className="px-3">
-            <NavItem {...route} />
-          </div>
-        )
-      })}
+      {visibleRoutes.map((route) => (
+        <div key={menuId(route)} className="px-3">
+          <NavItem
+            icon={route.icon}
+            label={route.label}
+            to={route.to}
+            items={route.items}
+            activePath={activePath}
+          />
+        </div>
+      ))}
       {workspaceType === "designer" && (
         <button
           type="button"

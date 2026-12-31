@@ -1,4 +1,4 @@
-import { supplierPaymentRefusal } from "../supplier-payment-billable"
+import { supplierPaymentAllowance, supplierPaymentRefusal } from "../supplier-payment-billable"
 
 /** Founder, 2026-12-29 (#1712): the "submit payment" button follows the claim limit. */
 describe("supplierPaymentRefusal", () => {
@@ -42,5 +42,36 @@ describe("supplierPaymentRefusal", () => {
     expect(supplierPaymentRefusal(order([], bought), 1, 0)).toContain("have not been received yet")
     expect(supplierPaymentRefusal(order([10], bought), 1, 0)).toContain("quality check yet")
     expect(supplierPaymentRefusal(order([4], { ...bought, quality_checks: [{ result: "passed" }] }), 400, 0)).toBeNull()
+  })
+})
+
+/** What the portal's form shows is the guard's own answer. */
+describe("supplierPaymentAllowance", () => {
+  const order = (received: number[], over: any = {}) => ({
+    total_price: 1000,
+    orderlines: [
+      { id: "a", quantity: 10, price: 100, line_fulfillments: received.map((quantity_delta) => ({ quantity_delta })) },
+    ],
+    ...over,
+  })
+  const advance = { payment_terms: "advance", advance_percent: 30 }
+  const bought = { buyer_partner_id: "p" }
+
+  it.each([
+    ["nothing received, no advance", order([]), 0, 0, "awaiting_receipt"],
+    ["agreed advance", order([], advance), 100, 200, null],
+    ["advance already asked for", order([], advance), 300, 0, "all_asked"],
+    ["part received", order([4]), 150, 250, null],
+    ["part received, all of it asked for", order([4]), 400, 0, "all_asked"],
+    ["asked for more than arrived", order([4]), 700, 0, "all_asked"],
+    ["everything received and asked for", order([10]), 1000, 0, "settled"],
+    ["our check is pending", order([10], bought), 0, 0, "awaiting_quality_check"],
+    ["no price on the order", order([], { total_price: null }), 0, null, null],
+  ])("%s", (_name, o, used, allowed_now, reason) => {
+    expect(supplierPaymentAllowance(o as any, used as number)).toEqual({ allowed_now, used, reason })
+    if (allowed_now === null) return
+    // Exactly the figure shown is accepted; one paisa more is not.
+    if (allowed_now) expect(supplierPaymentRefusal(o as any, allowed_now as number, used as number)).toBeNull()
+    expect(supplierPaymentRefusal(o as any, (allowed_now as number) + 0.01, used as number)).not.toBeNull()
   })
 })

@@ -1,5 +1,7 @@
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 
+import { askLinkCod } from "../jyt-link-courier"
+import { onStoreInstance } from "../../modules/shipping-providers/partner-shipping-account"
 import { resolveShippingProvider } from "../../modules/shipping-providers/resolver"
 import type { DelhiveryPinCodeResult } from "../../modules/shipping-providers/delhivery/adapter"
 
@@ -23,6 +25,9 @@ import type { DelhiveryPinCodeResult } from "../../modules/shipping-providers/de
  *    ₹15,000 by default (`COD_COURIER_MAX_ORDER_TOTAL_INR` overrides; "0"
  *    switches courier COD off).
  *
+ * On a partner's dedicated server JYT's Delhivery is asked over the JYT link and
+ * books the parcel, so without a working link there is no cash on delivery.
+ *
  * Every store, partner stores included (founder, 2026-11-27).
  */
 
@@ -39,6 +44,7 @@ export type CourierCodReason =
   | "design_order"
   | "payment_schedule"
   | "over_cap"
+  | "prepaid_only"
   | "pin_no_cod"
   | "pin_unknown"
 
@@ -94,6 +100,8 @@ export function decideCourierCod(input: {
   /** Delhivery's COD flag for the PIN. null = could not ask / no answer. */
   delhivery_cod: boolean | null
   max_total: number | null
+  /** The chosen courier can't collect cash (India Post). */
+  prepaid_only?: boolean
 }): CourierCodDecision {
   const max_total = input.max_total
   const no = (reason: CourierCodReason): CourierCodDecision => ({
@@ -103,6 +111,7 @@ export function decideCourierCod(input: {
   })
 
   if (max_total == null) return no("disabled")
+  if (input.prepaid_only) return no("prepaid_only")
   if (String(input.country_code ?? "").trim().toLowerCase() !== "in") return no("not_india")
   if (String(input.currency_code ?? "").trim().toLowerCase() !== "inr") return no("not_inr")
   if (input.is_design_order) return no("design_order")
@@ -127,6 +136,8 @@ export function courierCodRefusalMessage(d: CourierCodDecision): string {
       return d.max_total != null
         ? `Cash on delivery is available on orders up to ₹${d.max_total.toLocaleString("en-IN")}. Please pay online.`
         : "Cash on delivery isn't available for this order. Please pay online."
+    case "prepaid_only":
+      return "India Post can't collect cash. Please pay online, or choose another delivery option."
     case "pin_no_cod":
       return "Cash on delivery isn't available for this PIN code. Please pay online."
     case "pin_unknown":
@@ -138,10 +149,22 @@ export function courierCodRefusalMessage(d: CourierCodDecision): string {
 
 const DELHIVERY_TIMEOUT_MS = 8000
 
+/**
+ * On a dedicated server: JYT's Delhivery answers over the link, because JYT is
+ * who will book the parcel and take the cash. Never the partner's own account.
+ * null = no link, or no answer: cash is then not offered.
+ */
+export async function linkCodForPin(pin: string): Promise<boolean | null> {
+  const answer = await askLinkCod(pin, { timeoutMs: DELHIVERY_TIMEOUT_MS })
+  if (!answer) return null
+  return answer.ready && answer.serviceable === true && answer.cod === true
+}
+
 /** Delhivery's COD flag for a PIN. null when Delhivery is not set up, fails or times out. */
 export async function delhiveryCodForPin(scope: any, pin: string): Promise<boolean | null> {
   const clean = String(pin ?? "").replace(/\s/g, "")
   if (!/^[1-9][0-9]{5}$/.test(clean)) return null
+  if (onStoreInstance()) return linkCodForPin(clean)
   try {
     const provider: any = await resolveShippingProvider(scope, "delhivery")
     const result = (await Promise.race([

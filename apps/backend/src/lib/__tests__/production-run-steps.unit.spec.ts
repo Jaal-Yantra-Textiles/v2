@@ -69,8 +69,8 @@ describe("JYT Quality Check on every partner pick", () => {
   it("is appended to a pick without it", () => {
     expect(withJytCheck([{ id: "a" }, { id: "b" }], J).map((x) => x.id)).toEqual(["a", "b", "jyt"])
   })
-  it("appears exactly once when the pick already has it, where they put it", () => {
-    expect(withJytCheck([{ id: "jyt" }, { id: "a" }], J).map((x) => x.id)).toEqual(["jyt", "a"])
+  it("appears exactly once, still last, when the pick has it somewhere else", () => {
+    expect(withJytCheck([{ id: "jyt" }, { id: "a" }], J).map((x) => x.id)).toEqual(["a", "jyt"])
   })
   it("a server without it changes nothing", () => {
     expect(withJytCheck([{ id: "a" }], null).map((x) => x.id)).toEqual(["a"])

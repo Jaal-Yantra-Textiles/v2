@@ -10,6 +10,7 @@ import {
 } from "../../../../../hooks/api/order-edits"
 import { useMemo } from "react"
 import { HttpTypes } from "@medusajs/types"
+import { getStylizedAmount } from "../../../../../lib/money-amount-helpers"
 import { Thumbnail } from "../../../../../components/common/thumbnail"
 import { useNavigate } from "react-router-dom"
 
@@ -61,7 +62,7 @@ export const OrderActiveEditSection = ({
   const { mutateAsync: cancelOrderEdit } = useCancelOrderEdit(order.id)
   const { mutateAsync: confirmOrderEdit } = useConfirmOrderEdit(order.id)
 
-  const isPending = orderPreview.order_change?.status === "pending"
+  const isPending = orderPreview?.order_change?.status === "pending"
 
   const [addedItems, removedItems] = useMemo(() => {
     // Annotated: inferred as `any[]` from an empty literal, which TS then
@@ -121,6 +122,10 @@ export const OrderActiveEditSection = ({
     return null
   }
 
+  const addedShipping = (orderPreview.shipping_methods ?? []).filter((m: any) =>
+    m.actions?.some((a: any) => a.action === "SHIPPING_ADD")
+  )
+
   return (
     <div
       style={{
@@ -163,6 +168,25 @@ export const OrderActiveEditSection = ({
               <div className="flex flex-1 flex-col gap-y-2">
                 {removedItems.map(({ item, quantity }) => (
                   <EditItem key={item.id} item={item} quantity={quantity} />
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/*ADDED SHIPPING*/}
+          {!!addedShipping.length && (
+            <div className="txt-small text-ui-fg-subtle flex flex-row px-6 py-4">
+              <span className="flex-1 font-medium">{t("fields.shipping")}</span>
+
+              <div className="flex flex-1 flex-col gap-y-2">
+                {addedShipping.map((method) => (
+                  <span key={method.id}>
+                    {method.name} ·{" "}
+                    {getStylizedAmount(
+                      Number(method.amount),
+                      order.currency_code
+                    )}
+                  </span>
                 ))}
               </div>
             </div>

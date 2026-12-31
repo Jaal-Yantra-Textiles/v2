@@ -3,6 +3,7 @@ import {
   MedusaResponse,
 } from "@medusajs/framework/http";
 import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/framework/utils";
+import { refuseQuoteCartEdit } from "../../../../../../lib/quotes/quote-cart";
 import { estimateDesignCostWorkflow } from "../../../../../../workflows/designs/estimate-design-cost";
 import designCustomerLink from "../../../../../../links/design-customer-link";
 import { DESIGN_MODULE } from "../../../../../../modules/designs";
@@ -46,6 +47,7 @@ export async function POST(
   if (!body.cart_id) {
     throw new MedusaError(MedusaError.Types.INVALID_DATA, "cart_id is required");
   }
+  await refuseQuoteCartEdit(req.scope, body.cart_id);
 
   const query = req.scope.resolve(ContainerRegistrationKeys.QUERY) as any;
 

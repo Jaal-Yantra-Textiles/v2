@@ -6,6 +6,7 @@ import {
 } from "../../../lib/shipping-estimate"
 import { pickFreightOption } from "./build-quote-view"
 import { isMadeToOrderDesignProduct } from "./design-lines"
+import { DELIVERY_INCLUDED_NAME } from "./quote-delivery"
 
 /**
  * Can this basket actually be quoted? (#1445 / #1439 S6)
@@ -230,6 +231,8 @@ export type QuoteReadinessInput = {
    * pass a body the mint rejects, which is worse than having no preflight.
    */
   freight_override_amount?: number | null
+  /** Delivery is inside the price: freight is 0, but the store still needs a delivery option for the lane. */
+  delivery_included?: boolean
 }
 
 export async function assessQuoteReadiness(
@@ -487,15 +490,19 @@ export async function assessQuoteReadiness(
        * send.
        */
       const override =
-        input.freight_override_amount === null ||
-        input.freight_override_amount === undefined ||
-        !Number.isFinite(Number(input.freight_override_amount))
-          ? null
-          : Number(input.freight_override_amount)
+        input.delivery_included
+          ? rated?.shipping_option_id
+            ? 0
+            : null
+          : input.freight_override_amount === null ||
+              input.freight_override_amount === undefined ||
+              !Number.isFinite(Number(input.freight_override_amount))
+            ? null
+            : Number(input.freight_override_amount)
 
       const chosen = override !== null
         ? {
-            name: "Freight (quoted by hand)",
+            name: input.delivery_included ? DELIVERY_INCLUDED_NAME : "Freight (quoted by hand)",
             amount: override,
             // By construction, not by luck: an override is stated in the quote
             // currency, so the mismatch check below cannot fire on it.

@@ -26,6 +26,14 @@ describe("describeTransferCarrier", () => {
     expect(line.labelUrl).toBe("https://labels.example/1.pdf")
   })
 
+  it("a parcel JYT must confirm reads as waiting, with no waybill", () => {
+    const line = describeTransferCarrier({
+      carrier_state: "waiting_confirm",
+      shipment: { carrier: "india_post", awb: "XX1", status: "booking_pending" },
+    })
+    expect(line).toMatchObject({ text: "India Post: waiting for JYT to confirm", awb: null })
+  })
+
   it("🔴 says an unreadable shipment is unreadable, not un-booked", () => {
     const line = describeTransferCarrier({
       carrier_state: "unresolved",

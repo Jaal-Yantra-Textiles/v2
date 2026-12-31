@@ -80,6 +80,8 @@ export type QuoteCompareInput = {
   unusable_reason: "revoked" | "superseded" | "expired" | null
   /** Whole days to expiry, from `daysUntilExpiry`. */
   days_until_expiry: number | null
+  /** No freight to speak of: the price covers delivery. */
+  delivery_included?: boolean
 }
 
 export type QuoteDisplayState =
@@ -232,7 +234,9 @@ export function compareQuote(input: QuoteCompareInput): QuoteCompareResult {
       show_live: false,
       landed_delta: 0,
       headline: "Your quote",
-      explanation: "Pricing and freight are unchanged since this quote was sent.",
+      explanation: input.delivery_included
+        ? "The price has not changed since this quote was sent."
+        : "Pricing and freight are unchanged since this quote was sent.",
       disclaimer: DISCLAIMER,
       expiry_notice: amberAt(input.days_until_expiry),
     }

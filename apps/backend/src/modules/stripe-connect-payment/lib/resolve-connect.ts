@@ -1,6 +1,5 @@
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 import { parseFeePercent } from "./fee"
-import partnerRegionLink from "../../../links/partner-region"
 import { STRIPE_AU_PROVIDER_ID } from "../../../lib/payments/stripe-accounts"
 
 /**
@@ -103,47 +102,27 @@ export const connectContext = (
     : {}
 
 /**
- * Whether the partner that OWNS a given region has an active Stripe Connect
- * account (onboarded + charges enabled).
+ * Does the shop that sells through these sales channels take card payments in
+ * its OWN Stripe account (onboarded + charges enabled)?
  *
- * Drives the buyer-facing `/store/payment-providers` override (#985): the single
- * "Stripe" a shopper sees is chosen by the *owning partner's* Connect status,
- * NOT the region's currency. This is what fixes an India partner's EU-region
- * storefront surfacing Stripe Connect — India partners are never Connect-onboarded
- * (`isStripeConnectEligible` is EUR-only, #838), so this returns false for them
- * and the standard platform-Stripe provider is shown instead.
+ * Drives the buyer-facing `/store/payment-providers` override (#985). It asks
+ * `resolvePartnerConnect`, the same question the payment session is routed by,
+ * so the Stripe a buyer is offered is the one they are charged on.
  *
- * Region → owning partner via the `partner_region` link. A region with no owning
- * partner (the core store) → false → standard Stripe. Best-effort: any lookup
- * failure resolves to false (safe default — never surface Connect on a doubt).
+ * 🔴 Never decided by region. A region is shared: every partner is linked to
+ * it, so "the region's partner" was whichever link came first, and a finished
+ * Connect account was skipped (or another partner's status was read).
+ *
+ * Several channels (one key opened to more than one shop) must all lead to the
+ * same connected account; otherwise the answer is no, as it is for JYT's own
+ * shops and on any failed lookup.
  */
-export const resolvePartnerConnectedByRegion = async (
-  scope: any,
-  regionId: string | undefined
-): Promise<boolean> => {
-  if (!regionId) return false
-
-  const query = scope.resolve(ContainerRegistrationKeys.QUERY)
-  const { data: links } = await query
-    .graph({
-      entity: partnerRegionLink.entryPoint,
-      filters: { region_id: regionId },
-      fields: ["partner_id"],
-    })
-    .catch(() => ({ data: [] }))
-
-  const partnerId = links?.[0]?.partner_id
-  if (!partnerId) return false
-
+export const shopTakesOwnStripe = async (scope: any, salesChannelIds: Array<string | null | undefined>): Promise<boolean> => {
+  const ids = [...new Set(salesChannelIds.filter((id): id is string => !!id))]
+  if (!ids.length) return false
   try {
-    const configService = scope.resolve("partner_payment_config")
-    const configs = await configService.listPartnerPaymentConfigs({
-      partner_id: partnerId,
-      provider_id: CONNECT_CONFIG_PROVIDER_ID,
-      is_active: true,
-    })
-    const config = configs?.[0]
-    return !!(config?.connect_account_id && config?.connect_charges_enabled)
+    const accounts = await Promise.all(ids.map((id) => resolvePartnerConnect(scope, id)))
+    return accounts.every((a) => !!a && a.connect_account_id === accounts[0]?.connect_account_id)
   } catch {
     return false
   }
@@ -151,7 +130,7 @@ export const resolvePartnerConnectedByRegion = async (
 
 /**
  * PURE: collapse the two Stripe providers into a single buyer-facing "Stripe",
- * choosing which one to keep by the owning partner's Connect status. Non-Stripe
+ * choosing which one to keep by the Connect status of the shop that is selling. Non-Stripe
  * providers pass through untouched, order preserved. Exported for unit testing.
  *
  *   • connected  → keep Connect provider, drop standard

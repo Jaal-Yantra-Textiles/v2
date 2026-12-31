@@ -1,3 +1,5 @@
+import { AdminInventoryLevel } from "@medusajs/types"
+import { useMemo } from "react"
 import { QueryKey, useQuery, UseQueryOptions } from "@tanstack/react-query"
 import { sdk } from "../../lib/client"
 import { queryKeysFactory } from "../../lib/query-key-factory"
@@ -31,4 +33,31 @@ export const useVariants = (
   })
 
   return { ...data, ...rest }
+}
+
+const NO_LEVELS: Record<string, AdminInventoryLevel[]> = {}
+
+/** Where the store holds each of these variants, for the "no stock level here" warnings. */
+export const useVariantStockLevels = (
+  variantIds: (string | null | undefined)[]
+): Record<string, AdminInventoryLevel[]> => {
+  const ids = [...new Set(variantIds.filter(Boolean) as string[])].sort()
+  const { variants } = useVariants(
+    { id: ids, fields: "*inventory.location_levels" },
+    ids.length ? undefined : { enabled: false }
+  )
+
+  return useMemo(
+    () =>
+      variants
+        ? Object.fromEntries(
+            // TODO: inventory kits, as in the admin dashboard
+            variants.map((v: any) => [
+              v.id,
+              v.inventory?.[0]?.location_levels || [],
+            ])
+          )
+        : NO_LEVELS,
+    [variants]
+  )
 }

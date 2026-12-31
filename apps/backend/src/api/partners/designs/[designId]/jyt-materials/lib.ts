@@ -10,7 +10,7 @@ export async function readDesignJytMaterials(container: any, producerPartnerId: 
   const lines: any[] = (
     await svc.listPurchaseBillMaterials(
       { design_id: designId, producer_partner_id: producerPartnerId },
-      { take: null, order: { created_at: "DESC" }, relations: ["bill", "bill.payments"] }
+      { take: null, order: { created_at: "DESC" }, relations: ["bill", "bill.payments", "bill.jobs"] }
     )
   ).filter((l: any) => l.status !== "claiming")
   const makerIds = Array.from(new Set(lines.map((l) => l.maker_partner_id).filter(Boolean)))
@@ -24,8 +24,11 @@ export async function readDesignJytMaterials(container: any, producerPartnerId: 
     // A line settled to its cut metres while unpaid is still to be paid: its
     // bill's open link (for the lowered amount) is shown like any unpaid line's.
     const settledUnpaid = l.status === "closed" && l.metadata?.cut_settlement?.payment_case === "unpaid" && l.bill?.status === "awaiting_payment"
-    const payLink = l.status === "awaiting_payment" || settledUnpaid ? open?.payu_link ?? null : null
+    // On one bill with a maker's job: paid there, from the design's estimates.
+    const withJob = (l.bill?.jobs ?? []).some((j: any) => j && j.status !== "cancelled")
+    const payLink = (l.status === "awaiting_payment" || settledUnpaid) && !withJob ? open?.payu_link ?? null : null
     return {
+      paid_with_making: withJob,
       ...toMaterialLineView(l, { maker_name: names.get(l.maker_partner_id) ?? null }),
       bill_status: l.bill?.status ?? null,
       pay_link: payLink,

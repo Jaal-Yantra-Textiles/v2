@@ -2,6 +2,7 @@ import { completeCartWorkflow } from "@medusajs/medusa/core-flows"
 import { MedusaError } from "@medusajs/framework/utils"
 
 import { assertCourierCodAllowed } from "../../lib/cod/assert-courier-cod"
+import { refuseUnpaidReplacedCart } from "../../lib/quotes/quote-cart"
 import { assertCartCreditUsable } from "../../lib/store-credit/cart"
 
 /**
@@ -25,6 +26,9 @@ completeCartWorkflow.hooks.validate(async ({ cart }, ctx?: { container: any }) =
       "This order was cancelled and can no longer be paid for. Please contact us for a new link."
     )
   }
+
+  // #2608: the buyer accepted a newer quote for the same brief.
+  if (ctx?.container) await refuseUnpaidReplacedCart(ctx.container, (cart as any).id)
 
   // 🔑 Medusa allows ONE handler per hook, so every completeCart validation
   // lives in this handler. Courier cash on delivery (2026-11-27):

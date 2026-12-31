@@ -130,8 +130,32 @@ export type EnquiryAcceptedQuoteExtra = {
 /** One ticked extra in the accept body; `count` only for `per: "each"`. */
 export type AcceptQuoteExtraPick = { id: string; count?: number }
 
+/** A piece a shop's buyer asked for (#2984). */
+export type EnquiryLine = {
+  id: string
+  product_id: string | null
+  variant_id: string | null
+  title: string
+  variant_title: string | null
+  options: { label: string; value: string }[]
+  thumbnail: string | null
+  quantity: number
+  note: string | null
+}
+
+export type EnquiryDeposit = {
+  status: string
+  amount: number
+  currency_code: string
+  refund_due_at: string | null
+  /** A quote is on offer: the date follows it. */
+  quoted?: boolean
+  refunded_at: string | null
+}
+
 export type PartnerEnquiry = {
   id: string
+  /** Empty when a buyer sent it from your own shop: `buyer_partner.name` is then that buyer. */
   buyer_partner_id: string
   buyer_partner?: EnquiryPartnerRef | null
   title: string
@@ -153,8 +177,18 @@ export type PartnerEnquiry = {
   /** Where the goods ship; prefills the quote's destination. */
   ship_to_city?: string | null
   ship_to_postal_code?: string | null
+  ship_to_address_2?: string | null
+  ship_to_province?: string | null
+  for_customer_company?: string | null
+  for_customer_tax_id?: string | null
+  /** A buyer sent it from your own shop; there is no producer. */
+  from_shop?: boolean
+  wants_jyt_help?: boolean
+  lines?: EnquiryLine[]
+  files?: { url: string; name: string; type: string }[]
+  deposit?: EnquiryDeposit | null
   status: EnquiryStatus
-  created_by_type: "admin" | "partner"
+  created_by_type: "admin" | "partner" | "customer"
   created_at: string
   updated_at: string
   /** As a supplier this holds only MY row. */

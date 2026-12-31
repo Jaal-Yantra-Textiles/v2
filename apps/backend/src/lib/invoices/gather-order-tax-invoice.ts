@@ -12,6 +12,8 @@ import { resolveVariantHsCode } from "../../modules/shipping-providers/hs-code-r
 import { resolveBrandStore } from "../../workflows/consumption-logs/lib/apply-to-inventory"
 import { creditUseOfOrder } from "../store-credit/redemptions"
 import { splitCreditForTaxInvoice } from "../store-credit/rules"
+import { depositPaidBeforeOrder } from "../buying-requests/deposit"
+import { assertJytMayBill } from "./jyt-seller"
 import type {
   OrderTaxInvoiceInput,
   TaxInvoiceParty,
@@ -23,9 +25,9 @@ import type {
  * Seller: the platform's India tax identity — legal name, GSTIN and its
  * registered address (Delhi). The stock location on the order's channel
  * (Dharamshala) is where the goods leave from, used as the place of supply
- * for a pickup. Only
- * orders on the brand store's channel are invoiced; a partner store's order is
- * refused until we decide whose bill that is.
+ * for a pickup. Orders on the brand store's channel are invoiced. A partner
+ * store's order is refused, unless staff marked JYT as its seller and JYT
+ * collected the money (`jyt-seller.ts`).
  */
 export async function gatherOrderTaxInvoice(
   container: MedusaContainer,
@@ -76,13 +78,10 @@ export async function gatherOrderTaxInvoice(
     )
   }
 
-  const brand = await resolveBrandStore(container)
-  if (!brand.default_sales_channel_id || order.sales_channel_id !== brand.default_sales_channel_id) {
-    throw new MedusaError(
-      MedusaError.Types.NOT_ALLOWED,
-      `Order ${order.display_id ?? orderId} was placed on a partner's store. Tax invoices are issued only for our own store's orders for now.`
-    )
-  }
+  const { own_store } = await assertJytMayBill(container, order)
+  const defaultLocationId = own_store
+    ? (await resolveBrandStore(container)).default_location_id
+    : await defaultLocationOfChannel(query, order.sales_channel_id)
 
   const { data: identities } = await query.graph({
     entity: PLATFORM_TAX_IDENTITY_MODULE,
@@ -116,7 +115,7 @@ export async function gatherOrderTaxInvoice(
   })
   const picked = pickSellerLocation(
     ((channels ?? [])[0]?.stock_locations ?? []) as any[],
-    brand.default_location_id
+    defaultLocationId
   )
   if ("error" in picked) {
     throw new MedusaError(MedusaError.Types.UNEXPECTED_STATE, picked.error)
@@ -166,8 +165,12 @@ export async function gatherOrderTaxInvoice(
   // JYT's own store credit is money the buyer paid with, not a discount: it
   // must not lower taxable value or GST (`splitCreditForTaxInvoice`). What was
   // really spent comes from the ledger-backed record, never from the lines.
+  // A buying request deposit is the same: money already paid, taken off the
+  // order as a credit line.
+  const creditLines = ((order.credit_lines ?? []) as any[]).reduce((acc, c) => acc + Number(c?.amount ?? 0), 0)
+  const depositPaid = creditLines > 0 ? Math.min(creditLines, await depositPaidBeforeOrder(container, order.id)) : 0
   const creditSplit = splitCreditForTaxInvoice(
-    ((order.credit_lines ?? []) as any[]).reduce((acc, c) => acc + Number(c?.amount ?? 0), 0),
+    creditLines - depositPaid,
     await creditUseOfOrder(container, order.id)
   )
 
@@ -183,6 +186,7 @@ export async function gatherOrderTaxInvoice(
       paid_total: Number(order.summary?.paid_total ?? 0),
       credit_total: creditSplit.discount,
       store_credit_paid: creditSplit.paid_by_store_credit,
+      deposit_paid: depositPaid,
     },
     seller: { legal_name: identity.legal_name, gstin: identity.tax_id, address: seller },
     bill_to: party(order.billing_address),
@@ -207,6 +211,16 @@ export async function gatherOrderTaxInvoice(
     })),
     export_lut_arn: exportLutArn,
   }
+}
+
+/** The place a partner's store sends from, when its channel has several. */
+async function defaultLocationOfChannel(query: any, salesChannelId: string): Promise<string | null> {
+  const { data } = await query.graph({
+    entity: "store",
+    fields: ["id", "default_location_id"],
+    filters: { default_sales_channel_id: salesChannelId },
+  })
+  return data?.length === 1 ? data[0].default_location_id ?? null : null
 }
 
 const addressLines = (a: any): string[] => {

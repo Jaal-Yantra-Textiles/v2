@@ -38,11 +38,12 @@ export const writeBoardView = (storage: StorageLike | null | undefined, view: Bo
 
 /** How many photos get a tile of their own before "+N more". */
 export const MAX_PHOTO_TILES = 4
-/** How many materials get a tile of their own. */
-export const MAX_MATERIAL_TILES = 6
 
 export type BoardSize = { label: string; measurements: string | null }
 export type BoardColour = { name: string; value: string }
+
+/** `amount` is written out with its unit, "50 m". */
+export type MaterialStock = { state: "in_stock"; amount: string } | { state: "no_stock" } | { state: "no_price" }
 
 export type BoardTile = { key: string } & (
   | { kind: "photo"; url: string; index: number; hero: boolean }
@@ -50,32 +51,58 @@ export type BoardTile = { key: string } & (
   | { kind: "add_photo" }
   | {
       kind: "material"
+      /** The stock item, to match a material with what else is known about it. */
+      itemId: string
       name: string
-      /** "7.8 m" — null when no quantity is planned. */
+      /** What ONE piece takes, "2.5 m". Null when the producer has not said. */
       quantity: string | null
+      /** What JYT has of it now. Null when that is not known. */
+      stock: MaterialStock | null
       /** True only when a live JYT material line on this design carries the same name. */
       fromJyt: boolean
       photoUrl: string | null
+      /** JYT's price for this fabric, before its fee and GST. Null when JYT is not offering it. */
+      price: { amount: number; currency: string; unit: string } | null
     }
-  | { kind: "more_materials"; count: number }
   | { kind: "colours"; colours: BoardColour[] }
   | { kind: "sizes"; sizes: BoardSize[] }
   | { kind: "notes"; text: string }
   | { kind: "moodboard"; started: boolean; frames: number; elements: number }
 )
 
+type BoardRawMaterial = { name?: string | null; unit_of_measure?: string | null; media?: unknown }
+
 export type BoardMaterialLine = {
   id: string
+  inventory_item_id?: string | null
   planned_quantity?: number | null
   inventory_item?: {
     title?: string | null
-    raw_materials?: Array<{
-      name?: string | null
-      unit_of_measure?: string | null
-      media?: unknown
-    }> | null
+    thumbnail?: string | null
+    /** The server sends ONE object (a 1:1 link); a list is read too. */
+    raw_materials?: BoardRawMaterial | BoardRawMaterial[] | null
   } | null
 }
+
+/**
+ * The fabric behind a design's material line. Reading `raw_materials[0]` found
+ * nothing on the object the server really sends, so photos, units and the
+ * fabric's own name were all missing.
+ */
+export const lineRawMaterial = (line: Pick<BoardMaterialLine, "inventory_item">): BoardRawMaterial | null => {
+  const raw = line.inventory_item?.raw_materials
+  return (Array.isArray(raw) ? raw[0] : raw) ?? null
+}
+
+export type BoardJytOffer = {
+  id: string
+  unit_price: number
+  currency_code?: string | null
+  unit: string | null
+  jyt?: { available_quantity?: number | null } | null
+}
+/** A JYT fabric that cannot be taken now, and why. */
+export type BoardJytAsk = { id: string; why: "no_stock" | "no_price" }
 
 export type BoardJytLine = { title: string | null; status: string }
 
@@ -83,6 +110,9 @@ export type BoardInput = {
   photos: Array<{ id?: string | null; url?: string | null } | null | undefined>
   materials: BoardMaterialLine[]
   jytLines?: BoardJytLine[]
+  /** What JYT offers this producer now, for the price on a fabric tile. */
+  jytOffers?: BoardJytOffer[]
+  jytAsk?: BoardJytAsk[]
   colours: BoardColour[]
   sizes: Array<{ label: string; measurements?: unknown }>
   description?: string | null
@@ -168,8 +198,9 @@ const norm = (s: string | null | undefined) => (s ?? "").trim().toLowerCase()
 
 /**
  * The tiles, in board order:
- *   the first photo (large) or "add a reference photo" → materials → the other
- *   photos → "+N more" → colours → sizes → the note → the moodboard.
+ *   the first photo (large) or "add a reference photo" → the other photos →
+ *   "+N more" → materials, each of them → colours → sizes → the note → the
+ *   moodboard. `boardRegions` says which part of the board each belongs to.
  * The order follows the data, so the board looks the same every time
  * it is opened.
  */
@@ -184,36 +215,52 @@ export const boardTiles = (input: BoardInput): BoardTile[] => {
     tiles.push({ kind: "add_photo", key: "add-photo" })
   }
 
+  shown.slice(1).forEach((p, i) =>
+    tiles.push({ kind: "photo", key: `photo-${p.id ?? i + 1}`, url: p.url, index: i + 1, hero: false })
+  )
+  if (photos.length > shown.length) {
+    tiles.push({ kind: "more_photos", key: "more-photos", count: photos.length - shown.length })
+  }
+
   const liveJyt = new Set(
     (input.jytLines ?? [])
       .filter((l) => l.status !== "cancelled" && l.status !== "lapsed")
       .map((l) => norm(l.title))
       .filter(Boolean)
   )
-  const materials = input.materials ?? []
-  for (const line of materials.slice(0, MAX_MATERIAL_TILES)) {
-    const raw = line.inventory_item?.raw_materials?.[0]
+  for (const line of input.materials ?? []) {
+    const raw = lineRawMaterial(line)
+    const itemId = line.inventory_item_id ?? line.id
+    const offer = input.jytOffers?.find((o) => o.id === itemId && Number(o.unit_price) > 0)
     const title = line.inventory_item?.title
     const name = (raw?.name || title || "").trim()
     if (!name) continue
+    const left = Number(offer?.jyt?.available_quantity)
+    const ask = input.jytAsk?.find((o) => o.id === itemId)
     tiles.push({
       kind: "material",
       key: `material-${line.id}`,
+      itemId,
       name,
       quantity: formatMaterialQuantity(line.planned_quantity, raw?.unit_of_measure),
       fromJyt: liveJyt.has(norm(title)) || liveJyt.has(norm(raw?.name)),
-      photoUrl: firstMediaUrl(raw?.media) ?? null,
+      stock:
+        offer && left > 0
+          ? { state: "in_stock", amount: formatMaterialQuantity(left, offer.unit) ?? String(left) }
+          : offer && left === 0
+          ? { state: "no_stock" }
+          : ask
+          ? { state: ask.why }
+          : null,
+      photoUrl: firstMediaUrl(raw?.media) ?? firstMediaUrl(line.inventory_item?.thumbnail) ?? null,
+      price: offer
+        ? {
+            amount: Number(offer.unit_price),
+            currency: offer.currency_code || "inr",
+            unit: (offer.unit && UNIT[offer.unit.trim().toLowerCase()]) || offer.unit?.trim().toLowerCase() || "unit",
+          }
+        : null,
     })
-  }
-  if (materials.length > MAX_MATERIAL_TILES) {
-    tiles.push({ kind: "more_materials", key: "more-materials", count: materials.length - MAX_MATERIAL_TILES })
-  }
-
-  shown.slice(1).forEach((p, i) =>
-    tiles.push({ kind: "photo", key: `photo-${p.id ?? i + 1}`, url: p.url, index: i + 1, hero: false })
-  )
-  if (photos.length > shown.length) {
-    tiles.push({ kind: "more_photos", key: "more-photos", count: photos.length - shown.length })
   }
 
   if (input.colours?.length) tiles.push({ kind: "colours", key: "colours", colours: input.colours.slice(0, 6) })
@@ -258,16 +305,68 @@ export const workName = (technique: string | null | undefined): string => {
   return s ? s.charAt(0).toUpperCase() + s.slice(1) : ""
 }
 
+/** Tiles of words, each as tall as what it says. */
+const FACTS = new Set<BoardTile["kind"]>(["colours", "sizes", "notes", "moodboard"])
+
 /**
- * The board has two parts: the lead (the first photo, or the invitation to add
- * one) and everything else, which packs into columns beside it. The lead photo
- * grows to the height of those columns.
+ * The board has three parts: the design's photos, all the same size on a grid;
+ * its materials, a card each; and the design's facts. None of them waits on, or
+ * moves for, another.
  */
-export const boardRegions = (tiles: BoardTile[]): { lead: BoardTile[]; rest: BoardTile[] } => {
-  const isLead = (t: BoardTile, i: number) =>
-    i === 0 && ((t.kind === "photo" && t.hero) || t.kind === "add_photo")
-  return {
-    lead: tiles.filter((t, i) => isLead(t, i)),
-    rest: tiles.filter((t, i) => !isLead(t, i)),
-  }
+export type MaterialTile = Extract<BoardTile, { kind: "material" }>
+
+export const boardRegions = (
+  tiles: BoardTile[]
+): { pictures: BoardTile[]; materials: MaterialTile[]; facts: BoardTile[] } => ({
+  pictures: tiles.filter((t) => t.kind !== "material" && !FACTS.has(t.kind)),
+  materials: tiles.filter((t): t is MaterialTile => t.kind === "material"),
+  facts: tiles.filter((t) => FACTS.has(t.kind)),
+})
+
+type QuoteEstimate = {
+  state: string
+  total: number | null
+  quantity: number | null
+  currency_code: string
 }
+type QuoteRequest = { facets: { materials?: Array<{ source?: string }> | null }; estimates: QuoteEstimate[] }
+
+export type BoardQuotes<S, E> = {
+  stage: S
+  quotes: E[]
+  /** The lowest of several prices for the same number of pieces. Null when they cannot be compared. */
+  lowest: number | null
+  /** Makers asked who have not answered. */
+  waiting: number
+  /** Whether the maker's price holds the fabric, from where the producer said it comes from. Null = they did not say. */
+  fabric: "included" | "not_included" | null
+}
+
+/** The prices a producer can choose from now, per stage. A stage with none, or with a maker chosen, is left out. */
+export const boardQuotes = <S extends { request: QuoteRequest }>(
+  stages: S[]
+): BoardQuotes<S, S["request"]["estimates"][number]>[] =>
+  stages.flatMap((stage) => {
+    const { estimates, facets } = stage.request
+    if (estimates.some((e) => e.state === "accepted")) return []
+    const quotes = estimates.filter((e) => e.state === "firm" && e.total != null)
+    if (!quotes.length) return []
+    const alike = quotes.every((q) => q.quantity === quotes[0].quantity && q.currency_code === quotes[0].currency_code)
+    const sources = (facets.materials ?? []).map((m) => m.source)
+    return [
+      {
+        stage,
+        quotes,
+        lowest: quotes.length > 1 && alike ? Math.min(...quotes.map((q) => Number(q.total))) : null,
+        waiting: estimates.filter((e) => e.state === "awaiting").length,
+        fabric:
+          !sources.length || sources.some((s) => !s)
+            ? null
+            : sources.every((s) => s === "maker")
+            ? "included"
+            : sources.some((s) => s === "maker")
+            ? null
+            : "not_included",
+      },
+    ]
+  })

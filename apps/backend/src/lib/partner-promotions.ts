@@ -2,6 +2,7 @@ import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/util
 import type { MedusaContainer } from "@medusajs/framework/types"
 
 import PartnerPromotionLink from "../links/partner-promotion"
+import { showCampaignIdentifier } from "./partner-campaign-identifier"
 
 /**
  * Coupons a partner makes for their own store.
@@ -69,12 +70,13 @@ export function assertPartnerRules(
 export function fencePromotionCreate<T extends Record<string, any>>(
   body: T,
   salesChannelId: string,
-  ownProductIds: Set<string>
+  ownProductIds: Set<string>,
+  ownCampaignIds: Set<string> = new Set()
 ): T & { rules: RuleInput[] } {
   if (!salesChannelId) throw invalid("Your store has no sales channel yet, so a coupon cannot be limited to it.")
-  // Campaigns are platform objects with budgets; not offered to partners yet.
-  const { campaign, campaign_id, ...rest } = body as any
-  if (campaign || campaign_id) throw invalid("Campaigns are not available yet.")
+  // `campaign` (a new one made with the coupon) passes: the route links it to the partner.
+  const { campaign_id, ...rest } = body as any
+  assertOwnCampaignId(campaign_id, ownCampaignIds)
 
   const rules: RuleInput[] = Array.isArray(rest.rules) ? rest.rules : []
   assertPartnerRules(rules, "rules")
@@ -85,15 +87,30 @@ export function fencePromotionCreate<T extends Record<string, any>>(
   }
   return {
     ...rest,
+    ...(campaign_id ? { campaign_id } : {}),
     ...(method ? { application_method: method } : {}),
     rules: [...rules, fenceRule(salesChannelId)],
   } as T & { rules: RuleInput[] }
 }
 
-/** PURE — an update may not move the coupon into a campaign or touch rules (rules go through the batch routes). */
-export function fencePromotionUpdate<T extends Record<string, any>>(body: T): T {
-  const { campaign_id, rules, ...rest } = body as any
-  if (campaign_id) throw invalid("Campaigns are not available yet.")
+/** PURE — a coupon may only join a campaign of the partner's own; anyone else's reads as missing. */
+function assertOwnCampaignId(campaignId: string | null | undefined, ownCampaignIds: Set<string>): void {
+  if (campaignId && !ownCampaignIds.has(campaignId)) {
+    throw new MedusaError(MedusaError.Types.NOT_FOUND, `Campaign with id: ${campaignId} was not found`)
+  }
+}
+
+/**
+ * PURE — an update may not touch rules (they go through the batch routes), and
+ * may move the coupon only into a campaign of the partner's own. `campaign_id:
+ * null` takes it out, as on the admin route.
+ */
+export function fencePromotionUpdate<T extends Record<string, any>>(
+  body: T,
+  ownCampaignIds: Set<string> = new Set()
+): T {
+  const { rules, ...rest } = body as any
+  assertOwnCampaignId(rest.campaign_id, ownCampaignIds)
   if (rules !== undefined) throw invalid("Change a coupon's rules from its Rules section.")
   if (rest.application_method) {
     const { target_rules, buy_rules, ...method } = rest.application_method
@@ -124,10 +141,25 @@ export function assertRuleIdsEditable(
 export const hideFence = <T extends { attribute?: string | null }>(rules: T[] | null | undefined): T[] =>
   (rules || []).filter((r) => r?.attribute !== FENCE_ATTRIBUTE)
 
-/** PURE — a promotion as a partner sees it. */
-export function presentPromotion<T extends Record<string, any>>(promotion: T): T {
+/**
+ * PURE — a promotion as a partner sees it. With `ownCampaignIds`, a campaign
+ * that is not the partner's (ours, say) is left out too, and their own is shown
+ * under the identifier they typed.
+ */
+export function presentPromotion<T extends Record<string, any>>(
+  promotion: T,
+  ownCampaignIds?: Set<string>,
+  partnerId?: string
+): T {
   if (!promotion) return promotion
-  return { ...promotion, ...(Array.isArray(promotion.rules) ? { rules: hideFence(promotion.rules) } : {}) }
+  const out: any = { ...promotion }
+  if (Array.isArray(promotion.rules)) out.rules = hideFence(promotion.rules)
+  if (ownCampaignIds) {
+    if (promotion.campaign && !ownCampaignIds.has(promotion.campaign.id)) out.campaign = null
+    else if (promotion.campaign && partnerId) out.campaign = showCampaignIdentifier(partnerId, promotion.campaign)
+    if (promotion.campaign_id && !ownCampaignIds.has(promotion.campaign_id)) out.campaign_id = null
+  }
+  return out
 }
 
 // ───────────────────────────── reads ─────────────────────────────

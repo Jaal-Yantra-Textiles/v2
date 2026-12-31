@@ -1,6 +1,7 @@
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils"
 
 import { PRODUCTION_RUNS_MODULE } from "../../../modules/production_runs"
+import { isRunParentTask, runIdOfTask, runJobTitle } from "../../../lib/run-parent-task"
 import type ProductionRunService from "../../../modules/production_runs/service"
 
 /**
@@ -113,20 +114,29 @@ export async function runsForTasks(
 /**
  * Adds `production_run` (or null) to each task, for list and detail responses.
  * `forPartner` drops the run's maker: a photographer sees which piece the
- * shoot is for, not which other partner makes it.
+ * shoot is for, not which other partner makes it. It also names the job on the
+ * run's own steps, and puts words where the run's parent task has an id.
  */
-export async function withProductionRun<T extends { id: string }>(
+export async function withProductionRun<T extends { id: string; title?: string | null; metadata?: any }>(
   scope: any,
   tasks: T[],
   options: { forPartner?: boolean } = {}
 ): Promise<Array<T & { production_run: Partial<RunSummary> | null }>> {
   const runs = await runsForTasks(scope, tasks.map((t) => t.id))
+  if (options.forPartner) {
+    const own = tasks.filter((t) => !runs.has(t.id) && runIdOfTask(t))
+    const found = await summariseRuns(scope, [...new Set(own.map((t) => runIdOfTask(t)!))])
+    for (const t of own) {
+      const run = found.get(runIdOfTask(t)!)
+      if (run) runs.set(t.id, run)
+    }
+  }
   return tasks.map((t) => {
     const run = runs.get(t.id)
     if (!run) return { ...t, production_run: null }
     if (!options.forPartner) return { ...t, production_run: run }
     const { partner_id: _maker, ...visible } = run
-    return { ...t, production_run: visible }
+    return { ...t, ...(isRunParentTask(t) ? { title: runJobTitle(run) } : {}), production_run: visible }
   })
 }
 

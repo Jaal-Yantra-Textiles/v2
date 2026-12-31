@@ -1,5 +1,6 @@
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils"
 import type { MedusaContainer } from "@medusajs/framework/types"
+import { cancelCourierBookingOfShipment } from "../../lib/courier-booking/cancel"
 import { ORDER_INVENTORY_MODULE } from "../../modules/inventory_orders"
 import { FULLFILLED_ORDERS_MODULE } from "../../modules/fullfilled_orders"
 import { isSupportedCarrier, resolveShippingProvider } from "../../modules/shipping-providers/resolver"
@@ -114,6 +115,12 @@ export async function cancelInventoryOrderShipment(
 
   const previousStatus = String(shipment.status || "created")
   assertInventoryShipmentCancellable(previousStatus, input.force === true)
+
+  // An India Post booking made for this parcel goes first: it refuses while the
+  // bot is still on it, and gives back what the partner was charged.
+  if (isManualBookingCarrier(shipment.carrier)) {
+    await cancelCourierBookingOfShipment(container, shipment.id, input.actingEmail)
+  }
 
   // 1) Carrier first. A refusal throws and leaves every row as it was.
   // A pending request (nothing booked yet) and a manual carrier (booked by

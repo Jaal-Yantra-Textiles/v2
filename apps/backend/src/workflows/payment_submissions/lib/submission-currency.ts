@@ -1,48 +1,23 @@
+import { MedusaError } from "@medusajs/framework/utils"
+
 /**
- * What currency a payout is denominated in, and how a line reaches it (#1612).
+ * What currency a payout is denominated in (#1612).
  *
- * ## Why this is not just `currency: "inr"`
+ * ## The rule
  *
- * `createSubmissionRecordStep` hardcoded `currency: "inr"`. Every submission
- * ever written was INR, so nothing had exercised the alternative — but the
- * retail payout for order #79 is derived in USD ($280.85 order, $47.75
- * commission, $123.17 shipping) and settled in rupees, and the inventory
- * sources bring in partners whose own `currency_code` is not always set at all
- * (hrhandloom's is NULL).
+ * A payout is in the currency of the work it pays for: the run's stated
+ * currency, then its design's, then INR (`lib/work-orders/own-currency`), the
+ * same currency the partner reads on the job. An AUD design whose run stated
+ * nothing used to be paid as rupees.
  *
- * ## 🔴 The rule that matters: a missing rate is never 1
+ * ## 🔴 Nothing is converted, nothing is mixed
  *
- * The whole failure mode here is a conversion that silently doesn't happen.
- * `amount * (rate ?? 1)` looks defensive and bills USD figures as rupees —
- * off by ~88x, in the partner's favour or ours depending on direction, with
- * nothing in the record showing a conversion was even attempted.
- *
- * So `convertAmount` REFUSES a cross-currency line without a positive finite
- * rate rather than falling back. `FxRatesService.getRate` already throws when
- * no path is cached, and that throw must be allowed to propagate: refusing to
- * write a payout is recoverable, writing the wrong one is not. Cf. the
- * remembered FX rate that was 24% wrong (#1538), and `?? 1`-shaped defaults
- * generally.
- *
- * ## And the rate is RECORDED, not just applied
- *
- * A converted amount with no stored rate cannot be explained later — a partner
- * disputing "why is this ₹8,974" gets a bare number, and nobody can tell a
- * conversion from a typo. Every converted line carries its source amount,
- * source currency and the exact rate used, so the arithmetic can be replayed.
+ * One payout has one total, so every line must be in one currency. Lines that
+ * disagree, with each other or with the currency the caller asked for, are
+ * refused with the jobs named. Until 2026-12-29 a run in another currency was
+ * converted at the day's rate (#3097). A maker is paid what was agreed, in the
+ * currency it was agreed in.
  */
-
-export type ConversionRecord = {
-  source_amount: number
-  source_currency: string
-  target_currency: string
-  rate: number
-  /** `amount` after conversion, rounded to 2dp. */
-  converted_amount: number
-}
-
-const isPositiveFinite = (value: unknown): value is number =>
-  typeof value === "number" && Number.isFinite(value) && value > 0
 
 export const normaliseCurrency = (code: unknown): string =>
   String(code ?? "").trim().toLowerCase()
@@ -74,74 +49,46 @@ export function resolveSubmissionCurrency(input: {
   )
 }
 
-/**
- * PURE: convert one line's amount into the submission currency.
- *
- * Returns the amount unchanged, and `conversion: null`, when the currencies
- * already match — the common case, and one that must not require a rate or an
- * FX lookup.
- *
- * 🔴 Throws when the currencies differ and `rate` is not a positive finite
- * number. This is the guard, not a formality: see the docblock above.
- */
-export function convertAmount(input: {
-  amount: number
-  from: string
-  to: string
-  rate?: number | null
-}): { amount: number; conversion: ConversionRecord | null } {
-  const from = normaliseCurrency(input.from)
-  const to = normaliseCurrency(input.to)
-  const amount = Number(input.amount)
-
-  if (!Number.isFinite(amount)) {
-    throw new Error(
-      `Cannot convert a non-numeric amount (${input.amount}) from ${from} to ${to}`
-    )
-  }
-
-  if (!from || !to || from === to) {
-    return { amount, conversion: null }
-  }
-
-  if (!isPositiveFinite(input.rate)) {
-    throw new Error(
-      `Refusing to bill ${amount} ${from} as ${to} without an exchange rate. ` +
-        `A missing rate is not 1 — the amount would be written unconverted. ` +
-        `Ensure the FX cache has a path from ${from} to ${to}.`
-    )
-  }
-
-  const converted = Math.round(amount * input.rate * 100) / 100
-
-  return {
-    amount: converted,
-    conversion: {
-      source_amount: amount,
-      source_currency: from,
-      target_currency: to,
-      rate: input.rate,
-      converted_amount: converted,
-    },
-  }
+export type PayoutSource = {
+  /** Named in the refusal, e.g. "job prod_run_1". */
+  label: string
+  /** Null when the record states none: it is in the payout's own currency. */
+  currency: string | null
 }
 
 /**
- * Merge a conversion record into a line's `cost_breakdown`, preserving whatever
- * the pricing step already put there.
- *
- * Kept as a real field rather than `metadata` for the reason that field exists:
- * `metadata` is validated as `z.record(z.string(), z.any())` everywhere, so a
- * misspelt key validates cleanly and the audit trail silently isn't there.
+ * PURE: the one currency a payout is in. Throws when its sources disagree with
+ * each other, or with what the caller asked for.
  */
-export function withConversion(
-  costBreakdown: Record<string, unknown> | null | undefined,
-  conversion: ConversionRecord | null
-): Record<string, unknown> | null {
-  if (!conversion) return costBreakdown ?? null
-
-  return {
-    ...(costBreakdown || {}),
-    fx: conversion,
+export function payoutCurrency(input: {
+  explicit?: string | null
+  partnerCurrency?: string | null
+  sources: PayoutSource[]
+}): string {
+  const explicit = normaliseCurrency(input.explicit)
+  const unstated = resolveSubmissionCurrency(input)
+  const byCurrency = new Map<string, string[]>()
+  for (const source of input.sources) {
+    const currency = normaliseCurrency(source.currency) || unstated
+    byCurrency.set(currency, [...(byCurrency.get(currency) ?? []), source.label])
   }
+  const list = [...byCurrency]
+    .map(([currency, labels]) => `${currency.toUpperCase()} (${[...new Set(labels)].join(", ")})`)
+    .join(" and ")
+
+  if (byCurrency.size > 1) {
+    throw new MedusaError(
+      MedusaError.Types.INVALID_DATA,
+      `A payout is in one currency, and this one mixes ${list}. Raise a separate payout for each currency.`
+    )
+  }
+  const own = [...byCurrency.keys()][0]
+  if (explicit && own && own !== explicit) {
+    throw new MedusaError(
+      MedusaError.Types.INVALID_DATA,
+      `This payout was asked for in ${explicit.toUpperCase()}, but its work is in ${list}. Amounts are never converted: ` +
+        `raise it in ${own.toUpperCase()}, or correct the currency on the job or its design first.`
+    )
+  }
+  return own ?? unstated
 }

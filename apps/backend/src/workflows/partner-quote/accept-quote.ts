@@ -23,14 +23,18 @@ import {
 import {
   QUOTE_FREIGHT_OPTION_RULE_ATTRIBUTE,
   QUOTE_FREIGHT_OPTION_TYPE_CODE,
-  quoteFreightOptionName,
+  quoteDeliveryName,
 } from "../../modules/partner-quote/lib/quote-freight-option"
+import { creditDepositToCart, uncreditDeposit } from "../../lib/buying-requests/deposit"
+import { closeOlderQuoteCarts } from "../../lib/quotes/quote-cart"
+import { whileAcceptingAQuote } from "../../lib/quotes/quote-only-products"
 import { PARTNER_QUOTE_MODULE } from "../../modules/partner-quote"
 import { resolveQuoteRegion } from "../../modules/partner-quote/lib/resolve-region"
 import { PARTNER_QUOTE_EVENTS } from "../../modules/partner-quote/events"
 import { PAYMENT_SCHEDULE_MODULE } from "../../modules/payment_schedule"
 import { quoteUnusableReason } from "../../modules/partner-quote/lib/token"
 import { buildQuoteView } from "../../modules/partner-quote/lib/build-quote-view"
+import { quoteAmountDue } from "../../modules/partner-quote/lib/quote-amount-due"
 import {
   basketPieces,
   buildQuoteExtraCartItems,
@@ -224,6 +228,14 @@ const loadQuoteForAcceptStep = createStep(
         .map((l) => [l.variant_id, Number(l.quantity)])
     )
 
+    // The price was agreed for these pieces, so the buyer takes them all or asks again.
+    if (quote.brief_id && quotedLines.some((l: any) => dial.has(l.variant_id) && dial.get(l.variant_id) !== Number(l.quantity))) {
+      throw new MedusaError(
+        MedusaError.Types.NOT_ALLOWED,
+        "This price is for the pieces in your brief. Reply to us if you need another number and we will send a new quote."
+      )
+    }
+
     if (dial.size) {
       const quoted = new Set(quotedLines.map((l: any) => l.variant_id))
       for (const [variantId, quantity] of dial) {
@@ -359,17 +371,17 @@ const createQuoteFreightOptionStep = createStep(
     const { result } = await createShippingOptionsWorkflow(container).run({
       input: [
         {
-          // 🔑 Constructed in ONE place: `revokeQuote`'s teardown finds this
-          // option by this exact string, so the two must not be able to drift
-          // (#1527). A teardown that matches nothing fails silently.
-          name: quoteFreightOptionName(quote.id),
+          // What the buyer reads at checkout and on the order. The teardown
+          // finds the option by its type and `quote_id` rule, not by this.
+          name: quoteDeliveryName(quote),
           service_zone_id: source.service_zone_id,
           shipping_profile_id: source.shipping_profile_id,
           provider_id: source.provider_id,
           price_type: "flat",
           type: {
-            label: "Quoted freight",
-            description: "The freight this buyer was quoted, frozen at mint",
+            // The buyer reads these at checkout.
+            label: "Delivery",
+            description: "As agreed in your quote",
             // NOT "return" — the return option outbid the real one on every
             // domestic lane in #1485, and the picker now refuses anything whose
             // type code says return. Naming this one carefully keeps it out of
@@ -460,7 +472,7 @@ const createQuoteCartStep = createStep(
         })
       ).region_id
 
-    const { result: cart } = await createCartWorkflow(container).run({
+    const { result: cart } = await whileAcceptingAQuote(() => createCartWorkflow(container).run({
       input: {
         // #1787 — the store default is right for a domestic INR quote and
         // actively wrong for every foreign-currency one: payment providers
@@ -486,7 +498,7 @@ const createQuoteCartStep = createStep(
           partner_id: quote.partner_id,
         },
       } as any,
-    })
+    }))
 
     return new StepResponse({ cart_id: (cart as any).id }, { cart_id: (cart as any).id })
   },
@@ -652,6 +664,7 @@ const assertCartMatchesQuoteStep = createStep(
         // The frozen freight stands in, so the view cannot re-rate the lane and
         // disagree with the option the cart is actually charged.
         freight_override_amount: Number(quote.quoted_freight ?? 0) || null,
+        delivery_included: quote.delivery_included ?? false,
         now: input.now ? new Date(input.now) : new Date(),
       })
       expectedSubtotal = Number(view?.live?.subtotal ?? view?.quoted?.subtotal ?? 0)
@@ -792,9 +805,11 @@ const addQuoteExtrasStep = createStep(
     })
 
     if (toAdd.length) {
-      await addToCartWorkflow(container).run({
-        input: { cart_id: input.cart_id, items: toAdd as any },
-      })
+      await whileAcceptingAQuote(() =>
+        addToCartWorkflow(container).run({
+          input: { cart_id: input.cart_id, items: toAdd as any },
+        })
+      )
     }
 
     const after = await readItems()
@@ -819,6 +834,32 @@ const addQuoteExtrasStep = createStep(
   }
 )
 
+/**
+ * The quote answers a buying request whose buyer already paid a small deposit
+ * (#2984): take it off the cart, so the schedule below splits what is left.
+ */
+const creditEnquiryDepositStep = createStep(
+  "credit-enquiry-deposit-step",
+  async (
+    input: { cart_id: string; quote: any },
+    { container }
+  ) => {
+    const credit = await creditDepositToCart(container, {
+      enquiry_id: input.quote?.enquiry_id,
+      quote_id: input.quote?.id,
+      cart_id: input.cart_id,
+    })
+    if (!credit?.credited) return new StepResponse({ already_paid: 0 }, null)
+    return new StepResponse(
+      { already_paid: credit.amount },
+      { deposit_id: credit.deposit_id, cart_id: input.cart_id }
+    )
+  },
+  async (undo, { container }) => {
+    if (undo) await uncreditDeposit(container, undo.deposit_id, undo.cart_id)
+  }
+)
+
 /** Open the deposit/balance ledger for this cart. */
 const openPaymentScheduleStep = createStep(
   "open-quote-payment-schedule-step",
@@ -827,6 +868,7 @@ const openPaymentScheduleStep = createStep(
       cart_id: string
       quote: any
       total: number
+      already_paid: number
       currency_code: string
       tax_divergence: number | null
     },
@@ -839,10 +881,16 @@ const openPaymentScheduleStep = createStep(
       return new StepResponse({ schedule_id: existing.id }, null)
     }
 
+    // The same figures the quote page showed.
+    const due = quoteAmountDue({
+      total: input.total,
+      already_paid: input.already_paid,
+      deposit_pct: input.quote.deposit_pct,
+    })
     const schedule = await schedules.openForCart({
       cart_id: input.cart_id,
       currency_code: input.currency_code,
-      total_due: input.total,
+      total_due: due.left_to_pay,
       source_type: "quote",
       source_id: input.quote.id,
       // PayU is an INR rail and only an INR rail. Everything else goes to
@@ -850,7 +898,7 @@ const openPaymentScheduleStep = createStep(
       // lands in the following slice — until then a non-INR deal is `manual`
       // in all but name and an operator settles it against an invoice.
       rail: String(input.currency_code).toLowerCase() === "inr" ? "payu" : "stripe",
-      quote_deposit_pct: input.quote.deposit_pct ?? null,
+      quote_deposit_pct: due.deposit_pct,
       balance_trigger: input.quote.balance_trigger ?? null,
       metadata:
         input.tax_divergence !== null
@@ -921,6 +969,15 @@ const linkQuoteCartStep = createStep(
     await service
       .updatePartnerQuotes({ id: undo.quote_id, accepted_cart_id: null })
       .catch(() => {})
+  }
+)
+
+/** #2608: the cart of an earlier quote for the same brief takes no payment from here on. */
+const closeOlderQuoteCartsStep = createStep(
+  "close-older-quote-carts-step",
+  async (input: { quote: any }, { container }) => {
+    await closeOlderQuoteCarts(container, input.quote)
+    return new StepResponse({ ok: true })
   }
 )
 
@@ -1046,6 +1103,8 @@ export const acceptQuoteWorkflow = createWorkflow(
         cart_id: cart.cart_id,
       })
 
+      closeOlderQuoteCartsStep({ quote: loaded.quote })
+
       addQuoteFreightStep({
         cart_id: cart.cart_id,
         shipping_option_id: option.shipping_option_id,
@@ -1071,10 +1130,16 @@ export const acceptQuoteWorkflow = createWorkflow(
         currency_code: totals.currency_code,
       })
 
+      const afterDeposit = creditEnquiryDepositStep({
+        cart_id: cart.cart_id,
+        quote: loaded.quote,
+      })
+
       const schedule = openPaymentScheduleStep({
         cart_id: cart.cart_id,
         quote: loaded.quote,
         total: withExtras.total,
+        already_paid: afterDeposit.already_paid,
         currency_code: withExtras.currency_code,
         tax_divergence: totals.tax_divergence,
       })

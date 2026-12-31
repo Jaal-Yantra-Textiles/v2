@@ -1,21 +1,32 @@
-import { Badge, Button, Container, Heading, Text, Textarea, toast, usePrompt } from "@medusajs/ui"
+import { Badge, Button, Container, Heading, Text, toast, usePrompt } from "@medusajs/ui"
 import { useState } from "react"
+import { useTranslation } from "react-i18next"
 import { Link } from "react-router-dom"
 
+import { ListSkeleton } from "../../../../components/common/skeleton"
+import { CheckDrawer } from "../../../../components/work-orders/run-quality-section"
 import { RunStagePanel } from "../../../../components/work-orders/run-stage-panel"
-import { usePartnerDesignInventory } from "../../../../hooks/api/partner-design-inventory"
+import { usePartnerDesignInventory, type PartnerDesignInventoryItem } from "../../../../hooks/api/partner-design-inventory"
 import { PartnerDesign } from "../../../../hooks/api/partner-designs"
 import {
   EstimateBill,
+  EstimateRequest,
   EstimateState,
   MakerEstimate,
   useAcceptEstimate,
   useDesignEstimateRequests,
-  useEstimateJobCheck,
+  useFinishedDesignPrice,
   useWithdrawEstimate,
 } from "../../../../hooks/api/partner-estimate-requests"
 import { usePayPurchaseBill } from "../../../../hooks/api/partner-purchases"
-import { orderStages } from "../../../../lib/design-next-step"
+import { orderRounds, orderStages } from "../../../../lib/design-next-step"
+import type { FinishedQuote } from "../../../../lib/finished-price"
+import { canChangeAsk, lastSteps } from "../../../../lib/estimate-request-draft"
+import { money } from "../../../../lib/payment-submission-money"
+import { stepsPayload } from "../../../../lib/run-steps"
+import { AcceptEstimateModal, type AcceptChoice } from "./accept-estimate-modal"
+import { EstimateDrawer } from "./estimate-drawer"
+import { CancelRequest, FullOrderLine, SampleBadge, SampleDecision } from "./sample-actions"
 
 // #2947 — the stage order and the "what next" rule live in the pure lib; the
 // path that used to sit here as a row of badges is now the next-step card at
@@ -43,7 +54,7 @@ const openPayLink = (url: string | null, reason?: string | null) => {
 const stepLabel = (kind: string) => (kind === "deposit" ? "deposit" : kind === "balance" ? "balance" : "full amount")
 
 /** Pay what is due on an estimate's bill: reuse the open link, or ask for a fresh one. */
-export const PayEstimateButton = ({ bill }: { bill: EstimateBill }) => {
+export const PayEstimateButton = ({ bill, currency = "inr" }: { bill: EstimateBill; currency?: string }) => {
   const { mutateAsync, isPending } = usePayPurchaseBill(bill.id)
   if (!bill.due_now) return null
   const pay = async () => {
@@ -53,7 +64,7 @@ export const PayEstimateButton = ({ bill }: { bill: EstimateBill }) => {
       onError: (e) => toast.error(e.message),
     })
   }
-  const label = `Pay ${stepLabel(bill.due_now.kind)} · ${money(bill.due_now.amount)}`
+  const label = `Pay ${stepLabel(bill.due_now.kind)} · ${money(bill.due_now.amount, currency)}`
   return (
     <Button size="small" isLoading={isPending} onClick={pay}>
       {label}
@@ -61,118 +72,13 @@ export const PayEstimateButton = ({ bill }: { bill: EstimateBill }) => {
   )
 }
 
-/**
- * #2753 QC — the balance waits until the producer has checked the maker's
- * work: before the maker finishes there is nothing to check yet; after, the
- * quality-check task is the way to release it.
- */
-const BalanceAfterCheck = ({ bill, currency }: { bill: EstimateBill; currency?: string | null }) => (
-  <div className="flex flex-col items-end gap-y-1">
-    <Text size="xsmall" className="text-ui-fg-subtle">
-      Balance {money(bill.due_now?.amount ?? 0, currency ?? undefined)} is due after you check the maker's work
-    </Text>
-    {bill.rework_task_id ? (
-      <Text size="xsmall" className="text-ui-fg-muted">
-        The maker is reworking the pieces ({bill.reworks_used} of {bill.reworks_allowed}). You'll get a new check when they finish.
-      </Text>
-    ) : bill.quality_check_task_id ? (
-      <>
-        <Link to={`/tasks/${bill.quality_check_task_id}`} className="text-ui-fg-interactive txt-compact-small">
-          Check the work — mark the task done if it's right
-        </Link>
-        <ReportProblem bill={bill} />
-      </>
-    ) : (
-      <Text size="xsmall" className="text-ui-fg-muted">
-        You'll get a quality-check task when the maker finishes
-      </Text>
-    )}
-  </div>
-)
-
-/**
- * #2753 QC — the work is not right: the maker reworks it (up to two times);
- * the third failure returns the job's money. The note is what the maker reads.
- */
-const ReportProblem = ({ bill }: { bill: EstimateBill }) => {
-  const [open, setOpen] = useState(false)
-  const [notes, setNotes] = useState("")
-  const { mutateAsync, isPending } = useEstimateJobCheck(bill.job_id)
-  const last = bill.reworks_used >= bill.reworks_allowed
-  if (!open) {
-    return (
-      <Button size="small" variant="transparent" onClick={() => setOpen(true)}>
-        Report a problem
-      </Button>
-    )
-  }
-  const send = async () => {
-    await mutateAsync(
-      { result: "failed", notes: notes.trim() },
-      {
-        onSuccess: () => {
-          toast.success(last ? "Your money will be returned by JYT" : "The maker has been asked to rework the pieces")
-          setOpen(false)
-          setNotes("")
-        },
-        onError: (e) => toast.error(e.message),
-      }
-    )
-  }
-  return (
-    <div className="flex w-72 flex-col gap-y-2">
-      <Textarea
-        value={notes}
-        onChange={(e) => setNotes(e.target.value)}
-        placeholder="What is wrong? The maker reads this to fix it."
-        rows={3}
-      />
-      <Text size="xsmall" className="text-ui-fg-subtle">
-        {last
-          ? "The maker has already reworked it twice. Reporting a problem now closes the job and JYT returns your money."
-          : `The maker will rework the same pieces (${bill.reworks_used + 1} of ${bill.reworks_allowed}), then you check again.`}
-      </Text>
-      <div className="flex justify-end gap-x-2">
-        <Button size="small" variant="secondary" onClick={() => setOpen(false)}>
-          Cancel
-        </Button>
-        <Button size="small" variant={last ? "danger" : "primary"} isLoading={isPending} disabled={!notes.trim()} onClick={send}>
-          {last ? "Close job, return my money" : "Ask for rework"}
-        </Button>
-      </div>
-    </div>
-  )
-}
-
-const STATE: Record<EstimateState, { label: string; color: "grey" | "green" | "red" | "orange" }> = {
-  awaiting: { label: "Waiting", color: "grey" },
-  firm: { label: "Firm", color: "green" },
-  declined: { label: "Can't make", color: "red" },
-  expired: { label: "Expired", color: "orange" },
-  accepted: { label: "Accepted", color: "green" },
-  turned_down: { label: "Maker turned the job down", color: "red" },
-}
-
-const JOB_STATUS: Record<string, string> = {
-  approved: "Paid · starts when the earlier stage's pieces arrive",
-  in_progress: "Maker is working on it",
-  completed: "Maker finished",
-  cancelled: "Cancelled",
-  awaiting_reassignment: "Maker declined",
-}
-
-const money = (v: number | null | undefined, ccy = "inr") =>
-  v == null ? "—" : `${ccy.toUpperCase()} ${Number(v).toLocaleString()}`
-
-const day = (iso: string | null) =>
-  iso ? new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short" }) : "—"
-
-/** "changed from ₹1,000 on their card" when the maker edited the pre-filled price. */
-const cardNote = (e: MakerEstimate) => {
-  const card = e.from_rate_card
-  if (!card || e.unit_price == null || e.state === "awaiting") return null
-  if (Number(card.unit_price) === Number(e.unit_price)) return "as on their card"
-  return `card said ${money(card.unit_price, card.currency_code)}/${card.unit}`
+const STATE_COLOR: Record<EstimateState, "grey" | "green" | "red" | "orange"> = {
+  awaiting: "grey",
+  firm: "green",
+  declined: "red",
+  expired: "orange",
+  accepted: "green",
+  turned_down: "red",
 }
 
 /**
@@ -181,36 +87,60 @@ const cardNote = (e: MakerEstimate) => {
  * the same question and do the same thing.
  */
 export const useEstimateActions = (designId: string) => {
+  const { estimate_requests } = useDesignEstimateRequests(designId)
   const { mutateAsync: accept, isPending: accepting } = useAcceptEstimate(designId)
   const { mutateAsync: withdraw, isPending: withdrawing } = useWithdrawEstimate(designId)
   const prompt = usePrompt()
+  // Only a price that can still be accepted has a finished price to show.
+  const open = estimate_requests.some(
+    (r) => !r.estimates.some((e) => e.state === "accepted") && r.estimates.some((e) => e.state === "firm")
+  )
+  const { price, isLoading: priceLoading } = useFinishedDesignPrice(designId, open)
+  /** With this maker: fabric and making together. Null when there is no fabric to add up. */
+  const finishedOf = (e: MakerEstimate): FinishedQuote | null => {
+    const q = open && e.state === "firm" ? price?.quotes.find((x) => x.response_id === e.response_id) : null
+    return q && q.finished_total > q.making ? q : null
+  }
 
-  const onAccept = async (requestId: string, e: MakerEstimate) => {
-    const ok = await prompt({
-      title: `Accept ${e.maker.name ?? "this maker"}'s estimate?`,
-      description:
-        `${money(e.total, e.currency_code)} for ${e.quantity ?? ""} ${e.unit ?? "piece"}${e.quantity === 1 ? "" : "s"}` +
-        `${e.lead_time_days ? `, about ${e.lead_time_days} days` : ""}. ` +
-        `You pay a 50% deposit (${money(Math.max(1, Math.round(Math.round(Number(e.total)) / 2)), e.currency_code)}) now through JYT and the balance later. ` +
-        "The maker gets the job once your deposit is confirmed, and must accept it before work starts. " +
-        "The other estimates on this request will no longer be open.",
-      confirmText: "Accept and pay deposit",
-      cancelText: "Cancel",
-    })
-    if (!ok) return
+  // Accepting opens a modal: the price, the deposit, and the maker's steps.
+  const [taking, setTaking] = useState<{ request: EstimateRequest; estimate: MakerEstimate } | null>(null)
+  const onAccept = (request: EstimateRequest, estimate: MakerEstimate) => setTaking({ request, estimate })
+
+  const confirmAccept = async ({ steps, ...choice }: AcceptChoice) => {
+    if (!taking) return
     try {
-      const { bill } = await accept({ request_id: requestId, response_id: e.response_id, payment_mode: "deposit" })
-      toast.success("Estimate accepted — pay the deposit to send the job to the maker")
+      const { bill } = await accept({
+        request_id: taking.request.id,
+        response_id: taking.estimate.response_id,
+        ...choice,
+        ...stepsPayload(steps),
+      })
+      setTaking(null)
+      toast.success("Estimate accepted. Pay to send the job to the maker.")
       openPayLink(bill.pay_link, bill.pay_link_reason)
     } catch (err: any) {
       toast.error(err?.message ?? "Could not accept the estimate")
     }
   }
 
+  const acceptModal = taking ? (
+    <AcceptEstimateModal
+      designId={designId}
+      estimate={taking.estimate}
+      technique={taking.request.facets.technique}
+      laterStage={!!taking.request.after_request_id}
+      moreStages={estimate_requests.some((r) => r.after_request_id === taking.request.id)}
+      lastSteps={lastSteps(estimate_requests, taking.request.facets.technique)}
+      isPending={accepting}
+      onAccept={(choice) => void confirmAccept(choice)}
+      onClose={() => setTaking(null)}
+    />
+  ) : null
+
   const onWithdraw = async (requestId: string, e: MakerEstimate) => {
     const ok = await prompt({
       title: "Withdraw this acceptance?",
-      description: `${e.maker.name ?? "The maker"} has not been sent the job yet. Your request opens again so you can accept another estimate.`,
+      description: `${e.maker.name ?? "The maker"} has not been sent the job yet. Your request opens again so you can accept another estimate. Any fabric on this bill can be paid for on its own again.`,
       confirmText: "Withdraw",
       cancelText: "Keep it",
     })
@@ -223,168 +153,331 @@ export const useEstimateActions = (designId: string) => {
     }
   }
 
-  return { onAccept, onWithdraw, accepting, withdrawing }
+  return { onAccept, onWithdraw, accepting, withdrawing, acceptModal, finishedOf, priceLoading }
+}
+
+/** "Finished design ₹18,575, ₹464 per piece, fabric included", under a maker's price. */
+export const FinishedLine = ({ quote, currency }: { quote: FinishedQuote | null; currency: string }) => {
+  const { t } = useTranslation()
+  if (!quote) return null
+  const total = money(quote.finished_total, currency)
+  return (
+    <Text size="small" className="mt-1">
+      {quote.per_piece != null
+        ? t("partner.designs.plan.finished", { total, perPiece: money(quote.per_piece, currency) })
+        : t("partner.designs.plan.finishedNoPiece", { total })}
+    </Text>
+  )
 }
 
 export const DesignEstimatesSection = ({ design }: { design: PartnerDesign }) => {
+  const { t } = useTranslation()
   const { estimate_requests, isPending } = useDesignEstimateRequests(design.id, !!design.is_owner)
-  const { onAccept, onWithdraw, accepting, withdrawing } = useEstimateActions(design.id)
+  const actions = useEstimateActions(design.id)
   const { inventory_items: materials } = usePartnerDesignInventory(design.id, { enabled: !!design.is_owner })
   if (!design.is_owner) return null
 
+  const rounds = orderRounds(estimate_requests)
+  const cancelled = estimate_requests.filter((r) => r.cancelled_at)
+
   return (
     <Container className="divide-y p-0">
-      <div className="flex flex-col gap-3 px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex items-center justify-between gap-x-4 px-6 py-4">
         <div>
-          <Heading level="h2">Production plan</Heading>
+          <Heading level="h2">{t("partner.designs.plan.heading")}</Heading>
           <Text size="small" className="text-ui-fg-subtle">
-            Each stage is a maker's job, priced by their estimate (holds 14 days). A later stage starts when the
-            earlier stage's pieces reach that maker.
+            {t("partner.designs.plan.text")}
           </Text>
         </div>
-        <Button size="small" variant="secondary" className="shrink-0 self-start whitespace-nowrap sm:self-auto" asChild>
-          <Link to="estimate-request">{estimate_requests.length ? "Add a stage" : "Ask makers"}</Link>
+        <Button size="small" variant="secondary" className="shrink-0" asChild>
+          <Link to="estimate-request">
+            {t(estimate_requests.length ? "partner.designs.plan.addStage" : "partner.designs.plan.ask")}
+          </Link>
         </Button>
       </div>
 
-      {isPending && <Text size="small" className="text-ui-fg-subtle px-6 py-4">Loading…</Text>}
-      {!isPending && estimate_requests.length === 0 && (
+      {isPending ? <ListSkeleton rows={2} /> : null}
+      {!isPending && !rounds.length ? (
         <Text size="small" className="text-ui-fg-subtle px-6 py-4">
-          No stages yet. Ask makers to price the first step (for example stitching), then add the next (for example
-          embroidery).
+          {t("partner.designs.plan.empty")}
         </Text>
-      )}
+      ) : null}
 
-      {orderStages(estimate_requests).map(({ request: r, stage, after }) => {
-        const f = r.facets
-        const ask = [
-          `${f.quantity} × ${f.technique.replace(/_/g, " ")}`,
-          f.size,
-          f.material,
-          f.complexity,
-          f.finishes?.length ? f.finishes.join(", ") : null,
-        ].filter(Boolean).join(" · ")
-        const firm = r.estimates.filter((e) => e.state === "firm" && e.total != null)
-        const taken = r.estimates.some((e) => e.state === "accepted")
-        const cheapest = firm.length ? Math.min(...firm.map((e) => Number(e.total))) : null
-        return (
-          <div key={r.id} id={stageAnchorId(r.id)} className="flex scroll-mt-4 flex-col gap-y-3 px-6 py-4">
-            <div className="flex items-start justify-between gap-x-3">
-              <div>
-                <div className="flex items-center gap-x-2">
-                  <Badge size="2xsmall" color="blue">Stage {stage}</Badge>
-                  {after != null && <Text size="xsmall" className="text-ui-fg-subtle">after stage {after}</Text>}
-                </div>
-                <Text size="small" weight="plus">{ask}</Text>
-                <Text size="xsmall" className="text-ui-fg-subtle">
-                  Asked {day(r.created_at)}{f.style_text ? ` · “${f.style_text}”` : ""}
-                </Text>
-              </div>
-              <Button size="small" variant="transparent" asChild>
-                <Link to={`estimate-request?after=${r.id}`}>Add next stage</Link>
-              </Button>
+      {/* The order in hand first; the same design's earlier orders under it. */}
+      {rounds
+        .map((round, i) => ({ round, n: i + 1 }))
+        .reverse()
+        .flatMap(({ round, n }) => [
+          rounds.length > 1 ? (
+            <div key={`round-${n}`} className="bg-ui-bg-subtle px-6 py-2">
+              <Text size="small" leading="compact" weight="plus">
+                {t("partner.designs.plan.order", { n })}
+              </Text>
             </div>
-            <div className="overflow-x-auto">
-              <table className="w-full text-left">
-                <thead>
-                  <tr className="text-ui-fg-subtle txt-compact-xsmall">
-                    <th className="py-1 pr-3 font-normal">Maker</th>
-                    <th className="py-1 pr-3 font-normal">Status</th>
-                    <th className="py-1 pr-3 font-normal">Total</th>
-                    <th className="py-1 pr-3 font-normal">Per piece</th>
-                    <th className="py-1 pr-3 font-normal">Setup</th>
-                    <th className="py-1 pr-3 font-normal">Days</th>
-                    <th className="py-1 pr-3 font-normal">Firm until</th>
-                    <th className="py-1 font-normal" />
-                  </tr>
-                </thead>
-                <tbody className="txt-compact-small">
-                  {r.estimates.map((e) => {
-                    const s = STATE[e.state]
-                    const best = cheapest != null && e.state === "firm" && Number(e.total) === cheapest && firm.length > 1
-                    return (
-                      <tr key={e.response_id} className="border-ui-border-base border-t align-top">
-                        <td className="py-2 pr-3">
-                          <div>{e.maker.name ?? e.maker.id}</div>
-                          {e.notes && <div className="text-ui-fg-subtle txt-compact-xsmall">{e.notes}</div>}
-                        </td>
-                        <td className="py-2 pr-3"><Badge size="2xsmall" color={s.color}>{s.label}</Badge></td>
-                        <td className="py-2 pr-3">
-                          {money(e.total, e.currency_code)}
-                          {best && <Badge size="2xsmall" color="blue" className="ml-1">Lowest</Badge>}
-                          {e.quantity != null && e.quantity !== f.quantity && (
-                            <div className="text-ui-fg-subtle txt-compact-xsmall">for {e.quantity} pieces</div>
-                          )}
-                        </td>
-                        <td className="py-2 pr-3">
-                          {money(e.unit_price, e.currency_code)}
-                          {cardNote(e) && <div className="text-ui-fg-subtle txt-compact-xsmall">{cardNote(e)}</div>}
-                        </td>
-                        <td className="py-2 pr-3">{e.setup_fee ? money(e.setup_fee, e.currency_code) : "—"}</td>
-                        <td className="py-2 pr-3">{e.lead_time_days ?? "—"}</td>
-                        <td className="py-2 pr-3">{e.state === "firm" || e.state === "expired" ? day(e.firm_until) : "—"}</td>
-                        <td className="py-2 text-right">
-                          {e.state === "firm" && !taken && e.total != null && (
-                            <Button size="small" variant="secondary" isLoading={accepting} onClick={() => onAccept(r.id, e)}>
-                              Accept
-                            </Button>
-                          )}
-                          {e.state === "accepted" && !e.job && e.bill?.job_status === "awaiting_payment" && (
-                            <div className="flex flex-col items-end gap-y-1">
-                              <Text size="xsmall" className="text-ui-fg-subtle">
-                                Waiting for your payment — the maker gets the job once it is confirmed
-                              </Text>
-                              <PayEstimateButton bill={e.bill} />
-                              <Button size="small" variant="transparent" isLoading={withdrawing} onClick={() => onWithdraw(r.id, e)}>
-                                Withdraw
-                              </Button>
-                            </div>
-                          )}
-                          {e.state === "accepted" && e.job && (
-                            <div className="flex flex-col items-end gap-y-1">
-                              <Text size="xsmall" className="text-ui-fg-subtle">
-                                {e.job.maker_run_status === "sent_to_partner" ? "Waiting for the maker to accept" : JOB_STATUS[e.job.maker_run_status] ?? e.job.maker_run_status}
-                              </Text>
-                              {e.job.producer_run_id && (
-                                <Link to={`/production-runs/${e.job.producer_run_id}`} className="text-ui-fg-interactive txt-compact-small">
-                                  View job
-                                </Link>
-                              )}
-                              {e.bill?.due_now && (
-                                <>
-                                  <Text size="xsmall" className="text-ui-fg-subtle">
-                                    Paid {money(e.bill.paid, e.currency_code)} of {money(e.bill.total, e.currency_code)}
-                                    {(e.bill.waived ?? 0) > 0 ? ` · JYT waived ${money(e.bill.waived ?? 0, e.currency_code)}` : ""}
-                                  </Text>
-                                  {e.bill.balance_on_hold ? (
-                                    <BalanceAfterCheck bill={e.bill} currency={e.currency_code} />
-                                  ) : (
-                                    <PayEstimateButton bill={e.bill} />
-                                  )}
-                                </>
-                              )}
-                            </div>
-                          )}
-                        </td>
-                      </tr>
-                    )
-                  })}
-                </tbody>
-              </table>
-            </div>
-            {r.estimates
-              .filter((e) => e.state === "accepted" && e.job)
-              .map((e) => (
-                <RunStagePanel
-                  key={e.response_id}
-                  runId={e.job!.maker_run_id}
-                  designId={design.id}
-                  materials={materials}
-                />
-              ))}
-          </div>
-        )
-      })}
+          ) : null,
+          ...orderStages(round).map(({ request, stage, after }) => (
+            <StageBlock
+              key={request.id}
+              design={design}
+              request={request}
+              stage={stage}
+              after={after}
+              materials={materials}
+              actions={actions}
+            />
+          )),
+        ])}
+      {cancelled.length ? (
+        <div className="flex flex-col gap-y-1 px-6 py-4">
+          {cancelled.map((r) => (
+            <Text key={r.id} size="small" className="text-ui-fg-muted">
+              {t("partner.designs.sample.cancelledLine", {
+                count: r.facets.quantity,
+                work: r.facets.technique.replace(/_/g, " "),
+              })}
+              {r.cancel_reason ? ` ${r.cancel_reason}` : ""}
+            </Text>
+          ))}
+        </div>
+      ) : null}
+      {actions.acceptModal}
     </Container>
   )
 }
+
+type EstimateActions = ReturnType<typeof useEstimateActions>
+
+/** One stage: what was asked, each maker's answer in a line, and the job once it is one. */
+const StageBlock = ({
+  design,
+  request: r,
+  stage,
+  after,
+  materials,
+  actions,
+}: {
+  design: PartnerDesign
+  request: EstimateRequest
+  stage: number
+  after: number | null
+  materials: PartnerDesignInventoryItem[]
+  actions: EstimateActions
+}) => {
+  const { t } = useTranslation()
+  const [reading, setReading] = useState<MakerEstimate | null>(null)
+  const f = r.facets
+  const firm = r.estimates.filter((e) => e.state === "firm" && e.total != null)
+  const taken = r.estimates.find((e) => e.state === "accepted")
+  const cheapest = firm.length > 1 ? Math.min(...firm.map((e) => Number(e.total))) : null
+  const canAccept = (e: MakerEstimate) => e.state === "firm" && !taken && e.total != null
+  // Once a maker is chosen, the others are history.
+  const rows = taken ? [taken] : r.estimates
+
+  return (
+    <div id={stageAnchorId(r.id)} className="flex scroll-mt-4 flex-col gap-y-4 px-6 py-4">
+      <div className="flex flex-col gap-x-4 gap-y-2 sm:flex-row sm:items-start sm:justify-between">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge size="2xsmall" color="blue">
+              {t("partner.designs.askMakers.tabStage", { n: stage })}
+            </Badge>
+            <Text size="small" leading="compact" weight="plus">
+              {f.quantity} × {f.technique.replace(/_/g, " ")}
+            </Text>
+            <SampleBadge request={r} />
+          </div>
+          <Text size="small" className="text-ui-fg-subtle mt-1">
+            {[f.size, f.material, after != null ? t("partner.designs.askMakers.review.afterStage", { n: after }) : null]
+              .filter(Boolean)
+              .join(" · ")}
+          </Text>
+        </div>
+        <div className="-ml-2 flex shrink-0 flex-wrap sm:ml-0 sm:justify-end">
+          <CancelRequest request={r} designId={design.id} />
+          <Button size="small" variant="transparent" asChild>
+            {canChangeAsk(r) ? (
+              <Link to={`estimate-request/${r.id}/edit`}>{t("partner.designs.plan.change")}</Link>
+            ) : (
+              <Link to={`estimate-request?after=${r.id}`}>{t("partner.designs.plan.next")}</Link>
+            )}
+          </Button>
+        </div>
+      </div>
+
+      <div className="shadow-borders-base divide-y rounded-lg">
+        {rows.map((e) => (
+          <div
+            key={e.response_id}
+            data-testid={`estimate-${e.response_id}`}
+            className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
+          >
+            <button
+              type="button"
+              className="focus-visible:shadow-borders-focus min-w-0 rounded text-left outline-none"
+              aria-label={t("partner.designs.plan.open", { name: e.maker.name ?? "" })}
+              onClick={() => setReading(e)}
+            >
+              <span className="flex flex-wrap items-center gap-2">
+                <Text size="small" leading="compact" weight="plus" className="text-ui-fg-interactive">
+                  {e.maker.name ?? e.maker.id}
+                </Text>
+                <Badge size="2xsmall" color={STATE_COLOR[e.state]}>
+                  {t(`partner.designs.plan.state.${e.state}`)}
+                </Badge>
+                {canAccept(e) && cheapest != null && Number(e.total) === cheapest ? (
+                  <Badge size="2xsmall" color="blue">
+                    {t("partner.designs.plan.lowest")}
+                  </Badge>
+                ) : null}
+              </span>
+              {e.total != null ? (
+                <Text size="small" className="text-ui-fg-subtle mt-1">
+                  {[
+                    money(e.total, e.currency_code),
+                    e.quantity !== f.quantity && e.quantity != null
+                      ? t("partner.designs.plan.forPieces", { count: e.quantity })
+                      : null,
+                    e.lead_time_days ? t("partner.designs.acceptEstimate.days", { count: e.lead_time_days }) : null,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </Text>
+              ) : null}
+              <FullOrderLine estimate={e} />
+              <FinishedLine quote={actions.finishedOf(e)} currency={e.currency_code} />
+              {e.state === "turned_down" && e.turned_down_reason ? (
+                <Text size="small" className="text-ui-fg-subtle mt-1 break-words">
+                  {t("partner.designs.plan.turnedDownReason", { reason: e.turned_down_reason })}
+                </Text>
+              ) : null}
+            </button>
+            <EstimateAction request={r} estimate={e} canAccept={canAccept(e)} actions={actions} />
+          </div>
+        ))}
+      </div>
+
+      <SampleDecision request={r} designId={design.id} />
+
+      {taken?.job ? (
+        <RunStagePanel runId={taken.job.maker_run_id} designId={design.id} materials={materials} />
+      ) : null}
+
+      {reading ? (
+        <EstimateDrawer
+          request={r}
+          estimate={reading}
+          canAccept={canAccept(reading)}
+          isPending={actions.accepting}
+          onAccept={() => {
+            setReading(null)
+            actions.onAccept(r, reading)
+          }}
+          onClose={() => setReading(null)}
+        />
+      ) : null}
+    </div>
+  )
+}
+
+/** The one thing to do on an estimate: accept it, pay for it, check the work, or open the job. */
+const EstimateAction = ({
+  request,
+  estimate: e,
+  canAccept,
+  actions,
+}: {
+  request: EstimateRequest
+  estimate: MakerEstimate
+  canAccept: boolean
+  actions: EstimateActions
+}) => {
+  const { t } = useTranslation()
+  const [checking, setChecking] = useState(false)
+  if (canAccept) {
+    return (
+      <Button
+        size="small"
+        variant="secondary"
+        className="shrink-0"
+        isLoading={actions.accepting}
+        onClick={() => actions.onAccept(request, e)}
+      >
+        {t("partner.designs.plan.accept")}
+      </Button>
+    )
+  }
+  if (e.state !== "accepted") return null
+  const bill = e.bill
+
+  if (!e.job) {
+    if (bill?.job_status !== "awaiting_payment") return null
+    return (
+      <div className="flex shrink-0 flex-col gap-2 sm:items-end">
+        <Text size="small" className="text-ui-fg-subtle">
+          {t("partner.designs.plan.payFirst")}
+        </Text>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            size="small"
+            variant="transparent"
+            isLoading={actions.withdrawing}
+            onClick={() => actions.onWithdraw(request.id, e)}
+          >
+            {t("partner.designs.plan.withdraw")}
+          </Button>
+          <PayEstimateButton bill={bill} currency={e.currency_code} />
+        </div>
+      </div>
+    )
+  }
+
+  const status = e.job.maker_run_status
+  const step = JOB_STEPS.find((k) => k === status)
+  const toCheck = !!bill?.balance_on_hold && !!bill.quality_check_task_id && !bill.rework_task_id
+  return (
+    <div className="flex shrink-0 flex-col gap-2 sm:items-end">
+      <Text size="small" className="text-ui-fg-subtle sm:text-right">
+        {bill?.rework_task_id
+          ? t("partner.workOrders.quality.makerReworking", { n: bill.reworks_used, max: bill.reworks_allowed })
+          : step
+            ? t(`partner.designs.plan.job.${step}`)
+            : null}
+        {bill?.due_now && bill.balance_on_hold ? (
+          <span className="block">
+            {t("partner.designs.plan.balanceLater", { amount: money(bill.due_now.amount, e.currency_code) })}
+          </span>
+        ) : null}
+      </Text>
+      <div className="flex flex-wrap items-center gap-2">
+        {e.job.producer_run_id ? (
+          <Button size="small" variant={toCheck ? "transparent" : "secondary"} asChild>
+            <Link to={`/production-runs/${e.job.producer_run_id}`}>{t("partner.designs.plan.viewJob")}</Link>
+          </Button>
+        ) : null}
+        {toCheck ? (
+          <Button size="small" onClick={() => setChecking(true)}>
+            {t("partner.workOrders.quality.check")}
+          </Button>
+        ) : bill?.due_now && !bill.balance_on_hold ? (
+          <PayEstimateButton bill={bill} currency={e.currency_code} />
+        ) : null}
+      </div>
+      {checking && bill ? (
+        <CheckDrawer
+          job={{ id: bill.job_id, reworks_used: bill.reworks_used, reworks_allowed: bill.reworks_allowed }}
+          runId={e.job.maker_run_id}
+          onClose={() => setChecking(false)}
+        />
+      ) : null}
+    </div>
+  )
+}
+
+const JOB_STEPS = [
+  "sent_to_partner",
+  "approved",
+  "in_progress",
+  "completed",
+  "cancelled",
+  "awaiting_reassignment",
+] as const

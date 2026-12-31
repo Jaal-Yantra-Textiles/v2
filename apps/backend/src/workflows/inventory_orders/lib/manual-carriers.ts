@@ -20,7 +20,11 @@ export const MANUAL_BOOKING_CARRIERS = ["india_post"] as const
  */
 export const INLINE_ORIGIN_CARRIERS = ["dtdc", "bluedart"] as const
 
-/** What a partner may choose, in display order. */
+/**
+ * What a partner may choose, in display order. `pickup` is about booking a
+ * pickup for a shipment that already exists; India Post's pickup is chosen with
+ * the booking itself (`pickup_offer` on the carriers route).
+ */
 export const PARTNER_SHIPMENT_CARRIERS = [
   { id: "shiprocket", label: "Shiprocket", booking: "api", rates: true, pickup: true },
   { id: "delhivery", label: "Delhivery", booking: "api", rates: false, pickup: true },
@@ -51,23 +55,23 @@ export function carrierSupportsPickup(carrier?: string | null): boolean {
 }
 
 /**
- * Where a manual-carrier request is, in words a partner may see. The bot's
- * internals (job ids, errors, booking reference, payment) stay staff-only:
- * a failed bot attempt reads the same as "the team is booking it".
+ * Where a manual-carrier request is, in words a partner may see.
  *
- *   booking         the India Post bot is booking it now (~1 minute)
- *   awaiting_label  booked; the team is paying and fetching the label
- *   requested       the team is booking it by hand
- *   null            not a waiting request
+ *   waiting_confirm  a booking JYT still has to finish and confirm
+ *   requested        the team is booking it by hand
+ *   null             not a waiting request
+ *
+ * `auto_booking` is the record of bot bookings made before `courier_booking`.
  */
-export type PartnerBookingStage = "booking" | "awaiting_label" | "requested" | null
+export type PartnerBookingStage = "waiting_confirm" | "requested" | null
 
-export function partnerBookingStage(shipment: { status?: string | null; metadata?: any } | null | undefined): PartnerBookingStage {
+export function partnerBookingStage(
+  shipment: { status?: string | null; metadata?: any } | null | undefined,
+  hasBooking = false
+): PartnerBookingStage {
   if (String(shipment?.status || "").toLowerCase() !== "booking_pending") return null
   const auto = shipment?.metadata?.auto_booking?.status
-  if (auto === "running") return "booking"
-  if (auto === "booked") return "awaiting_label"
-  return "requested"
+  return hasBooking || auto === "running" || auto === "booked" ? "waiting_confirm" : "requested"
 }
 
 /**

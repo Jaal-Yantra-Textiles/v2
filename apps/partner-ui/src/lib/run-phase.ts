@@ -12,6 +12,8 @@
  * `ProgressStepper` has always stepped through.
  */
 
+import { isProducerJob } from "./run-pay"
+
 /** The five stepper positions. Unchanged — the layout just never used them. */
 export const RUN_STEPS = [
   { key: "received", labelKey: "partner.workOrders.steps.received" },
@@ -199,3 +201,7 @@ export const isPhaseAtLeast = (phase: RunPhase, min: RunPhase): boolean => {
   }
   return PHASE_ORDER.indexOf(phase) >= PHASE_ORDER.indexOf(min)
 }
+
+/** A later maker's run that opens once the earlier maker's pieces arrive (not the producer's own run). */
+export const isWaitingStage = (run: Record<string, any> | null | undefined): boolean =>
+  run?.status === "approved" && !run.estimate_job && isProducerJob(run)

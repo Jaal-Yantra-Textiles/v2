@@ -14,7 +14,7 @@ import { createPartnerNotification } from "../../lib/notifications/create-partne
 import { notifyMakersNotChosen } from "../../lib/estimate-not-chosen-notice"
 import { DESIGN_INQUIRY_MODULE } from "../../modules/design_inquiry"
 import { ORDER_INVENTORY_MODULE } from "../../modules/inventory_orders"
-import { billHasAnyPayment, billPaidByCredit } from "../../modules/inventory_orders/lib/purchase-bill"
+import { billReleased } from "../../modules/inventory_orders/lib/purchase-bill"
 import { MATERIAL_HOLD_MESSAGE } from "../../modules/inventory_orders/lib/jyt-material"
 import { makerOwedForJob } from "../../modules/inventory_orders/lib/purchase-bill-job"
 import { PRODUCTION_RUNS_MODULE } from "../../modules/production_runs"
@@ -29,6 +29,7 @@ import { sendPartnerText } from "../whatsapp/send-partner-text"
 import { findEarlierStage } from "./earlier-stage"
 import { flagLaterStageWithoutEarlier, repointLaterStages, undoRepointLaterStages, type RepointedStage } from "./later-stage-hold"
 import { ESTIMATE_RUN_ROLE, ESTIMATE_RUN_SOURCE } from "./estimate-job-constants"
+import { formatMoney } from "../inventory_orders/lib/order-whatsapp-text"
 
 /**
  * #2753 S2e — the producer's money is in: give the maker the job.
@@ -89,6 +90,8 @@ type JobContext = {
   replacement: boolean
   /** The steps the producer picked (task template ids), or null for the defaults. */
   task_template_ids: string[] | null
+  /** `sample`: the pieces are for the producer to look at, never put on sale. */
+  run_type: "production" | "sample"
   /** The request's technique slug — picks the default steps. */
   technique: string | null
 }
@@ -146,12 +149,12 @@ const loadBilledJobStep = createStep(
     // earlier stage: the pieces it remakes were already past it.
     const replacement = !!job.replaces_transit_loss_id
     let technique: string | null = null
-    try {
-      const inquiry: any = await inquiries.retrieveDesignInquiry(job.design_inquiry_id)
-      technique = inquiry?.facets?.technique ?? null
-    } catch {
-      /* no technique: the stitching defaults */
-    }
+    let runType: "production" | "sample" = "production"
+    // Not caught: a failed read must not turn a sample into goods for sale.
+    // The job goes back to waiting and is retried. No row = the defaults.
+    const [asked]: any[] = await inquiries.listDesignInquiries({ id: job.design_inquiry_id }, { take: 1 })
+    technique = asked?.facets?.technique ?? null
+    if (asked?.purpose === "sample") runType = "sample"
 
     let afterRunId: string | null = null
     const earlier = replacement ? null : await findEarlierStage(container, job.design_inquiry_id).catch(() => null)
@@ -194,6 +197,7 @@ const loadBilledJobStep = createStep(
       replacement,
       task_template_ids: Array.isArray(job.task_template_ids) && job.task_template_ids.length ? job.task_template_ids : null,
       technique,
+      run_type: runType,
     }
     return new StepResponse(ctx)
   }
@@ -359,8 +363,8 @@ const notifyMakerOfJobStep = createStep(
     // #2791 — tell the maker what THEY receive, and why it is less than the quote.
     const pct = a.commission_bps ? a.commission_bps / 100 : 0
     const money = pct
-      ? `₹${a.total.toLocaleString("en-IN")} (you receive ₹${a.maker_total.toLocaleString("en-IN")} after JYT's ${pct}%)`
-      : `₹${a.total.toLocaleString("en-IN")}`
+      ? `${formatMoney(a.total, a.currency_code)} (you receive ${formatMoney(a.maker_total, a.currency_code)} after JYT's ${pct}%)`
+      : formatMoney(a.total, a.currency_code)
     const what = `${a.quantity} ${a.unit}${a.quantity === 1 ? "" : "s"}`
     const sent = { bell: false, whatsapp: false }
     if (a.replacement) {
@@ -450,7 +454,7 @@ export const startEstimateJobWorkflow = createWorkflow(
       design_id: job.design_id,
       partner_id: job.producer_partner_id,
       quantity: job.quantity,
-      run_type: "production" as const,
+      run_type: job.run_type,
       // Waits for the maker; their accept moves it to in_progress.
       status: "approved" as const,
       execution_mode: "outsourced" as const,
@@ -519,18 +523,22 @@ export const startEstimateJobWorkflow = createWorkflow(
  * Safe to repeat (PayU's second webhook): a job already sent stops at the claim.
  */
 export async function startBillJobs(container: any, billId: string): Promise<string[]> {
+  const started = await startWaitingBillJobs(container, billId)
+  // A clubbed bill: the fabric bought for this job is set aside for its run.
+  // Runs on every call, so a repeat webhook heals one that was interrupted.
+  await (require("../../lib/supplier-to-maker") as typeof import("../../lib/supplier-to-maker")).tieBillOrdersToJobs(container, billId)
+  return started
+}
+
+async function startWaitingBillJobs(container: any, billId: string): Promise<string[]> {
   const logger: any = container.resolve(ContainerRegistrationKeys.LOGGER)
   const bills: any = container.resolve(ORDER_INVENTORY_MODULE)
   const jobs: any[] = await bills.listPurchaseBillJobs({ bill_id: billId, status: "awaiting_payment" })
   if (!jobs.length) return []
-  const payments: any[] = await bills.listPurchaseBillPayments({ bill_id: billId })
-  if (!billHasAnyPayment(payments as any)) {
-    // Founder 2026-12-28 — a bill the producer's transit-loss credit covers in
-    // full has no payment to wait for: JYT already carries it.
-    const adjustments: any[] = await bills.listPurchaseBillAdjustments({ bill_id: billId })
-    const [bill] = await bills.listPurchaseBills({ id: billId })
-    if (!bill || !billPaidByCredit(bill, payments, adjustments)) return []
-  }
+  // Money is in (all of the first payment on a clubbed bill), or the producer's
+  // transit-loss credit covers the bill in full (founder 2026-12-28).
+  const bill: any = await bills.retrievePurchaseBill(billId, { relations: ["payments", "adjustments"] }).catch(() => null)
+  if (!bill || !billReleased(bill, bill.payments ?? [], bill.adjustments ?? [])) return []
 
   const started: string[] = []
   for (const job of jobs) {

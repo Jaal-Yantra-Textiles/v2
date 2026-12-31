@@ -13,6 +13,8 @@ import {
   verifyPayuTransaction,
   type VerifyResult,
 } from "../../api/store/payu/lib/verify-payment"
+import { PAYU_LINK_CAPTURED_BY } from "../pickup-cash"
+import { alertUnmatchedPayuPayment } from "./payu-payment-issues"
 import { pickOutstandingBalanceCollection } from "./reconcile-balance"
 
 /**
@@ -238,8 +240,10 @@ export async function settlePayuBalance(
   let paid = false
   // The txnid recorded: only one PayU tied to THIS balance.
   let paidTxnid: string | null = null
+  let answer: VerifyResult | null = null
   try {
     const v = await verify(txnid, Number.isFinite(expected) ? expected : undefined, ref)
+    answer = v
     paid = !!v?.paid && verifiedTxnIsFor(v, ref)
     if (paid) paidTxnid = txnid || null
     if (v?.paid && !paid) {
@@ -269,6 +273,7 @@ export async function settlePayuBalance(
     }
   }
   if (!paid) {
+    await alertUnmatchedPayuPayment(scope, { claimed: ref, txnid, verified: answer })
     return { settled: false, schedule_id: scheduleId, order_id: orderId, reason: "not_verified" }
   }
 
@@ -290,7 +295,7 @@ export async function settlePayuBalance(
       input: {
         order_id: orderId,
         payment_collection_id: collection.id,
-        captured_by: "payu_link",
+        captured_by: PAYU_LINK_CAPTURED_BY,
       },
     })
   } else {

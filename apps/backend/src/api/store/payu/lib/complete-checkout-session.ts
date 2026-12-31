@@ -1,5 +1,6 @@
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
 import { completeCartWorkflow } from "@medusajs/medusa/core-flows"
+import { settleOrderSession } from "../../../../lib/payments/order-link-refresh"
 import { isPayuProviderId } from "../../../../lib/payments/is-payu-provider"
 
 /**
@@ -76,7 +77,13 @@ export async function completeCartForCheckoutSession(
     })
     .catch(() => ({ data: [] }))
   const cartId: string | undefined = links?.[0]?.cart_id
-  if (!cartId) return { completed: false, order_id: null, reason: "cart_not_found" }
+  if (!cartId) {
+    // A payment link on an existing order: no cart, the money goes on the order.
+    const settled = await settleOrderSession(scope, sessionId)
+    return settled.kind === "settled"
+      ? { completed: true, order_id: settled.order_id, reason: settled.already ? "already_completed" : "completed" }
+      : { completed: false, order_id: null, reason: settled.kind === "no_order" ? "cart_not_found" : "complete_failed" }
+  }
 
   const { data: carts } = await query.graph({
     entity: "cart",

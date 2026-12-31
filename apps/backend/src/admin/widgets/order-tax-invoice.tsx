@@ -1,8 +1,9 @@
 import { defineWidgetConfig } from "@medusajs/admin-sdk"
 import { DetailWidgetProps } from "@medusajs/framework/types"
-import { Button, Container, Heading, StatusBadge, Text, toast, usePrompt } from "@medusajs/ui"
+import { Button, Container, Heading, Skeleton, StatusBadge, Text, toast, usePrompt } from "@medusajs/ui"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
+import { JytSellerRow } from "../components/orders/jyt-seller-row"
 import { API_BASE_URL, sdk } from "../lib/config"
 
 /**
@@ -146,9 +147,11 @@ const OrderTaxInvoiceWidget = ({ data: order }: DetailWidgetProps<AdminOrder>) =
         </Button>
       </div>
 
+      <JytSellerRow orderId={order.id} />
+
       {isPending ? (
         <div className="px-6 py-4">
-          <Text size="small" className="text-ui-fg-subtle">Loading...</Text>
+          <Skeleton className="h-5 w-40" />
         </div>
       ) : isError ? (
         <div className="px-6 py-4">

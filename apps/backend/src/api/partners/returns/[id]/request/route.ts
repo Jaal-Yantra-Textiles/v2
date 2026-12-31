@@ -1,20 +1,4 @@
-import { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/http"
-import { updateReturnWorkflow } from "@medusajs/medusa/core-flows"
-import { validatePartnerOrderEntityOwnership } from "../../../helpers"
+import { returnSteps } from "../../../lib/order-rma"
 
-export const POST = async (
-  req: AuthenticatedMedusaRequest,
-  res: MedusaResponse
-) => {
-  await validatePartnerOrderEntityOwnership(req.auth_context, "return", req.params.id, req.scope)
-
-  const body = req.body as any
-  const { result } = await updateReturnWorkflow(req.scope).run({
-    input: {
-      return_id: req.params.id,
-      ...body,
-    },
-  })
-
-  res.json({ return: result })
-}
+/** Admin's POST /admin/returns/:id: where the goods come back to. */
+export const POST = returnSteps.update

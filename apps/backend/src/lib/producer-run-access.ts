@@ -18,6 +18,16 @@ export function producerOnRun(run: { metadata?: Record<string, any> | null } | n
   return typeof id === "string" && id ? id : null
 }
 
+/** The run, when `partnerId` makes it (or was given it by its maker). Anyone else: 404. */
+export async function retrieveRunForMaker(container: any, runId: string, partnerId: string) {
+  const run: any = await container
+    .resolve(PRODUCTION_RUNS_MODULE)
+    .retrieveProductionRun(runId)
+    .catch(() => null)
+  if (run && (run.partner_id === partnerId || run.sub_partner_id === partnerId)) return run
+  throw new MedusaError(MedusaError.Types.NOT_FOUND, `Production run ${runId} not found`)
+}
+
 /**
  * The run, when `partnerId` is its producer. Anything else reads as missing
  * (404, never 403: do not confirm a run exists to someone it is not for).
@@ -53,18 +63,25 @@ async function jytCoreLocationIds(container: any, ids: string[]): Promise<Set<st
  * — a producer must not point a maker's goods at JYT's stock (#3131 r2; the
  * same rule partner inventory follows).
  */
-export async function partnerOwnLocationIds(container: any, partnerId: string): Promise<string[]> {
+export async function partnerOwnLocations(container: any, partnerId: string): Promise<PartnerOwnLocation[]> {
   const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
   const { data } = await query.graph({
     entity: "partners",
-    fields: ["stock_locations.id", "stock_locations.metadata"],
+    fields: ["stock_locations.id", "stock_locations.name", "stock_locations.metadata", "stock_locations.address.city"],
     filters: { id: partnerId },
   })
-  const ids: string[] = homeLocationCandidates<any>(data?.[0]?.stock_locations ?? [])
-    .map((l: any) => l?.id)
-    .filter(Boolean)
-  const core = await jytCoreLocationIds(container, ids)
-  return ids.filter((id) => !core.has(id))
+  const rows = homeLocationCandidates<any>(data?.[0]?.stock_locations ?? []).filter((l: any) => l?.id)
+  const core = await jytCoreLocationIds(container, rows.map((l: any) => l.id))
+  return rows
+    .filter((l: any) => !core.has(l.id))
+    .map((l: any) => ({ id: l.id as string, name: (l.name ?? null) as string | null, city: (l.address?.city ?? null) as string | null }))
+}
+
+export type PartnerOwnLocation = { id: string; name: string | null; city: string | null }
+
+/** The ids of `partnerOwnLocations`. */
+export async function partnerOwnLocationIds(container: any, partnerId: string): Promise<string[]> {
+  return (await partnerOwnLocations(container, partnerId)).map((l) => l.id)
 }
 
 /**

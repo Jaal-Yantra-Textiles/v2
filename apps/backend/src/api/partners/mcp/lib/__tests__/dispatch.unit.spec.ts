@@ -30,6 +30,19 @@ describe("partner-mcp registry + dispatch", () => {
     })
   })
 
+  it("update_onboarding_profile neither lists nor forwards the agreed commission", async () => {
+    const def = PARTNER_MCP_TOOLS.find((t) => t.name === "update_onboarding_profile")!
+    expect(def.bodyParams).not.toContain("commission_bps")
+    expect(def.inputSchema.properties.commission_bps).toBeUndefined()
+    const res: any = await dispatchPartnerTool(
+      { baseUrl: "http://localhost:9999", bearer: "t", enableWrite: true },
+      "update_onboarding_profile",
+      { dry_run: true, team_size: 4, commission_bps: 0 }
+    )
+    expect(JSON.stringify(res)).toContain('"team_size":4')
+    expect(JSON.stringify(res)).not.toContain("commission_bps\":0")
+  })
+
   describe("context framework arg", () => {
     it("is injected onto EVERY tool's input schema", () => {
       for (const def of PARTNER_MCP_TOOLS) {
@@ -38,6 +51,12 @@ describe("partner-mcp registry + dispatch", () => {
         expect(schema.properties.context.type).toBe("string")
         expect(schema.properties.dry_run).toBeDefined()
       }
+    })
+
+    it("asks before a question to JYT goes out: it emails staff", () => {
+      const ask = PARTNER_MCP_TOOLS.find((t) => t.name === "ask_jyt_for_material")!
+      expect(ask).toMatchObject({ write: true, sensitive: true })
+      expect(buildToolInputSchema(ask).properties.confirm).toBeDefined()
     })
 
     it("adds confirm only to sensitive tools", () => {
@@ -397,6 +416,13 @@ describe("partner-mcp registry + dispatch", () => {
       expect(isSensitive(byName("delete_product_variant"))).toBe(true)
       expect(isSensitive(byName("add_product_variant"))).toBe(false)
       expect(isSensitive(byName("update_product_variant"))).toBe(false)
+    })
+
+    it("🔴 update_product_variant always asks the route to keep the prices it does not name (#1966)", () => {
+      const t = byName("update_product_variant")
+      expect(t.defaultQuery).toEqual({ other_prices: "keep" })
+      // A caller must not be able to switch it off.
+      expect(t.queryParams ?? []).not.toContain("other_prices")
     })
 
     it("points add_product_variant at set_inventory_level as its next step", () => {

@@ -25,10 +25,30 @@ import { proseLanguageFor } from "./whatsapp-reminder-prose"
  */
 
 export type PartnerTextOutcome =
-  | { sent: true; via: "text" | "template" | "interactive"; conversation_id: string; truncated: boolean }
+  | { sent: true; via: "text" | "template" | "interactive" | "image"; conversation_id: string; truncated: boolean }
   | { sent: false; reason: string }
 
 export type PartnerTextLanguage = ReturnType<typeof proseLanguageFor>
+
+/** PURE. One line, single spaces. Meta refuses a variable holding a newline, a tab or four spaces in a row. */
+export const templateVariable = (value: string): string => value.replace(/\s+/g, " ").trim()
+
+/** PURE. An approved template's language: what the partner chose, else what is read where their number is from. */
+export const templateLanguageFor = (languageCode: string | null, phone: string): "en" | "hi" =>
+  languageCode
+    ? proseLanguageFor(languageCode) === "english"
+      ? "en"
+      : "hi"
+    : phone.replace(/\D/g, "").startsWith("91")
+      ? "hi"
+      : "en"
+
+/**
+ * PURE. Meta will not send this template now: it is missing or not approved in
+ * that language (132001), paused (132015) or disabled (132016).
+ */
+export const isTemplateUnavailable = (error: unknown): boolean =>
+  /"code":\s*(132001|132015|132016)\b/.test(String((error as any)?.message ?? error ?? ""))
 
 const WINDOW_MS = 24 * 60 * 60 * 1000
 
@@ -46,6 +66,26 @@ export async function sendPartnerText(
      * approved template goes as before, so the text must still carry the link.
      */
     buttons?: Array<{ id: string; title: string }>
+    /**
+     * The approved template to use OUTSIDE the 24-hour window instead of the
+     * general prose carrier. If Meta has not approved it the send throws; it
+     * does not fall back to the carrier.
+     */
+    template?: {
+      name: string
+      parameters: (facts: { greet_name: string; template_language: "en" | "hi" }) => string[]
+      /** What fills the template's URL button. */
+      button?: string
+    }
+    /**
+     * A picture to send with the words: as its caption inside the window, and
+     * under `template` (the same words with an image header) outside it. Pass
+     * only a link already checked (`usableWhatsAppPhoto`). If the picture send
+     * is refused, the words go without it.
+     */
+    image?: { url: string; template: string }
+    /** Send only inside the 24-hour window; outside it nothing goes, no template. */
+    only_in_window?: boolean
   }
 ): Promise<PartnerTextOutcome> {
   const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
@@ -94,10 +134,9 @@ export async function sendPartnerText(
     (conversation.metadata as any)?.language || primary?.preferred_language || null
   const language = proseLanguageFor(languageCode || "hi")
 
-  const text = input.compose({
-    greet_name: primary?.first_name || partner.name || "Partner",
-    language,
-  })
+  const greetName = primary?.first_name || partner.name || "Partner"
+  const text = input.compose({ greet_name: greetName, language })
+  let templateName = input.template?.name ?? TEMPLATE_NAMES.PARTNER_MESSAGE
 
   const [inbound] = await messaging.listAndCountMessagingMessages(
     { conversation_id: conversation.id, direction: "inbound" },
@@ -105,6 +144,10 @@ export async function sendPartnerText(
   )
   const lastInbound = inbound?.[0]?.created_at ? new Date(inbound[0].created_at).getTime() : 0
   const windowOpen = lastInbound > Date.now() - WINDOW_MS
+
+  if (input.only_in_window && !windowOpen) {
+    return { sent: false, reason: "window_closed" }
+  }
 
   // Same sender the partner already talks to, when the thread has pinned one.
   const socialProvider = container.resolve(SOCIAL_PROVIDER_MODULE) as SocialProviderService
@@ -119,7 +162,7 @@ export async function sendPartnerText(
       ?? socialProvider.getWhatsApp(container)
   }
 
-  let via: "text" | "template" | "interactive" = "text"
+  let via: "text" | "template" | "interactive" | "image" = "text"
   let content = text
   let truncated = false
   let waMessageId: string | null = null
@@ -140,19 +183,36 @@ export async function sendPartnerText(
     })
     waMessageId = r?.messages?.[0]?.id ?? null
   } else if (windowOpen) {
-    const r: any = await whatsapp.sendTextMessage(phone, text)
+    let r: any = null
+    if (input.image && text.length <= 1024) {
+      r = await whatsapp.sendImageMessage(phone, input.image.url, text).catch(() => null)
+      if (r) via = "image"
+    }
+    r ??= await whatsapp.sendTextMessage(phone, text)
     waMessageId = r?.messages?.[0]?.id ?? null
   } else {
     via = "template"
-    const flat = flattenForTemplate(text)
-    content = flat.text
-    truncated = flat.truncated
-    const r: any = await whatsapp.sendTemplateMessage(
-      phone,
-      TEMPLATE_NAMES.PARTNER_MESSAGE,
-      language === "english" ? "en" : "hi",
-      [{ type: "body", parameters: [{ type: "text", text: flat.text }] }]
-    )
+    const templateLanguage = input.template
+      ? templateLanguageFor(languageCode, phone)
+      : language === "english" ? "en" : "hi"
+    const params = (
+      input.template?.parameters({ greet_name: greetName, template_language: templateLanguage }) ?? [text]
+    ).map(flattenForTemplate)
+    content = input.template ? params.map((f) => f.text).join(" | ") : params[0].text
+    truncated = params.some((f) => f.truncated)
+    const body = { type: "body", parameters: params.map((f) => ({ type: "text", text: f.text })) }
+    const button = input.template?.button
+      ? [{ type: "button", sub_type: "url", index: 0, parameters: [{ type: "text", text: input.template.button }] }]
+      : []
+    let r: any = null
+    if (input.image) {
+      const header = { type: "header", parameters: [{ type: "image", image: { link: input.image.url } }] }
+      r = await whatsapp
+        .sendTemplateMessage(phone, input.image.template, templateLanguage, [header, body, ...button])
+        .catch(() => null)
+      if (r) templateName = input.image.template
+    }
+    r ??= await whatsapp.sendTemplateMessage(phone, templateName, templateLanguage, [body, ...button])
     waMessageId = r?.messages?.[0]?.id ?? null
   }
 
@@ -160,8 +220,9 @@ export async function sendPartnerText(
     conversation_id: conversation.id,
     direction: "outbound",
     sender_name: "JYT Bot",
-    content: via === "template" ? `[template:${TEMPLATE_NAMES.PARTNER_MESSAGE}] ${content}` : content,
-    message_type: via,
+    content: via === "template" ? `[template:${templateName}] ${content}` : content,
+    message_type: via === "image" ? "media" : via,
+    ...(via === "image" ? { media_url: input.image!.url, media_mime_type: "image/jpeg" } : {}),
     wa_message_id: waMessageId,
     status: "sent",
     context_type: input.context_type,

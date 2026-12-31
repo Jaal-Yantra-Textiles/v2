@@ -3,9 +3,11 @@ import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/util
 import { assertNotWorkOrder, validatePartnerOrderOwnership } from "../../../../../helpers"
 import { persistPickupBookingSafely } from "../../../../../../../lib/persist-pickup-booking"
 import { resolveOriginAddress } from "../../../../../../../modules/shipping-providers/origin-address"
+import { bookedOverLink } from "../../../../../../../modules/shipping-providers/cod-carrier"
+import { partnerAccountIdOf } from "../../../../../../../modules/shipping-providers/partner-shipping-account"
+import { resolveShippingProviderForShipment } from "../../../../../../../lib/partner-courier-account"
 import {
   isSupportedCarrier,
-  resolveShippingProvider,
   shipmentRefFromFulfillment,
 } from "../../../../../../../modules/shipping-providers/resolver"
 
@@ -62,12 +64,15 @@ export const POST = async (
 
   const location = (locations as any)?.[0]
   const warehouseName =
+    // Booked on the partner's own account: the name registered there.
+    (partnerAccountIdOf(fulfillment.data) ? fulfillment.data?.pickup_location_name : null) ||
     location?.metadata?.delhivery_warehouse_name ||
     fulfillment.data?.pickup_location_name
 
   // Delhivery schedules per registered warehouse; aggregators (Shiprocket)
   // schedule per shipment via the ref, so only Delhivery hard-requires a name.
-  if (carrier === "delhivery" && !warehouseName) {
+  // A parcel JYT booked over the link: JYT knows where it waits.
+  if (carrier === "delhivery" && !warehouseName && !bookedOverLink(fulfillment.data)) {
     throw new MedusaError(
       MedusaError.Types.NOT_FOUND,
       "No Delhivery warehouse registered for this location"
@@ -85,7 +90,7 @@ export const POST = async (
     )
   }
 
-  const provider = await resolveShippingProvider(req.scope, carrier)
+  const provider = await resolveShippingProviderForShipment(req.scope, carrier, fulfillment.data)
   if (!provider.schedulePickup) {
     throw new MedusaError(
       MedusaError.Types.NOT_ALLOWED,

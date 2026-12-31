@@ -8,10 +8,15 @@ import {
   Select,
   Text,
   toast,
+  usePrompt,
 } from "@medusajs/ui"
 import { useState } from "react"
+import { useTranslation } from "react-i18next"
 
+import { ListSkeleton } from "../common/skeleton"
+import { StackedModalProvider } from "../modals/stacked-modal-provider"
 import {
+  useCancelGoodsTransfer,
   useCreatePartnerGoodsTransfer,
   usePartnerGoodsTransfers,
   type GoodsTransfer,
@@ -19,11 +24,16 @@ import {
 import { usePartnerProductionRun } from "../../hooks/api/partner-production-runs"
 import { useStockLocations } from "../../hooks/api/stock-locations"
 import { extractErrorMessage } from "../../lib/extract-error-message"
+import { canCancelTransfer } from "../../lib/goods-transfer-view"
+import { EMPTY_PARCEL, isParcelReady, parcelBody } from "../../lib/india-post-parcel"
 import {
-  RUN_TRANSFER_CARRIERS,
+  runTransferCarriers,
   runTransferNeedsWeight,
   runTransferParcelReady,
 } from "../../lib/run-transfer-carriers"
+import { CourierBookingNote } from "./courier-booking-note"
+import { useIndiaPostPrice } from "../../hooks/api/india-post-price"
+import { IndiaPostFields } from "./india-post-fields"
 
 /**
  * #891 — "Move to next location" on a completed production run.
@@ -59,11 +69,6 @@ const REASONS = [
 // leaves this component: `carrierValue()` maps it back to undefined on submit.
 const NO_CARRIER = "none"
 
-const CARRIERS = [
-  { value: NO_CARRIER, label: "No carrier (self-driven)" },
-  ...RUN_TRANSFER_CARRIERS,
-]
-
 /** Sentinel/blank → undefined, so the backend still sees "no carrier". */
 const carrierValue = (v: string): string | undefined =>
   !v || v === NO_CARRIER ? undefined : v
@@ -77,6 +82,9 @@ const STATUS_COLOR: Record<
   delivered: "green",
   cancelled: "red",
 }
+
+/** With JYT: not on its way, and not booked. */
+const isWaiting = (t: GoodsTransfer) => t.status === "draft" && t.courier_booking?.state === "waiting_confirm"
 
 /** Empty → undefined, else a positive number (a blank must not become 0). */
 const positive = (v: string): number | undefined => {
@@ -92,6 +100,8 @@ type Props = {
 }
 
 export const GoodsTransferSection = ({ runId, isCompleted }: Props) => {
+  const { t } = useTranslation()
+  const prompt = usePrompt()
   const [open, setOpen] = useState(false)
   const [toLocationId, setToLocationId] = useState("")
   const [reason, setReason] = useState<GoodsTransfer["reason"]>("stock")
@@ -99,11 +109,17 @@ export const GoodsTransferSection = ({ runId, isCompleted }: Props) => {
   const [quantity, setQuantity] = useState("")
   const [weight, setWeight] = useState("")
   const [notes, setNotes] = useState("")
+  const [parcel, setParcel] = useState(EMPTY_PARCEL)
 
   const { data, isLoading } = usePartnerGoodsTransfers(runId, {
     enabled: isCompleted,
   })
   const transfers = data?.goods_transfers || []
+  const indiaPostOffer = data?.india_post ?? null
+  const carriers = [
+    { value: NO_CARRIER, label: "No carrier (self-driven)" },
+    ...runTransferCarriers(!!indiaPostOffer),
+  ]
 
   // Where JYT said this run's goods go. When set, the destination is not the
   // partner's to pick: the drawer shows it and the backend uses it.
@@ -127,12 +143,35 @@ export const GoodsTransferSection = ({ runId, isCompleted }: Props) => {
   const { mutateAsync: createTransfer, isPending } =
     useCreatePartnerGoodsTransfer(runId)
 
-  const locationName = (id?: string | null) =>
-    locations.find((l: any) => l.id === id)?.name || id || "—"
+  const cancel = useCancelGoodsTransfer(runId, {
+    onSuccess: () => toast.success(t("partner.workOrders.pieces.cancelled")),
+    onError: (e) => toast.error(extractErrorMessage(e)),
+  })
+  const handleCancel = async (transfer: GoodsTransfer) => {
+    const ok = await prompt({
+      title: t("partner.workOrders.pieces.cancelTitle"),
+      description: t("partner.workOrders.pieces.cancelText", { count: transfer.quantity }),
+      confirmText: t("partner.workOrders.pieces.cancelConfirm"),
+      cancelText: t("partner.workOrders.pieces.keep"),
+    })
+    if (ok) cancel.mutate(transfer.id)
+  }
+
+  const locationName = (id: string) =>
+    locations.find((l: any) => l.id === id)?.name || t("partner.workOrders.pieces.unnamedPlace")
 
   const chosenCarrier = carrierValue(carrier)
   const weightRequired = runTransferNeedsWeight(chosenCarrier)
-  const parcelReady = runTransferParcelReady(chosenCarrier, positive(weight))
+  const indiaPost = chosenCarrier === "india_post" ? indiaPostOffer : null
+  const toLocation = sendTo ? undefined : toLocationId
+  const { price, asking } = useIndiaPostPrice(
+    indiaPost && toLocation !== "" ? `/partners/production-runs/${runId}/india-post-price` : undefined,
+    parcel,
+    toLocation
+  )
+  const parcelReady = indiaPost
+    ? isParcelReady(parcel, indiaPost) && price?.state !== "not_offered"
+    : runTransferParcelReady(chosenCarrier, positive(weight))
 
   const handleSubmit = async () => {
     if (!sendTo && !toLocationId) return
@@ -145,13 +184,16 @@ export const GoodsTransferSection = ({ runId, isCompleted }: Props) => {
         carrier: chosenCarrier,
         quantity: positive(quantity),
         weight_grams: positive(weight),
+        ...(indiaPost ? parcelBody(parcel, indiaPost) : {}),
         notes: notes.trim() || undefined,
       })
-      const t = res.goods_transfer
+      const sent = res.goods_transfer
       toast.success(
-        t.awb
-          ? `Transfer booked — AWB ${t.awb}`
-          : "Transfer recorded (no carrier booked)"
+        indiaPost
+          ? t("partner.workOrders.indiaPost.sent")
+          : sent.awb
+            ? `Transfer booked — AWB ${sent.awb}`
+            : "Transfer recorded (no carrier booked)"
       )
       setOpen(false)
       setToLocationId("")
@@ -159,6 +201,7 @@ export const GoodsTransferSection = ({ runId, isCompleted }: Props) => {
       setNotes("")
       setQuantity("")
       setWeight("")
+      setParcel(EMPTY_PARCEL)
     } catch (e) {
       toast.error(extractErrorMessage(e))
     }
@@ -180,31 +223,51 @@ export const GoodsTransferSection = ({ runId, isCompleted }: Props) => {
         </Button>
       </div>
 
-      {isLoading ? null : transfers.length === 0 ? (
+      {isLoading ? (
+        <ListSkeleton rows={1} className="" />
+      ) : transfers.length === 0 ? (
         <Text size="small" className="text-ui-fg-subtle">
-          This run's output hasn't moved. Record where it goes next — a
-          finishing or QC partner, a packaging warehouse, or into stock — so the
-          customer leg ships from where the goods actually are.
+          {t("partner.workOrders.pieces.notMoved")}
         </Text>
       ) : (
         <div className="flex flex-col gap-y-2">
-          {transfers.map((t) => (
-            <div
-              key={t.id}
-              className="flex items-center justify-between gap-x-3"
-            >
+          {transfers.map((transfer) => (
+            <div key={transfer.id} className="flex flex-col gap-y-1">
+            <div className="flex items-center justify-between gap-x-3">
               <Text size="small">
-                {t.quantity} × →{" "}
-                {t.to_location_id
-                  ? locationName(t.to_location_id)
-                  : t.to_order_id
+                {transfer.quantity} × →{" "}
+                {transfer.to_location_id
+                  ? sendTo?.location_id === transfer.to_location_id
+                    ? sendTo.name
+                    : (transfer.to_location_name ?? locationName(transfer.to_location_id))
+                  : transfer.to_order_id
                     ? "Customer"
                     : "—"}
-                <span className="text-ui-fg-subtle"> · {t.reason}</span>
+                <span className="text-ui-fg-subtle"> · {transfer.reason}</span>
               </Text>
-              <Badge size="2xsmall" color={STATUS_COLOR[t.status]}>
-                {t.status.replace("_", " ")}
-              </Badge>
+              <div className="flex shrink-0 items-center gap-x-2">
+                {canCancelTransfer(transfer) && (
+                  <Button
+                    size="small"
+                    variant="transparent"
+                    disabled={cancel.isPending}
+                    onClick={() => void handleCancel(transfer)}
+                  >
+                    {t("partner.workOrders.pieces.cancel")}
+                  </Button>
+                )}
+                {isWaiting(transfer) ? (
+                  <Badge size="2xsmall" color="orange">
+                    {t("partner.workOrders.indiaPost.waiting")}
+                  </Badge>
+                ) : (
+                  <Badge size="2xsmall" color={STATUS_COLOR[transfer.status]}>
+                    {transfer.status.replace("_", " ")}
+                  </Badge>
+                )}
+              </div>
+            </div>
+            <CourierBookingNote booking={transfer.courier_booking} parcel={transfer.shipment} />
             </div>
           ))}
         </div>
@@ -212,6 +275,7 @@ export const GoodsTransferSection = ({ runId, isCompleted }: Props) => {
 
       <Drawer open={open} onOpenChange={setOpen}>
         <Drawer.Content>
+          <StackedModalProvider onOpenChange={() => undefined}>
           <Drawer.Header>
             <Drawer.Title>Move goods to the next location</Drawer.Title>
           </Drawer.Header>
@@ -231,7 +295,13 @@ export const GoodsTransferSection = ({ runId, isCompleted }: Props) => {
                     </Text>
                   )}
                   <Text size="xsmall" className="text-ui-fg-subtle">
-                    Set by JYT. Ask JYT if this needs to change.
+                    {t(
+                      runDetail?.metadata?.producer_partner_id &&
+                        sendTo.kind === "location" &&
+                        runDetail?.send_to_set_by !== "jyt"
+                        ? "partner.workOrders.pieces.setByProducer"
+                        : "partner.workOrders.pieces.setByJyt"
+                    )}
                   </Text>
                 </div>
               ) : (
@@ -276,18 +346,21 @@ export const GoodsTransferSection = ({ runId, isCompleted }: Props) => {
                   <Select.Value />
                 </Select.Trigger>
                 <Select.Content>
-                  {CARRIERS.map((c) => (
+                  {carriers.map((c) => (
                     <Select.Item key={c.value} value={c.value}>
                       {c.label}
                     </Select.Item>
                   ))}
                 </Select.Content>
               </Select>
-              <Text size="xsmall" className="text-ui-fg-subtle">
-                Booking a carrier generates an AWB and label from the source
-                location's registered pickup.
-              </Text>
+              {!indiaPost && (
+                <Text size="xsmall" className="text-ui-fg-subtle">
+                  Booking a carrier generates an AWB and label from the source
+                  location's registered pickup.
+                </Text>
+              )}
             </div>
+            {indiaPost && <IndiaPostFields offer={indiaPost} value={parcel} onChange={setParcel} price={price} asking={asking} />}
 
             <div className="grid grid-cols-2 gap-3">
               <div className="flex flex-col gap-y-1">
@@ -300,6 +373,7 @@ export const GoodsTransferSection = ({ runId, isCompleted }: Props) => {
                   onChange={(e) => setQuantity(e.target.value)}
                 />
               </div>
+              {!indiaPost && (
               <div className="flex flex-col gap-y-1">
                 <Label size="small">
                   {weightRequired ? "Weight (g, needed for DTDC)" : "Weight (g)"}
@@ -318,6 +392,7 @@ export const GoodsTransferSection = ({ runId, isCompleted }: Props) => {
                   </Text>
                 )}
               </div>
+              )}
             </div>
 
             <div className="flex flex-col gap-y-1">
@@ -343,9 +418,14 @@ export const GoodsTransferSection = ({ runId, isCompleted }: Props) => {
               disabled={(!sendTo && !toLocationId) || !parcelReady}
               onClick={handleSubmit}
             >
-              {chosenCarrier ? "Book & move" : "Record movement"}
+              {indiaPost
+                ? t("partner.workOrders.indiaPost.send")
+                : chosenCarrier
+                  ? "Book & move"
+                  : "Record movement"}
             </Button>
           </Drawer.Footer>
+          </StackedModalProvider>
         </Drawer.Content>
       </Drawer>
     </div>

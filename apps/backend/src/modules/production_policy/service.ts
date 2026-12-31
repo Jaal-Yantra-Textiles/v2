@@ -145,22 +145,30 @@ class ProductionPolicyService extends MedusaService({
   }
 
   async getOrCreatePolicy(): Promise<StoredPolicy> {
-    const existing = await this.listProductionRunPolicies({
-      key: DEFAULT_POLICY_KEY,
-    } as any)
+    const stored = async () =>
+      ((await this.listProductionRunPolicies({ key: DEFAULT_POLICY_KEY } as any)) || [])[0] as any
 
-    const current = (existing || [])[0] as any
+    const current = await stored()
     if (current) {
       return current
     }
 
-    const created = await this.createProductionRunPolicies({
-      key: DEFAULT_POLICY_KEY,
-      config: this.defaultPolicyConfig(),
-      metadata: null,
-    } as any)
-
-    return created as any
+    try {
+      return (await this.createProductionRunPolicies({
+        key: DEFAULT_POLICY_KEY,
+        config: this.defaultPolicyConfig(),
+        metadata: null,
+      } as any)) as any
+    } catch (e) {
+      // On a database with no policy yet, two first calls can both find
+      // nothing and both insert. The key is unique, so one loses: it uses the
+      // row the other wrote instead of refusing the partner's work.
+      const winner = await stored()
+      if (winner) {
+        return winner
+      }
+      throw e
+    }
   }
 
   async updatePolicy(input: { config: Record<string, any> | null }): Promise<StoredPolicy> {

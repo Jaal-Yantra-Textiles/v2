@@ -7,6 +7,10 @@
  * - Fabric (HS chapters 50–60, incl. handloom fabric, sarees, carpets): 5% at
  *   any price.
  * - Handloom garments get NO exemption: they follow the per-piece rule.
+ * - Handmade / hand-embroidered shawls (HSN 6117, 6214): 5% at any price
+ *   (Notification 13/2025-CT(Rate), same date). Only for a product JYT staff
+ *   marked (`lib/handmade.ts`): the HSN alone also covers machine-made shawls,
+ *   which follow the per-piece rule.
  *
  * "Value of one piece" is the price the buyer actually pays for it: list price
  * less that piece's share of any discount on the invoice. Our INR prices
@@ -27,6 +31,10 @@ export const isFabricHsCode = (hsCode: string | null | undefined): boolean => {
   return chapter >= 50 && chapter <= 60
 }
 
+/** HSN 6117 and 6214: shawls, scarves and the like, made by hand or not. */
+export const isShawlHsCode = (hsCode: string | null | undefined): boolean =>
+  /^(6117|6214)/.test(String(hsCode ?? "").replace(/\D/g, ""))
+
 export type SlabInput = {
   /** List price of one piece, in rupees, as stored on the line. */
   unit_price: number
@@ -36,13 +44,15 @@ export type SlabInput = {
   /** True when unit_price already contains GST (our INR store prices). */
   is_tax_inclusive: boolean
   hs_code?: string | null
+  /** Staff confirmed it (`confirmedHandmadeShawls`). Never worked out from the title or HSN. */
+  handmade_shawl?: boolean
 }
 
 export type SlabDecision = {
   rate: number
-  /** Pre-GST value of one piece used for the test (null for fabric). */
+  /** Pre-GST value of one piece used for the test (null when the price does not matter). */
   piece_value: number | null
-  reason: "fabric" | "at_or_under_limit" | "over_limit"
+  reason: "fabric" | "handmade_shawl" | "at_or_under_limit" | "over_limit"
 }
 
 export function pieceValueBeforeGst(input: SlabInput): number {
@@ -55,6 +65,9 @@ export function pieceValueBeforeGst(input: SlabInput): number {
 export function decideInGstSlab(input: SlabInput): SlabDecision {
   if (isFabricHsCode(input.hs_code)) {
     return { rate: IN_GST_LOW_RATE, piece_value: null, reason: "fabric" }
+  }
+  if (input.handmade_shawl) {
+    return { rate: IN_GST_LOW_RATE, piece_value: null, reason: "handmade_shawl" }
   }
   const value = pieceValueBeforeGst(input)
   // Round to paise so ₹2,625 ÷ 1.05 = 2500.0000001 does not tip into 18%.

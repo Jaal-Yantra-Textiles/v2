@@ -2,6 +2,7 @@ import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 import type { MedusaContainer } from "@medusajs/framework/types"
 
 import { PARTNER_BILLING_MODULE } from "../modules/partner_billing"
+import { partnerAccountIdOf } from "../modules/shipping-providers/partner-shipping-account"
 import { resolveShippingProvider } from "../modules/shipping-providers/resolver"
 
 /**
@@ -33,6 +34,8 @@ export async function recordDelhiveryCostForFulfillment(
   const f = (fulfillments || [])[0]
   if (!f) return { recorded: false, reason: "no fulfillment" }
   if (!String(f.provider_id || "").startsWith("delhivery")) return { recorded: false, reason: "not delhivery" }
+  // Booked on the partner's own account: Delhivery bills them, not JYT.
+  if (partnerAccountIdOf(f.data)) return { recorded: false, reason: "partner's own account" }
   const awb = f.data?.waybill || f.data?.tracking_number
   if (!awb) return { recorded: false, reason: "no waybill" }
 

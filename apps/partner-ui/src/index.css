@@ -141,3 +141,10 @@
   float: left;
   height: 0;
 }
+
+/* Skeletons stand still for people who ask for less motion. */
+@media (prefers-reduced-motion: reduce) {
+  .animate-pulse {
+    animation: none !important;
+  }
+}

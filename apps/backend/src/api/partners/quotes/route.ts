@@ -5,6 +5,7 @@ import { PARTNER_QUOTE_MODULE } from "../../../modules/partner-quote"
 import { resolveQuoteRegion } from "../../../modules/partner-quote/lib/resolve-region"
 import { resolveQuoteDesignLines } from "../../../modules/partner-quote/lib/design-lines"
 import { buildQuoteListQuery } from "../../../modules/partner-quote/lib/list-query"
+import { quoteForPartner } from "../../../modules/partner-quote/lib/quote-delivery"
 import { withEffectiveStatus } from "../../../modules/partner-quote/lib/token"
 import { totalQuotedQuantity } from "../../../modules/partner-quote/lib/quote-email"
 import { deliverQuoteEmail } from "../../../workflows/partner-quote/deliver-quote-email"
@@ -44,7 +45,8 @@ export const GET = async (
   const now = new Date()
   const { filters, config } = buildQuoteListQuery(
     req.query as any,
-    { partner_id: partner.id },
+    // A draft is JYT staff still working out the offer. Pinned, so no spelling of ?status= reaches one.
+    { partner_id: partner.id, $and: [{ status: { $ne: "draft" } }] },
     now
   )
 
@@ -54,7 +56,7 @@ export const GET = async (
   )
 
   res.json({
-    quotes: (quotes ?? []).map((q: any) => withEffectiveStatus(q, now)),
+    quotes: (quotes ?? []).map((q: any) => quoteForPartner(withEffectiveStatus(q, now))),
     count,
     limit: config.take,
     offset: config.skip,
@@ -232,9 +234,10 @@ export const POST = async (
   // A customer-addressed quote is emailed to the customer, not the producer,
   // so the producer would otherwise hear nothing. Bell + push; never fails
   // the mint.
-  if (fromEnquiry && address?.addressed_to === "customer" && (result as any)?.quote?.id) {
+  const producerId = fromEnquiry?.enquiry.buyer_partner_id
+  if (fromEnquiry && producerId && address?.addressed_to === "customer" && (result as any)?.quote?.id) {
     await createPartnerNotification(req.scope, {
-      partner_id: fromEnquiry.enquiry.buyer_partner_id,
+      partner_id: producerId,
       title: `${partner?.name || "A supplier"} sent a quote to ${address.recipient_name || "your customer"}`,
       description: `"${fromEnquiry.enquiry.title}": the quote went to ${address.buyer_email}. They accept and pay it from that email.`,
       url: `/orders/enquiries/${fromEnquiry.enquiry.id}`,
@@ -279,7 +282,7 @@ export const POST = async (
   })
 
   res.status(201).json({
-    quote: (result as any)?.quote,
+    quote: quoteForPartner((result as any)?.quote),
     /** Once. Never retrievable again. */
     token: (result as any)?.token,
     /**

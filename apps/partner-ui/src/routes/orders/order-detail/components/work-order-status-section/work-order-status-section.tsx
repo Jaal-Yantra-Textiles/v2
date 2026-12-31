@@ -158,7 +158,7 @@ export const WorkOrderStatusSection = ({
    */
   const { inventory_items: bomLines } = usePartnerDesignInventory(
     designId ?? "",
-    { enabled: kind === "design" && !!designId }
+    { enabled: kind === "design" && !!designId && !!(design as any)?.is_owner }
   )
   const bom = summarizeBomLines(bomLines)
   const thumbs = splitThumbnails(

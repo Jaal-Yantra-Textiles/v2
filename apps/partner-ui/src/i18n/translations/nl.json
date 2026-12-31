@@ -273,7 +273,17 @@
         "webStore": "Webwinkel",
         "content": "Inhoud",
         "theme": "Thema",
-        "analytics": "Analyse"
+        "analytics": "Analyse",
+        "stockAndBuying": "Voorraad en inkoop",
+        "buyHandwoven": "Handgeweven stof kopen",
+        "findDropshipMakers": "Makers met directe verzending zoeken",
+        "madeByYou": "Door jou gemaakt",
+        "media": "Media",
+        "allMedia": "Alle media",
+        "allCustomers": "Alle klanten",
+        "coupons": "Kortingscodes",
+        "storeCredit": "Winkeltegoed",
+        "quotesAndRequests": "Offertes en aanvragen"
       },
       "settings": {
         "header": "Instellingen",
@@ -3943,7 +3953,6 @@
         "dropHint": "Sleep bestanden hierheen of klik om te bladeren",
         "existing": "Bestaand",
         "selected": "Geselecteerd",
-        "loadingDesign": "Ontwerp laden...",
         "addAtLeastOne": "Voeg minimaal één bestand toe",
         "uploadFailed": "Uploaden van bestanden mislukt",
         "attached": "Media gekoppeld",
@@ -3993,7 +4002,6 @@
       "construction": {
         "heading": "Constructiedetail toevoegen",
         "details": "Constructiedetails",
-        "loading": "Technieken laden…",
         "hint": "Kies links een techniek of voorinstelling — de parameters en verwerkingsregels worden hier automatisch ingevuld.",
         "label": "Label",
         "parameters": "Parameters",

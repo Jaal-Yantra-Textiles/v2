@@ -88,6 +88,7 @@
  *   ]
  * }
  */
+import { inRunStepOrder } from "../../../../lib/run-step-order"
 import { readRunMaterialShortage, type RunMaterialShortage } from "../../../../lib/run-material-shortage"
 import { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils"
@@ -160,7 +161,7 @@ export const GET = async (req: MedusaRequest, res: MedusaResponse) => {
       filters: { id },
     })
     const node = (data || [])[0]
-    tasks = node?.tasks || []
+    tasks = inRunStepOrder(node?.tasks as any[], (node as any)?.dispatched_template_ids)
   } catch {
     // ignore if link not yet synced
   }

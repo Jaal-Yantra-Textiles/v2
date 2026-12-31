@@ -110,6 +110,14 @@ const InventoryOrder = model.define("inventory_orders", {
    */
   deliver_to_partner_id: model.text().nullable(),
   for_production_run_id: model.text().nullable(),
+  /**
+   * Clubbed price — set while an unpaid purchase sits on a shared bill with a
+   * maker's job: the bill it was on (null = none yet) and the warehouse it was
+   * going to. `origin_location_id` non-null marks a purchase clubbing re-pointed
+   * at the maker; both are put back if the acceptance is withdrawn.
+   */
+  origin_bill_id: model.text().nullable(),
+  origin_location_id: model.text().nullable(),
 }).cascades({
   delete: ['orderlines']
 });

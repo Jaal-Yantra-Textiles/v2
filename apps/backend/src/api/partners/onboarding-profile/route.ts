@@ -37,7 +37,8 @@ export const GET = async (
  * PUT /partners/onboarding-profile
  * Upserts the authenticated partner's onboarding profile. Creates the row on
  * first save, updates it thereafter. Only the supplied fields are written, so
- * the wizard can persist progress step-by-step.
+ * the wizard can persist progress step-by-step. The agreed commission is not one
+ * of them: staff set it, the partner reads it (see validators.ts).
  */
 export const PUT = async (
   req: AuthenticatedMedusaRequest<OnboardingProfileUpdateInput>,

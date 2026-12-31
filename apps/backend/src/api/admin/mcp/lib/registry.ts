@@ -1091,7 +1091,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
   {
     name: "get_payment_submission",
     description:
-      "Get a single payment submission (payout) by id, with its lines, status and the partner it pays.",
+      "Get a single payment submission (payout) by id, with its lines, status and the partner it pays. `approval_check` says, for each inventory order it bills, the amount claimed, the amount allowed now and what is already paid, with `warnings` when the claim is over the limit or already paid. Tell the user about every warning before they approve. `pay_hold`, when set, is why it cannot be approved yet (a producer's report of failed pieces is still open).",
     method: "GET",
     path: "/admin/payment-submissions/:id",
     pathParams: ["id"],
@@ -2444,6 +2444,70 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     nextSteps: ["get_estimate_job", "record_estimate_job_quality_check", "cancel_purchase_bill_link"],
   },
   {
+    name: "list_partner_estimate_requests",
+    description:
+      "A producer partner's requests to makers on ONE of their own designs, as they see them: what was asked, for a sample or the full order, each maker's price(s), what was accepted, the bill and job, and whether a sample can be decided on. Read.",
+    method: "GET",
+    path: "/admin/partners/:id/designs/:designId/estimate-requests",
+    pathParams: ["id", "designId"],
+    inputSchema: obj({ id: STR("The producer partner."), designId: STR("Their design.") }, ["id", "designId"]),
+    nextSteps: ["send_partner_estimate_request", "list_estimate_jobs"],
+  },
+  {
+    name: "send_partner_estimate_request",
+    description:
+      "Ask makers for a price FOR a producer partner, on the producer's own design. Sensitive: requires confirm:true, because every maker named is messaged at once (bell, WhatsApp, email) and it cannot be recalled. The producer's own rules apply (their plan, 1 to 5 makers who take outside work). The producer is told, and the prices show on their design; they accept and pay, never staff. purpose 'sample' + full_quantity asks for both a sample's price and the full order's.",
+    method: "POST",
+    path: "/admin/partners/:id/designs/:designId/estimate-requests",
+    pathParams: ["id", "designId"],
+    bodyParams: ["maker_ids", "facets", "note", "reference_media_ids", "after_request_id", "purpose", "full_quantity"],
+    write: true,
+    sensitive: true,
+    inputSchema: obj(
+      {
+        id: STR("The producer partner."),
+        designId: STR("Their design."),
+        maker_ids: { type: "array", items: { type: "string" }, description: "1 to 5 maker partner ids." },
+        facets: {
+          type: "object",
+          description: "What is asked.",
+          properties: {
+            technique: STR("Technique slug (list_capability_techniques)."),
+            quantity: INT("Pieces. For a sample: the sample's pieces."),
+            material: STR("The material in words."),
+            size: STR("Size or sizes."),
+            style_text: STR("The look, in words."),
+            complexity: { type: "string", enum: ["simple", "moderate", "complex"], description: "How intricate." },
+            finishes: { type: "array", items: { type: "string" }, description: "Finishes." },
+            materials: {
+              type: "array",
+              description: "What it is made from. Makers see the name and the metres only, never where it comes from.",
+              items: {
+                type: "object",
+                properties: {
+                  name: STR("The material's name, e.g. 'Cotton slub linen'."),
+                  metres_per_piece: { type: "number", description: "Metres one piece needs." },
+                  source: { type: "string", enum: ["jyt", "partner", "own", "maker"], description: "jyt = JYT's fabric; partner = bought from another partner; own = the producer sends their own; maker = the maker supplies it." },
+                  inventory_item_id: STR("The stock item, when it is already added to this design."),
+                },
+                required: ["name", "source"],
+                additionalProperties: false,
+              },
+            },
+          },
+          required: ["technique", "quantity"],
+        },
+        note: STR("A note to the makers."),
+        reference_media_ids: { type: "array", items: { type: "string" }, description: "The design's own photo ids." },
+        after_request_id: STR("For a later stage: the request it comes after."),
+        purpose: { type: "string", enum: ["production", "sample"], description: "Default production." },
+        full_quantity: INT("Sample only, and then required: pieces in the full order."),
+      },
+      ["id", "designId", "maker_ids", "facets"]
+    ),
+    nextSteps: ["list_partner_estimate_requests"],
+  },
+  {
     name: "get_estimate_job",
     description:
       "Read one maker's estimate job (pbjob_...): state, bill, check history, reworks used, maker owed and payout_hold. Read.",
@@ -2496,6 +2560,41 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
       offset: NUM("Skip."),
     }),
     nextSteps: ["record_jyt_material_quality_failure", "close_jyt_material_leftover", "settle_jyt_material_cut_fabric"],
+  },
+  {
+    name: "list_material_asks",
+    description:
+      "Producers asking JYT for fabric that is not on our shelf or has no price: who, which fabric, how much, by when, for which design, their note and our answer. status open = waiting for us. Read.",
+    method: "GET",
+    path: "/admin/purchase-bill-materials/asks",
+    queryParams: ["status", "partner_id", "limit", "offset"],
+    inputSchema: obj({
+      status: STR("open | answered | closed. Leave out for all."),
+      partner_id: STR("Only this producer."),
+      limit: NUM("Rows, max 200."),
+      offset: NUM("Skip."),
+    }),
+    nextSteps: ["answer_material_ask"],
+  },
+  {
+    name: "answer_material_ask",
+    description:
+      "Answer a producer's question about fabric, or close it. Sensitive: the answer is sent to the producer by notification and email, so show the admin the exact words first. It holds no fabric and sets no price: to let them take the fabric, add the stock and its unit cost first.",
+    method: "POST",
+    path: "/admin/purchase-bill-materials/asks/:askId",
+    pathParams: ["askId"],
+    bodyParams: ["answer", "close"],
+    write: true,
+    sensitive: true,
+    inputSchema: obj(
+      {
+        askId: STR("The question's id, mask_...."),
+        answer: STR("What the producer reads."),
+        close: { type: "boolean", description: "true = close it. With no answer, the producer is not told." },
+      },
+      ["askId"]
+    ),
+    nextSteps: ["list_material_asks"],
   },
   {
     name: "settle_jyt_material_cut_fabric",
@@ -2828,6 +2927,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     name: "create_inventory_order_shipment",
     description:
       "Book a real carrier shipment for an inventory order: creates the forward shipment, gets the AWB and buys the label. Sensitive: requires confirm:true. " +
+      "India Post (carrier 'india_post') only goes into JYT's cart: it is not booked or paid until a person finishes it on India Post's site and confirms it. It needs the weight and all three box sizes, and the postman always collects. " +
       "🔑 Allowed ONLY from Processing, Ready for Delivery, Partial or Shipped. A Pending order is refused, and admin has no Start: the partner must start the order first. " +
       "Call list_inventory_order_shipping_rates first with the same weight and box, and pass its courier id. " +
       "🔴 The carrier's `pickup_scheduled_date` in the response can differ from the pickup_date asked for. Read it, and tell the person to check the pickup in Shiprocket when it does. " +
@@ -3404,7 +3504,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
   {
     name: "list_settleable_store_sales",
     description:
-      "Sales on this SELLER partner's own store that JYT's gateway collected, with the seller's share (INR): the items' price after discounts and before tax, less the maker's pay on drop-ship lines, less refunds. JYT keeps nothing extra. Store credit: JYT's network credit never lowers the share (`network_credit`, shown only); the seller's own credit comes off it (`partner_credit`); network credit on a sale the seller collected is owed to the seller (`credit_owed`) and makes that sale payable for that amount. Payable 7 days after the order is fully delivered (`status`: awaiting_delivery | return_window | payable | seller_collected; `releasable_at`). Sales paid into the seller's OWN payment account are `seller_collected` and owe nothing. Pay with create_payment_submission `store_sale_lines: [{ order_id }]`.",
+      "Sales on this SELLER partner's own store that JYT's gateway collected, with the seller's share (INR): the items' price after discounts and before tax, less the maker's pay on drop-ship lines, less refunds. JYT keeps nothing extra. Store credit: JYT's network credit never lowers the share (`network_credit`, shown only); the seller's own credit comes off it (`partner_credit`); network credit on a sale the seller collected is owed to the seller (`credit_owed`) and makes that sale payable for that amount. Payable 7 days after the order is fully delivered (`status`: awaiting_delivery | return_window | payable | seller_collected | check_payment; `releasable_at`). Sales paid into the seller's OWN payment account, or in cash the seller took at their pickup point, are `seller_collected` and owe nothing. `check_payment` = cash at the seller's pickup point and nothing says who has it: always listed, not payable until you say with set_order_cash_holder. Pay with create_payment_submission `store_sale_lines: [{ order_id }]`.",
     method: "GET",
     path: "/admin/payment-submissions/settleable-store-sales",
     queryParams: ["partner_id", "include_pending", "include_paid"],
@@ -3417,6 +3517,27 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
       ["partner_id"]
     ),
     nextSteps: ["create_payment_submission", "get_partner_ledger"],
+  },
+  {
+    name: "set_order_cash_holder",
+    description:
+      "SAY WHO HOLDS THE CASH of an order collected at the SELLER's own pickup point, for a sale that list_settleable_store_sales shows as `check_payment` (or list_payable_dropship as collected_by `unsure`). Sensitive: requires confirm:true, because it decides whether JYT pays the seller. `held_by: 'jyt'` = the money reached JYT (a transfer, a payment link): the sale becomes payable as usual. `held_by: 'seller'` = the seller took it: JYT owes nothing for it. Ask the founder or check the bank; never guess. Refused for any other order, and once a payout names the order.",
+    method: "POST",
+    path: "/admin/orders/:id/cash-holder",
+    pathParams: ["id"],
+    bodyParams: ["held_by"],
+    previewPath: "/admin/orders/:id",
+    write: true,
+    sensitive: true,
+    inputSchema: obj(
+      {
+        id: STR("Order id, e.g. 'order_...'."),
+        held_by: { type: "string", enum: ["jyt", "seller"], description: "Who has the buyer's money now." },
+      },
+      ["id", "held_by"]
+    ),
+    sideEffects: "Records the answer on the order's payment. Changes what the seller and the maker are owed for it.",
+    nextSteps: ["list_settleable_store_sales", "list_payable_dropship"],
   },
   {
     name: "list_payable_dropship",
@@ -3645,7 +3766,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
   {
     name: "list_partner_link_payments",
     description:
-      "BUYER PAYMENTS JYT HOLDS FOR A DEDICATED-INSTANCE SELLER (#3062): payments that went through JYT's OWN PayU account for this seller's own server, and what of each is still the seller's to receive. Per payment: `paid` (by the buyer), `refunded`, `moved_to_balance` (already put on the seller's JYT balance to pay a maker and the courier), `gateway_fee` (default 2% of `paid`), `jyt_brought` + `commission` (🔑 a sale JYT BROUGHT to the store also pays commission, the partner's rate or 15%, on what the buyer paid less refunds; a sale that arrived with a JYT referral code is marked by itself and shows the code in `jyt_ref`, see list_partner_link_referrals; any other sale JYT brought, staff mark with mark_partner_link_payments_jyt_brought BEFORE paying), `share`, `owed`, `status` (hold = inside the 7-day window after PayU confirmed it, in case of a refund; payable; paid; nothing_owed), `releasable_at`. `overpaid` is set when a payment was paid on and then refunded: the seller owes that back. `totals` sums payable / on_hold / paid_on / overpaid. Payments into the seller's OWN PayU account are theirs already and never listed; nor are balance top-ups. CASH ON DELIVERY is listed too (`kind: cod`, `txnid` is then the maker order id `lmo_...`): the courier is on JYT's account so the buyer's cash reaches JYT; it is owed in full (no gateway fee) 7 days after the courier marked the parcel delivered. 🔴 JYT goes by the courier's tracking, not its remittance statement: check the courier really remitted before paying a large one. Pay by bank transfer, then record it with record_partner_link_payout.",
+      "BUYER PAYMENTS JYT HOLDS FOR A DEDICATED-INSTANCE SELLER (#3062): payments that went through JYT's OWN PayU account for this seller's own server, and what of each is still the seller's to receive. Per payment: `paid` (by the buyer), `refunded`, `moved_to_balance` (already put on the seller's JYT balance to pay a maker and the courier), `gateway_fee` (default 2% of `paid`), `jyt_brought` + `commission` (🔑 a sale JYT BROUGHT to the store also pays commission, the partner's rate or 15%, on what the buyer paid less refunds; a sale that arrived with a JYT referral code is marked by itself and shows the code in `jyt_ref`, see list_partner_link_referrals; any other sale JYT brought, staff mark with mark_partner_link_payments_jyt_brought BEFORE paying), `share`, `owed`, `status` (hold = inside the 7-day window after PayU confirmed it, in case of a refund; payable; paid; nothing_owed), `releasable_at`. `overpaid` is set when a payment was paid on and then refunded: the seller owes that back. `totals` sums payable / on_hold / paid_on / overpaid. Payments into the seller's OWN PayU account are theirs already and never listed; nor are balance top-ups. CASH ON DELIVERY is listed too (`kind: cod`, `txnid` is then the maker order id `lmo_...`, or `lshp_...` for a parcel the seller sent themselves): the courier is on JYT's account so the buyer's cash reaches JYT; it is owed in full (no gateway fee) 7 days after the courier marked the parcel delivered. 🔴 JYT goes by the courier's tracking, not its remittance statement: check the courier really remitted before paying a large one. Pay by bank transfer, then record it with record_partner_link_payout.",
     method: "GET",
     path: "/admin/partners/:id/link-payments",
     pathParams: ["id"],
@@ -3673,7 +3794,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     inputSchema: obj(
       {
         id: STR("The SELLER's partner id."),
-        txnids: { type: "array", items: { type: "string" }, description: "The payments to mark, by `txnid` (for cash on delivery, the `lmo_...` id)." },
+        txnids: { type: "array", items: { type: "string" }, description: "The payments to mark, by `txnid` (for cash on delivery, the `lmo_...` or `lshp_...` id)." },
         jyt_brought: { type: "boolean", description: "true = JYT brought these sales (commission is kept); false = take the mark back." },
       },
       ["id", "txnids", "jyt_brought"]
@@ -3741,7 +3862,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     inputSchema: obj(
       {
         id: STR("The SELLER's partner id."),
-        txnids: { type: "array", items: { type: "string" }, description: "The payments this one transfer pays, by `txnid` (for cash on delivery, the `lmo_...` id)." },
+        txnids: { type: "array", items: { type: "string" }, description: "The payments this one transfer pays, by `txnid` (for cash on delivery, the `lmo_...` or `lshp_...` id)." },
         reference: STR("The bank reference (UTR) of the transfer."),
         include_on_hold: { type: "boolean", description: "Also pay payments still inside the refund window. Default false." },
       },
@@ -4726,6 +4847,46 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     nextSteps: ["create_product_variant", "get_product"],
   },
   {
+    name: "set_variant_prices",
+    description: [
+      "Set the price of ONE variant in the currencies you name. Every price you do not name is KEPT, and nothing is ever deleted. Use this to price or reprice a variant, not update_product_variant, whose `prices` replaces the whole set. Sensitive: requires confirm:true.",
+      "Rehearse with `preview: true` first (NOT `dry_run`, which never reaches the route): `update` shows each price before and after, `add` the new ones, `will_reconvert` the converted prices that will follow, `kept` the rest.",
+      "Usually name only the currency the maker prices in, e.g. inr. The store's other currencies are then converted from it by a background job: `conversion.queued: true` means that was ASKED for, not that it is done, so read the product back a little later. Naming a currency that was converted makes it a fixed price: it stops following the rate.",
+      "Bulk-quantity steps, region prices and price lists are not touched. Never invent an amount: it comes from the human or from a price they pointed at.",
+    ].join("\n"),
+    method: "POST",
+    path: "/admin/products/:product_id/variants/:variant_id/prices",
+    pathParams: ["product_id", "variant_id"],
+    write: true,
+    sensitive: true,
+    bodyParams: ["prices", "preview"],
+    inputSchema: obj(
+      {
+        product_id: STR("Product id, e.g. 'prod_...'."),
+        variant_id: STR("Variant id, e.g. 'variant_...'."),
+        prices: {
+          type: "array",
+          minItems: 1,
+          maxItems: 50,
+          description: "Only the prices to set, each currency once, e.g. [{ amount: 17500, currency_code: 'inr' }].",
+          items: {
+            type: "object",
+            properties: {
+              amount: { type: "number", description: "More than 0, in the currency's own units (17500 is ₹17,500)." },
+              currency_code: { type: "string", description: "3-letter currency, e.g. 'inr'." },
+            },
+            required: ["amount", "currency_code"],
+          },
+        },
+        preview: { type: "boolean", description: "true = show what would change, write nothing." },
+      },
+      ["product_id", "variant_id", "prices"]
+    ),
+    sideEffects:
+      "Writes the named prices at once, live if the product is published, and asks the worker to convert them into the store's other currencies.",
+    nextSteps: ["get_product"],
+  },
+  {
     name: "bulk_update_products",
     description: [
       "Update MANY products, their variants and their stock levels in one call. Sensitive: requires confirm:true. ALWAYS rehearse with `preview: true` first — the plan names every product and variant it would touch, with the before/after quantity at each location, and there is no undo once it fires. Use `preview`, NOT `dry_run`: `dry_run` is this surface's own flag and is intercepted before the route runs, so it returns a planned request rather than the real change set. Unlike the maintenance jobs, this tool APPLIES when neither flag is given.",
@@ -4744,6 +4905,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
       "⚠️ `manage_inventory: false` is REFUSED here. Core dismisses the variant's inventory item and its levels with it, with no undo, so it is not something to do to a whole selector. Use `update_product_variant` one variant at a time.",
       "",
       "CATEGORIES & COLLECTIONS — the `selector` accepts `category_id` and `collection_id` as FILTERS to scope which products to update. You CANNOT set categories or collections via `product_update` or per-row `update` — those fields are not in the allow-list. To assign products to categories/collections in bulk, use `set_category_products` / `set_collection_products` after updating.",
+      "PRICES cannot be set here: a `prices` field is refused. Use `set_variant_prices`, one variant at a time.",
       "Capped at 200 products per call.",
     ].join("\n"),
     method: "POST",
@@ -5153,6 +5315,51 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     nextSteps: ["bulk_set_hs_codes"],
   },
   {
+    name: "list_shawls_to_review",
+    description:
+      "Shawl-like products (by title or HSN 6117/6214) that are charged 18% GST because their price is over 2,500 rupees a piece and nobody at JYT has marked them handmade. Dearest first, with what the partner says (`partner_says`). Read only. A machine-made shawl belongs at 18%: being on this list does not mean a product is handmade.",
+    method: "GET",
+    path: "/admin/handmade-shawls",
+    queryParams: ["limit", "offset"],
+    inputSchema: obj({
+      limit: INT("Max products (default 20, max 200)."),
+      offset: INT("Pagination offset."),
+    }),
+    nextSteps: ["get_product_handmade_shawl", "set_product_handmade_shawl"],
+  },
+  {
+    name: "get_product_handmade_shawl",
+    description:
+      "Whether JYT marked this product as a handmade shawl (GST 5% at any price), who did and why, and what the partner says. Read.",
+    method: "GET",
+    path: "/admin/products/:id/handmade-shawl",
+    pathParams: ["id"],
+    inputSchema: obj({ id: STR("Product id, e.g. 'prod_...'.") }, ["id"]),
+    nextSteps: ["set_product_handmade_shawl"],
+  },
+  {
+    name: "set_product_handmade_shawl",
+    description:
+      "Set or remove JYT's 'handmade shawl' mark on one product. SET = 5% GST at any price instead of 18% over 2,500 rupees. NEVER set it from the title, the HSN or the partner's word alone: a person at JYT must have said this product is made by hand. Refused unless the product's HSN is 6117 or 6214. Sensitive: requires confirm:true.",
+    method: "POST",
+    path: "/admin/products/:id/handmade-shawl",
+    pathParams: ["id"],
+    write: true,
+    sensitive: true,
+    bodyParams: ["handmade", "note"],
+    inputSchema: obj(
+      {
+        id: STR("Product id, e.g. 'prod_...'."),
+        handmade: { type: "boolean", description: "true = handmade shawl, 5% GST. false = remove the mark." },
+        note: STR("How JYT knows, in the person's own words."),
+      },
+      ["id", "handmade"]
+    ),
+    sideEffects:
+      "New quotes, carts and order edits use the new rate. Orders already placed keep the GST they were charged, and issued invoices do not change.",
+    nextSteps: ["list_shawls_to_review"],
+  },
+  {
     name: "bulk_set_hs_codes",
     description: [
       "Assign HS/HSN customs codes to many catalogue items in one call. Sensitive: requires confirm:true. Use dry_run first to review the batch. Returns a PER-ROW outcome — a bad id never discards the rest of the batch, so read `results`, not just the status.",
@@ -5295,6 +5502,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     name: "update_product_variant",
     description: [
       "Update a single product variant (sku, title, customs fields, inventory flags, prices). Sensitive: requires confirm:true. For filling HS codes across many items use bulk_set_hs_codes instead.",
+      "🔴 To change a price use set_variant_prices: it keeps the others and converts the store's other currencies. `prices` here does neither.",
       "🔴🔴 `prices` REPLACES THE WHOLE SET. A currency you leave out is DELETED, not left alone — this is the save that hard-deleted 11 price rows in one request. To change ONE currency, read the variant with get_product first and re-send EVERY price you intend to keep. Omit `prices` entirely and the set is untouched; that is the safe call when you only mean to rename or re-measure something.",
       "⚠️ A variant with no price cannot be sold: it renders a dead buy button rather than an error. `prices: []` on a live variant is how a product goes quietly unbuyable.",
     ].join("\n"),
@@ -6600,7 +6808,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
   {
     name: "create_order_fulfillment",
     description:
-      "Fulfil items on an order — creates a fulfillment for the given line items at a stock location. Sensitive: requires confirm:true. Call get_order first to read the line item ids and quantities.",
+      "Fulfil items on an order — creates a fulfillment for the given line items at a stock location. A shopper's order on an India Post option is NOT booked by this: the team is emailed to book it by hand, not on the contract account. Sensitive: requires confirm:true. Call get_order first to read the line item ids and quantities.",
     method: "POST",
     path: "/admin/orders/:id/fulfillments",
     pathParams: ["id"],
@@ -10277,11 +10485,12 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
      * would put the rehearsal behind the confirm rail — which is how an
      * assistant ends up skipping the preflight and minting blind.
      */
-    bodyParams: [...QUOTE_MINT_READINESS_BODY_PARAMS, "partner_id"],
+    bodyParams: [...QUOTE_MINT_READINESS_BODY_PARAMS, "partner_id", "delivery_included"],
     inputSchema: obj(
       {
         ...quoteReadinessSchemaProps(),
         partner_id: STR("The partner being quoted for. Required on this surface."),
+        delivery_included: BOOL("true = the price covers delivery, so no freight is charged. Not together with freight_override_amount."),
       },
       ["partner_id", "lines", "destination_country_code", "currency_code"]
     ),
@@ -10298,10 +10507,15 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     path: "/admin/quotes",
     write: true,
     sensitive: true,
-    bodyParams: [...QUOTE_MINT_BODY_PARAMS, "partner_id"],
+    bodyParams: [...QUOTE_MINT_BODY_PARAMS, "partner_id", "enquiry_id", "delivery_included", "courier_cost_estimate"],
     inputSchema: obj(
       {
         ...quoteMintSchemaProps(),
+        delivery_included: BOOL("true = the price covers delivery: the buyer is charged no freight and the quote says so. Not together with freight_override_amount."),
+        courier_cost_estimate: NUM("What we expect the courier to cost us, in the quote currency. Staff only: neither the buyer nor the partner ever sees it. Only with delivery_included."),
+        enquiry_id: STR(
+          "Set it when this answers a buyer's request from that partner's shop (list_quote_enquiries, from_shop: true): the buyer's deposit then waits for this quote and comes off it. The buyer's address is taken from the request."
+        ),
         partner_id: STR(
           "The partner this quote is minted FOR. Their catalogue, their store, their carrier, their prices — required on this surface."
         ),
@@ -10376,7 +10590,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     path: "/admin/quote-briefs/:id",
     pathParams: ["id"],
     inputSchema: obj({ id: STR("Brief id.") }, ["id"]),
-    nextSteps: ["add_quote_brief_partner", "add_quote_brief_step", "update_quote_brief_step", "update_quote_brief_choice", "update_quote_brief"],
+    nextSteps: ["add_quote_brief_partner", "add_quote_brief_step", "add_quote_brief_question", "update_quote_brief_question", "update_quote_brief_step", "update_quote_brief_choice", "update_quote_brief"],
   },
   {
     name: "create_quote_brief",
@@ -10456,8 +10670,9 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
               key: STR("lower_snake_case."),
               label: STR("Question text."),
               help: STR("Help text."),
-              kind: { type: "string", enum: ["text", "long_text", "number", "choice", "multi_choice", "date", "boolean", "link", "file"] },
-              options: { type: "array", items: { type: "string" }, description: "For choice / multi_choice." },
+              kind: { type: "string", enum: ["text", "long_text", "number", "choice", "multi_choice", "colours", "date", "boolean", "link", "file"], description: "colours = she adds one or more colours, each with a picker, a typed name or reference, and a number of pieces." },
+              options: { type: "array", items: { type: "string" }, description: "choice / multi_choice: the choices. colours: optional presets, each 'Deep maroon #6b1f2a', '#6b1f2a' or 'Undyed'." },
+              allow_custom: BOOL("choice / multi_choice: she may add a note to each pick, and an 'Other' of her own. Default false."),
               required: BOOL("Must be answered to send the brief."),
             },
             ["key", "label", "kind"]
@@ -10472,13 +10687,13 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
   {
     name: "update_quote_brief",
     description:
-      "Change a brief's title, intro, sample size/days, status or the quote it became. Partial. Keeps the same buyer link. Partners are changed with add_quote_brief_partner / update_quote_brief_choice instead. Sensitive: requires confirm:true.",
+      "Change a brief's title, intro, sample size/days, whether delivery is included in the price, status or the quote it became. Partial. Keeps the same buyer link. Partners are changed with add_quote_brief_partner / update_quote_brief_choice instead. Sensitive: requires confirm:true.",
     method: "POST",
     path: "/admin/quote-briefs/:id",
     pathParams: ["id"],
     write: true,
     sensitive: true,
-    bodyParams: ["title", "intro", "sample_quantity", "sample_days", "status", "quote_id"],
+    bodyParams: ["title", "intro", "sample_quantity", "sample_days", "delivery_included", "gst_rate", "deposit_pct", "balance_trigger", "status", "quote_id"],
     inputSchema: obj(
       {
         id: STR("Brief id."),
@@ -10486,6 +10701,10 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
         intro: STR("New intro."),
         sample_quantity: INT("Pieces in the sample run."),
         sample_days: INT("Days to make the samples."),
+        delivery_included: BOOL("true = the prices already include delivery: the buyer's page says delivery is included and tax is added, instead of 'Freight and taxes not included'. Default false. Set it only when the rates really cover delivery."),
+        gst_rate: NUM("GST in percent, shown as its own line on a style with parts. null = the page says tax is added and names no number. Never guess it."),
+        deposit_pct: INT("Deposit in percent for this buyer, put on the quote made from the brief. null = 30%."),
+        balance_trigger: { type: "string", enum: ["dispatch", "sample_approved", "manual"], description: "What makes the rest due. Default: before dispatch." },
         status: { type: "string", enum: ["draft", "open", "submitted", "sampling", "quoted", "closed"], description: "Moving past draft needs a link (open_quote_brief) first. 'quoted'/'closed' freeze the partners and rates." },
         quote_id: STR("The quote this brief became."),
       },
@@ -10493,20 +10712,73 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     ),
     sideEffects: "The buyer sees the change on her next view. Sends nothing.",
   },
+  {
+    name: "make_quote_from_brief",
+    description:
+      "Fill a DRAFT quote from a brief the buyer has sent: one line per kind of piece with the colours and answers, one per cost charged once, plus the GST rate, deposit and buyer. Answers with draft_id and to_check (prices that are missing, unconfirmed or depend on the maker). One draft per brief: a second call returns the same one. Staff then check it, fill in the weights and mint it in the admin (/quotes/drafts/<draft_id>). Sensitive: requires confirm:true.",
+    method: "POST",
+    path: "/admin/quote-briefs/:id/quote",
+    pathParams: ["id"],
+    write: true,
+    sensitive: true,
+    bodyParams: ["refill"],
+    inputSchema: obj(
+      {
+        id: STR("Brief id."),
+        refill: BOOL("true = take the buyer's latest answers into the draft that is already open. Prices typed on the draft are replaced."),
+      },
+      ["id"]
+    ),
+    sideEffects: "Creates a draft only staff can see. Sends nothing and freezes no price.",
+    nextSteps: ["get_quote_brief"],
+  },
 
   // ===== Producer enquiries (#2856) ========================================
   // A producer partner asks for goods ("5 Pashminas"); the suppliers we invite
-  // each answer with their own partner quote. Writes here send NOTHING.
+  // each answer with their own partner quote. A newly invited supplier is emailed
+  // and gets a bell + phone push (`notifySuppliersOfEnquiry`).
+  {
+    name: "get_partner_b2b_requests",
+    description:
+      "Whether each shop of a partner may take buying requests from its product pages (allowed, set by JYT) and whether it is on now (receives_b2b_requests).",
+    method: "GET",
+    path: "/admin/partners/:id/b2b-request-settings",
+    pathParams: ["id"],
+    inputSchema: obj({ id: STR("Partner id.") }, ["id"]),
+    nextSteps: ["set_partner_b2b_requests"],
+  },
+  {
+    name: "set_partner_b2b_requests",
+    description:
+      "Let ONE shop of a partner take buying requests, and switch them on or off. allowed:true with receives_b2b_requests:true opens the shop now: its product pages show 'Enquire for B2B' and buyers pay a refundable deposit through JYT. allowed:false closes it and hides the switch from the partner. Every shop starts not allowed. Sensitive: requires confirm:true.",
+    method: "POST",
+    path: "/admin/partners/:id/b2b-request-settings",
+    pathParams: ["id"],
+    write: true,
+    sensitive: true,
+    bodyParams: ["store_id", "allowed", "receives_b2b_requests"],
+    inputSchema: obj(
+      {
+        id: STR("Partner id."),
+        store_id: STR("The shop, from get_partner_b2b_requests."),
+        allowed: BOOL("JYT lets this shop take buying requests. The partner sees the switch only then."),
+        receives_b2b_requests: BOOL("The shop's own switch."),
+      },
+      ["id", "store_id"]
+    ),
+    sideEffects: "Buyers see or lose the button on their next page load. Sends nothing.",
+    nextSteps: ["get_partner_b2b_requests"],
+  },
   {
     name: "list_quote_enquiries",
     description:
-      "List producer enquiries, newest first: title, quantity, the producer (buyer partner), each invited supplier and their status (invited/quoted/declined), and the quotes received so far. Read.",
+      "List buying requests, newest first: title, quantity, the producer (buyer partner), each invited supplier and their status (invited/quoted/declined), and the quotes received so far. `from_shop: true` = a buyer sent it from that partner's own shop: there is no producer, `lines` are the pieces, `files` the photos and `deposit` the refundable deposit they paid (5% of the listed price, within limits; `refund_due_at` is when it goes back by itself). A buyer's own price is NOT here: see list_price_asks. Read.",
     method: "GET",
     path: "/admin/quote-enquiries",
     queryParams: ["buyer_partner_id", "status", "limit", "offset"],
     inputSchema: obj({
       buyer_partner_id: STR("Only enquiries for this producer partner."),
-      status: STR("'open' | 'closed' | 'cancelled'."),
+      status: STR("'open' | 'closed' | 'cancelled' | 'awaiting_deposit' (sent from a shop, deposit not paid; hidden unless asked for)."),
       limit: INT("Max enquiries (default 20, max 100)."),
       offset: INT("Pagination offset."),
     }),
@@ -10515,7 +10787,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
   {
     name: "create_quote_enquiry",
     description:
-      "Post an enquiry FOR a producer partner (the buyer) and invite supplier partners to quote on it. The producer sees it in their partner app; each invited supplier sees it (but never the other suppliers) and answers with a normal quote from their own store. Sends no message. Sensitive: requires confirm:true.",
+      "Post an enquiry FOR a producer partner (the buyer) and invite supplier partners to quote on it. The producer sees it in their partner app; each invited supplier sees it (but never the other suppliers) and answers with a normal quote from their own store. MESSAGES the suppliers: each one is emailed and gets an app notification straight away. Sensitive: requires confirm:true.",
     method: "POST",
     path: "/admin/quote-enquiries",
     write: true,
@@ -10547,7 +10819,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
       },
       ["buyer_partner_id", "title", "supplier_partner_ids"]
     ),
-    sideEffects: "Creates the enquiry and one 'invited' row per supplier. The producer and suppliers see it in their apps. Nobody is messaged.",
+    sideEffects: "Creates the enquiry and one 'invited' row per supplier. The producer and suppliers see it in their apps. Every invited supplier is emailed and notified in the app.",
     nextSteps: ["list_quote_enquiries"],
   },
   {
@@ -10587,7 +10859,102 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
       },
       ["id"]
     ),
-    sideEffects: "Producer and suppliers see the change on their next view. Sends nothing.",
+    sideEffects: "Producer and suppliers see the change on their next view. Suppliers this edit newly invites are emailed and notified in the app; nobody else is. Closing or cancelling a shop buyer's request (from_shop) with no quote sent REFUNDS their deposit.",
+  },
+
+  // ===== A buyer's own price (#2984) =======================================
+  // 🔴 For JYT staff only. The shop must never learn the amount, the note, or
+  // that the buyer asked. Nothing like these may exist in the partner registry.
+  {
+    name: "list_price_asks",
+    description:
+      "The prices buyers asked JYT for on a quote, or had in mind when they sent a request, newest first: the amount (`basis` piece or total), their note, what they were quoted and the gap. Several can be open at once: `unproven: true` means an earlier ask exists and this one came from another browser, so anyone with the quote link may have sent it; check with the buyer before answering. CONFIDENTIAL to JYT: never put the amount, the note, or the fact that a buyer asked into anything a partner reads (a message, a task, a quote note, a WhatsApp). Read.",
+    method: "GET",
+    path: "/admin/price-asks",
+    queryParams: ["quote_id", "enquiry_id", "status", "limit", "offset"],
+    inputSchema: obj({
+      quote_id: STR("Only about this quote, and the request it answers."),
+      enquiry_id: STR("Only about this buying request."),
+      status: STR("'open' | 'replaced' (the same browser sent a newer one) | 'revised' | 'declined'."),
+      limit: INT("Max rows (default 20, max 100)."),
+      offset: INT("Pagination offset."),
+    }),
+    nextSteps: ["revise_price_ask", "ask_shop_better_price", "answer_price_ask"],
+  },
+  {
+    name: "revise_price_ask",
+    description:
+      "Answer a buyer's own price with a NEW QUOTE like the one they have, at the prices you give. Send `preview: true` first: it returns the goods total before and after and sends nothing. The shop sees the new quote's prices, as with any quote JYT makes. Sensitive: requires confirm:true.",
+    method: "POST",
+    path: "/admin/price-asks/:id/revise",
+    pathParams: ["id"],
+    write: true,
+    sensitive: true,
+    bodyParams: ["lines", "ttl_days", "note", "preview"],
+    inputSchema: obj(
+      {
+        id: STR("Price ask id (qpask_...) from list_price_asks."),
+        lines: {
+          type: "array",
+          items: obj(
+            { variant_id: STR("A piece on the quote."), unit_amount: { type: "number", description: "New price of ONE piece, in the quote's currency." } },
+            ["variant_id", "unit_amount"]
+          ),
+          description: "The pieces whose price changes. The others keep theirs.",
+        },
+        ttl_days: INT("How many days the new quote is open (default 14)."),
+        note: STR("A note the buyer sees beside their ask."),
+        preview: { type: "boolean", description: "true = only work out the totals; nothing is made or sent." },
+      },
+      ["id", "lines"]
+    ),
+    sideEffects:
+      "Makes a new quote, replaces the old one, and emails the buyer the new link. Freight, extras and deposit terms stay. The buyer's shop deposit then waits for the new quote.",
+    nextSteps: ["get_quote"],
+  },
+  {
+    name: "ask_shop_better_price",
+    description:
+      "Ask the shop for a better price on its quote, with JYT'S OWN figure or none. NEVER use the buyer's figure: the shop would learn it (refused unless same_as_buyer_ok). Send `preview: true` first: it returns the exact words the shop gets, and `same_as_buyer`. Sensitive: requires confirm:true.",
+    method: "POST",
+    path: "/admin/price-asks/:id/ask-shop",
+    pathParams: ["id"],
+    write: true,
+    sensitive: true,
+    bodyParams: ["amount", "basis", "same_as_buyer_ok", "preview"],
+    inputSchema: obj(
+      {
+        id: STR("Price ask id (qpask_...)."),
+        amount: { type: "number", description: "JYT's own figure, in the quote's currency. Leave out to name none." },
+        basis: { type: "string", enum: ["piece", "total"], description: "What the figure is for (default piece)." },
+        same_as_buyer_ok: { type: "boolean", description: "Only when a person said the shop may get the buyer's own figure." },
+        preview: { type: "boolean", description: "true = return the words and send nothing." },
+      },
+      ["id"]
+    ),
+    sideEffects: "The shop gets a bell, a phone push and an email. The words do not say that a buyer asked.",
+    nextSteps: ["list_price_asks"],
+  },
+  {
+    name: "answer_price_ask",
+    description:
+      "Close a buyer's own price with an answer: 'declined', or 'revised' after you changed the freight or the date of the same quote yourself. The buyer is emailed; the shop hears nothing. Sensitive: requires confirm:true.",
+    method: "POST",
+    path: "/admin/price-asks/:id/answer",
+    pathParams: ["id"],
+    write: true,
+    sensitive: true,
+    bodyParams: ["outcome", "note"],
+    inputSchema: obj(
+      {
+        id: STR("Price ask id (qpask_...)."),
+        outcome: { type: "string", enum: ["declined", "revised"], description: "What we answered." },
+        note: STR("A note to the buyer, in the email and on their page."),
+      },
+      ["id", "outcome"]
+    ),
+    sideEffects: "Emails the buyer. Their quote, and the day their deposit goes back, do not change.",
+    nextSteps: ["list_price_asks"],
   },
   {
     name: "add_quote_brief_partner",
@@ -10614,6 +10981,80 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     nextSteps: ["get_quote_brief"],
   },
   {
+    name: "update_quote_brief_option",
+    description:
+      "Change ONE style (option) of an existing brief: its title, its description, or whether the buyer sees it (hidden:true = off their page entirely, with its steps, prices and the questions only it asks; hidden:false = back again, nothing is deleted). Same link; every answer stays; sends nothing. Hiding is REFUSED for the last style shown, and for the one the buyer picked unless exactly one other is left, which then becomes the pick. Refused once the brief is quoted/closed. Style ids (qbopt_...) from get_quote_brief. Sensitive: requires confirm:true.",
+    method: "POST",
+    path: "/admin/quote-briefs/:id/options/:optionId",
+    pathParams: ["id", "optionId"],
+    write: true,
+    sensitive: true,
+    bodyParams: ["title", "description", "hidden"],
+    inputSchema: obj(
+      {
+        id: STR("Brief id."),
+        optionId: STR("Style id (qbopt_...) from get_quote_brief."),
+        title: STR("New style title."),
+        description: STR("The text under the title; null clears."),
+        hidden: BOOL("true = take the style off the buyer's page; false = show it again."),
+      },
+      ["id", "optionId"]
+    ),
+    sideEffects: "The buyer sees the change on their next view. Sends nothing.",
+    nextSteps: ["get_quote_brief"],
+  },
+  {
+    name: "add_quote_brief_part",
+    description:
+      "Add a PART to one style of an existing brief, for an order with more than one kind of piece: e.g. '20 plain stoles' and '3 extra in a custom size'. Each part gets its own card on the buyer's page with its quantity, its questions, its prices and its total. Then put steps and questions in it with part_id (update_quote_brief_step, update_quote_brief_question, or the add tools). While a style has a part, its general 'quantity' question is not asked and a per-piece step in no part counts for ALL pieces. Same link; every answer stays; sends nothing. Refused once the brief is quoted/closed. Sensitive: requires confirm:true.",
+    method: "POST",
+    path: "/admin/quote-briefs/:id/options/:optionId/parts",
+    pathParams: ["id", "optionId"],
+    write: true,
+    sensitive: true,
+    bodyParams: ["title", "quantity", "min_quantity", "size", "position"],
+    inputSchema: obj(
+      {
+        id: STR("Brief id."),
+        optionId: STR("Style id (qbopt_...) from get_quote_brief."),
+        title: STR("What this kind of piece is, without the number, e.g. 'Plain stoles'."),
+        quantity: INT("Pieces in this part."),
+        min_quantity: INT("Let the buyer change the number of pieces, but never below this. Omit = the number is fixed."),
+        size: STR("In words, e.g. '70 x 200 cm'."),
+        position: INT("Place among the parts, 0 first. Omit = last."),
+      },
+      ["id", "optionId", "title", "quantity"]
+    ),
+    sideEffects: "The buyer sees the part on their next view. Sends nothing.",
+    nextSteps: ["update_quote_brief_step", "add_quote_brief_question", "get_quote_brief"],
+  },
+  {
+    name: "update_quote_brief_part",
+    description:
+      "Change ONE part of an existing brief: title, quantity, the least the buyer may choose, size, place, or whether the buyer sees it (hidden:true = off the page with its steps, questions and money; nothing is deleted). The buyer's answers stay: if the colours no longer add up to a new quantity, the page says so and the buyer must correct them before sending again. A number the buyer chose stays too. Same link; sends nothing. Refused once the brief is quoted/closed. Sensitive: requires confirm:true.",
+    method: "POST",
+    path: "/admin/quote-briefs/:id/parts/:partId",
+    pathParams: ["id", "partId"],
+    write: true,
+    sensitive: true,
+    bodyParams: ["title", "quantity", "min_quantity", "size", "position", "hidden"],
+    inputSchema: obj(
+      {
+        id: STR("Brief id."),
+        partId: STR("Part id (qbpart_...) from get_quote_brief."),
+        title: STR("New title."),
+        quantity: INT("New number of pieces."),
+        min_quantity: INT("Let the buyer change the number of pieces, but never below this. null = the number is fixed at quantity."),
+        size: STR("New size in words; null clears."),
+        position: INT("Place among the parts, 0 first."),
+        hidden: BOOL("true = take the part off the buyer's page; false = show it again."),
+      },
+      ["id", "partId"]
+    ),
+    sideEffects: "The buyer sees the change on their next view. Sends nothing.",
+    nextSteps: ["get_quote_brief"],
+  },
+  {
     name: "update_quote_brief_step",
     description:
       "Change ONE step of an existing brief, or hide it (hidden:true = off her page, out of the estimate; reversible): its label, the note the buyer reads, its days, qty_per_piece, or the fibre inside its price (fibre_material_id = a raw material priced per kg, e.g. pashmina yarn; fibre_grams = grams per piece) for the 'what's in the price' breakdown. Omitted fields stay; null clears. Same link; her answers and picks stay; sends nothing. Refused once the brief is quoted/closed. Step ids from get_quote_brief. Sensitive: requires confirm:true.",
@@ -10622,11 +11063,12 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     pathParams: ["id", "stepId"],
     write: true,
     sensitive: true,
-    bodyParams: ["label", "note", "lead_days", "qty_per_piece", "per_order", "hidden", "fibre_material_id", "fibre_grams", "work_label", "work_days", "work_day_rate"],
+    bodyParams: ["label", "note", "lead_days", "qty_per_piece", "per_order", "part_id", "hidden", "fibre_material_id", "fibre_grams", "work_label", "work_days", "work_day_rate"],
     inputSchema: obj(
       {
         id: STR("Brief id."),
         stepId: STR("Step id (qbstep_...) from get_quote_brief."),
+        part_id: STR("Put the step in this part (qbpart_...), so it counts that part's pieces; null = back to the whole order (all pieces). A step that was charged once for N pieces becomes per piece with per_order:false AND qty_per_piece:1 in the same call."),
         hidden: BOOL("true = take the step off her page and out of every figure (steps are never deleted); false = show it again."),
         label: STR("New step label."),
         note: STR("Note shown to the buyer; null clears."),
@@ -10646,25 +11088,61 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
   {
     name: "update_quote_brief_question",
     description:
-      "Reword ONE question of an existing brief: its label, the help line under it, its choices (choice / multi_choice only), whether it must be answered, or which styles ask it (option_ids; a ready made style can ask only quantity). The key and kind never change; her answer stays. Same link; sends nothing. Refused once the brief is quoted/closed. Question ids (qbq_...) from get_quote_brief. Sensitive: requires confirm:true.",
+      "Change ONE question of an existing brief: its label, the help line under it, its kind, its choices or preset colours, allow_custom (a note per pick and an 'Other'), whether it must be answered, or which styles ask it (option_ids; a ready made style can ask only quantity). The key never changes; her answer stays, and a change her answer would not fit is REFUSED (add a new question with add_quote_brief_question instead). A new kind drops the old kind's options unless you send new ones. Same link; sends nothing. Refused once the brief is quoted/closed. Question ids (qbq_...) from get_quote_brief. Sensitive: requires confirm:true.",
     method: "POST",
     path: "/admin/quote-briefs/:id/questions/:questionId",
     pathParams: ["id", "questionId"],
     write: true,
     sensitive: true,
-    bodyParams: ["label", "help", "options", "required", "option_ids"],
+    bodyParams: ["label", "help", "kind", "options", "allow_custom", "required", "option_ids", "part_id", "only_listed", "must_add_up"],
     inputSchema: obj(
       {
         id: STR("Brief id."),
         questionId: STR("Question id (qbq_...) from get_quote_brief."),
         label: STR("New question text."),
         help: STR("Help line under the question; null clears."),
-        options: { type: "array", items: { type: "string" }, description: "New choices, for choice / multi_choice questions only." },
+        kind: { type: "string", enum: ["text", "long_text", "number", "choice", "multi_choice", "colours", "date", "boolean", "link", "file"], description: "colours = she adds one or more colours, each with a picker, a typed name or reference, and a number of pieces." },
+        options: { type: "array", items: { type: "string" }, description: "The FULL new list. choice / multi_choice: the choices. colours: optional presets, each 'Deep maroon #6b1f2a', '#6b1f2a' or 'Undyed'." },
+        allow_custom: BOOL("choice / multi_choice only: she may add a note to each pick, and an 'Other' of her own."),
         required: BOOL("Must be answered before she can send the brief."),
         option_ids: { type: ["array", "null"], items: { type: "string" }, description: "Only these styles (qbopt_... ids) show the question; null = every style. A hidden question is never required." },
+        part_id: STR("Ask it inside this part's card (qbpart_...), on that part's style; clears option_ids. null = out of the part."),
+        only_listed: BOOL("colours only: the buyer may pick only the preset colours in options."),
+        must_add_up: BOOL("colours in a part only: the pieces must add up to the part's quantity before the brief can be sent."),
       },
       ["id", "questionId"]
     ),
+    nextSteps: ["get_quote_brief"],
+  },
+  {
+    name: "add_quote_brief_question",
+    description:
+      "Add a QUESTION to an existing brief, e.g. a colours question or one about sizes the buyer has not been asked yet. Same link; her other answers and picks stay; sends nothing. Refused once the brief is quoted/closed, or when the key is already used on this brief. To change an existing question use update_quote_brief_question. Sensitive: requires confirm:true.",
+    method: "POST",
+    path: "/admin/quote-briefs/:id/questions",
+    pathParams: ["id"],
+    write: true,
+    sensitive: true,
+    bodyParams: ["key", "label", "help", "kind", "options", "allow_custom", "required", "option_ids", "part_id", "only_listed", "must_add_up", "position"],
+    inputSchema: obj(
+      {
+        id: STR("Brief id."),
+        key: STR("lower_snake_case, unique within the brief, e.g. 'size_split'. Cannot be changed later."),
+        label: STR("Question text."),
+        help: STR("Help line under the question."),
+        kind: { type: "string", enum: ["text", "long_text", "number", "choice", "multi_choice", "colours", "date", "boolean", "link", "file"], description: "colours = she adds one or more colours, each with a picker, a typed name or reference, and a number of pieces." },
+        options: { type: "array", items: { type: "string" }, description: "choice / multi_choice: the choices (required). colours: optional presets, each 'Deep maroon #6b1f2a', '#6b1f2a' or 'Undyed'." },
+        allow_custom: BOOL("choice / multi_choice only: she may add a note to each pick, and an 'Other' of her own. Default false."),
+        required: BOOL("Must be answered before she can send the brief. Default false."),
+        option_ids: { type: ["array", "null"], items: { type: "string" }, description: "Only these styles (qbopt_... ids) show the question; omit = every style." },
+        part_id: STR("Ask it inside this part's card (qbpart_...). Not with option_ids."),
+        only_listed: BOOL("colours only: the buyer may pick only the preset colours in options."),
+        must_add_up: BOOL("colours in a part only: the pieces must add up to the part's quantity before the brief can be sent."),
+        position: INT("0-based slot among the questions. Omit = last."),
+      },
+      ["id", "key", "label", "kind"]
+    ),
+    sideEffects: "The buyer sees the new question on her next view. Sends nothing.",
     nextSteps: ["get_quote_brief"],
   },
   {
@@ -10676,7 +11154,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     pathParams: ["id", "optionId"],
     write: true,
     sensitive: true,
-    bodyParams: ["label", "kind", "technique", "qty_per_piece", "note", "lead_days", "optional", "per_order", "fibre_material_id", "fibre_grams", "position", "choices"],
+    bodyParams: ["label", "kind", "technique", "qty_per_piece", "note", "lead_days", "optional", "per_order", "part_id", "fibre_material_id", "fibre_grams", "position", "choices"],
     inputSchema: obj(
       {
         id: STR("Brief id."),
@@ -10689,6 +11167,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
         lead_days: INT("Days for this step when the rate has none."),
         optional: BOOL("An extra the buyer may add; counted only when she turns it on. Default false."),
         per_order: BOOL("Charged ONCE for the whole order, not per piece (₹500 per colour = one dye lot). Default false."),
+        part_id: STR("The part this step is for (qbpart_...). Omit = the whole order: a per-piece step then counts for ALL pieces."),
         fibre_material_id: STR("A raw material (e.g. pashmina yarn, priced per kg) inside this step's price, for 'what's in the price'."),
         fibre_grams: NUM("Grams of that fibre in one piece."),
         position: INT("0-based slot among the option's steps (the order the work happens in). Omit = last."),
@@ -11317,9 +11796,19 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     nextSteps: ["list_store_credits"],
   },
   {
+    name: "get_order_jyt_seller",
+    description:
+      "For an order placed on a PARTNER's store: did staff mark JYT as its seller, and what still stops a JYT tax invoice (`blockers`: the partner has a GST number, JYT did not collect all the money, not fully paid). The partner is the seller unless staff said otherwise. There is no tool to set the mark: a person does it on the order page in the admin. Read.",
+    method: "GET",
+    path: "/admin/orders/:id/jyt-seller",
+    pathParams: ["id"],
+    inputSchema: obj({ id: STR("Order id, e.g. 'order_...'.") }, ["id"]),
+    nextSteps: ["issue_order_tax_invoice"],
+  },
+  {
     name: "issue_order_tax_invoice",
     description:
-      "Issue the GST tax invoice for an order: a numbered (JYT/2026-27/0001), frozen PDF bill with HSN, CGST+SGST or IGST and paid/balance. Only orders on our own store. Asking again for an unchanged order returns the SAME invoice; a changed order needs reissue:true, which cancels the old one. Sends nothing to the customer. Sensitive: requires confirm:true. " +
+      "Issue the GST tax invoice for an order: a numbered (JYT/2026-27/0001), frozen PDF bill with HSN, CGST+SGST or IGST and paid/balance. Orders on our own store; an order on a partner's store only when staff marked JYT as its seller (get_order_jyt_seller). Asking again for an unchanged order returns the SAME invoice; a changed order needs reissue:true, which cancels the old one. Sends nothing to the customer. Sensitive: requires confirm:true. " +
       "🔑 Run with preview:true FIRST: it returns the invoice as it would print and spends no number.",
     method: "POST",
     path: "/admin/orders/:id/tax-invoices",
@@ -12009,6 +12498,86 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
       "Writes the partner website's theme column (merged into what is stored) and asks the storefront to flush its cache.",
     nextSteps: ["get_partner_storefront_website"],
   },
+  // ---- Partner website pages, staff side (#3033) --------------------------
+  // Pages made in the partner's Pages section (About, Contact, Terms). They are
+  // not in the shell, so the shell tools below can neither see nor change them,
+  // and refuse their address (slug_taken). Correcting one is all staff can do
+  // here: making and deleting a partner's pages stays with the partner.
+  {
+    name: "list_partner_storefront_pages",
+    description:
+      "List the pages in a partner's Pages section (About, Contact, Terms, ...): id, title, slug, status. NOT the shell's own custom pages: those are in get_partner_storefront_shell. Read. `website_id: null` means the partner has no storefront yet.",
+    method: "GET",
+    path: "/admin/partners/:id/storefront/pages",
+    pathParams: ["id"],
+    queryParams: ["q", "status", "page_type", "limit", "offset"],
+    inputSchema: obj(
+      {
+        id: STR("Partner id."),
+        q: STR("Only pages whose title contains this."),
+        status: STR("'Draft' | 'Published' | 'Archived'."),
+        page_type: STR("Page type filter, e.g. 'About', 'Contact'."),
+        limit: INT("Max results (default 20)."),
+        offset: INT("Pagination offset."),
+      },
+      ["id"]
+    ),
+    nextSteps: ["list_partner_storefront_page_blocks"],
+  },
+  {
+    name: "list_partner_storefront_page_blocks",
+    description:
+      "Read one page of a partner's website: its blocks (id, type, content, order, status), in the order shoppers see them. The blocks ARE the page. Read. ALWAYS call before update_partner_storefront_page_block, and copy the words to change exactly from here.",
+    method: "GET",
+    path: "/admin/partners/:id/storefront/pages/:page_id/blocks",
+    pathParams: ["id", "page_id"],
+    inputSchema: obj({ id: STR("Partner id."), page_id: STR("Page id from list_partner_storefront_pages.") }, ["id", "page_id"]),
+    nextSteps: ["update_partner_storefront_page_block"],
+  },
+  {
+    name: "update_partner_storefront_page_block",
+    description:
+      "Correct one block of a page on a partner's website. To change words use `replace_text`: each `find` must be in the block exactly once, and everything else in it (videos, pictures, other paragraphs) stays. Use `content` only to replace whole fields: a new `body` drops whatever the old one held. 🔴 There is no draft: on a Published page the change is LIVE at once, so show the human the old and the new words first. `revalidation.ok` says whether shoppers see it yet. Sensitive: requires confirm:true.",
+    method: "PUT",
+    path: "/admin/partners/:id/storefront/pages/:page_id/blocks/:block_id",
+    pathParams: ["id", "page_id", "block_id"],
+    previewPath: "/admin/partners/:id/storefront/pages/:page_id/blocks/:block_id",
+    write: true,
+    sensitive: true,
+    bodyParams: ["replace_text", "content", "order", "status"],
+    inputSchema: obj(
+      {
+        id: STR("Partner id."),
+        page_id: STR("Page id from list_partner_storefront_pages."),
+        block_id: STR("Block id from list_partner_storefront_page_blocks."),
+        replace_text: {
+          type: "array",
+          minItems: 1,
+          maxItems: 20,
+          description: "Words to change, all or none. Not together with `content`.",
+          items: {
+            type: "object",
+            properties: {
+              find: STR("The words there now, copied exactly, from one paragraph."),
+              replace: STR("The words to put there. Plain text. Empty removes them."),
+            },
+            required: ["find", "replace"],
+          },
+        },
+        content: {
+          type: "object",
+          additionalProperties: true,
+          description: "Whole fields to replace, e.g. { title }. Fields not sent stay.",
+        },
+        order: INT("Place on the page, from 0."),
+        status: { type: "string", enum: ["Active", "Inactive", "Draft"], description: "Only 'Active' blocks are shown." },
+      },
+      ["id", "page_id", "block_id"]
+    ),
+    sideEffects:
+      "Rewrites the block in place, live at once on a Published page, and asks the storefront to flush its cache. No version history: keep the old words to put them back.",
+    nextSteps: ["list_partner_storefront_page_blocks"],
+  },
   // ---- Partner store shell, staff side (#3033) ---------------------------
   // The same loop as the partner's own tools (read → checked ops as a DRAFT →
   // publish on a human's word), acting on the partner named by `id`. Versions
@@ -12090,6 +12659,28 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
         name: STR("A short file name to list it under, e.g. 'home-banner'. Optional."),
       },
       ["id", "url"]
+    ),
+    sideEffects:
+      "Stores one new file in the partner's store media folder. Changes nothing in the shop until a block uses it and the change is published. There is no delete tool: an unused picture simply stays in the list.",
+    nextSteps: ["apply_partner_storefront_shell_ops"],
+  },
+  {
+    name: "upload_partner_storefront_media",
+    description:
+      "Put ONE picture file into a partner's store media by sending the file itself, as base64. For a file you hold that has no public address; when it has one, use add_partner_storefront_media, which costs far less. JPEG, PNG, WebP or GIF, 5 MB at most: shrink it first. Never write or guess base64: it must come from reading a real file. Returns `media[0].url`: use exactly that address in apply_partner_storefront_shell_ops. Only a picture the human gave you or approved, and that the partner has the right to use: it becomes part of their public shop. Sensitive: requires confirm:true.",
+    method: "POST",
+    path: "/admin/partners/:id/storefront/shell/media/bytes",
+    pathParams: ["id"],
+    write: true,
+    sensitive: true,
+    bodyParams: ["name", "content_base64"],
+    inputSchema: obj(
+      {
+        id: STR("Partner id."),
+        name: STR("A short file name to list it under, e.g. 'logo-white'."),
+        content_base64: STR("The whole file, base64-encoded once. A data: address is accepted."),
+      },
+      ["id", "name", "content_base64"]
     ),
     sideEffects:
       "Stores one new file in the partner's store media folder. Changes nothing in the shop until a block uses it and the change is published. There is no delete tool: an unused picture simply stays in the list.",

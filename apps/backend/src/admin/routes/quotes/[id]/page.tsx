@@ -7,6 +7,7 @@ import { CommonSection } from "../../../components/common/section-views"
 import { TwoColumnPage } from "../../../components/pages/two-column-pages"
 import { TwoColumnPageSkeleton } from "../../../components/table/skeleton"
 import { useQuote, useRevokeQuote } from "../../../hooks/api/quotes"
+import { PriceAskCard } from "../../quote-enquiries/lib/price-ask-card"
 import { QuoteExtrasList, readAdminQuoteExtras } from "../../quote-enquiries/lib/quote-extras-list"
 
 const money = (amount?: number | null, currency?: string) =>
@@ -417,6 +418,7 @@ const QuoteDetailPage = () => {
         </TwoColumnPage.Main>
 
         <TwoColumnPage.Sidebar>
+          <PriceAskCard quote_id={quote.id} />
           {/* Rendered only once accepted. An empty "0 paid" panel on every
               unaccepted quote reads as a buyer who has failed to pay rather
               than one who has not yet been asked. */}

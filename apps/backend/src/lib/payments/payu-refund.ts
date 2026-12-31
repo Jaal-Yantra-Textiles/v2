@@ -1,5 +1,7 @@
 import { createHash } from "crypto"
 
+import { isSealedSecret, openSecret } from "../secrets/secret-box"
+
 /**
  * PayU refunds, from the classic postservice API (#2580).
  *
@@ -193,4 +195,78 @@ export const getPayuRefunds = async (
   })
   const json: any = await res.json().catch(() => ({}))
   return interpretActionStatus(json, String(mihpayid))
+}
+
+/** A partner's own PayU account as kept on a payment session, or null. Throws when its salt cannot be opened. */
+export const partnerPayuCreds = (data?: Record<string, unknown> | null): PayuCreds | null => {
+  if (!data?.partner_merchant_key) return null
+  // #2717: the salt travels sealed. A plain one is on sessions from before that.
+  const salt = isSealedSecret(data.partner_merchant_salt_sealed)
+    ? openSecret(data.partner_merchant_salt_sealed)
+    : typeof data.partner_merchant_salt === "string"
+      ? data.partner_merchant_salt
+      : ""
+  return salt ? { key: String(data.partner_merchant_key), salt, mode: data.partner_mode ? String(data.partner_mode) : undefined } : null
+}
+
+/** The same key and try always give the same token, so PayU itself refuses a second refund for it. */
+export const refundTokenOf = (key: string, attempt: number): string =>
+  createHash("sha256").update(`${key}:${attempt}`).digest("hex").slice(0, PAYU_REFUND_TOKEN_MAX)
+
+/** Far more tries than anyone makes: PayU refused each one before it. */
+const MAX_TOKENS = 25
+/** PayU: this token was used before. */
+const USED_TOKEN_CODES = new Set([106, 227])
+
+export type KeyedRefund = { accepted: boolean; token: string; request_id: string | null; message: string; error_code: number | null; status: PayuRefundState }
+
+/**
+ * Refund once per `key`, however often it is called. PayU is asked first what
+ * became of the earlier tries: one that is on its way or done is the answer,
+ * and only after a failed one is a new refund sent. So a request that timed
+ * out here but reached PayU is found, never repeated.
+ */
+export const refundPayuOnce = async (
+  creds: PayuCreds,
+  input: { mihpayid: string; amount: number; key: string },
+  fetchImpl: typeof fetch = fetch
+): Promise<KeyedRefund> => {
+  const find = async () => {
+    const byToken = new Map((await getPayuRefunds(creds, input.mihpayid, fetchImpl)).map((r) => [r.token, r]))
+    for (let n = 0; n < MAX_TOKENS; n++) {
+      const token = refundTokenOf(input.key, n)
+      const known = byToken.get(token)
+      if (!known || known.status !== "failure") return { token, known }
+    }
+    throw new Error("PayU refused this refund too many times")
+  }
+  const taken = (r: PayuRefundRecord, token: string): KeyedRefund => ({
+    accepted: true,
+    token,
+    request_id: r.request_id || null,
+    message: "PayU already has this refund",
+    error_code: null,
+    status: r.status,
+  })
+  const first = await find()
+  if (first.known) return taken(first.known, first.token)
+  const out = await refundPayuPayment(creds, { mihpayid: input.mihpayid, amount: input.amount, token: first.token }, fetchImpl)
+  if (!out.accepted && out.error_code !== null && USED_TOKEN_CODES.has(out.error_code)) {
+    const again = await find()
+    if (again.known) return taken(again.known, again.token)
+  }
+  return { ...out, status: out.accepted ? "queued" : "failure" }
+}
+
+/**
+ * Is the money back? Counted over every refund PayU holds for the payment, so
+ * one that staff made by hand counts too. `pending` also when PayU does not
+ * (yet) list what it accepted: silence is never read as a yes or a no.
+ * `token` is the newest request, which may not be listed beside an older failed one.
+ */
+export const payuRefundOutcome = (records: PayuRefundRecord[], amount: number, token?: string | null): "done" | "pending" | "failed" => {
+  const sum = (ok: (s: PayuRefundState) => boolean) => records.filter((r) => ok(r.status)).reduce((n, r) => n + (r.amount ?? 0), 0)
+  if (sum((s) => s === "success") + 0.005 >= amount) return "done"
+  if (token && records.every((r) => r.token && r.token !== token)) return "pending"
+  return records.length && records.every((r) => r.status === "failure") ? "failed" : "pending"
 }

@@ -7,6 +7,7 @@ import {
 } from "@medusajs/medusa/core-flows"
 
 import { PAYMENT_SCHEDULE_MODULE } from "../../modules/payment_schedule"
+import { refuseReplacedCart } from "../quotes/quote-cart"
 import { assertCollectable, planCartCollection, type CollectionPlan } from "./deposit-collection"
 
 /**
@@ -38,8 +39,13 @@ export async function ensureCartPaymentCollection(
     currency_code?: string | null
     total?: number | string | null
     payment_collection?: { id?: string; amount?: number | string | null } | null
-  }
+  },
+  /** `paid`: the money already arrived, so this cart must become an order whatever happened since. */
+  opts: { paid?: boolean } = {}
 ): Promise<{ id: string; plan: CollectionPlan }> {
+  // #2608: every rail starts a payment here.
+  if (!opts.paid) await refuseReplacedCart(scope, cart.id)
+
   const schedules: any = scope.resolve(PAYMENT_SCHEDULE_MODULE)
   const schedule = await schedules.findByCartId(cart.id)
 

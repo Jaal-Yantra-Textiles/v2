@@ -11,10 +11,11 @@
 import { MedusaRequest, MedusaResponse } from "@medusajs/framework"
 import { PARTNER_BILLING_MODULE } from "../../../../../modules/partner_billing"
 import { describeFee } from "../../../../../modules/partner_billing/describe-fee"
+import { withOrderPayout } from "../../../../../lib/order-payout"
 
 /**
  * GET /admin/orders/:id/partner-fee
- * → { order_id, fee: PartnerFee | null, display: DescribedFee | null }
+ * → { order_id, fee: PartnerFee | null, display: DescribedFee | null, payout: OrderPayout | null, no_payout }
  */
 export const GET = async (req: MedusaRequest, res: MedusaResponse) => {
   const orderId = req.params.id
@@ -23,9 +24,18 @@ export const GET = async (req: MedusaRequest, res: MedusaResponse) => {
   const billing: any = req.scope.resolve(PARTNER_BILLING_MODULE)
   const fee = await billing.findFeeForOrder(orderId)
 
+  const { display, payout, no_payout } = await withOrderPayout(req.scope, {
+    orderId,
+    partnerId: fee?.partner_id,
+    display: describeFee(fee),
+  })
+
   return res.status(200).json({
     order_id: orderId,
     fee: fee || null,
-    display: describeFee(fee),
+    display,
+    payout,
+    /** Why there is no payout: the order is not a sale on their own store, or it could not be worked out. */
+    no_payout,
   })
 }

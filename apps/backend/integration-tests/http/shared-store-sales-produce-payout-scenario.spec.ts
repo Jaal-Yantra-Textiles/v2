@@ -450,6 +450,58 @@ setupSharedTestSuite(() => {
       expect((await payStoreSale(seller.partnerId, cancelledId)).status).toBe(400)
     })
 
+    it("the order says what the payout pays: before and after a part refund, after a refund that follows the payout, a full refund and a cancel", async () => {
+      const shown = async (id: string) =>
+        (await api().get(`/partners/orders/${id}/partner-fee`, { headers: seller.headers })).data
+      const refund = async (id: string, amount: number) => {
+        const paymentId = (await readOrder(id)).payment_collections[0].payments[0].id
+        await api().post(`/admin/payments/${paymentId}/capture`, {}, adminHeaders).catch(fail)
+        const r = await api().post(`/admin/payments/${paymentId}/refund`, { amount }, adminHeaders).catch(fail)
+        expect(r.status).toBe(200)
+      }
+      // Always the same row the payout is made from.
+      const agrees = async (id: string) => {
+        const [{ payout, display }, row] = [await shown(id), await saleRow(id)]
+        expect(payout.amount).toBe(row.amount)
+        expect(payout.refunded).toBe(row.refunded)
+        expect(payout.paid).toBe(row.claimed)
+        expect(display.net_payout).toBe(row.amount)
+        return payout
+      }
+
+      const orderId = await placeSale(1)
+      await feesFor(orderId)
+      expect(await agrees(orderId)).toMatchObject({ state: "awaiting_delivery", amount: 26500, refunded: 0, currency_code: "inr" })
+      await deliver(orderId, 8)
+
+      // A part refund before the payout.
+      await refund(orderId, 5000)
+      expect(await agrees(orderId)).toMatchObject({ state: "payable", refunded: 5000, amount: 21500, paid: 0, to_recover: 0 })
+
+      // Paid, then refunded some more: the overpaid part is said out loud.
+      expect((await payStoreSale(seller.partnerId, orderId)).status).toBe(201)
+      expect(await agrees(orderId)).toMatchObject({ amount: 21500, paid: 21500, to_recover: 0 })
+      await refund(orderId, 1500)
+      expect(await agrees(orderId)).toMatchObject({ refunded: 6500, amount: 20000, paid: 21500, to_recover: 1500 })
+
+      // Everything refunded: nothing is received, never a minus figure.
+      const whole = await placeSale(1)
+      await feesFor(whole)
+      await deliver(whole, 8)
+      await refund(whole, VARIANT_A_PRICE + FLAT_FREIGHT_AMOUNT)
+      expect(await agrees(whole)).toMatchObject({ amount: 0, to_recover: 0 })
+
+      // Cancelled: nothing, though the fee row still remembers the old total.
+      const gone = await placeSale(1)
+      await feesFor(gone)
+      expect((await api().post(`/admin/orders/${gone}/cancel`, {}, adminHeaders).catch(fail)).status).toBe(200)
+      expect(await shown(gone)).toMatchObject({ payout: { state: "cancelled", amount: 0, to_recover: 0 }, display: { net_payout: 0 } })
+
+      // The admin order page reads the same figure.
+      const admin = (await api().get(`/admin/orders/${orderId}/partner-fee`, adminHeaders)).data
+      expect(admin.payout).toMatchObject({ amount: 20000, to_recover: 1500 })
+    })
+
     it("the seller took the money into their OWN account: JYT owes nothing, whatever happens next", async () => {
       const orderId = await placeSale(1)
       await feesFor(orderId)

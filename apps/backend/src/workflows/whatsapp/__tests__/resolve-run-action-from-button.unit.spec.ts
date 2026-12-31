@@ -61,6 +61,20 @@ describe("resolveRunActionFromButton", () => {
     })
   })
 
+  it("🔴 a job card's button keeps its own run even when its title is also a template button's", () => {
+    // "✅ Accept" is the title of both. Going by the title sent the tap to the
+    // run the conversation last pinned.
+    const meta = { pending_run_id: "prod_run_OTHER" }
+    expect(resolveRunActionFromButton("accept_prod_run_A", "✅ Accept", meta)).toEqual({ action: "accept", runId: "prod_run_A" })
+    expect(resolveRunActionFromButton("decline_prod_run_A", "✖️ Decline", meta)).toEqual({ action: "decline", runId: "prod_run_A" })
+    expect(resolveRunActionFromButton("decline_capacity_prod_run_A", "No capacity", meta)).toEqual({
+      action: "decline_capacity",
+      runId: "prod_run_A",
+    })
+    // Nor may the quoted message override it.
+    expect(isTemplateTitleButton("accept_prod_run_A", "✅ Accept")).toBe(false)
+  })
+
   describe("template quick-replies carry only a title", () => {
     it("maps the localized title to an action and pins the run from the conversation", () => {
       expect(

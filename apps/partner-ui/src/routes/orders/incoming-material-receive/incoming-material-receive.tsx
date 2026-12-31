@@ -2,6 +2,7 @@ import { Button, Heading, Input, ProgressTabs, Text, Textarea, toast } from "@me
 import { ReactNode, useRef, useState } from "react"
 import { useParams } from "react-router-dom"
 
+import { FormSkeleton } from "../../../components/common/skeleton"
 import { RouteFocusModal, useRouteModal } from "../../../components/modals"
 import { usePartnerMediaUpload } from "../../../hooks/api/partner-media-upload"
 import {
@@ -110,7 +111,7 @@ const ReceiveSteps = () => {
     )
   }
 
-  const unavailable = isPending ? "Loading…" : !line ? "This delivery could not be found." : line.received_at ? "This fabric has already been counted in. Ask JYT if the count was wrong." : null
+  const unavailable = !line ? "This delivery could not be found." : line.received_at ? "This fabric has already been counted in. Ask JYT if the count was wrong." : null
 
   return (
     <ProgressTabs value={step} onValueChange={(v) => go(v as Step)} className="flex h-full flex-col overflow-hidden">
@@ -137,7 +138,9 @@ const ReceiveSteps = () => {
       </RouteFocusModal.Header>
 
       <RouteFocusModal.Body className="flex flex-1 flex-col overflow-hidden">
-        {unavailable ? (
+        {isPending ? (
+          <FormSkeleton fields={3} className="mx-auto max-w-[720px] px-6 py-6" />
+        ) : unavailable ? (
           <div className="mx-auto w-full max-w-[720px] px-6 py-6">
             <Text size="small" className="text-ui-fg-subtle">{unavailable}</Text>
           </div>
@@ -249,11 +252,11 @@ const ReceiveSteps = () => {
             </Button>
           ) : null}
           {step !== "check" ? (
-            <Button size="small" disabled={!!unavailable} onClick={() => go(STEPS[STEPS.indexOf(step) + 1])}>
+            <Button size="small" disabled={isPending || !!unavailable} onClick={() => go(STEPS[STEPS.indexOf(step) + 1])}>
               Continue
             </Button>
           ) : (
-            <Button size="small" isLoading={isSaving} disabled={!!unavailable || isUploading} onClick={submit}>
+            <Button size="small" isLoading={isSaving} disabled={isPending || !!unavailable || isUploading} onClick={submit}>
               Confirm count
             </Button>
           )}

@@ -102,6 +102,7 @@ import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { getPartnerFromAuthContext } from "../../../helpers";
 import { TASKS_MODULE } from "../../../../../modules/tasks";
 import TaskService from "../../../../../modules/tasks/service";
+import { withRunStepOrder } from "../../../../../lib/run-step-order";
 import { fetchTaskWithPartners } from "../../lib";
 
 /**
@@ -163,11 +164,14 @@ export async function GET(
     }
 
     // Sort subtasks by order metadata
-    const subtasks = (parentTask.subtasks || []).sort((a, b) => {
+    const byOrder = (parentTask.subtasks || []).sort((a, b) => {
       const orderA = (a.metadata as any)?.order || 0;
       const orderB = (b.metadata as any)?.order || 0;
       return orderA - orderB;
     });
+    // A run's own steps follow the order picked for the run.
+    const [ordered] = await withRunStepOrder(req.scope, [{ ...(parentTask as any), subtasks: byOrder }]);
+    const subtasks = ordered.subtasks;
 
     res.status(200).json({
       subtasks,

@@ -1,6 +1,7 @@
 import { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
 import { PAYMENT_SCHEDULE_MODULE } from "../../../../modules/payment_schedule"
+import { refuseReplacedCart } from "../../../../lib/quotes/quote-cart"
 import { planCartCollection } from "../../../../lib/payments/deposit-collection"
 import {
   buildPaymentLinkBody,
@@ -46,6 +47,7 @@ export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
 
   // Derive amount + customer from a cart when cart_id is given.
   if (b.cart_id) {
+    await refuseReplacedCart(req.scope, b.cart_id)
     const query = req.scope.resolve(ContainerRegistrationKeys.QUERY)
     const { data: carts } = await query.graph({
       entity: "cart",

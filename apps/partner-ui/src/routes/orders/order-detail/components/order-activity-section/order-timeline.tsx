@@ -15,6 +15,7 @@ import {
 import { useTranslation } from "react-i18next"
 
 import { AdminOrderLineItem } from "@medusajs/types"
+import { LoadingRegion, TextSkeleton } from "../../../../../components/common/skeleton"
 import { By } from "../../../../../components/common/user-link"
 import {
   useCancelOrderTransfer,
@@ -1143,9 +1144,9 @@ const OrderEditBody = ({ edit }: { edit: AdminOrderChange }) => {
 
     if (isLoading || isLoadingDeleted) {
       return (
-        <Text size="small" className="text-ui-fg-subtle">
-          {t("labels.loading")}
-        </Text>
+        <LoadingRegion>
+          <TextSkeleton characters={16} />
+        </LoadingRegion>
       )
     }
 

@@ -25,6 +25,8 @@ import { ORDER_INVENTORY_MODULE } from "../modules/inventory_orders"
 import { runUnitCost } from "../workflows/production-runs/lib/run-payable"
 import { createPartnerNotification } from "./notifications/create-partner-notification"
 import { producerForRun } from "./transit-loss-choice"
+import { formatMoney } from "../workflows/inventory_orders/lib/order-whatsapp-text"
+import { currencyOfRun } from "./work-orders/own-currency"
 
 type TransferLike = {
   id: string
@@ -196,13 +198,14 @@ export async function recordTransitLoss(
   }
 
   const awb = row.awb ? ` (${row.carrier ?? "courier"} ${row.awb})` : shipment ? " (courier)" : " (carried by hand)"
-  const money = `₹${plan.amount}`
+  const currency = run ? await currencyOfRun(container, run).catch(() => "inr") : "inr"
+  const money = formatMoney(plan.amount, currency)
   const { alertAdmin } = require("./payments/purchase-bill-payu") as typeof import("./payments/purchase-bill-payu")
   if (plan.status === "claim_open") {
     await alertAdmin(
       container,
       "Courier lost insured pieces — file a claim",
-      `Run ${transfer.production_run_id}: ${plan.pieces_lost} of ${num(transfer.quantity)} pieces shipped on transfer ${transfer.id}${awb} were not counted in. The booking was insured: file a claim with the courier for ${money} (${plan.pieces_lost} × ₹${plan.unit_value}, the producer's price), then mark transit loss ${row.id} claimed or rejected. The maker is paid for the pieces they shipped.`
+      `Run ${transfer.production_run_id}: ${plan.pieces_lost} of ${num(transfer.quantity)} pieces shipped on transfer ${transfer.id}${awb} were not counted in. The booking was insured: file a claim with the courier for ${money} (${plan.pieces_lost} × ${formatMoney(plan.unit_value, currency)}, the producer's price), then mark transit loss ${row.id} claimed or rejected. The maker is paid for the pieces they shipped.`
     )
   } else {
     await alertAdmin(

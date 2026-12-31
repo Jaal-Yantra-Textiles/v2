@@ -15,6 +15,7 @@ import { attachCapabilityMedia } from "../../../workflows/partner/capability-med
 import { fetchExchangeRate } from "../../../lib/fx/exchange-rate"
 import { loadPartnerProfile } from "../../../api/store/custom/partners/profile-lib/load-profile"
 import { fibreView, loadFibreMaterials } from "./brief-fibre"
+import { askedQuestions, buildBriefOrder, estimateFromOrder, pieceCount, readPart, type BriefPartLike } from "./brief-parts"
 import { timelineOption } from "./brief-timeline"
 import { houseStorefrontOrigin } from "./quote-link"
 import { producerStorefrontUrl } from "./quote-producer"
@@ -310,6 +311,7 @@ export const buildBriefView = async (
     fields: [
       "*",
       "options.*",
+      "options.parts.*",
       "options.steps.*",
       "options.steps.choices.*",
       "questions.*",
@@ -320,7 +322,17 @@ export const buildBriefView = async (
   const brief = (data as any[])[0]
   if (!brief) return null
 
-  const options = [...(brief.options ?? [])].sort(byPosition)
+  // A hidden style is out of the buyer's answer entirely: its steps, prices and
+  // workshops, and the questions only it asks. Staff still see it, marked.
+  const options = [...(brief.options ?? [])]
+    .filter((o: any) => opts.audience === "admin" || !o.hidden)
+    .sort(byPosition)
+  const partsOf = (o: any): BriefPartLike[] => [...(o.parts ?? [])].sort(byPosition).map((p: any) => readPart({ ...p, option_id: o.id }))
+  const allParts = options.flatMap(partsOf)
+  const partById = new Map(allParts.map((p: BriefPartLike) => [p.id, p]))
+  const staffQuantity = new Map<string, number>(options.flatMap((o: any) => (o.parts ?? []).map((p: any) => [p.id, Number(p.quantity)])))
+  /** A step in a hidden part is hidden too. */
+  const isLive = (s: any) => !s.hidden && !partById.get(s.part_id)?.hidden
   const choices = options.flatMap((o: any) => (o.steps ?? []).flatMap((s: any) => s.choices ?? []))
 
   const partnerIds = [...new Set<string>([brief.partner_id, ...choices.map((c: any) => c.partner_id)])]
@@ -411,6 +423,11 @@ export const buildBriefView = async (
   const briefCurrency = String(brief.currency_code ?? "").toLowerCase()
 
   const questions = [...(brief.questions ?? [])].sort(byPosition)
+  // Staff see every question, with the styles as they set them.
+  const asked: any[] =
+    opts.audience === "admin"
+      ? questions.map((q: any) => ({ ...q, option_ids: Array.isArray(q.option_ids) && q.option_ids.length ? q.option_ids : null }))
+      : askedQuestions(questions, allParts, options.map((o: any) => o.id))
   const quantity = quantityAnswer(questions)
   const deadlineRaw = questions.find((q: any) => q.key === "deadline")?.answer
   const deadlineAnswer = typeof deadlineRaw === "string" ? deadlineRaw : null
@@ -418,7 +435,9 @@ export const buildBriefView = async (
 
   const optionViews = options.map((o: any) => {
     // A hidden step is off her page entirely; the admin still sees it, marked.
-    const visible = (o.steps ?? []).filter((s: any) => opts.audience === "admin" || !s.hidden)
+    const visible = (o.steps ?? []).filter((s: any) => opts.audience === "admin" || isLive(s))
+    const parts = allParts.filter((p: BriefPartLike) => p.option_id === o.id && (opts.audience === "admin" || !p.hidden))
+    const shownParts = parts.filter((p: BriefPartLike) => !p.hidden)
     const steps = [...visible].sort(byPosition).map((s: any) => {
       const stepChoices = [...(s.choices ?? [])].sort(byPosition).map((c: any) => {
         const rate = c.rate_id ? rateById.get(c.rate_id) : null
@@ -448,6 +467,7 @@ export const buildBriefView = async (
       return {
         id: s.id,
         label: s.label,
+        ...(s.part_id ? { part_id: s.part_id as string } : {}),
         kind: s.kind,
         technique: s.technique ?? null,
         technique_label: getTechnique(s.technique)?.label ?? null,
@@ -486,15 +506,25 @@ export const buildBriefView = async (
         choices: stepChoices,
       }
     })
-    const counted = countedSteps(steps)
+    const counted = countedSteps(steps.filter(isLive))
+    // Parts are made side by side, so the order is ready when the slowest is.
+    const timelineOf = (part?: BriefPartLike) =>
+      timelineOption(
+        counted.filter((s: any) => !part || !s.part_id || s.part_id === part.id) as any,
+        brief.sample_days ?? null,
+        deadlineAnswer,
+        now
+      )
     return {
       id: o.id,
       title: o.title,
       description: o.description ?? null,
       buyer_selected: !!o.buyer_selected,
+      ...(opts.audience === "admin" ? { hidden: !!o.hidden } : {}),
       steps,
       estimate: estimateOption(counted, brief.currency_code, quantity),
-      timeline: timelineOption(counted as any, brief.sample_days ?? null, deadlineAnswer, now),
+      timeline: shownParts.length ? slowest(shownParts.map(timelineOf)) : timelineOf(),
+      ...(parts.length ? { parts: opts.audience === "admin" ? parts.map((p) => ({ ...p, staff_quantity: staffQuantity.get(p.id) })) : parts } : {}),
       story: {
         headline: o.story ?? null,
         points: counted
@@ -521,16 +551,36 @@ export const buildBriefView = async (
     opts.audience === "admin" && !opts.country
       ? baseCurrency
       : (await regionCurrency(query, opts.country ?? brief.destination_country_code).catch(() => null)) ?? baseCurrency
+  // Priced from the estimates in the brief's own currency, so it runs before
+  // the conversion below rewrites them.
+  const priceParts = (fxRate: number, currency: string) => {
+    for (const o of optionViews as any[]) {
+      const shownParts = (o.parts ?? []).filter((p: BriefPartLike) => !p.hidden)
+      if (!shownParts.length) continue
+      o.order = buildBriefOrder(o.steps.filter(isLive), shownParts, {
+        currency: baseCurrency,
+        display: currency,
+        fxRate,
+        gstRate: brief.gst_rate,
+      })
+    }
+  }
+  priceParts(1, baseCurrency)
   const fx: BriefFx = { base_currency: baseCurrency, display_currency: baseCurrency, rate: null, converted: false, reason: null }
   if (display !== baseCurrency) {
     try {
       const rate = await fetchExchangeRate(baseCurrency, display)
+      priceParts(rate, display)
       const holder = { options: optionViews, currency_code: baseCurrency }
       convertBriefMoney(holder, rate, display)
       Object.assign(fx, { display_currency: display, rate, converted: true })
     } catch (e: any) {
       fx.reason = `No exchange rate for ${baseCurrency.toUpperCase()}→${display.toUpperCase()} right now; shown in ${baseCurrency.toUpperCase()}.`
     }
+  }
+
+  for (const o of optionViews as any[]) {
+    if (o.order) o.estimate = { ...o.estimate, ...estimateFromOrder(o.order) }
   }
 
   const base = {
@@ -546,19 +596,26 @@ export const buildBriefView = async (
     fx,
     sample_quantity: brief.sample_quantity ?? null,
     sample_days: brief.sample_days ?? null,
+    /** The shop words its price notes by this. */
+    delivery_included: brief.delivery_included === true,
+    ...(brief.gst_rate ? { gst_rate: Number(brief.gst_rate) } : {}),
     submitted_at: brief.submitted_at ?? null,
     expires_at: brief.expires_at ?? null,
     estimate_disclaimer: ESTIMATE_DISCLAIMER,
     options: optionViews,
-    questions: questions.map((q: any) => ({
+    questions: asked.map((q: any) => ({
       id: q.id,
       key: q.key,
       label: q.label,
       help: q.help ?? null,
       kind: q.kind,
       options: Array.isArray(q.options) ? q.options : null,
+      allow_custom: !!q.allow_custom,
       required: !!q.required,
-      option_ids: Array.isArray(q.option_ids) && q.option_ids.length ? q.option_ids : null,
+      option_ids: q.option_ids,
+      ...(q.part_id ? { part_id: q.part_id as string } : {}),
+      ...(q.only_listed ? { only_listed: true } : {}),
+      ...(q.must_add_up ? { must_add_up: true, pieces: pieceCount(q, partById.get(q.part_id)) } : {}),
       answer: q.answer ?? null,
     })),
     updates: [...(brief.updates ?? [])]
@@ -579,6 +636,8 @@ export const buildBriefView = async (
     store_id: brief.store_id,
     customer_id: brief.customer_id ?? null,
     buyer_email: brief.buyer_email ?? null,
+    deposit_pct: brief.deposit_pct ?? null,
+    balance_trigger: brief.balance_trigger ?? null,
     opened_at: brief.opened_at ?? null,
     view_count: brief.view_count ?? 0,
     last_viewed_at: brief.last_viewed_at ?? null,
@@ -588,5 +647,9 @@ export const buildBriefView = async (
     has_link: !!brief.token_hash,
   }
 }
+
+/** The timeline that decides the date: one with unknown steps first, then the longest. */
+const slowest = <T extends { unknown_steps: string[]; production_high: number | null }>(all: T[]): T =>
+  [...all].sort((a, b) => b.unknown_steps.length - a.unknown_steps.length || (b.production_high ?? 0) - (a.production_high ?? 0))[0]
 
 const byPosition = (a: any, b: any) => (a.position ?? 0) - (b.position ?? 0)

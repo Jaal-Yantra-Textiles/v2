@@ -2,6 +2,7 @@ import { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/
 import { MedusaError } from "@medusajs/framework/utils"
 
 import { PARTNER_QUOTE_MODULE } from "../../../../modules/partner-quote"
+import { quoteForPartner } from "../../../../modules/partner-quote/lib/quote-delivery"
 import { withEffectiveStatus } from "../../../../modules/partner-quote/lib/token"
 import { loadScheduleForQuote } from "../../../../modules/payment_schedule/lib/for-quote"
 import { getPartnerFromAuthContext } from "../../helpers"
@@ -31,7 +32,7 @@ export const GET = async (req: AuthenticatedMedusaRequest, res: MedusaResponse) 
   })
 
   const quote = quotes?.[0]
-  if (!quote) {
+  if (!quote || quote.status === "draft") {
     throw new MedusaError(MedusaError.Types.NOT_FOUND, "Quote not found")
   }
 
@@ -47,7 +48,7 @@ export const GET = async (req: AuthenticatedMedusaRequest, res: MedusaResponse) 
   // today. The detail page reads the same word as the list it was opened from.
   res.json({
     quote: withEffectiveStatus(
-      { ...quote, lines, events, payment_schedule },
+      { ...quoteForPartner(quote), lines, events, payment_schedule },
       new Date()
     ),
   })

@@ -302,7 +302,17 @@
         "webStore": "Tienda web",
         "content": "Contenido",
         "theme": "Tema",
-        "analytics": "Analíticas"
+        "analytics": "Analíticas",
+        "stockAndBuying": "Stock y compras",
+        "buyHandwoven": "Comprar material tejido a mano",
+        "findDropshipMakers": "Buscar artesanos con envío directo",
+        "madeByYou": "Hecho por ti",
+        "media": "Archivos multimedia",
+        "allMedia": "Todos los archivos",
+        "allCustomers": "Todos los clientes",
+        "coupons": "Cupones",
+        "storeCredit": "Crédito de la tienda",
+        "quotesAndRequests": "Presupuestos y solicitudes"
       },
       "settings": {
         "header": "Configuraciones",
@@ -4240,7 +4250,6 @@
         "dropHint": "Arrastra archivos aquí o haz clic para explorar",
         "existing": "Existente",
         "selected": "Seleccionado",
-        "loadingDesign": "Cargando diseño...",
         "addAtLeastOne": "Añade al menos un archivo",
         "uploadFailed": "Error al subir los archivos",
         "attached": "Multimedia adjuntado",
@@ -4290,7 +4299,6 @@
       "construction": {
         "heading": "Añadir detalle de confección",
         "details": "Detalles de confección",
-        "loading": "Cargando técnicas…",
         "hint": "Selecciona una técnica o ajuste preestablecido a la izquierda; sus parámetros y reglas de tejido se completarán automáticamente aquí.",
         "label": "Etiqueta",
         "parameters": "Parámetros",

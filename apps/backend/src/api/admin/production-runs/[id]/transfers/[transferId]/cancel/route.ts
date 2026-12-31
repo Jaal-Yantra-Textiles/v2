@@ -2,6 +2,9 @@ import { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils"
 import { z } from "@medusajs/framework/zod"
 
+import { actorEmail } from "../../../../../../../lib/actor-email"
+import { cancelTransferBooking } from "../../../../../../../lib/courier-booking/settle"
+import { courierBookingsOf } from "../../../../../../../lib/courier-booking/store"
 import { FULLFILLED_ORDERS_MODULE } from "../../../../../../../modules/fullfilled_orders"
 import { PRODUCTION_RUNS_MODULE } from "../../../../../../../modules/production_runs"
 
@@ -84,6 +87,13 @@ export const POST = async (
       MedusaError.Types.NOT_ALLOWED,
       "This transfer is delivered — the goods arrived, so it cannot be cancelled. Record a new transfer if they moved again."
     )
+  }
+
+  // An India Post parcel through JYT: the booking and its cost go with it.
+  const booking = (await courierBookingsOf(req.scope, [transfer.shipment_id])).get(transfer.shipment_id)
+  if (booking) {
+    await cancelTransferBooking(req.scope, booking, { reason: reason, actingEmail: await actorEmail(req) })
+    return res.status(200).json({ goods_transfer: await service.retrieveGoodsTransfer(transferId) })
   }
 
   if (transfer.status !== "draft" && !carrier_cancelled) {

@@ -7,8 +7,20 @@ import {
 import {
   ContainerRegistrationKeys,
   MedusaError,
+  Modules,
 } from "@medusajs/framework/utils"
 import type { MedusaContainer } from "@medusajs/framework/types"
+import {
+  assertPartnerMaySendFrom,
+  openCourierBooking,
+  transferCost,
+  refuseCustomerParcel,
+  transferParcelEnds,
+} from "../../lib/courier-booking/book"
+import { offeredPricePaise, priceParcel } from "../../lib/courier-booking/price"
+import { indiaPostBooker } from "../../lib/courier-booking/booker"
+import { readParcel, readPickupDate } from "../../lib/courier-booking/rules"
+import { assertWithinSendable, piecesAlreadySent } from "../../lib/producer-run-sends"
 import { PRODUCTION_RUNS_MODULE } from "../../modules/production_runs"
 import { FULLFILLED_ORDERS_MODULE } from "../../modules/fullfilled_orders"
 import { resolveShippingProvider } from "../../modules/shipping-providers/resolver"
@@ -105,6 +117,10 @@ export type CreateProductionRunTransferInput = {
    * refused before anything is written, never booked silently uninsured.
    */
   insurance?: boolean
+  /** India Post: the day the postman comes, YYYY-MM-DD. Omitted → the first possible. */
+  pickupDate?: string
+  /** The partner sending it; the run's maker unless given. Partner sends only. */
+  partnerId?: string
   /** Acting user's email recorded on a freshly-registered pickup (#427). */
   actingEmail?: string
   notes?: string
@@ -142,6 +158,8 @@ export type ProductionRunTransferResult = {
   tracking_url?: string
   label_url?: string
   shipment_id?: string
+  /** India Post: nothing is booked until JYT confirms it. */
+  booking_stage?: "waiting_confirm"
 }
 
 /** Fetch a stock location with the address the carrier needs. */
@@ -397,7 +415,108 @@ export function transferInsurance(input: {
   return true
 }
 
-export async function createProductionRunTransfer(
+const isIndiaPost = (carrier?: string) => String(carrier || "").trim().toLowerCase() === "india_post"
+
+/** Everything that can refuse an India Post parcel, before anything is saved. */
+async function prepareIndiaPost(
+  container: MedusaContainer,
+  input: CreateProductionRunTransferInput,
+  run: any,
+  fromLocationId: string
+) {
+  refuseCustomerParcel(input.toOrderId)
+  const booker = indiaPostBooker()
+  if (!booker) {
+    throw new MedusaError(MedusaError.Types.INVALID_DATA, "India Post can't be booked for this job. Choose another courier.")
+  }
+  if (input.freightMode || input.billingAddress) {
+    throw new MedusaError(MedusaError.Types.INVALID_DATA, "India Post can't collect the freight from the receiver.")
+  }
+  const partnerId = input.audience === "partner" ? input.partnerId ?? run.partner_id ?? null : null
+  if (partnerId) {
+    // Read again here, in turn: two taps must not send the same pieces twice.
+    assertWithinSendable(run, await piecesAlreadySent(container, run.id), transferQuantity(run, input.quantity))
+    await assertPartnerMaySendFrom(container, {
+      partnerId,
+      locationId: fromLocationId,
+      usual: await resolveRunGoodsLocation(container, run),
+    })
+  }
+  const parcel = readParcel(input)
+  const ends = transferParcelEnds(container, { fromLocationId, toLocationId: input.toLocationId, toOrderId: input.toOrderId })
+  return {
+    booker,
+    partnerId,
+    parcel,
+    quotedPaise: offeredPricePaise(await priceParcel(ends, parcel)),
+    pickupDate: readPickupDate(input.pickupDate, booker.pickup, new Date()),
+  }
+}
+
+/**
+ * Give a hop to India Post through JYT's account (`lib/courier-booking`). The
+ * hop stays a `draft` with a parcel that waits: it leaves when JYT confirms.
+ */
+async function sendByIndiaPost(
+  container: MedusaContainer,
+  input: CreateProductionRunTransferInput,
+  run: any,
+  base: ProductionRunTransferResult,
+  prepared: Awaited<ReturnType<typeof prepareIndiaPost>>
+): Promise<ProductionRunTransferResult> {
+  const goods: any = container.resolve(FULLFILLED_ORDERS_MODULE)
+  let shipmentId: string | undefined
+  try {
+    const shipment = await goods.createInventoryShipments({
+      carrier: "india_post",
+      pickup_stock_location_id: base.from_location_id,
+      status: "booking_pending",
+      weight_grams: prepared.parcel.weightGrams,
+      dimensions_cm: prepared.parcel.box,
+      metadata: {
+        context: "goods_transfer",
+        goods_transfer_id: base.transfer_id,
+        manual_booking: { notes: input.notes ?? null, requested_at: new Date().toISOString() },
+      },
+    })
+    shipmentId = shipment.id
+    await goods.updateGoodsTransfers({ id: base.transfer_id, shipment_id: shipment.id })
+    await openCourierBooking(
+      container,
+      {
+        shipmentId: shipment.id,
+        transferId: base.transfer_id,
+        runId: run.id,
+        partnerId: prepared.partnerId,
+        requestedBy: input.actingEmail ?? null,
+        pickupDate: prepared.pickupDate,
+        quotedPaise: prepared.quotedPaise,
+        cost: await transferCost(container, run, base.to_location_id, prepared.partnerId),
+      },
+      { booker: prepared.booker }
+    )
+  } catch (e: any) {
+    // The booking was never saved, so nothing was asked of India Post.
+    if (shipmentId) await goods.updateInventoryShipments({ id: shipmentId, status: "cancelled" }).catch(() => undefined)
+    await cancelUnbookedDraft(goods, base.transfer_id, e, container.resolve(ContainerRegistrationKeys.LOGGER))
+    throw e
+  }
+  return { ...base, carrier: "india_post", shipment_id: shipmentId, booking_stage: "waiting_confirm" }
+}
+
+export const createProductionRunTransfer = (
+  container: MedusaContainer,
+  input: CreateProductionRunTransferInput
+): Promise<ProductionRunTransferResult> =>
+  isIndiaPost(input.carrier)
+    ? (container.resolve(Modules.LOCKING) as any).execute(
+        `india-post-transfer:${input.productionRunId}`,
+        () => createTransfer(container, input),
+        { timeout: 30 }
+      )
+    : createTransfer(container, input)
+
+async function createTransfer(
   container: MedusaContainer,
   input: CreateProductionRunTransferInput
 ): Promise<ProductionRunTransferResult> {
@@ -420,7 +539,10 @@ export async function createProductionRunTransfer(
   if (!fromLocationId) {
     throw new MedusaError(
       MedusaError.Types.INVALID_DATA,
-      "Could not determine where this run's goods are. Pass an explicit source location, or link a stock location to the producing partner's sales channel."
+      // A partner's app has no source to pass: say who can fix it.
+      input.audience === "partner"
+        ? "We don't know which of your places this work is leaving from. Ask JYT to set your pickup location, then try again."
+        : "Could not determine where this run's goods are. Pass an explicit source location, or link the partner to the stock location that holds their goods."
     )
   }
   if (!input.toLocationId === !input.toOrderId) {
@@ -496,6 +618,8 @@ export async function createProductionRunTransfer(
     carrier: input.carrier,
   })
 
+  const indiaPost = isIndiaPost(input.carrier) ? await prepareIndiaPost(container, input, run, fromLocationId) : null
+
   // The transfer row is created FIRST, before any carrier call. Two reasons:
   // the carrier reference has to be per-hop (`create/adhoc` dedupes on it, and
   // two hops of one run sharing a reference would assign against each other's
@@ -560,6 +684,8 @@ export async function createProductionRunTransfer(
     })
     return base
   }
+
+  if (indiaPost) return sendByIndiaPost(container, input, run, base, indiaPost)
 
   const carrier = input.carrier
   /**

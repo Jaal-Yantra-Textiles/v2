@@ -35,6 +35,11 @@ export const partnerCreatePurchaseSchema = z.object({
       run_id: z.string().min(1).optional(),
     })
     .optional(),
+  /**
+   * Which of your designs this fabric is for. It then shows in that design's
+   * finished price, and can be paid on one bill with the maker's work.
+   */
+  design_id: z.string().min(1).optional(),
 })
 
 export type PartnerCreatePurchaseReq = z.infer<typeof partnerCreatePurchaseSchema>

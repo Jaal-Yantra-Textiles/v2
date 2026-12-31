@@ -2,9 +2,12 @@ import {
   carrierReference,
   linkBook,
   linkCancel,
+  linkCodCheck,
   linkLabel,
+  linkPickup,
   linkRates,
   linkTrack,
+  noteLinkTracking,
   type LinkShipmentRow,
   type LinkShippingDeps,
 } from "../jyt-link-shipping"
@@ -222,5 +225,77 @@ describe("link couriers: an instance only sees its own partner's parcels", () =>
     h.provider.cancelShipment.mockResolvedValueOnce({ success: false })
     await expect(linkCancel(h.deps, SILA, shipment.awb!)).rejects.toThrow(/did not cancel/)
     expect(h.rows[0].status).toBe("booked")
+  })
+})
+
+describe("cash on delivery parcels: what JYT holds is written down", () => {
+  const COD = { ...BOOK, carrier: "delhivery", payment_mode: "cod" as const, cod_amount: 2000 }
+  const says = (current_status: string) => ({ carrier: "delhivery", awb: "AWB1", current_status, events: [] }) as any
+
+  it("the cash is on the row only for a cash parcel, and once per parcel", async () => {
+    const h = harness()
+    const { shipment } = await linkBook(h.deps, SILA, COD)
+    expect(shipment).toMatchObject({ partner_id: "ptr_sila", cod_amount: 2000, metadata: { pickup_location_name: "pickup-sloc_sila" } })
+    expect((await linkBook(h.deps, SILA, COD)).reused).toBe(true)
+    expect(h.rows).toHaveLength(1)
+    expect((await linkBook(h.deps, SILA, { ...BOOK, reference_id: "ful_2" })).shipment.cod_amount).toBeNull()
+  })
+
+  it.each([
+    ["Delivered", true],
+    ["In Transit", false],
+    ["RTO In Transit", false],
+    ["RTO Delivered", false],
+    ["Returned to origin", false],
+    ["Undelivered", false],
+  ])("%s → cash collected: %s", async (status, collected) => {
+    const h = harness()
+    await linkBook(h.deps, SILA, COD)
+    await noteLinkTracking(h.deps, h.rows[0], says(status))
+    expect(!!h.rows[0].delivered_at).toBe(collected)
+  })
+
+  it("delivered is written once, never on a cancelled parcel, and such a parcel can't be cancelled", async () => {
+    const h = harness()
+    await linkBook(h.deps, SILA, COD)
+    await noteLinkTracking(h.deps, h.rows[0], says("Delivered"))
+    const first = h.rows[0].delivered_at
+    await noteLinkTracking(h.deps, h.rows[0], says("Delivered"))
+    expect(h.rows[0].delivered_at).toBe(first)
+    await expect(linkCancel(h.deps, SILA, "AWB1")).rejects.toThrow(/already delivered/)
+    expect(h.provider.cancelShipment).not.toHaveBeenCalled()
+
+    const c = harness()
+    await linkBook(c.deps, SILA, COD)
+    await linkCancel(c.deps, SILA, "AWB1")
+    await noteLinkTracking(c.deps, c.rows[0], says("Delivered"))
+    expect(c.rows[0].delivered_at).toBeUndefined()
+  })
+
+  it("collection: from where it was booked, and never another partner's parcel", async () => {
+    const h = harness()
+    const schedulePickup = jest.fn(async (_i: any) => ({ raw: { pickup_id: 7 } }))
+    Object.assign(h.provider, { schedulePickup })
+    await linkBook(h.deps, SILA, COD)
+    h.shipFrom.mockResolvedValue({ ...SILA_FROM, location_id: "sloc_moved" })
+    const when = { awb: "AWB1", pickup_date: "2026-12-30", pickup_time: "14:00" }
+    await expect(linkPickup(h.deps, OTHER, when)).rejects.toThrow(/No shipment with that AWB/)
+    expect(schedulePickup).not.toHaveBeenCalled()
+    expect((await linkPickup(h.deps, SILA, when)).pickup.pickup_id).toBe(7)
+    expect(schedulePickup.mock.calls[0][0]).toMatchObject({ pickup_location_name: "pickup-sloc_sila" })
+    expect(schedulePickup.mock.calls[0][0].from).toBeUndefined()
+  })
+
+  it("may they take cash: no address to send from is a no", async () => {
+    const h = harness()
+    Object.assign(h.provider, { checkPinCode: jest.fn(async () => ({ serviceable: true, cod: true })) })
+    expect(await linkCodCheck(h.deps, SILA, "411001")).toEqual({ ready: true, serviceable: true, cod: true })
+    expect(await linkCodCheck(h.deps, SILA)).toEqual({ ready: true, serviceable: null, cod: null })
+    const no = { ready: false, serviceable: false, cod: false }
+    expect(await linkCodCheck(h.deps, { ...SILA, partner_id: "ptr_nowhere" }, "411001")).toEqual(no)
+    // No phone and never registered: the courier would refuse the booking.
+    const from = { ...SILA_FROM, address: { ...SILA_FROM.address, phone: "" }, metadata: { delhivery_warehouse_name: "sila-studio" } }
+    expect((await linkCodCheck({ ...h.deps, shipFrom: async () => from }, SILA, "411001")).ready).toBe(true)
+    expect(await linkCodCheck({ ...h.deps, shipFrom: async () => ({ ...from, metadata: null }) }, SILA, "411001")).toEqual(no)
   })
 })

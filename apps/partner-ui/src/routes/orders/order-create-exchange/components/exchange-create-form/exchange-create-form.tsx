@@ -34,6 +34,7 @@ import {
 } from "../../../../../hooks/api/exchanges"
 import { useUpdateOrderChange } from "../../../../../hooks/api/orders"
 import { currencies } from "../../../../../lib/data/currencies"
+import { moneyOutcome, returnedValue } from "../../../common/rma-money"
 import { ExchangeInboundSection } from "./exchange-inbound-section.tsx"
 import { ExchangeOutboundSection } from "./exchange-outbound-section"
 
@@ -179,7 +180,6 @@ export const ExchangeCreateForm = ({
           ? outboundShippingMethod.shipping_option_id
           : "",
         location_id: orderReturn?.location_id,
-        send_notification: false,
         carry_over_promotions:
           preview?.order_change?.carry_over_promotions ?? false,
       })
@@ -218,13 +218,23 @@ export const ExchangeCreateForm = ({
   const inboundShippingOptionId = form.watch("inbound_option_id")
   const outboundShippingOptionId = form.watch("outbound_option_id")
 
+  /**
+   * For estimated difference show pending difference and subtract the total of inbound items (assume all items will be returned correctly)
+   * We don't include inbound total in the pending difference because it will be considered returned when the receive flow is completed
+   */
+  const estimatedDifference =
+    preview.summary.pending_difference - returnedValue(inboundPreviewItems)
+
   const prompt = usePrompt()
 
-  const handleSubmit = form.handleSubmit(async (data) => {
+  const handleSubmit = form.handleSubmit(async () => {
     try {
       const res = await prompt({
         title: t("general.areYouSure"),
-        description: t("orders.exchanges.confirmText"),
+        description: `${t("orders.exchanges.confirmText")} ${moneyOutcome(
+        estimatedDifference,
+        (amount) => getStylizedAmount(amount, order.currency_code)
+      )}`,
         confirmText: t("actions.continue"),
         cancelText: t("actions.cancel"),
         variant: "confirmation",
@@ -234,7 +244,7 @@ export const ExchangeCreateForm = ({
         return
       }
 
-      await confirmExchangeRequest({ no_notification: !data.send_notification })
+      await confirmExchangeRequest({ no_notification: true })
 
       handleSuccess()
     } catch (e) {
@@ -278,16 +288,6 @@ export const ExchangeCreateForm = ({
       }
     }
   }, [])
-
-  /**
-   * For estimated difference show pending difference and subtract the total of inbound items (assume all items will be returned correctly)
-   * We don't include inbound total in the pending difference because it will be considered returned when the receive flow is completed
-   */
-  const estimatedDifference =
-    preview.summary.pending_difference -
-    inboundPreviewItems.reduce((acc, item) => {
-      return acc + item.total
-    }, 0)
 
   const inboundShippingTotal = useMemo(() => {
     const method = preview.shipping_methods.find(
@@ -590,40 +590,6 @@ export const ExchangeCreateForm = ({
                 />
               </div>
             )}
-
-            {/* SEND NOTIFICATION*/}
-            <div className="bg-ui-bg-field mt-8 rounded-lg border py-2 pl-2 pr-4">
-              <Form.Field
-                control={form.control}
-                name="send_notification"
-                render={({ field: { onChange, value, ...field } }) => {
-                  return (
-                    <Form.Item>
-                      <div className="flex items-center">
-                        <Form.Control className="mr-4 self-start">
-                          <Switch
-                            dir="ltr"
-                            className="mt-[2px] rtl:rotate-180"
-                            checked={!!value}
-                            onCheckedChange={onChange}
-                            {...field}
-                          />
-                        </Form.Control>
-                        <div className="block">
-                          <Form.Label>
-                            {t("orders.returns.sendNotification")}
-                          </Form.Label>
-                          <Form.Hint className="!mt-1">
-                            {t("orders.returns.sendNotificationHint")}
-                          </Form.Hint>
-                        </div>
-                      </div>
-                      <Form.ErrorMessage />
-                    </Form.Item>
-                  )
-                }}
-              />
-            </div>
 
             <div className="p-8" />
           </div>

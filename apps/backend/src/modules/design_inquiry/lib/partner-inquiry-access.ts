@@ -184,7 +184,9 @@ export const findUnaskedQuestionIds = (
  */
 export const inquiryWriteRefusal = (inquiry: {
   status?: string | null
+  cancelled_at?: unknown
 }): string | null => {
+  if (inquiry?.cancelled_at) return "The producer took this request back, so it can no longer be answered."
   if (String(inquiry?.status ?? "") === "closed") {
     return "This inquiry has been closed, so it can no longer be answered. If something has changed, tell us directly and we will re-open it."
   }

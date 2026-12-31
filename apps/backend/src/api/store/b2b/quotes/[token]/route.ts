@@ -1,6 +1,7 @@
 import { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils"
 
+import { depositToTakeOff } from "../../../../../lib/buying-requests/deposit"
 import { PARTNER_QUOTE_MODULE } from "../../../../../modules/partner-quote"
 import { buildQuoteView } from "../../../../../modules/partner-quote/lib/build-quote-view"
 import { composeQuoteAcceptance } from "../../../../../modules/partner-quote/lib/quote-acceptance-view"
@@ -59,7 +60,7 @@ export const GET = async (req: MedusaRequest, res: MedusaResponse) => {
    */
   const effectiveLines = effectiveQuoteLines(
     lines as any,
-    (req.query.lines as string | undefined) ?? null
+    quote.brief_id ? null : (req.query.lines as string | undefined) ?? null
   )
 
   // 🔴 The store's PICKUP LOCATION, not just its id.
@@ -136,6 +137,7 @@ export const GET = async (req: MedusaRequest, res: MedusaResponse) => {
       quote.quoted_freight_source === "manual"
         ? Number(quote.quoted_freight ?? 0) || null
         : null,
+    delivery_included: quote.delivery_included ?? false,
     freight_basis: quote.quoted_freight_basis ?? null,
     now: new Date(),
   })
@@ -166,10 +168,13 @@ export const GET = async (req: MedusaRequest, res: MedusaResponse) => {
    * and the cart charges tax. Live first — it is what the cart will use — and
    * the frozen figure only when the live half could not be computed.
    */
+  const grossTotal =
+    (view as any)?.live?.gross_total ?? (view as any)?.quoted?.gross_total ?? null
   const acceptance = composeQuoteAcceptance({
     quote,
-    gross_total:
-      (view as any)?.live?.gross_total ?? (view as any)?.quoted?.gross_total ?? null,
+    gross_total: grossTotal,
+    // #2984: what the buyer already paid with their request comes off first.
+    already_paid: await depositToTakeOff(req.scope, { quote, total: grossTotal }),
     /**
      * 🔴 The LIFECYCLE verdict, which is the one this parameter means (#1705).
      * `live_error` used to be passed here, and it is a PRICING failure — so an
@@ -180,5 +185,6 @@ export const GET = async (req: MedusaRequest, res: MedusaResponse) => {
     pricing_error: (view as any)?.live_error ?? null,
   })
 
-  res.json({ quote: { ...view, parties, acceptance } })
+  // A brief's price is for its own pieces: the page shows no quantity control.
+  res.json({ quote: { ...view, parties, acceptance, quantities_fixed: Boolean(quote.brief_id) } })
 }

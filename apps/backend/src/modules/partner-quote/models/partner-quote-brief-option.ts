@@ -1,6 +1,7 @@
 import { model } from "@medusajs/framework/utils"
 
 import PartnerQuoteBrief from "./partner-quote-brief"
+import PartnerQuoteBriefPart from "./partner-quote-brief-part"
 import PartnerQuoteBriefStep from "./partner-quote-brief-step"
 
 /**
@@ -21,9 +22,14 @@ const PartnerQuoteBriefOption = model.define("partner_quote_brief_option", {
   story: model.text().nullable(),
   position: model.number().default(0),
 
+  /** Off the buyer's page entirely; staff still see it, and can show it again. */
+  hidden: model.boolean().default(false),
+
   /** Set by the buyer on the brief page. */
   buyer_selected: model.boolean().default(false),
 
+  /** The kinds of piece in this style, when there is more than one. Usually empty. */
+  parts: model.hasMany(() => PartnerQuoteBriefPart, { mappedBy: "option" }),
   steps: model.hasMany(() => PartnerQuoteBriefStep, { mappedBy: "option" }),
 })
 

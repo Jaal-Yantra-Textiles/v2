@@ -24,6 +24,11 @@ import type { RemoteQueryFunction } from "@medusajs/types"
 import type { Link } from "@medusajs/modules-sdk"
 import { PARTNER_MODULE } from "../../modules/partner"
 import { partnerChannelMetadata } from "../../lib/partner-sales-channel"
+import {
+  INDIA_POST_STORE_PROVIDER,
+  indiaPostOnNewStores,
+  indiaPostStoreOption,
+} from "../../lib/india-post/store-parcel"
 import { ensurePartnerShippingProfileId } from "../../lib/partner-shipping-profile"
 import { registerShiprocketPickup } from "../../modules/shipping-providers/pickup-locations"
 import {
@@ -340,6 +345,11 @@ export const autoLinkFulfillmentProvidersStep = createStep(
     // Always add manual
     if (enabledIds.includes("manual_manual")) {
       toLink.push("manual_manual")
+    }
+
+    // India Post, once store orders may use it
+    if (country === "in" && indiaPostOnNewStores() && enabledIds.includes(INDIA_POST_STORE_PROVIDER)) {
+      toLink.push(INDIA_POST_STORE_PROVIDER)
     }
 
     // India → Delhivery
@@ -775,6 +785,24 @@ export const autoLinkFulfillmentProvidersStep = createStep(
                 console.error(
                   `[create-store] Failed to create Shiprocket options: ${srErr.message}`
                 )
+              }
+            }
+
+            if (countryLower === "in" && indiaPostOnNewStores() && enabledIds.includes(INDIA_POST_STORE_PROVIDER)) {
+              try {
+                await createShippingOptionsWorkflow(container).run({
+                  input: [{
+                    ...indiaPostStoreOption(suffix),
+                    service_zone_id: serviceZone.id,
+                    shipping_profile_id: profileId,
+                    rules: [
+                      { attribute: "enabled_in_store", value: "true", operator: "eq" },
+                      { attribute: "is_return", value: "false", operator: "eq" },
+                    ],
+                  }] as any,
+                })
+              } catch (e: any) {
+                console.error(`[create-store] Failed to create the India Post option: ${e.message}`)
               }
             }
 

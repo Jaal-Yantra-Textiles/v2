@@ -2,6 +2,7 @@ import { PromotionRuleDTO } from "@medusajs/types"
 import { Heading } from "@medusajs/ui"
 import { useTranslation } from "react-i18next"
 import { useParams } from "react-router-dom"
+import { FormSkeleton } from "../../../../components/common/skeleton"
 import { RouteDrawer } from "../../../../components/modals"
 import { usePromotion } from "../../../../hooks/api/promotions"
 import { EditRulesWrapper } from "./components/edit-rules-wrapper"
@@ -51,6 +52,7 @@ export const EditRules = () => {
         <Heading>{t(`promotions.edit.${ruleType}.title`)}</Heading>
       </RouteDrawer.Header>
 
+      {isLoading && <FormSkeleton />}
       {!isLoading && promotion && (
         <EditRulesWrapper
           promotion={promotion}

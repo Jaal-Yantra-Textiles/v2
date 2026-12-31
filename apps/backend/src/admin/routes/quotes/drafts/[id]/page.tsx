@@ -3,6 +3,7 @@ import { useParams } from "react-router-dom"
 
 import { TwoColumnPageSkeleton } from "../../../../components/table/skeleton"
 import { useQuoteDraft } from "../../../../hooks/api/quotes"
+import { BriefDraft } from "./brief-draft"
 import { DraftSections } from "./draft-sections"
 
 /**
@@ -33,7 +34,7 @@ const QuoteDraftPage = () => {
 
   return (
     <div className="flex w-full flex-col gap-y-3 p-3">
-      <DraftSections draft={data.draft} />
+      {data.draft.brief ? <BriefDraft draft={data.draft} /> : <DraftSections draft={data.draft} />}
     </div>
   )
 }

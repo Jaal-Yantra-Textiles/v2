@@ -54,7 +54,7 @@ describe("production-run-escalation-notifier", () => {
     ])
   })
 
-  it("an idle run's note says reminders go on; a not-started one says they stopped (#1232)", async () => {
+  it("an idle run's note says reminders go on; a not-started one says one final reminder goes (#1232)", async () => {
     const text = async (reminder_kind: string) => {
       const h = harness()
       await fire(h, "production_run.reminder_escalated", { production_run_id: RUN, reminder_kind })
@@ -63,7 +63,7 @@ describe("production-run-escalation-notifier", () => {
     const idle = await text("idle")
     expect(idle).toContain("still reminded every 3 days")
     expect(idle).not.toContain("no more will be sent")
-    expect(await text("not_started")).toContain("no more will be sent")
+    expect(await text("not_started")).toContain("one final reminder, and none after it")
   })
 
   it("tells an admin a parked run needs a partner, and how to give it one", async () => {

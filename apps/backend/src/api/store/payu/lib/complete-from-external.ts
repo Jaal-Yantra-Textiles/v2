@@ -20,6 +20,7 @@ import {
   createPaymentSessionsWorkflow,
 } from "@medusajs/medusa/core-flows"
 
+import { EXTERNAL_PAYMENT_KEY } from "../../../../lib/pickup-cash"
 import { ensureCartPaymentCollection } from "../../../../lib/payments/ensure-cart-collection"
 
 export type CompleteResult = {
@@ -125,7 +126,7 @@ export async function completeCartFromExternalPayment(
    * Ensure a payment collection FOR THE RIGHT AMOUNT (#1451) — the same seam
    * the Stripe rail uses, so the two cannot disagree about what a deposit is.
    */
-  const { id: pcId } = await ensureCartPaymentCollection(scope, cart)
+  const { id: pcId } = await ensureCartPaymentCollection(scope, cart, { paid: true })
 
   // Ensure a session on the chosen provider to authorize (paid out-of-band).
   const sessions: any[] = cart.payment_collection?.payment_sessions || []
@@ -168,6 +169,18 @@ export async function completeCartFromExternalPayment(
       currency_code: existing.currency_code ?? cart.currency_code,
       amount: existing.amount,
       data: { ...(existing.data ?? {}), ...buildSessionData(provider, ref) },
+    })
+  }
+
+  // The cash provider keeps nothing of the session, so its payment looks like
+  // cash in somebody's hand. Say on the collection that JYT was paid, BEFORE the
+  // order exists: if this cannot be written nothing is completed, and PayU's
+  // next delivery tries again.
+  if (!isPayu) {
+    const paymentModule: any = scope.resolve(Modules.PAYMENT)
+    const collection = await paymentModule.retrievePaymentCollection(pcId!)
+    await paymentModule.updatePaymentCollections(pcId!, {
+      metadata: { ...(collection.metadata ?? {}), [EXTERNAL_PAYMENT_KEY]: ref ?? { source: "payu_link" } },
     })
   }
 

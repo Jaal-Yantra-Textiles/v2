@@ -95,6 +95,7 @@ describe("backfill-partner-shipping-options — registry wiring", () => {
     expect(backfillPartnerShippingOptionsJob.params.map((p) => p.name)).toEqual([
       "partner_id",
       "limit",
+      "india_post",
     ])
     expect(MAX_SHIPPING_BACKFILL_SCAN).toBe(5000)
   })

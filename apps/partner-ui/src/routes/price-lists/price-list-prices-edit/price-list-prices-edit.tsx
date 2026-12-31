@@ -1,4 +1,5 @@
 import { useParams, useSearchParams } from "react-router-dom"
+import { FocusModalSkeleton } from "../../../components/common/skeleton"
 import { RouteFocusModal } from "../../../components/modals"
 import { usePriceList } from "../../../hooks/api/price-lists"
 import { useProducts } from "../../../hooks/api/products"
@@ -49,6 +50,7 @@ export const PriceListPricesEdit = () => {
       <RouteFocusModal.Description className="sr-only">
         Update prices for products in the price list
       </RouteFocusModal.Description>
+      {(isLoading || isProductsLoading || !isReady) && <FocusModalSkeleton body="table" />}
       {ready && (
         <PriceListPricesEditForm
           priceList={price_list}

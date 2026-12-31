@@ -212,6 +212,8 @@ export const runGetProductDetails = async (
     variants: (row.variants ?? []).map((v: any) => v.title).filter(Boolean),
   }
   const products = await toHits([row], container)
+  // No hit = sold in no shop, so there is nothing to tell either.
+  if (!products.length) return { products: [], error: `No published product with handle "${args.handle}".` }
   return { product, products }
 }
 

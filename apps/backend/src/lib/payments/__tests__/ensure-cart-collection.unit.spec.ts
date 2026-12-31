@@ -31,7 +31,7 @@ const SCHEDULE = {
   currency_code: "eur",
 }
 
-const scopeWith = (schedule: any, collectionGraph: any = null) => {
+const scopeWith = (schedule: any, collectionGraph: any = null, quotes?: any) => {
   const logger = { info: jest.fn(), warn: jest.fn(), error: jest.fn() }
   const paymentService = {
     createPaymentCollections: jest.fn(async () => [{ id: "pc_deposit" }]),
@@ -47,6 +47,7 @@ const scopeWith = (schedule: any, collectionGraph: any = null) => {
       if (key === ContainerRegistrationKeys.QUERY) return query
       if (key === Modules.PAYMENT) return paymentService
       if (key === "payment_schedule") return schedules
+      if (key === "partnerQuote") return quotes
       throw new Error(`unexpected resolve(${key})`)
     },
   }
@@ -67,6 +68,17 @@ beforeEach(() => {
 })
 
 describe("ensureCartPaymentCollection", () => {
+  it("🔴 starts no payment for a replaced quote, but takes one that already arrived (#2608)", async () => {
+    const quotes = {
+      listPartnerQuotes: async (f: any) =>
+        f.accepted_cart_id === "cart_1" ? [{ id: "old", brief_id: "b", created_at: new Date(0) }] : f.brief_id === "b" ? [{ id: "new" }] : [],
+    }
+    const { scope, paymentService } = scopeWith(SCHEDULE, null, quotes)
+    await expect(ensureCartPaymentCollection(scope as any, cart())).rejects.toThrow(/newer quote/)
+    expect(paymentService.createPaymentCollections).not.toHaveBeenCalled()
+    expect((await ensureCartPaymentCollection(scope as any, cart(), { paid: true })).id).toBe("pc_deposit")
+  })
+
   it("creates the collection at the DEPOSIT amount and links it to the cart", async () => {
     const { scope, paymentService, link } = scopeWith(SCHEDULE)
 

@@ -5,7 +5,9 @@ import { useTranslation } from "react-i18next"
 import { useSearchMakers } from "../../hooks/api/partner-makers"
 import { useAddRunPhotos, useSwapJobMaker } from "../../hooks/api/partner-production-runs"
 import { extractErrorMessage } from "../../lib/extract-error-message"
+import { copyPickedFiles } from "../../lib/pick-files"
 import { money } from "../../lib/payment-submission-money"
+import { TextSkeleton } from "../common/skeleton"
 
 /** `estimate_job.swap` from GET /partners/production-runs/:id (founder 2026-12-28, swap shape A). */
 export type ProducerJobSwap = {
@@ -15,6 +17,7 @@ export type ProducerJobSwap = {
   swapped_in: boolean
   waiting_for_accept: boolean
   declined: boolean
+  declined_reason?: string | null
   quantity: number
   unit_rate: number | null
 }
@@ -56,9 +59,7 @@ export const MakerPicker = ({
       {q.trim() ? (
         <div className="flex max-h-56 flex-col gap-y-1 overflow-y-auto">
           {isFetching ? (
-            <Text size="small" className="text-ui-fg-subtle">
-              {t("partner.workOrders.makerSwap.searching")}
-            </Text>
+            <TextSkeleton characters={28} />
           ) : makers.length === 0 ? (
             <Text size="small" className="text-ui-fg-subtle">
               {t("partner.workOrders.makerSwap.noMakers")}
@@ -125,6 +126,11 @@ export const EstimateJobSwap = ({ producerRunId, makerRunId, makerName, currency
           ? t("partner.workOrders.makerSwap.declined")
           : t("partner.workOrders.makerSwap.stalled", { days: swap.stall_days })}
       </Text>
+      {swap.declined && swap.declined_reason ? (
+        <Text size="small" className="text-ui-fg-subtle break-words">
+          {t("partner.workOrders.makerSwap.declinedReason", { reason: swap.declined_reason })}
+        </Text>
+      ) : null}
       <Text size="small" className="text-ui-fg-subtle">
         {rate
           ? t("partner.workOrders.makerSwap.sameRate", { rate })
@@ -178,12 +184,8 @@ export const EstimateJobPhotos = ({ makerRunId }: { makerRunId: string }) => {
   })
 
   const onPick = async (list: FileList | null) => {
-    const picked = Array.from(list ?? [])
-    const copies = await Promise.all(
-      picked.map(async (f) => new File([await f.arrayBuffer()], f.name, { type: f.type }))
-    )
+    const usable = await copyPickedFiles(list)
     if (input.current) input.current.value = ""
-    const usable = copies.filter((f) => f.size > 0)
     if (usable.length) mutate(usable)
   }
 

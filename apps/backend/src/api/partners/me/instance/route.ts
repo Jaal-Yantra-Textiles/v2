@@ -11,11 +11,11 @@
  * not ask for two-step again.
  */
 import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
-import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
+import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 
 import { isStoreInstance } from "../../../../lib/instance-profile"
 import { dedicatedInstanceFor, mintInstancePass } from "../../../../lib/instance-pass"
-import { PHONE_PIN_AUTH_PROVIDER } from "../../../../modules/phone-pin-auth"
+import { activeAdminForLogin } from "../../../../lib/partner-admin-match"
 
 export const GET = async (req: MedusaRequest, res: MedusaResponse) => {
   // An instance is itself the shop: it never points anywhere else.
@@ -56,23 +56,8 @@ export const GET = async (req: MedusaRequest, res: MedusaResponse) => {
     return res.status(401).json({ message: "Partner not found or inactive" })
   }
 
-  // Which of the partner's admins is this? The same match the refresh route
-  // makes: the login's email, else its phone.
-  const authModule: any = req.scope.resolve(Modules.AUTH)
-  const identity = auth?.auth_identity_id
-    ? await authModule
-        .retrieveAuthIdentity(auth.auth_identity_id, { relations: ["provider_identities"] })
-        .catch(() => null)
-    : null
-  const providers: any[] = identity?.provider_identities ?? []
-  const email = providers.find((p) => p?.provider === "emailpass")?.entity_id?.toLowerCase?.()
-  const phone = providers.find((p) => p?.provider === PHONE_PIN_AUTH_PROVIDER)?.entity_id
-  const admins: any[] = (partner.admins ?? []).filter(Boolean)
-  const admin =
-    (email && admins.find((a) => a?.email?.toLowerCase?.() === email)) ||
-    (phone && admins.find((a) => a?.phone && a.phone === phone)) ||
-    null
-  if (!admin || admin.is_active === false || !admin.email) {
+  const admin: any = await activeAdminForLogin(req.scope, auth?.auth_identity_id, partner.admins)
+  if (!admin?.email) {
     return res.status(401).json({ message: "No active partner admin for this sign-in" })
   }
 

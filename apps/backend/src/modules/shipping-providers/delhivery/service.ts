@@ -9,8 +9,13 @@ import {
   CreateShippingOptionDTO,
 } from "@medusajs/framework/types"
 import { DelhiveryClient, DelhiveryOptions } from "./client"
-import { delhiveryWarehouseNameForLocation } from "./warehouse-name"
+import {
+  DELHIVERY_WAREHOUSE_METADATA_KEY,
+  delhiveryWarehouseNameForLocation,
+  pickupRevisionSuffix,
+} from "./warehouse-name"
 import { declaredValueForShipment } from "./declared-value"
+import { bracketGrams } from "../../../lib/parcel-estimate"
 import { assertShipmentBookable, indianMobile, parcelFromMetadata } from "../../../lib/shipment-preflight"
 import {
   codCollectable,
@@ -18,21 +23,38 @@ import {
   resolveShipmentPaymentMode,
 } from "../shiprocket/payment-mode"
 import { Logger } from "@medusajs/framework/types"
+import type * as PartnerCourierAccount from "../../../lib/partner-courier-account"
+import { DelhiveryProviderAdapter } from "./adapter"
+import { askJyt, COD_NOT_BOOKED, JytLinkCourier, linkCourierForCod } from "../../../lib/jyt-link-courier"
+import JytLinkFulfillmentService from "../../jyt-link-fulfillment/service"
+import { bookedOverLink, COD_CARRIER } from "../cod-carrier"
 import {
   DELHIVERY_NOT_SET_UP,
-  findPartnerDelhiveryAccount,
+  delhiveryAccountById,
+  delhiveryAccountFromRow,
+  onStoreInstance,
+  OWN_ACCOUNT_UNUSABLE,
+  PARTNER_ACCOUNT_REF,
+  partnerAccountIdOf,
+  pickPartnerShippingRow,
+  type DelhiveryAccount,
 } from "../partner-shipping-account"
 
 /**
  * `socials` and `encryption` reach the provider only because the fulfillment
- * module declares them in `dependencies` (medusa-config.prod.ts). They are
- * read in partner-only mode (#343), never on JYT.
+ * module declares them in `dependencies` (medusa-config.prod.ts), and so does
+ * `query`. On JYT they are read only to see whether the shop that sold the
+ * order has its own Delhivery account (`lib/partner-courier-account.ts`).
  */
 type InjectedDeps = {
   logger: Logger
   socials?: { listSocialPlatforms: (filters: any, config?: any) => Promise<any[]> }
   encryption?: { decrypt: (enc: any) => string | Promise<string> }
+  query?: { graph: (input: any) => Promise<{ data: any[] }> }
 }
+
+/** Which account a call goes on. `rowId` null = JYT's. */
+type Account = { client: DelhiveryClient; rowId: string | null; own: DelhiveryAccount | null }
 
 export type DelhiveryProviderOptions = Partial<DelhiveryOptions> & {
   /**
@@ -43,6 +65,9 @@ export type DelhiveryProviderOptions = Partial<DelhiveryOptions> & {
    */
   partner_credentials_only?: boolean
 }
+
+/** Loaded on first use: it reaches the module links, which must not load at boot. */
+const ownAccounts = (): typeof PartnerCourierAccount => require("../../../lib/partner-courier-account")
 
 class DelhiveryFulfillmentService extends AbstractFulfillmentProviderService {
   static identifier = "delhivery"
@@ -85,22 +110,101 @@ class DelhiveryFulfillmentService extends AbstractFulfillmentProviderService {
   }
 
   /**
-   * The client to call Delhivery with. On JYT: the one built from env at boot,
-   * as before. On a dedicated instance: the partner's own account, read from
+   * The default client. On JYT: the one built from env at boot, as before. On a
+   * dedicated instance: the partner's own account, read from
    * their saved row on every call (so a new token applies at once), or a
    * refusal in plain words when they have not added one.
    */
   protected async getClient(): Promise<DelhiveryClient> {
     if (!this.options_.partner_credentials_only) return this.client as DelhiveryClient
 
+    return (await this.instanceAccount()).client
+  }
+
+  /** A dedicated instance: the partner's account in use, or the plain refusal. */
+  private async instanceAccount(): Promise<Account> {
+    const rows = await this.deps.socials?.listSocialPlatforms({ category: "shipping", status: "active" })
+    const row = pickPartnerShippingRow(rows, "delhivery")
+    const own = await delhiveryAccountFromRow(row, this.decrypt())
+    if (!own) throw new MedusaError(MedusaError.Types.NOT_ALLOWED, DELHIVERY_NOT_SET_UP)
+    return { client: this.clientFor(own), rowId: row.id, own }
+  }
+
+  private decrypt() {
     const encryption = this.deps.encryption
-    const account = await findPartnerDelhiveryAccount(
-      this.deps.socials,
-      encryption ? (enc) => encryption.decrypt(enc) : undefined
+    return encryption ? (enc: any) => encryption.decrypt(enc) : undefined
+  }
+
+  /**
+   * The account for a shop order (or cart): the shop's own when it has one and
+   * the order may go on it, else JYT's. Throws when their account is in use
+   * but its key cannot be read: that parcel must not move to JYT's account.
+   */
+  private async accountForOrder(
+    order: { sales_channel_id?: string | null; metadata?: any } | undefined,
+    locationId?: string | null
+  ): Promise<Account> {
+    if (this.options_.partner_credentials_only) return this.instanceAccount()
+    const jyt: Account = { client: this.client as DelhiveryClient, rowId: null, own: null }
+    const { socials, query } = this.deps
+    if (!socials || !query || !order?.sales_channel_id) return jyt
+    const row = await ownAccounts().ownCourierAccountForOrder(
+      { resolve: (key: string) => (key === "query" ? query : socials) },
+      { carrier: "delhivery", order, locationId }
     )
-    if (!account) {
-      throw new MedusaError(MedusaError.Types.NOT_ALLOWED, DELHIVERY_NOT_SET_UP)
+    if (!row) return jyt
+    const own = await delhiveryAccountFromRow(row, this.decrypt())
+    if (!own) throw new MedusaError(MedusaError.Types.NOT_ALLOWED, OWN_ACCOUNT_UNUSABLE)
+    return { client: this.clientFor(own), rowId: row.id, own }
+  }
+
+  /** The account a parcel was booked on. */
+  private async clientOfBooking(data: Record<string, any> | undefined): Promise<DelhiveryClient> {
+    const id = partnerAccountIdOf(data)
+    if (!id) return this.getClient()
+    return this.clientFor(await delhiveryAccountById(this.deps.socials, this.deps.encryption, id))
+  }
+
+  private onDedicatedServer(): boolean {
+    return !!this.options_.partner_credentials_only || onStoreInstance()
+  }
+
+  /**
+   * The name Delhivery knows this location's CURRENT address by, on the account
+   * the parcel goes on. A location that moved has a new name, which that
+   * account may not know yet: it is registered here first ("already exists" is
+   * a yes). Null = no database handle, or no location: the caller derives it.
+   *
+   *  - A partner's own account: always registered. It has its own pickup list,
+   *    so what is recorded on the location (JYT's name) does not count.
+   *  - JYT's account: the recorded name, else, only for a location that moved,
+   *    the new name is registered. One that never moved keeps its derived name.
+   */
+  private async currentPickup(account: Account, locationId?: string): Promise<string | null> {
+    const { query } = this.deps
+    if (!query || !locationId) return null
+    const register = (own: { api_token: string; sandbox?: boolean }) =>
+      ownAccounts().ensureOwnAccountPickup(
+        new DelhiveryProviderAdapter({ api_token: own.api_token, sandbox: own.sandbox, fetchImpl: this.transport() }),
+        query,
+        locationId
+      )
+    if (account.own) return register(account.own)
+
+    const { data } = await query.graph({
+      entity: "stock_location",
+      fields: ["id", "metadata"],
+      filters: { id: locationId },
+    })
+    const metadata = data?.[0]?.metadata
+    if (metadata?.[DELHIVERY_WAREHOUSE_METADATA_KEY]) return metadata[DELHIVERY_WAREHOUSE_METADATA_KEY]
+    if (pickupRevisionSuffix(metadata) && this.options_.api_token) {
+      return register({ api_token: this.options_.api_token, sandbox: this.options_.sandbox })
     }
+    return delhiveryWarehouseNameForLocation(locationId, metadata) ?? null
+  }
+
+  private clientFor(account: DelhiveryAccount): DelhiveryClient {
     const key = `${account.sandbox ? "test" : "live"}:${account.api_token}`
     if (this.partnerClient?.key !== key) {
       this.partnerClient = {
@@ -188,7 +292,7 @@ class DelhiveryFulfillmentService extends AbstractFulfillmentProviderService {
   ): Promise<CalculatedShippingOptionPrice> {
     // Outside the try: on an instance without the partner's account this must
     // refuse, not quietly price the shipping at 0.
-    const client = await this.getClient()
+    const { client, own } = await this.accountForOrder(context, (context as any)?.from_location?.id)
     try {
       const fromLocation = (context as any).from_location
       const originPin = String(fromLocation?.address?.postal_code || "")
@@ -225,19 +329,17 @@ class DelhiveryFulfillmentService extends AbstractFulfillmentProviderService {
       }
 
       // Fallback: quantity-based bracket estimation (same logic as createFulfillment)
-      if (!hasActualWeight) {
-        if (totalQuantity <= 1) totalWeight = 400
-        else if (totalQuantity <= 2) totalWeight = 800
-        else if (totalQuantity <= 3) totalWeight = 1200
-        else if (totalQuantity <= 5) totalWeight = 2000
-        else if (totalQuantity <= 10) totalWeight = 3500
-        else totalWeight = totalQuantity * 500
-      }
+      if (!hasActualWeight) totalWeight = bracketGrams(totalQuantity)
 
-      const result = await client.calculateShippingCost({
-        origin_pin: originPin,
-        destination_pin: destPin,
-        weight: totalWeight || 400,
+      const lane = { origin_pin: originPin, destination_pin: destPin, weight: totalWeight || 400 }
+      const jytClient = this.client
+      const result = await client.calculateShippingCost(lane).catch((e: any) => {
+        // A price is only a question. When the shop's own account cannot answer
+        // (a changed key), JYT's rate card does: the other choice is 0, which
+        // would give the buyer free shipping.
+        if (!own || !jytClient) throw e
+        this.logger.warn(`Delhivery: the shop's own account gave no price (${e.message}); using JYT's rate card`)
+        return jytClient.calculateShippingCost(lane)
       })
 
       // Delhivery returns an array of charge objects
@@ -281,8 +383,25 @@ class DelhiveryFulfillmentService extends AbstractFulfillmentProviderService {
       parcel: (fulfillment as any)?.metadata?.parcel,
     })
 
+    // Cash on delivery on a dedicated server is booked by JYT, on JYT's account.
+    // Before the partner's own account is even read: it must never carry cash.
+    if (this.onDedicatedServer() && isCodOrder(order)) {
+      linkCourierForCod()
+      return askJyt(COD_NOT_BOOKED, () =>
+        new JytLinkFulfillmentService({ logger: this.logger }, { carrier: COD_CARRIER }).createFulfillment(
+          data,
+          items,
+          order,
+          fulfillment
+        )
+      )
+    }
+
     // Refuse before booking when the partner's own account is missing.
-    const client = await this.getClient()
+    const locationId = (fulfillment as any)?.location_id as string | undefined
+    const account = await this.accountForOrder(order as any, locationId)
+    const client = account.client
+    const registeredPickup = await this.currentPickup(account, locationId)
 
     try {
       const productDesc = items.map((i: any) => i.title || "Item").join(", ")
@@ -329,19 +448,7 @@ class DelhiveryFulfillmentService extends AbstractFulfillmentProviderService {
       // For textiles, a typical single garment is ~400g. We use bracket-based
       // estimation so we don't overpay (e.g. 1 light item shouldn't be 500g).
       if (!hasActualWeight) {
-        // Quantity-based weight brackets (grams)
-        //   1 item  → 400g  (light garment / dupatta)
-        //   2 items → 800g  (two garments fit in 0.5-1kg slab)
-        //   3 items → 1200g (1-2kg slab)
-        //   4-5     → 2000g (2kg slab)
-        //   6-10    → 3500g (2-5kg slab)
-        //   11+     → 500g per item (bulk)
-        if (totalQuantity <= 1) totalWeight = 400
-        else if (totalQuantity <= 2) totalWeight = 800
-        else if (totalQuantity <= 3) totalWeight = 1200
-        else if (totalQuantity <= 5) totalWeight = 2000
-        else if (totalQuantity <= 10) totalWeight = 3500
-        else totalWeight = totalQuantity * 500
+        totalWeight = bracketGrams(totalQuantity)
 
         // Default dimensions for textile packaging when not set on variant
         if (!maxLength) maxLength = 30
@@ -378,15 +485,14 @@ class DelhiveryFulfillmentService extends AbstractFulfillmentProviderService {
       // exist." (order #83). The stock location IS reachable: core hands the
       // provider the created fulfillment, which carries `location_id`.
       //
-      // A fulfillment provider cannot resolve the stock-location module to read
-      // that location's metadata, so the name is DERIVED from the id using the
-      // same deterministic scheme the registration helper writes
-      // (`warehouse-<last 8>`). Delhivery matches the pickup name exactly and
-      // case-sensitively, so both sides computing it from the id is what makes
-      // them agree without a shared lookup.
+      // `currentPickup` reads that location, so a changed address is collected
+      // from the new place. Only without a database handle is the name DERIVED
+      // from the id alone (`warehouse-<last 8>`, as the registration helper
+      // writes it). Delhivery matches it exactly and case-sensitively.
       const pickupLocationName =
+        registeredPickup ||
         fromLocation.metadata?.delhivery_warehouse_name ||
-        delhiveryWarehouseNameForLocation((fulfillment as any)?.location_id) ||
+        delhiveryWarehouseNameForLocation((fulfillment as any)?.location_id, fromLocation.metadata) ||
         fromLocation.name ||
         "Default"
 
@@ -466,6 +572,8 @@ class DelhiveryFulfillmentService extends AbstractFulfillmentProviderService {
           // charged to the partner afterwards (order-courier-cost subscriber).
           weight_grams: totalWeight || 500,
           ...result,
+          // Cancel, label, pickup and tracking follow this mark.
+          ...(account.rowId ? { provider_refs: { [PARTNER_ACCOUNT_REF]: account.rowId } } : {}),
         },
         labels: autoWaybill
           ? [{
@@ -486,9 +594,15 @@ class DelhiveryFulfillmentService extends AbstractFulfillmentProviderService {
     if (!waybill) {
       return {}
     }
+    // JYT booked it (cash on delivery): only JYT can cancel it.
+    if (bookedOverLink(fulfillment.data)) {
+      const out = await new JytLinkCourier().cancelShipment({ awb: String(waybill) })
+      if (!out.success) throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "The label was not cancelled.")
+      return out.raw ?? {}
+    }
 
     try {
-      const result = await (await this.getClient()).cancelShipment(waybill)
+      const result = await (await this.clientOfBooking(fulfillment.data)).cancelShipment(waybill)
       this.logger.info(`Delhivery shipment cancelled: waybill=${waybill}`)
       return result
     } catch (e: any) {

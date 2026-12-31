@@ -22,7 +22,8 @@
  *    storefront domain). Same test as the backend's `sellsDirect()`.
  *  - `dropshipListed`: listed as a maker that ships for other sellers.
  *
- * Widget ids are nav `to` paths, for groups and sub-items alike.
+ * Widget ids are nav `to` paths, for groups and sub-items alike. Grouping rows
+ * (lib/sidebar-menu) need no entry here: one with nothing left is not drawn.
  */
 
 type WidgetPreset = Record<string, { hidden?: boolean; order?: number }>
@@ -53,6 +54,10 @@ export const sidebarSignals = (partner: PartnerLike): SidebarSignals => ({
 /** Groups and sub-items that only make sense with your own JYT store. */
 export const STORE_WIDGET_IDS = [
   "/customers",
+  // What you give the customers of your own store.
+  "/promotions",
+  "/campaigns",
+  "/store-credits",
   "/content",
   "/categories",
   "/collections",

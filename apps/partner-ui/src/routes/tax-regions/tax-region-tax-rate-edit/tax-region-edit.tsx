@@ -1,6 +1,7 @@
 import { Heading } from "@medusajs/ui"
 import { useTranslation } from "react-i18next"
 import { useParams } from "react-router-dom"
+import { FormSkeleton } from "../../../components/common/skeleton"
 import { RouteDrawer } from "../../../components/modals"
 import { useTaxRate } from "../../../hooks/api/tax-rates"
 import { TaxRegionTaxRateEditForm } from "./components/tax-region-tax-rate-edit-form"
@@ -27,6 +28,7 @@ export const TaxRegionEdit = () => {
           {t("taxRegions.taxRates.edit.hint")}
         </RouteDrawer.Description>
       </RouteDrawer.Header>
+      {isPending && <FormSkeleton />}
       {ready && (
         <TaxRegionTaxRateEditForm
           taxRate={tax_rate}

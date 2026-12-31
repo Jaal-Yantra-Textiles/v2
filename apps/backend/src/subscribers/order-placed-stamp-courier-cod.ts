@@ -3,7 +3,6 @@ import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 import type { Logger } from "@medusajs/types"
 
 import { stampCourierCodOrder } from "../lib/cod/stamp-courier-cod-order"
-import { networkOnly } from "../lib/instance-profile"
 
 /**
  * A courier cash-on-delivery order must say so, or its parcel is booked
@@ -39,5 +38,6 @@ export const config: SubscriberConfig = {
   event: "order.placed",
 }
 
-// #343: JYT network work, off on a partner's store instance.
-export default networkOnly(stampCourierCodOnOrderPlaced)
+// Runs on a partner's own server too: without the stamp its cash parcel would
+// be booked prepaid, on the partner's own courier account.
+export default stampCourierCodOnOrderPlaced

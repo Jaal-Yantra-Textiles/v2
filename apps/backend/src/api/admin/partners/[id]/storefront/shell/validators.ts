@@ -32,3 +32,10 @@ export const adminImportShellMediaSchema = z.strictObject({
   name: z.string().trim().min(1).max(80).optional(),
 })
 export type AdminImportShellMediaBody = z.infer<typeof adminImportShellMediaSchema>
+
+/** Staff sending the picture itself, as base64 inside the request. */
+export const adminUploadShellMediaBytesSchema = z.strictObject({
+  name: z.string().trim().min(1).max(80),
+  content_base64: z.string().min(16).max(7_500_000),
+})
+export type AdminUploadShellMediaBytesBody = z.infer<typeof adminUploadShellMediaBytesSchema>

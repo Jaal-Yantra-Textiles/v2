@@ -1,6 +1,7 @@
 import { Badge, Container, Heading, Text } from "@medusajs/ui"
 import { Link, useParams } from "react-router-dom"
 
+import { ListSkeleton } from "../../../components/common/skeleton"
 import { SingleColumnPage } from "../../../components/layout/pages"
 import { useExtension } from "../../../providers/extension-provider"
 import { Purchase, usePartnerPurchase } from "../../../hooks/api/partner-purchases"
@@ -26,15 +27,17 @@ export const PurchaseDetail = () => {
       }}
     >
       <Container className="divide-y p-0">
-        {isPending || !purchase ? (
+        {isPending ? (
+          <ListSkeleton rows={4} amount />
+        ) : !purchase ? (
           <div className="px-6 py-4">
-            <Text size="small" className="text-ui-fg-subtle">Loading…</Text>
+            <Text size="small" className="text-ui-fg-subtle">This purchase could not be found.</Text>
           </div>
         ) : (
           <>
-            <div className="flex items-start justify-between px-6 py-4">
-              <div className="flex flex-col gap-y-1">
-                <div className="flex items-center gap-x-2">
+            <div className="flex items-start justify-between gap-x-4 px-6 py-4">
+              <div className="flex min-w-0 flex-col gap-y-1">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                   <Heading>{purchase.supplier?.name ?? "Purchase"}</Heading>
                   {purchaseStatusBadge(purchase)}
                 </div>
@@ -45,7 +48,7 @@ export const PurchaseDetail = () => {
                     : ""}
                 </Text>
               </div>
-              <Text size="large" weight="plus">{formatMoney(purchase.total_price, purchase.currency_code)}</Text>
+              <Text size="large" weight="plus" className="shrink-0">{formatMoney(purchase.total_price, purchase.currency_code)}</Text>
             </div>
 
             <PurchasePayPanel purchase={purchase} />
@@ -53,19 +56,25 @@ export const PurchaseDetail = () => {
             <QualityCheckPanel purchase={purchase} />
 
             <div className="px-6 py-4">
-              <div className="grid grid-cols-[1fr_auto_auto_auto_auto] gap-x-6 gap-y-1">
+              <div className="grid grid-cols-[1fr_auto_auto_auto] gap-x-4 gap-y-1 sm:grid-cols-[1fr_auto_auto_auto_auto] sm:gap-x-6">
                 <Text size="xsmall" className="text-ui-fg-muted">Material</Text>
                 <Text size="xsmall" className="text-ui-fg-muted text-right">Ordered</Text>
-                <Text size="xsmall" className="text-ui-fg-muted text-right">Price</Text>
+                <Text size="xsmall" className="text-ui-fg-muted hidden text-right sm:block">Price</Text>
                 <Text size="xsmall" className="text-ui-fg-muted text-right">Amount</Text>
                 <Text size="xsmall" className="text-ui-fg-muted text-right">Received</Text>
                 {purchase.lines.map((l) => (
                   <div key={l.id} className="contents">
-                    <Text size="small">{l.title ?? l.id}</Text>
+                    <div className="min-w-0">
+                      <Text size="small" className="break-words">{l.title ?? l.id}</Text>
+                      {/* No room for its own column on a phone. */}
+                      <Text size="small" className="text-ui-fg-subtle sm:hidden">
+                        {formatMoney(l.price, purchase.currency_code)} each
+                      </Text>
+                    </div>
                     <Text size="small" className="text-right">
                       {formatQty(l.quantity)} {l.unit_of_measure ?? ""}
                     </Text>
-                    <Text size="small" className="text-right">{formatMoney(l.price, purchase.currency_code)}</Text>
+                    <Text size="small" className="hidden text-right sm:block">{formatMoney(l.price, purchase.currency_code)}</Text>
                     <Text size="small" className="text-right">
                       {formatMoney(l.price * l.quantity, purchase.currency_code)}
                     </Text>

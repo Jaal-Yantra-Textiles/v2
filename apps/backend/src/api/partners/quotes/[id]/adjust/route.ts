@@ -3,6 +3,7 @@ import { MedusaError } from "@medusajs/framework/utils"
 
 import { PARTNER_QUOTE_MODULE } from "../../../../../modules/partner-quote"
 import { adjustQuote } from "../../../../../modules/partner-quote/lib/adjust-quote"
+import { quoteForPartner } from "../../../../../modules/partner-quote/lib/quote-delivery"
 import { withEffectiveStatus } from "../../../../../modules/partner-quote/lib/token"
 import { getPartnerFromAuthContext } from "../../../helpers"
 
@@ -40,7 +41,7 @@ export const POST = async (req: AuthenticatedMedusaRequest, res: MedusaResponse)
   })
 
   const quote = quotes?.[0]
-  if (!quote) {
+  if (!quote || quote.status === "draft") {
     throw new MedusaError(MedusaError.Types.NOT_FOUND, "Quote not found")
   }
 
@@ -52,7 +53,7 @@ export const POST = async (req: AuthenticatedMedusaRequest, res: MedusaResponse)
   )
 
   res.json({
-    quote: withEffectiveStatus(result.quote, new Date()),
+    quote: withEffectiveStatus(quoteForPartner(result.quote), new Date()),
     changes: result.changes,
     /**
      * Whether the buyer should be told. The caller sends the mail — this route

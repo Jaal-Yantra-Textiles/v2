@@ -16,6 +16,8 @@ import { mediaUrls } from "../../../../lib/first-media-url"
 
 import { ActionMenu } from "../../../../components/common/action-menu"
 import { PartnerDesign } from "../../../../hooks/api/partner-designs"
+import { useDesignJytMaterials, useJytMaterials } from "../../../../hooks/api/partner-jyt-materials"
+import { canTakeFromJyt } from "../../../../lib/material-need"
 import {
   PartnerDesignInventoryItem,
   useDelinkPartnerDesignInventory,
@@ -56,7 +58,9 @@ export const DesignInventoryBomSection = ({ design }: Props) => {
   const { t } = useTranslation()
   const prompt = usePrompt()
   const isOwner = !!design.is_owner
-  const { inventory_items, isLoading } = usePartnerDesignInventory(design.id)
+  const { inventory_items, isLoading } = usePartnerDesignInventory(design.id, { enabled: isOwner })
+  const { materials: offers } = useJytMaterials({ enabled: isOwner })
+  const { materials: jytLines } = useDesignJytMaterials(design.id, { enabled: isOwner })
   const { mutateAsync: delink } = useDelinkPartnerDesignInventory(design.id)
 
   const handleRemove = async (line: PartnerDesignInventoryItem) => {
@@ -77,6 +81,10 @@ export const DesignInventoryBomSection = ({ design }: Props) => {
       }
     )
   }
+
+  // The server shows a design's materials to its owner only; an empty list
+  // here would tell a maker there are none.
+  if (!isOwner) return null
 
   return (
     <Container className="divide-y p-0">
@@ -126,7 +134,7 @@ export const DesignInventoryBomSection = ({ design }: Props) => {
           return (
             <div
               key={line.inventory_item_id}
-              className="flex items-start gap-x-4 px-6 py-4"
+              className="flex flex-wrap items-start gap-x-4 gap-y-2 px-6 py-4 sm:flex-nowrap"
             >
               {/* Media thumbnails — what the material looks like */}
               <div className="flex shrink-0 gap-x-1">
@@ -148,13 +156,15 @@ export const DesignInventoryBomSection = ({ design }: Props) => {
 
               {/* Details — title, SKU, raw material, qty */}
               <div className="flex min-w-0 flex-1 flex-col gap-y-1">
-                <div className="flex items-center gap-x-2">
-                  <Text size="small" weight="plus" className="truncate">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <Text size="small" weight="plus" className="max-w-full truncate">
                     {item?.title ?? line.inventory_item_id}
                   </Text>
                   {item?.sku && (
-                    <Badge size="2xsmall" color="grey">
-                      {t("partner.designs.bom.sku")}: {item.sku}
+                    <Badge size="2xsmall" color="grey" className="max-w-full">
+                      <span className="truncate">
+                        {t("partner.designs.bom.sku")}: {item.sku}
+                      </span>
                     </Badge>
                   )}
                 </div>
@@ -173,13 +183,23 @@ export const DesignInventoryBomSection = ({ design }: Props) => {
                 )}
 
                 <Text size="xsmall" className="text-ui-fg-muted">
-                  {t("partner.designs.bom.planned")}: {line.planned_quantity ?? "—"}
+                  {t("partner.designs.bom.perPiece", { defaultValue: "For one piece" })}:{" "}
+                  {Number(line.planned_quantity) > 0
+                    ? line.planned_quantity
+                    : t("partner.designs.bom.notGiven", { defaultValue: "not given" })}
                   {line.consumed_quantity != null
                     ? `  ·  ${t("partner.designs.bom.consumed")}: ${line.consumed_quantity}`
                     : ""}
                 </Text>
               </div>
 
+              {canTakeFromJyt(line, offers, jytLines) ? (
+                <Button size="small" variant="secondary" className="order-last ml-16 sm:order-none sm:ml-0" asChild>
+                  <Link to={`/designs/${design.id}/add-inventory?item=${line.inventory_item_id}`}>
+                    {t("partner.designs.takeFabric.takeFromJyt")}
+                  </Link>
+                </Button>
+              ) : null}
               {isOwner && (
                 <ActionMenu
                   groups={[

@@ -273,7 +273,17 @@
         "webStore": "WebStore",
         "content": "Inhalt",
         "theme": "Theme",
-        "analytics": "Analysen"
+        "analytics": "Analysen",
+        "stockAndBuying": "Bestand & Einkauf",
+        "buyHandwoven": "Handgewebtes Material kaufen",
+        "findDropshipMakers": "Hersteller mit Direktversand finden",
+        "madeByYou": "Von Ihnen hergestellt",
+        "media": "Medien",
+        "allMedia": "Alle Medien",
+        "allCustomers": "Alle Kunden",
+        "coupons": "Gutscheine",
+        "storeCredit": "Shop-Guthaben",
+        "quotesAndRequests": "Angebote & Anfragen"
       },
       "settings": {
         "header": "Einstellungen",
@@ -3945,7 +3955,6 @@
         "dropHint": "Dateien hier ablegen oder zum Durchsuchen klicken",
         "existing": "Vorhanden",
         "selected": "Ausgewählt",
-        "loadingDesign": "Design wird geladen...",
         "addAtLeastOne": "Füge mindestens eine Datei hinzu",
         "uploadFailed": "Dateien konnten nicht hochgeladen werden",
         "attached": "Medien angehängt",
@@ -3995,7 +4004,6 @@
       "construction": {
         "heading": "Konstruktionsdetail hinzufügen",
         "details": "Konstruktionsdetails",
-        "loading": "Techniken werden geladen…",
         "hint": "Wähle links eine Technik oder eine Voreinstellung — deren Parameter und Stoffregeln werden hier automatisch ausgefüllt.",
         "label": "Bezeichnung",
         "parameters": "Parameter",

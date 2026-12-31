@@ -29,6 +29,7 @@ import {
 import {
   bookingCost,
   containerLinkShippingDeps,
+  isReturningToSender,
   linkBook,
   resolveLinkShipFrom,
   type LinkBookInput,
@@ -423,9 +424,7 @@ export async function remindSilentMakers(container: MedusaContainer, opts: { now
 
 const MAX_TRACKED_PER_RUN = 200
 
-/** PURE — the carrier says the parcel is going back to the sender ("RTO In Transit", "Returned to origin"). */
-export const isReturningToSender = (status: unknown) =>
-  /\brto\b|return(ed|ing)?\s+to\s+(origin|sender|shipper)/i.test(String(status || ""))
+export { isReturningToSender }
 
 /** Ask the carrier about every booked, undelivered maker order and move it on (shipped, delivered). */
 export async function syncMakerOrderTracking(container: MedusaContainer) {

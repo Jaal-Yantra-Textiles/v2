@@ -1,4 +1,4 @@
-import { checkCompletionOutput } from "../complete-production-run"
+import { checkCompletionOutput, failedCountForCompletion } from "../complete-production-run"
 
 /**
  * The hole this closes: `produced_quantity` was optional at completion, so a
@@ -124,5 +124,19 @@ describe("checkCompletionOutput", () => {
     expect(
       checkCompletionOutput({ assigned: 5, produced: Number.NaN }).ok
     ).toBe(false)
+  })
+})
+
+describe("failedCountForCompletion", () => {
+  it.each([
+    ["reported now wins", { reported: 1, stored: 2, assigned: 6, produced: 5 }, 1],
+    ["a reported 0 is an answer", { reported: 0, stored: 2, assigned: 6, produced: 6 }, 0],
+    ["told at the finish, still true", { stored: 2, assigned: 6, produced: 4 }, 2],
+    ["reworked: all 6 are good, none failed", { stored: 2, assigned: 6, produced: 6 }, 0],
+    ["reworked in part: 5 good leaves 1", { stored: 2, assigned: 6, produced: 5 }, 1],
+    ["never told", { assigned: 6, produced: 5 }, null],
+    ["nothing ordered to measure against", { stored: 2, assigned: null, produced: 6 }, 2],
+  ])("%s", (_name, input, expected) => {
+    expect(failedCountForCompletion(input)).toBe(expected)
   })
 })

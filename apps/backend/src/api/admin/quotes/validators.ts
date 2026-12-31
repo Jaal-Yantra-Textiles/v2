@@ -5,6 +5,22 @@ import {
   PartnerMintQuoteShape,
   QuoteReadinessShape,
 } from "../../partners/quotes/validators"
+import { deliveryProblem } from "../../../modules/partner-quote/lib/quote-delivery"
+
+/**
+ * Staff only, so they are here and not on the partner's shape. A plain
+ * `freight_override_amount: 0` stays refused: free delivery is said in words.
+ */
+const DeliveryFields = {
+  delivery_included: z.boolean().optional(),
+  /** What we expect the courier to cost us, in the quote currency. Staff only. */
+  courier_cost_estimate: z.number().positive().nullish(),
+}
+
+const deliveryRefinement = (body: any, ctx: z.RefinementCtx) => {
+  const message = deliveryProblem(body)
+  if (message) ctx.addIssue({ code: "custom", message, path: ["delivery_included"] })
+}
 
 /**
  * The admin mint body (#1389 S5).
@@ -24,7 +40,12 @@ import {
  */
 export const AdminMintQuoteReq = PartnerMintQuoteShape.extend({
   partner_id: z.string().min(1),
-}).superRefine(dutyUndertakingRefinement)
+  /** A buyer's request from this partner's shop (#2984) that this quote answers. */
+  enquiry_id: z.string().min(1).optional(),
+  ...DeliveryFields,
+})
+  .superRefine(dutyUndertakingRefinement)
+  .superRefine(deliveryRefinement)
 
 export type AdminMintQuoteReqType = z.infer<typeof AdminMintQuoteReq>
 
@@ -35,7 +56,10 @@ export type AdminMintQuoteReqType = z.infer<typeof AdminMintQuoteReq>
  */
 export const AdminQuoteReadinessReq = QuoteReadinessShape.extend({
   partner_id: z.string().min(1),
-}).superRefine(dutyUndertakingRefinement)
+  delivery_included: DeliveryFields.delivery_included,
+})
+  .superRefine(dutyUndertakingRefinement)
+  .superRefine(deliveryRefinement)
 
 export type AdminQuoteReadinessReqType = z.infer<typeof AdminQuoteReadinessReq>
 
@@ -73,6 +97,7 @@ export const AdminCreateQuoteDraftReq = z.object({
   buyer_tax_id_type: z.string().nullish(),
   partner_note: z.string().nullish(),
   ttl_days: z.number().int().positive().nullish(),
+  ...DeliveryFields,
   /**
    * 🔑 `nullish`, and read with `??` at the far end — never `||`. A 0% deposit
    * is a real commercial term, and `||` would send it as "unset", which the
@@ -85,6 +110,18 @@ export const AdminCreateQuoteDraftReq = z.object({
 export type AdminCreateQuoteDraftReqType = z.infer<
   typeof AdminCreateQuoteDraftReq
 >
+
+/** Sending a draft. The body may be missing altogether. */
+export const AdminMintQuoteDraftReq = z.preprocess(
+  (body) => body ?? {},
+  z.object({
+    /** The hand-typed delivery price, for a lane no carrier rates. */
+    freight_override_amount: z.coerce.number().positive().nullish(),
+    /** Send it although the buyer changed the brief after the draft was filled in. */
+    brief_changed_ok: z.boolean().optional(),
+  })
+)
+export type AdminMintQuoteDraftReqType = z.infer<typeof AdminMintQuoteDraftReq>
 
 /**
  * A section saving its own answers (#1446).
@@ -136,6 +173,30 @@ export const AdminUpdateQuoteDraftReq = AdminCreateQuoteDraftReq.partial().exten
           )
       )
       .nullish(),
+    /**
+     * The whole basket of a draft made from a brief (#2608): pieces that are
+     * made to order at the price staff agreed. Only here. A mint body has no
+     * such field, and neither has any partner or buyer route.
+     */
+    made_to_order_lines: z
+      .array(
+        z.object({
+          title: z.string().trim().min(1).max(200),
+          size: z.string().trim().max(200).nullish(),
+          quantity: z.number().int().positive(),
+          /** One piece, before GST. */
+          agreed_unit_amount: z.number().positive().nullish(),
+          charged_once: z.boolean().default(false),
+          unit_weight_grams: z.number().positive().nullish(),
+          hs_code: z.string().trim().regex(/^[0-9][0-9 .]{2,14}$/, "An HSN is a number, such as 6214").nullish(),
+          handmade_shawl: z.boolean().default(false),
+          note: z.string().trim().max(4000).nullish(),
+        })
+      )
+      .min(1)
+      .optional(),
+    /** GST in percent that staff agreed with the buyer. Null = none agreed. */
+    agreed_gst_rate: z.number().min(0).max(100).nullish(),
     duties_prepaid: z.boolean().nullish(),
     duty_rate_percent: z.number().min(0).nullish(),
     import_tax_rate_percent: z.number().min(0).nullish(),

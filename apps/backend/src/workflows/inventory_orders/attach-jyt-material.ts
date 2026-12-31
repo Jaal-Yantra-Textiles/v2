@@ -18,6 +18,7 @@ import {
   resolveMakerWarehouse,
   restoreDesignLink,
 } from "../../lib/jyt-materials"
+import { undoMetresStated } from "../../lib/jyt-material-metres"
 import { PLAN_FEATURE_PRODUCER, partnerHasPlanFeature } from "../../lib/partner-plan-features"
 import { ORDER_INVENTORY_MODULE } from "../../modules/inventory_orders"
 import {
@@ -52,6 +53,8 @@ export type AttachJytMaterialInput = {
   design_id: string
   inventory_item_id: string
   quantity: number
+  /** What ONE piece needs, in the same unit. Saved on the design; `quantity` is the total taken. */
+  per_piece_quantity?: number | null
   location_id?: string | null
   earmark_id?: string | null
   maker_partner_id?: string | null
@@ -71,6 +74,7 @@ type AttachPlan = {
   location_id: string
   maker_partner_id: string | null
   quantity: number
+  per_piece_quantity: number | null
   unit_cost: number
   fee_bps: number
   gst_bps: number
@@ -155,6 +159,7 @@ const validateAttachStep = createStep(
       location_id: offer.location_id,
       maker_partner_id: makerId,
       quantity,
+      per_piece_quantity: input.per_piece_quantity ? q6(input.per_piece_quantity) : null,
       unit_cost: offer.unit_cost,
       fee_bps: cfg.fee_bps,
       gst_bps: cfg.gst_bps,
@@ -192,6 +197,7 @@ const billMaterialStep = createStep(
       location_id: plan.location_id,
       maker_partner_id: plan.maker_partner_id,
       quantity: plan.quantity,
+      planned_total_added: false,
       unit_cost: plan.unit_cost,
       fee_bps: plan.fee_bps,
       gst_bps: plan.gst_bps,
@@ -256,18 +262,19 @@ const holdMaterialStep = createStep(
 const addToDesignStep = createStep(
   "add-jyt-material-to-design",
   async (input: { line_id: string; plan: AttachPlan }, { container }) => {
-    const { previous } = await addLineToDesign(container, {
+    const { previous, stated_line_ids } = await addLineToDesign(container, {
       id: input.line_id,
       design_id: input.plan.design_id,
       inventory_item_id: input.plan.inventory_item_id,
-      quantity: input.plan.quantity,
+      per_piece_quantity: input.plan.per_piece_quantity,
       location_id: input.plan.location_id,
     })
-    return new StepResponse(true, { design_id: input.plan.design_id, inventory_item_id: input.plan.inventory_item_id, previous })
+    return new StepResponse(true, { stated_line_ids, design_id: input.plan.design_id, inventory_item_id: input.plan.inventory_item_id, previous })
   },
   async (comp, { container }) => {
     if (!comp) return
     await restoreDesignLink(container, comp.design_id, comp.inventory_item_id, comp.previous).catch(() => null)
+    await undoMetresStated(container, comp.stated_line_ids).catch(() => null)
   }
 )
 

@@ -273,7 +273,17 @@
         "webStore": "WebStore",
         "content": "コンテンツ",
         "theme": "テーマ",
-        "analytics": "アナリティクス"
+        "analytics": "アナリティクス",
+        "stockAndBuying": "在庫と仕入れ",
+        "buyHandwoven": "手織り素材を購入",
+        "findDropshipMakers": "直送できる作り手を探す",
+        "madeByYou": "あなたの製作品",
+        "media": "メディア",
+        "allMedia": "すべてのメディア",
+        "allCustomers": "すべての顧客",
+        "coupons": "クーポン",
+        "storeCredit": "ストアクレジット",
+        "quotesAndRequests": "見積もりと依頼"
       },
       "settings": {
         "header": "設定",
@@ -3945,7 +3955,6 @@
         "dropHint": "ファイルをここにドロップするか、クリックして参照してください",
         "existing": "既存",
         "selected": "選択済み",
-        "loadingDesign": "デザインを読み込み中...",
         "addAtLeastOne": "ファイルを少なくとも1つ追加してください",
         "uploadFailed": "ファイルのアップロードに失敗しました",
         "attached": "メディアが添付されました",
@@ -3995,7 +4004,6 @@
       "construction": {
         "heading": "仕様詳細を追加",
         "details": "仕様詳細",
-        "loading": "テクニックを読み込み中…",
         "hint": "左側のテクニックまたはプリセットを選択すると、そのパラメーターと生地ルールが自動入力されます。",
         "label": "ラベル",
         "parameters": "パラメーター",

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { deriveTaskRow, summarizeTaskRows } from "../task-row"
+import { deriveTaskRow, ownPendingTasks, summarizeTaskRows } from "../task-row"
 
 describe("deriveTaskRow", () => {
   it.each(["pending", "assigned"])(
@@ -81,5 +81,23 @@ describe("summarizeTaskRows", () => {
       actionable: 0,
     })
     expect(summarizeTaskRows(null).total).toBe(0)
+  })
+})
+
+describe("a step JYT does", () => {
+  const jyt = { id: "qc", title: "JYT Quality Check", status: "pending", done_by: "jyt" }
+
+  it("offers the partner no action, whatever its status", () => {
+    for (const status of ["pending", "assigned", "accepted", "in_progress"]) {
+      expect(deriveTaskRow({ ...jyt, status })).toMatchObject({ action: null, byJyt: true })
+    }
+  })
+
+  it("is not counted among the steps the partner's action closes", () => {
+    const cut = { id: "cut", status: "pending" }
+    const tasks = [cut, { id: "sew", status: "completed" }, { id: "old", status: "cancelled" }, jyt]
+    expect(ownPendingTasks(tasks)).toEqual([cut])
+    expect(ownPendingTasks(undefined)).toEqual([])
+    expect(summarizeTaskRows(tasks).actionable).toBe(1)
   })
 })

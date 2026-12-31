@@ -273,7 +273,17 @@
         "webStore": "חנות אינטרנט",
         "content": "תוכן",
         "theme": "ערכת נושא",
-        "analytics": "ניתוח נתונים"
+        "analytics": "ניתוח נתונים",
+        "stockAndBuying": "מלאי וקנייה",
+        "buyHandwoven": "קניית בד ארוג ביד",
+        "findDropshipMakers": "מציאת יצרנים עם משלוח ישיר",
+        "madeByYou": "תוצרת שלך",
+        "media": "מדיה",
+        "allMedia": "כל המדיה",
+        "allCustomers": "כל הלקוחות",
+        "coupons": "קופונים",
+        "storeCredit": "זיכוי לחנות",
+        "quotesAndRequests": "הצעות מחיר ובקשות"
       },
       "settings": {
         "header": "הגדרות",
@@ -3940,7 +3950,6 @@
         "dropHint": "גרור קבצים לכאן או לחץ לעיון",
         "existing": "קיימים",
         "selected": "נבחרו",
-        "loadingDesign": "טוען עיצוב...",
         "addAtLeastOne": "הוסף קובץ אחד לפחות",
         "uploadFailed": "העלאת הקבצים נכשלה",
         "attached": "מדיה צורפה",
@@ -3990,7 +3999,6 @@
       "construction": {
         "heading": "הוסף פרט בנייה",
         "details": "פרטי בנייה",
-        "loading": "טוען טכניקות…",
         "hint": "בחר טכניקה או הגדרה מראש משמאל — הפרמטרים וכללי הבד שלה יתמלאו כאן אוטומטית.",
         "label": "תווית",
         "parameters": "פרמטרים",

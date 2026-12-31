@@ -365,6 +365,8 @@ describe("partner-mcp per-ask tool slicing", () => {
       "/partners/orders": "show me my open orders",
       "/partners/dropship-shipments": "which orders do I have to ship for other sellers",
       "/partners/order-edits": "request an order edit for this one",
+      "/partners/draft-orders": "add shipping to the draft I made for my buyer",
+      "/partners/campaigns": "run a coupon campaign for diwali with a budget",
       "/partners/returns": "create a return for this order",
       "/partners/claims": "is there a claim open on this order",
       "/partners/exchanges": "any exchanges open on this order",
@@ -543,5 +545,20 @@ describe("batch id-extraction reachability", () => {
    */
   it("does not select on a bare mention of uploading photos", () => {
     expect(idTools("if we upload like 10 photos can it handle this")).toEqual([])
+  })
+})
+
+describe("what real partners type", () => {
+  it.each(["", "hello", "mera kapda kab aayega?", "restyle my shop"])("%j always has the recipes", (text) => {
+    const { names } = selectPartnerToolSlice(text, PARTNER_MCP_TOOLS)
+    expect(names).toEqual(expect.arrayContaining(["list_recipes", "get_recipe"]))
+  })
+  it.each([
+    ["mere paas kitna kapda hai", "inventory"],
+    ["mera paisa kab milega", "money"],
+    ["parcel bhej do", "orders"],
+    ["ek naya karigar jodna hai", "people"],
+  ])("%j reaches %s", (text, domain) => {
+    expect(matchDomains(text)).toContain(domain)
   })
 })

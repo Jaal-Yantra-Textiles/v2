@@ -17,6 +17,7 @@ import { SingleColumnPage } from "../../../components/layout/pages"
 import { GeneralSectionSkeleton, Skeleton } from "../../../components/common/skeleton"
 import { ActionMenu } from "../../../components/common/action-menu"
 import { usePartnerStores } from "../../../hooks/api/partner-stores"
+import { B2bRequestsSection } from "./b2b-requests-section"
 import { CouponSettingsSection } from "./coupon-settings-section"
 import {
   useStorefrontStatus,
@@ -824,6 +825,9 @@ export const SettingsStores = () => {
 
       {/* #3014 — the partner's own yes/no to JYT's coupons. */}
       {store && <CouponSettingsSection />}
+
+      {/* #2984 — "Enquire for B2B" on the shop's product pages. */}
+      {store && <B2bRequestsSection storeId={store.id} />}
 
       {/* Currencies Section */}
       {store && currencies.length > 0 && (

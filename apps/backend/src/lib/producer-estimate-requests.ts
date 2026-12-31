@@ -7,9 +7,10 @@
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 
 import { DESIGN_INQUIRY_MODULE } from "../modules/design_inquiry"
+import { readFullOrderPrices, readSampleChain } from "./sample-stage"
 import { estimateState } from "../modules/design_inquiry/lib/estimate"
 import { ORDER_INVENTORY_MODULE } from "../modules/inventory_orders"
-import { billPaidSoFar, billWaivedSoFar, nextBillStep } from "../modules/inventory_orders/lib/purchase-bill"
+import { billEffectiveTotal, billPaidSoFar, billWaivedSoFar, nextBillStep } from "../modules/inventory_orders/lib/purchase-bill"
 import { MAX_REWORK_TRIES, balanceHeldForQualityCheck, estimateJobState, reworkCount } from "../modules/inventory_orders/lib/purchase-bill-job"
 
 const n = (v: unknown) => (v === null || v === undefined ? null : Number(v))
@@ -75,17 +76,21 @@ export async function listEstimateRequests(scope: any, designId: string, produce
         /** Where the job stands (#2732): `job_status` stays `sent` after the check passes. */
         job_state: estimateJobState(job),
         total: Number(bill.total),
+        /** The total less what came off (a cancelled purchase, a credit): what is owed in all now. */
+        owed_total: billEffectiveTotal(bill, bill.adjustments ?? []),
         paid: billPaidSoFar(payments),
         waived: billWaivedSoFar(payments),
         payment_mode: bill.payment_mode,
         deposit_pct: bill.deposit_pct ?? null,
         due_now: due,
         // #2753 QC — the balance waits for the producer's check of the maker's work.
-        balance_on_hold: due?.kind === "balance" && balanceHeldForQualityCheck([job]),
+        balance_on_hold: due?.kind === "balance" && balanceHeldForQualityCheck([job], bill),
         quality_check_task_id:
           job.quality_check_task_id && job.quality_check_task_id !== "claiming" ? job.quality_check_task_id : null,
         quality_checked_at: job.quality_checked_at ?? null,
         job_id: job.id,
+        /** The steps picked for this job (null = JYT's defaults): ordering again starts from them. */
+        task_template_ids: job.task_template_ids ?? null,
         rework_task_id: job.rework_task_id ?? null,
         reworks_used: reworkCount(job.checks ?? []),
         reworks_allowed: MAX_REWORK_TRIES,
@@ -93,10 +98,37 @@ export async function listEstimateRequests(scope: any, designId: string, produce
       })
     }
   }
+  // Samples: each maker's price for the full order, and where the sample stands.
+  const samples = inquiries.filter((i) => i.purpose === "sample")
+  const fullOrders = await readFullOrderPrices(scope, samples.flatMap((i) => (i.responses ?? []).map((r: any) => r.id)))
+  const sampleState = new Map<string, any>()
+  if (samples.length) {
+    const became: any[] = await service.listDesignInquiries({ sample_of_inquiry_id: samples.map((i) => i.id) }, { take: null })
+    for (const i of samples) {
+      const chain = await readSampleChain(scope, i)
+      sampleState.set(i.id, {
+        /** The producer may approve or stop now; otherwise why not, in words. */
+        can_decide: !chain.blocked,
+        blocked: chain.blocked,
+        decision: chain.decision,
+        full_request_id: became.find((f) => f.sample_of_inquiry_id === i.id)?.id ?? null,
+      })
+    }
+  }
   const now = new Date()
   return inquiries.map((i) => ({
     id: i.id,
     status: i.status,
+    purpose: (i.purpose ?? "production") as "production" | "sample",
+    /** On a sample: how many the full order is. */
+    full_quantity: i.full_quantity ?? null,
+    sample: sampleState.get(i.id) ?? null,
+    /** The approved sample this full order came from. */
+    sample_of_request_id: i.sample_of_inquiry_id ?? null,
+    /** `staff`: JYT sent it for the producer. */
+    sent_by: (i.sent_by ?? "partner") as "partner" | "staff",
+    cancelled_at: i.cancelled_at ?? null,
+    cancel_reason: i.cancel_reason ?? null,
     facets: i.facets,
     note: i.brief_note ?? null,
     /** #2935 — the estimate request this stage comes after, if any. */
@@ -107,6 +139,8 @@ export async function listEstimateRequests(scope: any, designId: string, produce
       response_id: r.id,
       maker: { id: r.partner_id, name: names.get(r.partner_id) ?? null },
       state: estimateState(r, now),
+      /** Why the maker turned the job down after it was given to them. */
+      turned_down_reason: r.accepted_at ? null : ((r.metadata?.declined_reason ?? null) as string | null),
       verdict: r.verdict ?? null,
       quantity: r.quantity ?? null,
       unit: r.unit ?? null,
@@ -120,6 +154,8 @@ export async function listEstimateRequests(scope: any, designId: string, produce
       submitted_at: r.submitted_at ?? null,
       /** What the maker's card said; differs from the estimate when they edited it. */
       from_rate_card: r.prefill ?? null,
+      /** On a sample: this maker's price for the full order. */
+      full_order: fullOrders.get(r.id) ?? null,
       accepted_at: r.accepted_at ?? null,
       /** The MAKER's run this estimate became (S2d); its parent is the producer's. */
       production_run_id: r.production_run_id ?? null,

@@ -106,6 +106,19 @@ class PaymentScheduleService extends MedusaService({ PaymentSchedule }) {
     } as any)
   }
 
+  /** An unpaid schedule whose cart total moved: the same split, on the new total. */
+  async retotal(id: string, total_due: number) {
+    const current: any = await this.retrievePaymentSchedule(id)
+    if (current.deposit_status !== "pending") return current
+    const split = this.splitFor({ total_due, quote_deposit_pct: current.deposit_pct })
+    return await this.updatePaymentSchedules({
+      id,
+      total_due,
+      deposit_amount: split.deposit_amount,
+      balance_amount: split.balance_amount,
+    } as any)
+  }
+
   private splitFor(input: {
     total_due: number
     quote_deposit_pct?: number | null

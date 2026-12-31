@@ -1,0 +1,203 @@
+import { Badge, Button, Label, Prompt, Text, Textarea, toast } from "@medusajs/ui"
+import { useId, useState } from "react"
+import { useTranslation } from "react-i18next"
+import { Link } from "react-router-dom"
+
+import {
+  EstimateRequest,
+  MakerEstimate,
+  useCancelEstimateRequest,
+  useDecideSample,
+} from "../../../../hooks/api/partner-estimate-requests"
+import { money } from "../../../../lib/payment-submission-money"
+
+/** Ask once more, with room for a few words the maker will read. */
+const NotePrompt = ({
+  title,
+  text,
+  label,
+  confirm,
+  danger,
+  isPending,
+  onConfirm,
+  onClose,
+}: {
+  title: string
+  text: string
+  label: string
+  confirm: string
+  danger?: boolean
+  isPending: boolean
+  onConfirm: (note: string | null) => void
+  onClose: () => void
+}) => {
+  const { t } = useTranslation()
+  const id = useId()
+  const [note, setNote] = useState("")
+  return (
+    <Prompt open onOpenChange={(open) => !open && !isPending && onClose()} variant={danger ? "danger" : "confirmation"}>
+      <Prompt.Content>
+        <Prompt.Header>
+          <Prompt.Title>{title}</Prompt.Title>
+          <Prompt.Description>{text}</Prompt.Description>
+        </Prompt.Header>
+        <div className="flex flex-col gap-y-1.5 px-6 pt-4">
+          <Label size="xsmall" weight="plus" htmlFor={id}>
+            {label}
+          </Label>
+          <Textarea id={id} value={note} maxLength={1000} rows={3} onChange={(e) => setNote(e.target.value)} />
+        </div>
+        <Prompt.Footer>
+          <Button size="small" variant="secondary" disabled={isPending} onClick={onClose}>
+            {t("partner.designs.sample.back")}
+          </Button>
+          <Button
+            size="small"
+            variant={danger ? "danger" : "primary"}
+            isLoading={isPending}
+            onClick={() => onConfirm(note.trim() || null)}
+          >
+            {confirm}
+          </Button>
+        </Prompt.Footer>
+      </Prompt.Content>
+    </Prompt>
+  )
+}
+
+/** "Sample, then 80 pieces": beside a stage that is for a sample. */
+export const SampleBadge = ({ request }: { request: EstimateRequest }) => {
+  const { t } = useTranslation()
+  if (request.purpose !== "sample") return null
+  return (
+    <Badge size="2xsmall" color="purple">
+      {t("partner.designs.sample.badge", { count: request.full_quantity ?? 0 })}
+    </Badge>
+  )
+}
+
+/** The maker's price for the full order, under their price for the sample. */
+export const FullOrderLine = ({ estimate: e }: { estimate: MakerEstimate }) => {
+  const { t } = useTranslation()
+  const f = e.full_order
+  if (!f) return null
+  return (
+    <Text size="small" className="text-ui-fg-subtle mt-1">
+      {t("partner.designs.sample.fullPrice", {
+        count: f.quantity,
+        total: money(f.total, f.currency_code),
+        each: money(f.unit_price, f.currency_code),
+      })}
+      {f.holds ? "" : ` ${t("partner.designs.sample.priceEnded")}`}
+    </Text>
+  )
+}
+
+/** After the checked sample: go on with the full order or stop; then what was decided. */
+export const SampleDecision = ({ request, designId }: { request: EstimateRequest; designId: string }) => {
+  const { t } = useTranslation()
+  const { mutateAsync, isPending } = useDecideSample(designId)
+  const [asking, setAsking] = useState<"approve" | "stop" | null>(null)
+  const sample = request.sample
+  if (!sample) return null
+  const count = request.full_quantity ?? 0
+
+  if (sample.decision) {
+    const approved = sample.decision.decision === "approve"
+    const jyt = approved ? (request.facets.materials ?? []).find((m) => m.source === "jyt" && m.inventory_item_id) : null
+    return (
+      <div className="bg-ui-bg-subtle flex flex-col gap-y-2 rounded-lg px-4 py-3">
+        <Text size="small">
+          {t(approved ? "partner.designs.sample.approved" : "partner.designs.sample.stopped", { count })}
+          {sample.decision.notes ? <span className="text-ui-fg-subtle"> {sample.decision.notes}</span> : null}
+        </Text>
+        {jyt ? (
+          <Button size="small" variant="secondary" className="w-fit" asChild>
+            <Link to={`/designs/${designId}/add-inventory?item=${jyt.inventory_item_id}&pieces=${count}`}>
+              {t("partner.designs.sample.takeRest", { count })}
+            </Link>
+          </Button>
+        ) : null}
+      </div>
+    )
+  }
+  if (!sample.can_decide) return null
+
+  const decide = async (decision: "approve" | "stop", notes: string | null) => {
+    try {
+      await mutateAsync({ request_id: request.id, decision, notes })
+      toast.success(t(decision === "approve" ? "partner.designs.sample.approvedToast" : "partner.designs.sample.stoppedToast"))
+      setAsking(null)
+    } catch (e: any) {
+      toast.error(e?.message ?? "")
+    }
+  }
+
+  return (
+    <div className="bg-ui-bg-subtle flex flex-col gap-3 rounded-lg px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="min-w-0">
+        <Text size="small" weight="plus">
+          {t("partner.designs.sample.question")}
+        </Text>
+        <Text size="small" className="text-ui-fg-subtle">
+          {t("partner.designs.sample.questionHint", { count })}
+        </Text>
+      </div>
+      <div className="flex shrink-0 gap-2">
+        <Button size="small" variant="secondary" onClick={() => setAsking("stop")}>
+          {t("partner.designs.sample.stop")}
+        </Button>
+        <Button size="small" onClick={() => setAsking("approve")}>
+          {t("partner.designs.sample.approve")}
+        </Button>
+      </div>
+      {asking ? (
+        <NotePrompt
+          title={t(`partner.designs.sample.${asking}Title`)}
+          text={t(`partner.designs.sample.${asking}Text`, { count })}
+          label={t("partner.designs.sample.note")}
+          confirm={t(asking === "approve" ? "partner.designs.sample.approve" : "partner.designs.sample.stop")}
+          danger={asking === "stop"}
+          isPending={isPending}
+          onConfirm={(note) => void decide(asking, note)}
+          onClose={() => setAsking(null)}
+        />
+      ) : null}
+    </div>
+  )
+}
+
+/** Take the request back, until a price on it is accepted. */
+export const CancelRequest = ({ request, designId }: { request: EstimateRequest; designId: string }) => {
+  const { t } = useTranslation()
+  const { mutateAsync, isPending } = useCancelEstimateRequest(designId)
+  const [asking, setAsking] = useState(false)
+  if (request.status !== "open" || request.cancelled_at || request.estimates.some((e) => e.accepted_at)) return null
+  return (
+    <>
+      <Button size="small" variant="transparent" className="shrink-0" onClick={() => setAsking(true)}>
+        {t("partner.designs.sample.cancel")}
+      </Button>
+      {asking ? (
+        <NotePrompt
+          title={t("partner.designs.sample.cancelTitle")}
+          text={t("partner.designs.sample.cancelText")}
+          label={t("partner.designs.sample.cancelReason")}
+          confirm={t("partner.designs.sample.cancel")}
+          danger
+          isPending={isPending}
+          onConfirm={async (reason) => {
+            try {
+              await mutateAsync({ request_id: request.id, reason })
+              toast.success(t("partner.designs.sample.cancelled"))
+              setAsking(false)
+            } catch (e: any) {
+              toast.error(e?.message ?? "")
+            }
+          }}
+          onClose={() => setAsking(false)}
+        />
+      ) : null}
+    </>
+  )
+}

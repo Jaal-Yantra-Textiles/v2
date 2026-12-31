@@ -13,6 +13,7 @@ import InventoryOrderService from "../../modules/inventory_orders/service";
 import { InferTypeOf } from "@medusajs/framework/types"
 import { default as InventoryOrderModel } from "../../modules/inventory_orders/models/order";
 import { assertDeletable } from "./lib/delete-helpers";
+import { assertNotOnUnpaidBill } from "../../lib/purchase-cancel-bill";
 export type InventoryOrder = InferTypeOf<typeof InventoryOrderModel>;
 
 // --- Interfaces for API Input ---
@@ -45,6 +46,9 @@ export const fetchInventoryOrderStep = createStep(
         `Inventory order with id ${input.id} not found`
       );
     }
+
+    // A producer's unpaid bill would go on asking for it: cancel first, then delete.
+    await assertNotOnUnpaidBill(container, input.id);
 
     return new StepResponse(inventoryOrder as  unknown as InventoryOrder);
   }

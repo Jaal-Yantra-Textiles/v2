@@ -158,6 +158,10 @@ setupSharedTestSuite(() => {
       expect(res.status).toBe(200)
       expect(res.data.fee.partner_id).toBe(partnerId)
       expect(res.data.display.is_collectible).toBe(true)
+      // Not a sale on their own store: no total is claimed, and the answer says why.
+      expect(res.data.payout).toBeNull()
+      expect(res.data.no_payout).toBe("not_store_sale")
+      expect(res.data.display.net_payout).toBeNull()
     })
 
     it("partner route does NOT leak another partner's order fee (ownership)", async () => {

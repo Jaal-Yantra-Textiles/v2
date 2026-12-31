@@ -58,6 +58,10 @@ export const KNOWN_AI_ROLES: KnownAiRole[] = [
     label: "WhatsApp — free-form partner chat",
   },
   {
+    value: "ai_partner_claude",
+    label: "Partner assistant (Claude)",
+  },
+  {
     value: "ai_partner_website_scan",
     label: "Partner capabilities — group a website/records scan",
   },

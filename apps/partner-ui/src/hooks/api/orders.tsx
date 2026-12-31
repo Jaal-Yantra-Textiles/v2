@@ -321,6 +321,43 @@ export const useMarkOrderFulfillmentAsDelivered = (
   })
 }
 
+/** Can this order be sent a payment link, and for how much? Changes nothing. */
+export const useOrderPaymentLinkPreview = (
+  orderId: string,
+  options?: { enabled?: boolean }
+) => {
+  return useQuery({
+    queryKey: [...ordersQueryKeys.detail(orderId), "payment-link-preview"],
+    queryFn: () =>
+      sdk.client.fetch<{ to: string; amount_due: string }>(
+        `/partners/orders/${orderId}/payment-link`,
+        { method: "POST", body: { preview: true } }
+      ),
+    retry: false,
+    ...options,
+  })
+}
+
+/** Email the buyer a link for what the order still owes (made if there is none). */
+export const useSendOrderPaymentLink = (
+  orderId: string,
+  options?: UseMutationOptions<{ sent: boolean; to: string }, FetchError, void>
+) => {
+  return useMutation({
+    mutationFn: () =>
+      sdk.client.fetch<{ sent: boolean; to: string }>(
+        `/partners/orders/${orderId}/payment-link`,
+        { method: "POST", body: { confirm: true } }
+      ),
+    ...options,
+    onSuccess: (data, variables, onMutateResult, context) => {
+      queryClient.invalidateQueries({ queryKey: ordersQueryKeys.details() })
+
+      options?.onSuccess?.(data, variables, onMutateResult, context)
+    },
+  })
+}
+
 export const useCancelOrder = (
   orderId: string,
   options?: UseMutationOptions<HttpTypes.AdminOrderResponse, FetchError, void>

@@ -1,4 +1,4 @@
-import { codRemainder, isCollectedCod, isJytHeldBuyerPayment, sellerRemainder } from "../jyt-link-seller-payouts"
+import { codOrderOfShipment, codRemainder, isCollectedCod, isJytHeldBuyerPayment, sellerRemainder } from "../jyt-link-seller-payouts"
 
 const NOW = new Date("2026-12-26T12:00:00Z")
 const daysAgo = (d: number) => new Date(NOW.getTime() - d * 86_400_000)
@@ -129,6 +129,14 @@ describe("the rest of a buyer payment JYT collected, owed to the seller", () => 
       expect(isCollectedCod({ ...COD, delivered_at: null })).toBe(false)
     })
 
+    it("a parcel the seller sent: only booked AND delivered counts", () => {
+      const parcel = { id: "lshp_1", awb: "A1", status: "booked", reference_id: "ful_1", delivered_at: daysAgo(8), cod_amount: 1500 }
+      expect(codRemainder(codOrderOfShipment(parcel), { now: NOW })).toMatchObject({ kind: "cod", txnid: "lshp_1", reference: "AWB A1", owed: 1500, status: "payable" })
+      for (const over of [{ status: "canceled" }, { delivered_at: null }, { cod_amount: null }]) {
+        expect(isCollectedCod(codOrderOfShipment({ ...parcel, ...over }))).toBe(false)
+      }
+    })
+
     it("once paid on it is not owed again", () => {
       expect(
         codRemainder({ ...COD, cod_paid_on_amount: 2400, cod_paid_on_at: daysAgo(1), cod_payout_ref: "UTR9" }, { now: NOW })
@@ -150,6 +158,7 @@ describe("JYT's own store (house) keeps every rupee", () => {
     const svc = {
       listLinkPayments: jest.fn(async () => [brought]),
       listLinkMakerOrders: jest.fn(async () => []),
+      listLinkShipments: jest.fn(async () => []),
       listLinkDepositEntries: jest.fn(async () => []),
       listLinkAccounts: jest.fn(async () => (house === undefined ? [] : [{ partner_id: "ptr_sila", house }])),
     }

@@ -65,6 +65,7 @@ import { getTotalCaptured } from "../../../../../lib/payment"
 import { getLoyaltyPlugin } from "../../../../../lib/plugins"
 import { getReturnableQuantity } from "../../../../../lib/rma"
 import { CopyPaymentLink } from "../copy-payment-link/copy-payment-link"
+import { OrderPayout } from "./order-payout"
 import ReturnInfoPopover from "./return-info-popover"
 import ShippingInfoPopover from "./shipping-info-popover"
 import { formatPercentage } from "../../../../../lib/percentage-helpers.ts"
@@ -1297,6 +1298,7 @@ const Total = ({ order }: { order: AdminOrder }) => {
  * Renders nothing for a retail order or one that never accrued a fee.
  */
 const PartnerPayout = ({ order }: { order: AdminOrder }) => {
+  const { t } = useTranslation()
   const { data, isLoading } = usePartnerOrderFee(order.id)
   const fee = data?.display
 
@@ -1313,6 +1315,11 @@ const PartnerPayout = ({ order }: { order: AdminOrder }) => {
     return null
   }
 
+  if (data?.payout) {
+    return <OrderPayout payout={data.payout} />
+  }
+
+  // Not a sale JYT pays out: the charges are shown, but no total is promised.
   const shipping = fee.shipping
   // Several boxes → itemise. The customer-paid comparison below only makes
   // sense against a single parcel's freight, so it is dropped in that case.
@@ -1325,10 +1332,10 @@ const PartnerPayout = ({ order }: { order: AdminOrder }) => {
     Math.round(customerPaidShipping * 100) !== Math.round(shipping.amount * 100)
 
   return (
-    <div className="flex flex-col gap-y-2 px-6 py-4">
+    <div className="flex flex-col gap-y-2 px-6 py-4" data-testid="order-charges">
       <div className="flex items-center justify-between">
         <Text size="small" leading="compact" weight="plus">
-          Your payout
+          {t("partner.orderPayout.charges")}
         </Text>
         {!fee.is_collectible && (
           <Badge size="2xsmall" color="grey">
@@ -1449,15 +1456,9 @@ const PartnerPayout = ({ order }: { order: AdminOrder }) => {
           </Text>
         </div>
       )}
-
-      <div className="text-ui-fg-base flex items-center justify-between border-t border-dashed pt-2">
-        <Text size="small" leading="compact" weight="plus">
-          You will receive
-        </Text>
-        <Text size="small" leading="compact" weight="plus">
-          {getStylizedAmount(fee.net_payout, fee.currency_code)}
-        </Text>
-      </div>
+      <Text size="small" className="text-ui-fg-subtle">
+        {t(`partner.orderPayout.noTotal.${data?.no_payout === "unavailable" ? "unavailable" : "notStoreSale"}`)}
+      </Text>
     </div>
   )
 }

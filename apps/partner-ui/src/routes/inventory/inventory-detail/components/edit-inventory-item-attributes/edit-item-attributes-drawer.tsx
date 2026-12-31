@@ -1,6 +1,7 @@
 import { Heading } from "@medusajs/ui"
 import { useTranslation } from "react-i18next"
 import { useParams } from "react-router-dom"
+import { FormSkeleton } from "../../../../../components/common/skeleton"
 import { RouteDrawer } from "../../../../../components/modals"
 import { useInventoryItem } from "../../../../../hooks/api/inventory"
 import { EditInventoryItemAttributesForm } from "./components/edit-item-attributes-form"
@@ -27,6 +28,7 @@ export const InventoryItemAttributesEdit = () => {
       <RouteDrawer.Header>
         <Heading>{t("products.editAttributes")}</Heading>
       </RouteDrawer.Header>
+      {isLoading && <FormSkeleton />}
       {ready && <EditInventoryItemAttributesForm item={inventoryItem} />}
     </RouteDrawer>
   )

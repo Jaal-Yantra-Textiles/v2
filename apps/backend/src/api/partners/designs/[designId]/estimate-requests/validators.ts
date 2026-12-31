@@ -1,6 +1,7 @@
 import { z } from "zod"
 
 import { MAX_MAKERS_PER_REQUEST } from "../../../../../modules/design_inquiry/lib/estimate"
+import { MATERIAL_SOURCES } from "../../../../../modules/design_inquiry/lib/sample"
 
 /**
  * #2753 S2c — what a producer asks makers to price. Facets, not prose, so the
@@ -15,6 +16,19 @@ export const EstimateFacetsSchema = z.object({
   quantity: z.number().int().positive().max(100000),
   complexity: z.enum(["simple", "moderate", "complex"]).optional().nullable(),
   finishes: z.array(z.string().min(1).max(100)).max(20).optional().nullable(),
+  /** What it is made from. Makers are shown the name and the metres only. */
+  materials: z
+    .array(
+      z.object({
+        inventory_item_id: z.string().min(1).optional().nullable(),
+        name: z.string().trim().min(1).max(200),
+        metres_per_piece: z.number().positive().max(1000).optional().nullable(),
+        source: z.enum(MATERIAL_SOURCES),
+      })
+    )
+    .max(20)
+    .optional()
+    .nullable(),
 })
 
 export const PartnerCreateEstimateRequestReq = z.object({
@@ -25,6 +39,9 @@ export const PartnerCreateEstimateRequestReq = z.object({
   reference_media_ids: z.array(z.string().min(1)).max(10).optional().nullable(),
   /** #2935 — an earlier estimate request on this design this stage comes after. */
   after_request_id: z.string().min(1).optional().nullable(),
+  /** `sample`: `facets.quantity` is the sample's; makers price the full order too. */
+  purpose: z.enum(["production", "sample"]).optional(),
+  full_quantity: z.number().int().positive().max(100000).optional().nullable(),
 })
 export type PartnerCreateEstimateRequestReq = z.infer<typeof PartnerCreateEstimateRequestReq>
 
@@ -66,6 +83,17 @@ export const PartnerCreateEstimateRequestBatchReq = z
           path: ["stages", i, "after_stage"],
           message: "A stage can only come after a stage listed before it",
         })
+        return
+      }
+      const before = body.stages[stage.after_stage]
+      // Not a stage number at all (-1, 0.5): refused by the field's own rule.
+      if (!before) return
+      if ((stage.purpose ?? "production") !== (before.purpose ?? "production") || (stage.full_quantity ?? null) !== (before.full_quantity ?? null)) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["stages", i, "purpose"],
+          message: "Every stage must be for the same thing: all for the sample of one order, or all for the full order",
+        })
       }
     })
   })
@@ -100,5 +128,27 @@ export const PartnerAcceptEstimateReq = z.object({
   deposit_pct: z.number().int().min(1).max(99).optional(),
   /** The maker's steps, task template ids in order (JYT's or yours). Leave out for the defaults. */
   task_template_ids: z.array(z.string().min(1)).min(1).max(30).optional(),
+  /**
+   * Fabric to pay for on the SAME bill: this design's unpaid JYT material
+   * lines, and your unpaid purchases from other partners (they are then sent
+   * straight to this maker). With a deposit, all of the fabric is due now.
+   */
+  jyt_material_line_ids: z.array(z.string().min(1)).max(50).optional(),
+  purchase_ids: z.array(z.string().min(1)).max(50).optional(),
 })
 export type PartnerAcceptEstimateReq = z.infer<typeof PartnerAcceptEstimateReq>
+
+/** Take a request back. The reason, when given, is shown to the makers asked. */
+export const PartnerCancelEstimateRequestReq = z
+  .object({ reason: z.string().trim().max(500).optional().nullable() })
+  .strict()
+export type PartnerCancelEstimateRequestReq = z.infer<typeof PartnerCancelEstimateRequestReq>
+
+/** After checking the sample: go on with the full order, or stop. The note goes to the makers. */
+export const PartnerDecideSampleReq = z
+  .object({
+    decision: z.enum(["approve", "stop"]),
+    notes: z.string().trim().max(2000).optional().nullable(),
+  })
+  .strict()
+export type PartnerDecideSampleReq = z.infer<typeof PartnerDecideSampleReq>

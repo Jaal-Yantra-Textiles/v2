@@ -273,7 +273,17 @@
         "webStore": "WebStore",
         "content": "Conteúdo",
         "theme": "Tema",
-        "analytics": "Análise"
+        "analytics": "Análise",
+        "stockAndBuying": "Stock e compras",
+        "buyHandwoven": "Comprar tecido feito à mão",
+        "findDropshipMakers": "Encontrar artesãos com envio direto",
+        "madeByYou": "Feito por si",
+        "media": "Multimédia",
+        "allMedia": "Todos os ficheiros",
+        "allCustomers": "Todos os clientes",
+        "coupons": "Cupões",
+        "storeCredit": "Crédito da loja",
+        "quotesAndRequests": "Orçamentos e pedidos"
       },
       "settings": {
         "header": "Definições",
@@ -4015,7 +4025,6 @@
         "dropHint": "Arraste ficheiros para aqui ou clique para procurar",
         "existing": "Existente",
         "selected": "Selecionado",
-        "loadingDesign": "A carregar design...",
         "addAtLeastOne": "Adicione pelo menos um ficheiro",
         "uploadFailed": "Falha ao carregar ficheiros",
         "attached": "Multimédia anexada",
@@ -4065,7 +4074,6 @@
       "construction": {
         "heading": "Adicionar detalhe de construção",
         "details": "Detalhes de construção",
-        "loading": "A carregar técnicas…",
         "hint": "Escolha uma técnica ou predefinição à esquerda — os seus parâmetros e regras de tecido serão preenchidos automaticamente aqui.",
         "label": "Rótulo",
         "parameters": "Parâmetros",

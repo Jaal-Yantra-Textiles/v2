@@ -3,6 +3,7 @@ import type { UIMatch } from "react-router-dom"
 import { Navigate, Outlet, RouteObject } from "react-router-dom"
 
 import { ProtectedRoute } from "../../components/authentication/protected-route"
+import { AppShellSkeleton } from "../../components/common/skeleton"
 import { MainLayout } from "../../components/layout/main-layout"
 import { SettingsLayout } from "../../components/layout/settings-layout"
 import { PublicLayout } from "../../components/layout/public-layout"
@@ -34,6 +35,8 @@ export function getPartnerRouteMap(): RouteObject[] {
   return [
     {
       element: <ProtectedRoute />,
+      // The very first page: its code and data are still on their way.
+      HydrateFallback: AppShellSkeleton,
       errorElement: <ErrorBoundary />,
       children: [
         {
@@ -149,6 +152,11 @@ export function getPartnerRouteMap(): RouteObject[] {
                       lazy: () => import("../../routes/designs/design-estimate-request"),
                     },
                     {
+                      // Add what a sent ask left out, until a maker answers
+                      path: "estimate-request/:requestId/edit",
+                      lazy: () => import("../../routes/designs/design-estimate-change"),
+                    },
+                    {
                       // Phase 4 — partner starts a production run
                       path: "production-run-create",
                       lazy: () =>
@@ -165,6 +173,38 @@ export function getPartnerRouteMap(): RouteObject[] {
                     {
                       path: "moodboard",
                       lazy: () => import("../../routes/designs/design-moodboard"),
+                    },
+                  ],
+                },
+              ],
+            },
+            {
+              // The partner's own files; the folders JYT shares are their own page.
+              path: "/media",
+              errorElement: <ErrorBoundary />,
+              handle: {
+                breadcrumb: () => "Media",
+              },
+              children: [
+                {
+                  path: "",
+                  lazy: () => import("../../routes/media/media-library"),
+                  children: [
+                    {
+                      path: "upload",
+                      lazy: () => import("../../routes/media/media-upload"),
+                    },
+                    {
+                      path: "folders/create",
+                      lazy: () => import("../../routes/media/media-folder-form"),
+                    },
+                    {
+                      path: "folders/:folderId/edit",
+                      lazy: () => import("../../routes/media/media-folder-form"),
+                    },
+                    {
+                      path: ":id",
+                      lazy: () => import("../../routes/media/media-detail"),
                     },
                   ],
                 },
@@ -343,7 +383,18 @@ export function getPartnerRouteMap(): RouteObject[] {
                 {
                   path: "dropship-makers",
                   lazy: () => import("../../routes/products/dropship-makers"),
-                  handle: { breadcrumb: () => "Find drop-ship makers" },
+                  handle: { breadcrumb: () => "Find drop-ship makers", breadcrumbRoot: true },
+                },
+                {
+                  path: "maker-stock",
+                  lazy: () => import("../../routes/products/maker-stock"),
+                  handle: { breadcrumb: () => "Stock from makers", breadcrumbRoot: true },
+                  children: [
+                    {
+                      path: "buy/:item_id",
+                      lazy: () => import("../../routes/products/maker-stock-buy"),
+                    },
+                  ],
                 },
                 {
                   path: "made-by-you",
@@ -371,6 +422,7 @@ export function getPartnerRouteMap(): RouteObject[] {
                   errorElement: <ErrorBoundary />,
                   handle: {
                     breadcrumb: () => "Stock",
+                    breadcrumbRoot: true,
                   },
                   children: [
                     {
@@ -751,7 +803,7 @@ export function getPartnerRouteMap(): RouteObject[] {
                 {
                   path: "purchases",
                   lazy: () => import("../../routes/orders/purchase-list"),
-                  handle: { breadcrumb: () => "Buy handwoven material" },
+                  handle: { breadcrumb: () => "Buy handwoven material", breadcrumbRoot: true },
                   children: [
                     {
                       path: "create",
@@ -829,6 +881,31 @@ export function getPartnerRouteMap(): RouteObject[] {
                       path: "returns",
                       lazy: () =>
                         import("../../routes/orders/order-create-return"),
+                    },
+                    {
+                      path: "returns/:return_id/receive",
+                      lazy: () =>
+                        import("../../routes/orders/order-receive-return"),
+                    },
+                    {
+                      path: "claims",
+                      lazy: () =>
+                        import("../../routes/orders/order-create-claim"),
+                    },
+                    {
+                      path: "exchanges",
+                      lazy: () =>
+                        import("../../routes/orders/order-create-exchange"),
+                    },
+                    {
+                      path: "allocate-items",
+                      lazy: () =>
+                        import("../../routes/orders/order-allocate-items"),
+                    },
+                    {
+                      path: "edits",
+                      lazy: () =>
+                        import("../../routes/orders/order-create-edit"),
                     },
                     {
                       path: "refund",
@@ -988,7 +1065,7 @@ export function getPartnerRouteMap(): RouteObject[] {
               ],
             },
             // Coupons — the partner's own, limited by the server to their own
-            // store. Campaigns are not open to partners, so no add-to-campaign.
+            // store — and the campaigns that give several of them one budget.
             {
               path: "/promotions",
               errorElement: <ErrorBoundary />,
@@ -1031,9 +1108,76 @@ export function getPartnerRouteMap(): RouteObject[] {
                         ),
                     },
                     {
+                      path: "add-to-campaign",
+                      lazy: () =>
+                        import(
+                          "../../routes/promotions/promotion-add-campaign"
+                        ),
+                    },
+                    {
                       path: ":ruleType/edit",
                       lazy: () =>
                         import("../../routes/promotions/common/edit-rules"),
+                    },
+                  ],
+                },
+              ],
+            },
+            {
+              path: "/campaigns",
+              errorElement: <ErrorBoundary />,
+              handle: {
+                breadcrumb: () => "Campaigns",
+              },
+              children: [
+                {
+                  path: "",
+                  lazy: () => import("../../routes/campaigns/campaign-list"),
+                  children: [],
+                },
+                {
+                  path: "create",
+                  lazy: () => import("../../routes/campaigns/campaign-create"),
+                },
+                {
+                  path: ":id",
+                  lazy: async () => {
+                    const { Component, Breadcrumb, loader } = await import(
+                      "../../routes/campaigns/campaign-detail"
+                    )
+
+                    return {
+                      Component,
+                      loader,
+                      handle: {
+                        breadcrumb: (
+                          match: UIMatch<HttpTypes.AdminCampaignResponse>
+                        ) => <Breadcrumb {...match} />,
+                      },
+                    }
+                  },
+                  children: [
+                    {
+                      path: "edit",
+                      lazy: () =>
+                        import("../../routes/campaigns/campaign-edit"),
+                    },
+                    {
+                      path: "configuration",
+                      lazy: () =>
+                        import("../../routes/campaigns/campaign-configuration"),
+                    },
+                    {
+                      path: "edit-budget",
+                      lazy: () =>
+                        import("../../routes/campaigns/campaign-budget-edit"),
+                    },
+                    {
+                      path: "add-promotions",
+                      lazy: () =>
+                        import(
+                          "../../routes/campaigns/add-campaign-promotions"
+                        ),
                     },
                   ],
                 },
@@ -1441,16 +1585,27 @@ export function getPartnerRouteMap(): RouteObject[] {
                 {
                   path: "emails",
                   lazy: () => import("../../routes/settings/emails"),
+                  children: [{ path: ":key", lazy: () => import("../../routes/settings/emails/email-edit") }],
                 },
                 // #343 — own provider accounts (email first) or JYT's default.
                 {
                   path: "providers",
                   lazy: () => import("../../routes/settings/providers"),
+                  children: [
+                    { path: ":category/add", lazy: () => import("../../routes/settings/providers/provider-account") },
+                    { path: ":category/:id/edit", lazy: () => import("../../routes/settings/providers/provider-account") },
+                  ],
                 },
                 // #343 — the partner's own server (only shown when they have one).
                 {
                   path: "dedicated",
                   lazy: () => import("../../routes/settings/dedicated"),
+                  children: [
+                    {
+                      path: "delivery-address",
+                      lazy: () => import("../../routes/settings/dedicated/delivery-address"),
+                    },
+                  ],
                 },
                 {
                   path: "security",

@@ -533,6 +533,79 @@ const TEMPLATE_PARTNER_MESSAGE: TemplateSpec = {
   ],
 }
 
+/**
+ * #1232 — the one final reminder for a run accepted and never started, for
+ * partners outside the 24-hour window. {{1}} name, {{2}} design name(s) and order number.
+ * The free text inside the window is `composeFinalStartReminder`; keep the
+ * words the same. No header, no buttons.
+ *
+ * "hi" is written in Hinglish, not Devanagari like the templates above: Meta
+ * has one Hindi code, and a partner who chose Hindi reads Hinglish from us
+ * (`proseLanguageFor`). These are the words the founder approved.
+ *
+ * ⚠️ Must be APPROVED in Meta before the reminder can reach these partners.
+ */
+const TEMPLATE_FINAL_START_REMINDER: TemplateSpec = {
+  name: "jyt_production_run_final_start_reminder_v1",
+  category: "UTILITY",
+  languages: [
+    {
+      language: "en",
+      body:
+        "Hello {{1}}, you accepted the work on {{2}}. Please start it, " +
+        "so our record of accepted work stays correct.",
+      examples: ["Rajesh", "Block Print Kurta (order #152)"],
+      footer: "JYT Textiles",
+    },
+    {
+      language: "hi",
+      body:
+        "Namaste {{1}} ji, aapne {{2}} ka kaam accept kiya tha. Kripya isko shuru kar lijiye, " +
+        "taaki accept kiye kaam ka record sahi rahe.",
+      examples: ["Rajesh", "Block Print Kurta (order #152)"],
+      footer: "JYT Textiles",
+    },
+  ],
+}
+
+/** The same words under the design's photo. Used when there is a picture Meta will take. */
+const TEMPLATE_FINAL_START_REMINDER_PHOTO: TemplateSpec = {
+  ...TEMPLATE_FINAL_START_REMINDER,
+  name: "jyt_production_run_final_start_reminder_photo_v1",
+  languages: TEMPLATE_FINAL_START_REMINDER.languages.map((l) => ({
+    ...l,
+    header: { format: "IMAGE" as const, example_url: REMINDER_HEADER_EXAMPLE_URL },
+  })),
+}
+
+/**
+ * A producer's message to the maker on their work, for makers outside the
+ * 24-hour window (`lib/work-messages.ts`). {{1}} maker, {{2}} producer,
+ * {{3}} the work, {{4}} the message. The button's {{1}} is the page's path
+ * without its leading slash. As submitted to Meta on 2026-12-29; "hi" is
+ * Hinglish, as above.
+ */
+const TEMPLATE_PARTNER_WORK_MESSAGE: TemplateSpec = {
+  name: "jyt_partner_work_message_v1",
+  category: "UTILITY",
+  languages: [
+    {
+      language: "en",
+      body: "Hello {{1}}, {{2}} has sent you a message on JYT about {{3}}: {{4}} Please open the job in the JYT app to answer them.",
+      examples: ["Rajesh", "Sample Looms", "Block Print Kurta (order #152)", "Can you send a photo of the first piece?"],
+      footer: "JYT Textiles",
+      buttons: [{ type: "URL", text: "Open job", url: "https://partner.jaalyantra.com/{{1}}", example: ["https://partner.jaalyantra.com/production-runs/sample"] }],
+    },
+    {
+      language: "hi",
+      body: "Namaste {{1}}, {{2}} ne JYT par {{3}} ke baare mein message bheja hai: {{4}} Jawab dene ke liye JYT app mein kaam kholiye.",
+      examples: ["Rajesh", "Sample Looms", "Block Print Kurta (order #152)", "Kya aap pehle piece ki photo bhej sakte hain?"],
+      footer: "JYT Textiles",
+      buttons: [{ type: "URL", text: "Open job", url: "https://partner.jaalyantra.com/{{1}}", example: ["https://partner.jaalyantra.com/production-runs/sample"] }],
+    },
+  ],
+}
+
 export const PARTNER_RUN_TEMPLATES: TemplateSpec[] = [
   TEMPLATE_PARTNER_WELCOME,
   TEMPLATE_PARTNER_MESSAGE,
@@ -542,6 +615,9 @@ export const PARTNER_RUN_TEMPLATES: TemplateSpec[] = [
   TEMPLATE_REMINDER_PENDING,
   TEMPLATE_REMINDER_NOT_STARTED,
   TEMPLATE_REMINDER_IDLE,
+  TEMPLATE_FINAL_START_REMINDER,
+  TEMPLATE_FINAL_START_REMINDER_PHOTO,
+  TEMPLATE_PARTNER_WORK_MESSAGE,
 ]
 
 /**
@@ -554,12 +630,16 @@ export const TEMPLATE_NAMES = {
   PARTNER_WELCOME: TEMPLATE_PARTNER_WELCOME.name,
   /** #2122 — the prose carrier: one free-text variable, no header, no buttons. */
   PARTNER_MESSAGE: TEMPLATE_PARTNER_MESSAGE.name,
+  /** A producer's message to a maker. Four body variables and an "Open job" button. */
+  PARTNER_WORK_MESSAGE: TEMPLATE_PARTNER_WORK_MESSAGE.name,
   RUN_ASSIGNED: TEMPLATE_ASSIGNED.name,
   RUN_CANCELLED: TEMPLATE_CANCELLED.name,
   RUN_COMPLETED: TEMPLATE_COMPLETED.name,
   RUN_REMINDER_PENDING: TEMPLATE_REMINDER_PENDING.name,
   RUN_REMINDER_NOT_STARTED: TEMPLATE_REMINDER_NOT_STARTED.name,
   RUN_REMINDER_IDLE: TEMPLATE_REMINDER_IDLE.name,
+  RUN_FINAL_START_REMINDER: TEMPLATE_FINAL_START_REMINDER.name,
+  RUN_FINAL_START_REMINDER_PHOTO: TEMPLATE_FINAL_START_REMINDER_PHOTO.name,
 } as const
 
 // ──────────────────────────────────────────────────────────────────────────────

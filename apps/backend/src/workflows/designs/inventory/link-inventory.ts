@@ -18,6 +18,7 @@ import { DESIGN_MODULE } from "../../../modules/designs"
 import DesignService from "../../../modules/designs/service"
 import { MedusaError } from "@medusajs/utils"
 import { IInventoryService, LinkDefinition } from "@medusajs/framework/types"
+import { markMetresStated, undoMetresStated } from "../../../lib/jyt-material-metres"
 import DesignInventoryLink from "../../../links/design-inventory-link"
 
 type InventoryLinkPayload = {
@@ -184,11 +185,18 @@ const createDesignInventoryLinks = createStep(
     }
 
     await remoteLink.create(links)
-    return new StepResponse(links)
+    const stated = await markMetresStated(
+      container,
+      input.design_id,
+      input.payloads.filter((p) => typeof p.planned_quantity === "number").map((p) => p.inventory_id)
+    )
+    return new StepResponse(links, { links, stated })
   },
-  async (links: LinkDefinition[], { container }) => {
+  async (comp: { links: LinkDefinition[]; stated: string[] } | undefined, { container }) => {
+    if (!comp) return
     const remoteLink:any = container.resolve(ContainerRegistrationKeys.LINK)
-    await remoteLink.dismiss(links)
+    await remoteLink.dismiss(comp.links)
+    await undoMetresStated(container, comp.stated)
   }
 )
 
@@ -314,9 +322,16 @@ const updateDesignInventoryLinkStep = createStep(
       },
     ])
 
+    // Only a CHANGED figure is a statement: the admin form sends it back unchanged with every save.
+    const before = input.existing.planned_quantity
+    const after = mergedData.planned_quantity
+    const changed = (before == null ? null : Number(before)) !== (after == null ? null : Number(after))
+    const stated = changed ? await markMetresStated(container, input.design_id, [input.inventory_id]) : []
+
     return new StepResponse(
       mergedData,
       {
+        stated,
         design_id: input.design_id,
         inventory_id: input.inventory_id,
         previousData: {
@@ -347,6 +362,7 @@ const updateDesignInventoryLinkStep = createStep(
         data: data.previousData,
       },
     ])
+    await undoMetresStated(container, data.stated)
   }
 )
 

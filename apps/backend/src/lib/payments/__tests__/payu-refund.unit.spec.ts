@@ -6,7 +6,11 @@ import {
   interpretRefundResponse,
   newRefundToken,
   PAYU_REFUND_TOKEN_MAX,
+  partnerPayuCreds,
+  payuRefundOutcome,
+  refundPayuOnce,
   refundPayuPayment,
+  refundTokenOf,
 } from "../payu-refund"
 
 const sha = (s: string) => createHash("sha512").update(s).digest("hex")
@@ -100,5 +104,95 @@ describe("PayU refunds (#2580)", () => {
 
   it("an error answer yields no refunds rather than throwing", () => {
     expect(interpretActionStatus({ status: 0, msg: "Invalid command name" }, "1")).toEqual([])
+  })
+})
+
+/** PayU as far as refunds go: refuses a token twice, and lists what it has. */
+const fakePayu = () => {
+  const rows: Array<{ token: string; amt: string; status: string }> = []
+  const world = { rows, next: "queued", loseAnswer: false, sent: [] as string[] }
+  const fetchImpl: any = async (_url: string, init: any) => {
+    const f = new URLSearchParams(init.body)
+    const json = (body: any) => ({ json: async () => body })
+    if (f.get("command") === "check_action_status") {
+      const actions = Object.fromEntries(rows.map((r, i) => [i, { action: "refund", request_id: `rq${i}`, ...r }]))
+      return json({ status: 1, transaction_details: { [f.get("var1")!]: actions } })
+    }
+    const token = f.get("var2")!
+    world.sent.push(token)
+    if (rows.some((r) => r.token === token)) return json({ status: 0, msg: "used", error_code: 106 })
+    rows.push({ token, amt: f.get("var3")!, status: world.next })
+    if (world.loseAnswer) throw new Error("timeout")
+    return json({ status: 1, msg: "Refund Request Queued", error_code: 102, request_id: "rq" })
+  }
+  return { world, fetchImpl }
+}
+
+describe("one refund per key", () => {
+  const input = { mihpayid: "77", amount: 10, key: "enquiry-deposit-refund:pay_01ABCDEFGHJKMNPQRSTVWXYZ" }
+
+  it("a token of 23 characters at most, the same for the same key and try", () => {
+    const t = refundTokenOf(input.key, 0)
+    expect(t).toMatch(/^[0-9a-f]{23}$/)
+    expect(refundTokenOf(input.key, 0)).toBe(t)
+    expect(new Set([t, refundTokenOf(input.key, 1), refundTokenOf(`${input.key}x`, 0)]).size).toBe(3)
+  })
+  it("the answer was lost after PayU took it: the next try finds it and sends nothing", async () => {
+    const { world, fetchImpl } = fakePayu()
+    world.loseAnswer = true
+    await expect(refundPayuOnce(creds, input, fetchImpl)).rejects.toThrow("timeout")
+    world.loseAnswer = false
+    world.rows[0].status = "success"
+    expect(await refundPayuOnce(creds, input, fetchImpl)).toMatchObject({ accepted: true, status: "success", token: refundTokenOf(input.key, 0) })
+    expect(world.sent).toHaveLength(1)
+  })
+  it.each(["queued", "pending", "success", "od_hit", "something new"])("while PayU says %s nothing more is sent", async (status) => {
+    const { world, fetchImpl } = fakePayu()
+    await refundPayuOnce(creds, input, fetchImpl)
+    world.rows[0].status = status
+    expect((await refundPayuOnce(creds, input, fetchImpl)).accepted).toBe(true)
+    expect(world.rows).toHaveLength(1)
+  })
+  it("after a failed one a new refund goes out, with a token of its own", async () => {
+    const { world, fetchImpl } = fakePayu()
+    await refundPayuOnce(creds, input, fetchImpl)
+    world.rows[0].status = "failure"
+    expect(await refundPayuOnce(creds, input, fetchImpl)).toMatchObject({ accepted: true, token: refundTokenOf(input.key, 1) })
+    await refundPayuOnce(creds, input, fetchImpl)
+    expect(world.sent).toEqual([refundTokenOf(input.key, 0), refundTokenOf(input.key, 1)])
+  })
+  it("PayU knows the token but does not list the refund: not accepted, and not sent under another one", async () => {
+    const { world, fetchImpl } = fakePayu()
+    await refundPayuOnce(creds, input, fetchImpl)
+    const blind: any = async (u: string, i: any) =>
+      new URLSearchParams(i.body).get("command") === "check_action_status" ? { json: async () => ({ status: 0 }) } : fetchImpl(u, i)
+    expect(await refundPayuOnce(creds, input, blind)).toMatchObject({ accepted: false, error_code: 106 })
+    expect(world.rows).toHaveLength(1)
+  })
+})
+
+describe("is the money back", () => {
+  const r = (status: any, amount = 10, token: string | null = "t1") =>
+    ({ request_id: "1", token, amount, status, refund_mode: null, bank_ref_num: null, bank_arn: null }) as const
+  it.each<[string, any[], string]>([
+    ["nothing listed", [], "pending"],
+    ["queued", [r("queued")], "pending"],
+    ["a word we do not know", [r("unknown")], "pending"],
+    ["done", [r("success")], "done"],
+    ["part of it done, the rest on its way", [r("success", 4), r("pending", 6)], "pending"],
+    ["done in two parts", [r("success", 4), r("success", 6)], "done"],
+    ["failed", [r("failure")], "failed"],
+    ["an old one failed and the new one is not listed yet", [r("failure", 10, "t0")], "pending"],
+    ["failed, then done", [r("failure", 10, "t0"), r("success")], "done"],
+  ])("%s", (_name, records, outcome) => {
+    expect(payuRefundOutcome(records, 10, "t1")).toBe(outcome)
+  })
+})
+
+describe("whose PayU account", () => {
+  it("the partner's when the session carries one, else nobody's", () => {
+    expect(partnerPayuCreds({ partner_merchant_key: "K", partner_merchant_salt: "S", partner_mode: "live" })).toEqual({ key: "K", salt: "S", mode: "live" })
+    expect(partnerPayuCreds({ partner_merchant_key: "K" })).toBeNull()
+    expect(partnerPayuCreds({ mihpayid: "1" })).toBeNull()
   })
 })

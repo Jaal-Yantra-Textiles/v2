@@ -1,5 +1,8 @@
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
 
+import { onStoreInstance } from "../../modules/shipping-providers/partner-shipping-account"
+import { linkCodForPin } from "../cod/courier-cod"
+import { isLinkConfigured } from "../jyt-link"
 import { resolveShippingProvider } from "../../modules/shipping-providers/resolver"
 import { SHIPROCKET_PICKUP_METADATA_KEY } from "../../modules/shipping-providers/pickup-locations"
 import type { DelhiveryProviderAdapter } from "../../modules/shipping-providers/delhivery/adapter"
@@ -264,6 +267,20 @@ export function weightBucket(grams: number): number {
 // ---- Entry point ---------------------------------------------------------
 
 export async function runDeliveryCheck(
+  scope: any,
+  input: DeliveryCheckInput
+): Promise<DeliveryCheckResult & { cache_hit: boolean }> {
+  const result = await checkLane(scope, input)
+  if (!onStoreInstance() || input.country_code.toLowerCase() !== "in") return result
+  // A dedicated server's cash parcels are JYT's to carry, so JYT says whether
+  // cash is possible, never the partner's own courier account. Asked each time:
+  // a cached yes would keep offering cash while the link is down.
+  const cod =
+    isLinkConfigured() && takeCarrierBudget("jyt-link-cod") ? await linkCodForPin(input.postal_code) : null
+  return { ...result, delhivery_cod: cod, cod_available: isLinkConfigured() ? cod : false }
+}
+
+async function checkLane(
   scope: any,
   input: DeliveryCheckInput
 ): Promise<DeliveryCheckResult & { cache_hit: boolean }> {

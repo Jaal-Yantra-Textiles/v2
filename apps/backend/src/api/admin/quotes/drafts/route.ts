@@ -71,6 +71,8 @@ export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
     // as "unset", which resolves to the 30% platform default.
     deposit_pct: body.deposit_pct ?? null,
     balance_trigger: body.balance_trigger ?? null,
+    delivery_included: body.delivery_included ?? false,
+    courier_cost_estimate: body.courier_cost_estimate ?? null,
     created_by: (req as any).auth_context?.actor_id ?? null,
   })
 

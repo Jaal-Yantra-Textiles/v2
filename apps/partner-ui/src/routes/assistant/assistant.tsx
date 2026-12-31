@@ -16,8 +16,9 @@
 import { useCallback, useEffect, useState } from "react"
 import { Navigate, useLocation, useNavigate, useSearchParams } from "react-router-dom"
 import { Container, Heading, Text, Button, IconButton, toast } from "@medusajs/ui"
-import { Sparkles, Plus, Trash, Spinner, SidebarLeft, BarsThree, XMark } from "@medusajs/icons"
+import { Sparkles, Plus, Trash, SidebarLeft, BarsThree, XMark } from "@medusajs/icons"
 
+import { LoadingRegion, Skeleton } from "../../components/common/skeleton"
 import { sdk } from "../../lib/client"
 import {
   usePartnerConversations,
@@ -226,9 +227,12 @@ export const Assistant = () => {
         {/* Chat thread */}
         <div className="flex-1 flex flex-col min-h-0 min-w-0 relative">
           {opening && (
-            <div className="absolute inset-0 bg-ui-bg-base/60 flex items-center justify-center z-10">
-              <Spinner className="animate-spin text-ui-fg-muted" />
-            </div>
+            <LoadingRegion className="absolute inset-0 z-10 flex flex-col gap-y-4 bg-ui-bg-base p-4">
+              <Skeleton className="h-10 w-1/2 self-end rounded-lg" />
+              <Skeleton className="h-24 w-3/4 rounded-lg" />
+              <Skeleton className="h-10 w-1/3 self-end rounded-lg" />
+              <Skeleton className="h-24 w-3/4 rounded-lg" />
+            </LoadingRegion>
           )}
           <ChatThread
             key={threadKey}
@@ -286,9 +290,11 @@ function HistoryPanel({
       </div>
       <div className="flex-1 overflow-y-auto min-h-0 px-2 pb-2 space-y-0.5">
         {isPending ? (
-          <div className="flex justify-center py-6">
-            <Spinner className="animate-spin text-ui-fg-muted" />
-          </div>
+          <LoadingRegion className="flex flex-col gap-y-3 px-2.5 py-2">
+            {Array.from({ length: 5 }, (_, i) => (
+              <Skeleton key={i} className="h-4 w-full" />
+            ))}
+          </LoadingRegion>
         ) : !conversations?.length ? (
           <Text
             size="xsmall"

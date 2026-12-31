@@ -1,6 +1,9 @@
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 
 import { paymentCollectedBy } from "../dropship-supplier-pay"
+import { withHeldDeposits } from "../buying-requests/order-deposit"
+import { COLLECTED_BY_FIELDS } from "../payments/collected-by"
+import { pickupCashHolders } from "../pickup-cash"
 import {
   PLUGIN_STORE_CREDIT,
   RESTORE_LEDGER_REFERENCE,
@@ -63,9 +66,7 @@ export const ORDER_CREDIT_FIELDS = [
   "credit_lines.amount",
   "credit_lines.reference",
   "credit_lines.reference_id",
-  "payment_collections.payments.provider_id",
-  "payment_collections.payments.data",
-  "payment_collections.payments.canceled_at",
+  ...COLLECTED_BY_FIELDS,
 ]
 
 /** A hint only: the order carries a store-credit line, so the ledger is worth asking. */
@@ -130,6 +131,8 @@ const plansFromLedger = async (
     [...debits.values()].flat().map((d) => String(d.account_id))
   )
   const storeCache = new Map<string, string | null>()
+  const pickupCash = await pickupCashHolders(container, orders.map((o) => o.id))
+  await withHeldDeposits(container, orders)
   for (const order of orders) {
     const cartId = carts.get(order.id)
     const own = cartId ? debits.get(cartId) : undefined
@@ -140,7 +143,7 @@ const plansFromLedger = async (
     }
     const plans = redemptionsForOrder(own, grants, {
       storePartnerId: storeCache.get(channel) ?? null,
-      collectedBy: paymentCollectedBy(order),
+      collectedBy: paymentCollectedBy(order, undefined, pickupCash.get(order.id) === "seller"),
     })
     if (plans.length) out.set(order.id, { plans, cartId, debits: own })
   }

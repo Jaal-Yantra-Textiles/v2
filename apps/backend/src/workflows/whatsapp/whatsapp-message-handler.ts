@@ -47,7 +47,20 @@ import { BUTTON_TITLE_ACTIONS } from "../../scripts/whatsapp-templates/partner-r
 import { buildPartnerProductUrl } from "./partner-product-url"
 import { handleFreeFormPartnerReply, isFreeformChatEnabled } from "./whatsapp-freeform-chat"
 import { extractPartnerIntent } from "./whatsapp-intent"
+import { proseLanguageFor } from "./whatsapp-reminder-prose"
+import {
+  asksWhichJob,
+  jobsAskedAbout,
+  runOfPartner,
+  sendJobCard,
+  sendJobGone,
+  sendJobPicker,
+  tapIsStale,
+  type ChatPort,
+} from "./which-run"
 import { phoneMatches } from "./whatsapp-phone"
+import { declineConfirmButtons, isDeclineReasonButton, PENDING_DECLINE_KEY, pendingDecline } from "./decline-reason-ask"
+import { declineReasonForProducer, declineLine, declineRun, readDecline, type Decline } from "../../lib/decline-run"
 import { partnersHoldingNumber } from "../partner/whatsapp-number-owner"
 import {
   DS_PREFIX,
@@ -299,6 +312,25 @@ export async function handleIncomingMessage(
     trigger_type: "whatsapp_message_handler",
     data: { conversation_id: conversationId },
   }
+  // "Which job?" answers are recorded WITH the job they are about, so quoting
+  // one later resolves; hence the bare sender and their own record.
+  const jobChat = (): ChatPort => ({
+    scope,
+    whatsapp: whatsappRaw,
+    audit: defaultAudit,
+    phone: message.from,
+    language: proseLanguageFor(String(conversationMeta.language || "en")),
+    record: async (content, waMessageId, aboutRunId) => {
+      if (!conversationId) return
+      await persistOutboundMessage(
+        scope,
+        conversationId,
+        content,
+        waMessageId,
+        aboutRunId ? { context_type: "production_run", context_id: `${aboutRunId}:which` } : undefined
+      ).catch((e: any) => console.warn("[whatsapp-handler] Failed to persist outbound message:", e.message))
+    },
+  })
   const whatsapp = Object.create(whatsappRaw) as typeof whatsappRaw
   whatsapp.sendTextMessage = async (
     to: string,
@@ -582,6 +614,28 @@ export async function handleIncomingMessage(
   let intentExtras: { quantity?: number | null; rejectedQuantity?: number | null; notes?: string | null } | null = null
   let intentLanguage: string | undefined
 
+  // Any other tap means they moved on from typing why they turn a job down.
+  // Dropped here, or a later message about something else would be read as it.
+  const declineAsk = pendingDecline(conversationMeta)
+  if (declineAsk && message.type === "interactive" && !isDeclineReasonButton(message.buttonReplyId)) {
+    await claimConversationAsk(scope, conversationId, PENDING_DECLINE_KEY, declineAsk.asked_at)
+    conversationMeta = { ...conversationMeta, [PENDING_DECLINE_KEY]: null }
+  }
+  if (
+    declineAsk &&
+    !declineAsk.notes &&
+    message.type === "text" &&
+    message.text &&
+    !asksWhichJob(message.text) &&
+    !parseTextCommand(message.text.trim()).action
+  ) {
+    return await handleDeclineReasonText(scope, whatsapp, message.from, declineAsk.run_id, message.text, {
+      conversationId,
+      conversationMeta,
+      language: String(conversationMeta.language || "en"),
+    })
+  }
+
   if (message.type === "interactive" && message.buttonReplyId) {
     // W5 — product-create Confirm / Cancel taps. Distinct prefix so the
     // production-run dispatch below doesn't try to parse them. Exit
@@ -698,6 +752,30 @@ export async function handleIncomingMessage(
       message.text
     )
     if (dsAction) return { handled: true, action: dsAction }
+  }
+  // "Kaunsa?" / "which one?" (#1232). Before the planner, so it needs no model.
+  // An open weight or Yes/No ask owns a loose "kya?", unless they quoted a job.
+  if (
+    !action &&
+    message.type === "text" &&
+    asksWhichJob(message.text) &&
+    (message.replyToWaMessageId || !(pendingLabelAsk(conversationMeta) || pendingConfirm(conversationMeta)))
+  ) {
+    try {
+      const jobs = await jobsAskedAbout(scope, {
+        partner_id: partner.partnerId,
+        conversation_id: conversationId,
+        quoted_wa_message_id: message.replyToWaMessageId,
+      })
+      if (jobs) {
+        if (!jobs.length) await sendJobGone(jobChat())
+        else if (jobs.length === 1) await sendJobCard(jobChat(), jobs[0])
+        else await sendJobPicker(jobChat(), jobs)
+        return { handled: true, action: "which_job", ...(jobs.length === 1 ? { runId: jobs[0].id } : {}) }
+      }
+    } catch (e: any) {
+      console.warn("[whatsapp-handler] could not answer which job:", e.message)
+    }
   }
   // (A separate `if`: a text that is not a weight carries on to the planner.)
   if (!action && message.type === "text" && message.text) {
@@ -1187,6 +1265,19 @@ export async function handleIncomingMessage(
 
   // Execute action
   try {
+    // A button outlives the job it was sent for. Say where the job stands now
+    // instead of trying, failing and apologising.
+    if (message.type === "interactive" && ["which", "accept", "start", "finish", "complete", "decline"].includes(action)) {
+      const run = await runOfPartner(scope, runId, partner.partnerId)
+      if (!run) {
+        await sendJobGone(jobChat())
+        return { handled: true, action: "job_gone", runId }
+      }
+      if (action === "which" || tapIsStale(action, run)) {
+        await sendJobCard(jobChat(), run, { moved: action !== "which" })
+        return { handled: true, action: action === "which" ? "which_job" : "stale_button", runId }
+      }
+    }
     switch (action) {
       case "accept":
         return await handleAccept(scope, whatsapp, message.from, runId, partner.partnerId, partnerLang)
@@ -1229,17 +1320,52 @@ export async function handleIncomingMessage(
           conversationId,
           conversationMeta
         )
-      case "decline_capacity":
-      case "decline_materials":
-      case "decline_scheduling":
       case "decline_other":
+        return await handleDeclineOther(scope, whatsapp, message.from, runId, partner.partnerId, {
+          conversationId,
+          conversationMeta,
+          language: partnerLang,
+        })
+      case "decline_keep":
+        if (declineAsk) await claimConversationAsk(scope, conversationId, PENDING_DECLINE_KEY, declineAsk.asked_at)
+        await sendPhrasedLine(scope, whatsapp, message.from, partnerLang, {
+          brief: "They were about to turn this job down and decided to keep it. Tell them it is still theirs.",
+          tail: `*Run:* ${runId}`,
+          fallback: `Okay, run ${runId} stays with you.`,
+        })
+        return { handled: true, action: "decline_kept", runId }
+      case "decline_note": {
+        // The words confirmed are the ones this ask holds, once. Too late, or
+        // for another job: ask again from the list.
+        if (
+          !declineAsk?.notes ||
+          declineAsk.run_id !== runId ||
+          !(await claimConversationAsk(scope, conversationId, PENDING_DECLINE_KEY, declineAsk.asked_at))
+        ) {
+          return await handleDeclinePrompt(scope, whatsapp, message.from, runId)
+        }
         return await handleDecline(
           scope,
           whatsapp,
           message.from,
           runId,
           partner.partnerId,
-          action.replace("decline_", "") as DeclineReason,
+          { reason: "other", notes: declineAsk.notes },
+          "decline_other",
+          partnerLang
+        )
+      }
+      case "decline_capacity":
+      case "decline_materials":
+      case "decline_scheduling":
+        return await handleDecline(
+          scope,
+          whatsapp,
+          message.from,
+          runId,
+          partner.partnerId,
+          { reason: DECLINE_TOKEN_REASON[action.replace("decline_", "") as Exclude<DeclineToken, "other">], notes: null },
+          action,
           partnerLang
         )
       case "view":
@@ -1284,9 +1410,10 @@ export async function handleIncomingMessage(
 /**
  * Parse free-text commands like "accept prod_run_123" or "complete prod_run_123 100"
  */
-type DeclineReason = "capacity" | "materials" | "scheduling" | "other"
+type DeclineToken = "capacity" | "materials" | "scheduling" | "other"
 
-const DECLINE_REASON_TOKENS: DeclineReason[] = ["capacity", "materials", "scheduling", "other"]
+/** `note` and `keep` answer the "is this right?" after a typed reason. */
+const DECLINE_REASON_TOKENS = ["capacity", "materials", "scheduling", "other", "note", "keep"] as const
 
 /**
  * Decline button ids ship as `decline_<reason>_<runId>` where reason is one
@@ -1297,6 +1424,13 @@ const DECLINE_REASON_TOKENS: DeclineReason[] = ["capacity", "materials", "schedu
  * returns action="decline" so the prompt flow fires.
  */
 /**
+ * `accept_prod_run_X` says which run it is for, whatever its title. Its title
+ * ("✅ Accept") is also a template button's, and going by the title sent the
+ * tap to the conversation's last run instead of its own.
+ */
+const namesItsRun = (buttonReplyId: string): boolean => /^[a-z]+(_[a-z]+)?_prod_run_/.test(buttonReplyId)
+
+/**
  * Did this tap come from a template QUICK_REPLY (title only, no run id)?
  *
  * The distinction matters because only that shape has to guess at the run —
@@ -1306,7 +1440,7 @@ export function isTemplateTitleButton(
   buttonReplyId: string | undefined,
   buttonReplyTitle: string | undefined
 ): boolean {
-  if (!buttonReplyId) return false
+  if (!buttonReplyId || namesItsRun(buttonReplyId)) return false
   return Boolean(
     (buttonReplyTitle && BUTTON_TITLE_ACTIONS[buttonReplyTitle]) ||
       BUTTON_TITLE_ACTIONS[buttonReplyId]
@@ -1389,9 +1523,9 @@ export function resolveRunActionFromButton(
 ): { action: string; runId: string } | null {
   if (!buttonReplyId) return null
 
-  const titleAction =
-    (buttonReplyTitle && BUTTON_TITLE_ACTIONS[buttonReplyTitle]) ||
-    BUTTON_TITLE_ACTIONS[buttonReplyId]
+  const titleAction = namesItsRun(buttonReplyId)
+    ? undefined
+    : (buttonReplyTitle && BUTTON_TITLE_ACTIONS[buttonReplyTitle]) || BUTTON_TITLE_ACTIONS[buttonReplyId]
   if (titleAction) {
     /*
      * 🔴 `pending_run_id` IS ONE SLOT ON THE CONVERSATION. Meta forbids
@@ -1688,11 +1822,75 @@ async function handleDeclinePrompt(
   return { handled: true, action: "decline_prompt", runId }
 }
 
+/** Short button token → the reason every path records. */
+const DECLINE_TOKEN_REASON = {
+  capacity: "capacity",
+  materials: "materials_unavailable",
+  scheduling: "scheduling_conflict",
+} as const
+
+type DeclineChat = { conversationId: string | null; conversationMeta: Record<string, any>; language: string }
+
+/** "Other" was picked: ask them to type why, and remember for which job. */
+async function handleDeclineOther(
+  scope: any,
+  whatsapp: WhatsAppService,
+  phone: string,
+  runId: string,
+  partnerId: string,
+  chat: DeclineChat
+): Promise<HandlerResult> {
+  const run = await runOfPartner(scope, runId, partnerId)
+  if (!run || tapIsStale("decline", run)) {
+    // Let the decline itself say why not: gone, not theirs, or already started.
+    return await handleDecline(scope, whatsapp, phone, runId, partnerId, { reason: "other", notes: null }, "decline_other", chat.language)
+  }
+  await updateConversationMetadata(scope, chat.conversationId, {
+    ...chat.conversationMeta,
+    [PENDING_DECLINE_KEY]: { run_id: runId, asked_at: new Date().toISOString(), notes: null },
+  })
+  await sendPhrasedLine(scope, whatsapp, phone, chat.language, {
+    brief: "They want to turn this job down for a reason that is not on the list. Ask them to type the reason in one message.",
+    tail: `*Run:* ${runId}`,
+    fallback: "Why can't you take this job? Type the reason in one message.",
+  })
+  return { handled: true, action: "decline_reason_asked", runId }
+}
+
+/** They typed why: show it back and let them confirm. Nothing is declined here. */
+async function handleDeclineReasonText(
+  scope: any,
+  whatsapp: WhatsAppService,
+  phone: string,
+  runId: string,
+  text: string,
+  chat: DeclineChat
+): Promise<HandlerResult> {
+  let decline: Decline
+  try {
+    decline = readDecline({ reason: "other", notes: text })
+  } catch (e: any) {
+    await whatsapp.sendTextMessage(phone, String(e?.message || "Type the reason in a few words."))
+    return { handled: true, action: "decline_reason_refused", runId }
+  }
+  await updateConversationMetadata(scope, chat.conversationId, {
+    ...chat.conversationMeta,
+    [PENDING_DECLINE_KEY]: { run_id: runId, asked_at: new Date().toISOString(), notes: decline.notes },
+  })
+  const designName = await getDesignName(scope, runId).catch(() => "")
+  await whatsapp.sendInteractiveMessage(phone, {
+    type: "button",
+    body: {
+      text: `Turn down ${designName ? `*${designName}*` : `run ${runId}`}?\n\nReason: ${decline.notes}\n\nYou can't take it back.`,
+    },
+    action: { buttons: declineConfirmButtons(runId) },
+  })
+  return { handled: true, action: "decline_reason_confirm", runId }
+}
+
 /**
- * Commit a partner decline to the backend once a reason has been picked.
- * Uses the WhatsApp-mapped reason token (`materials` / `scheduling` / …)
- * and maps to the API's stricter enum (`materials_unavailable`, etc.) to
- * keep the button ids short while the backend stays explicit.
+ * Commit a decline once a reason was picked or typed. The same path as the
+ * portal: the job waits for another maker and the producer reads the reason.
  */
 async function handleDecline(
   scope: any,
@@ -1700,23 +1898,11 @@ async function handleDecline(
   phone: string,
   runId: string,
   partnerId: string,
-  reason: DeclineReason,
+  decline: Decline,
+  action: string,
   /** The language the partner chose, for any wording we generate (#2216). */
   language = "en"
 ): Promise<HandlerResult> {
-  // Short token → backend enum
-  const reasonMap: Record<DeclineReason, string> = {
-    capacity: "capacity",
-    materials: "materials_unavailable",
-    scheduling: "scheduling_conflict",
-    other: "other",
-  }
-  const apiReason = reasonMap[reason]
-
-  // Reuse the partner HTTP route so we share guard logic (ownership,
-  // started_at check, task cancellation). Going through the route also
-  // emits `production_run.declined` + `production_run.cancelled` for
-  // downstream subscribers.
   const productionRunService = scope.resolve(PRODUCTION_RUNS_MODULE) as ProductionRunService
   const run = await productionRunService.retrieveProductionRun(runId).catch(() => null) as any
   if (!run) {
@@ -1756,63 +1942,17 @@ async function handleDecline(
     return { handled: true, action: "decline_blocked_started", runId }
   }
 
-  await productionRunService.updateProductionRuns({
-    id: runId,
-    status: "cancelled",
-    cancelled_at: new Date(),
-    cancelled_reason: `Declined by partner (${apiReason})`,
-  })
+  await declineRun(scope, run, partnerId, decline)
 
-  // Cancel linked tasks — mirrors the HTTP decline route at
-  // src/api/partners/production-runs/[id]/decline/route.ts:113-128. Without
-  // this, tasks stay "pending" on the partner's task list after decline
-  // and cause confusion (ghost work items for a run that's already gone).
-  try {
-    const query = scope.resolve(ContainerRegistrationKeys.QUERY) as any
-    const taskService = scope.resolve(TASKS_MODULE) as any
-    const { data: runData } = await query.graph({
-      entity: "production_runs",
-      fields: ["tasks.id", "tasks.status"],
-      filters: { id: runId },
-    })
-    const tasks = runData?.[0]?.tasks || []
-    for (const task of tasks) {
-      if (task.status !== "completed" && task.status !== "cancelled") {
-        await taskService.updateTasks({ id: task.id, status: "cancelled" })
-      }
-    }
-  } catch (e: any) {
-    console.error(
-      `[whatsapp-decline] Failed to cancel linked tasks for ${runId}:`,
-      e.message
-    )
-  }
-
-  // Fire both events (mirrors the HTTP route) so admin feed + existing
-  // cancellation subscribers see this.
-  await emitEvent(scope, "production_run.declined", {
-    id: runId,
-    production_run_id: runId,
-    partner_id: partnerId,
-    action: "declined",
-    reason: apiReason,
-  })
-  await emitEvent(scope, "production_run.cancelled", {
-    id: runId,
-    production_run_id: runId,
-    partner_id: partnerId,
-    action: "cancelled",
-    notes: `Declined by partner (${apiReason})`,
-  })
-
+  const why = declineReasonForProducer(declineLine(decline)) ?? ""
   await sendPhrasedLine(scope, whatsapp, phone, language, {
     brief:
       "They declined this job and gave a reason. Acknowledge it without pressure and tell them the admin has been told.",
-    facts: [{ label: "Reason they gave", value: apiReason.replace(/_/g, " ") }],
+    facts: [{ label: "Reason they gave", value: why }],
     tail: `*Run:* ${runId}`,
-    fallback: `✖️ Run ${runId} declined (${apiReason.replace(/_/g, " ")}). Admin has been notified.`,
+    fallback: `✖️ Run ${runId} declined (${why}). Admin has been notified.`,
   })
-  return { handled: true, action: `decline_${reason}`, runId }
+  return { handled: true, action, runId }
 }
 
 async function handleStart(
@@ -2716,7 +2856,8 @@ async function persistOutboundMessage(
   scope: any,
   conversationId: string,
   content: string,
-  waMessageId?: string
+  waMessageId?: string,
+  context?: { context_type: string; context_id: string }
 ): Promise<void> {
   const messagingService = scope.resolve(MESSAGING_MODULE) as any
 
@@ -2728,6 +2869,7 @@ async function persistOutboundMessage(
     message_type: "text",
     wa_message_id: waMessageId || null,
     status: "sent",
+    ...(context ?? {}),
   })
 
   await messagingService.updateMessagingConversations({

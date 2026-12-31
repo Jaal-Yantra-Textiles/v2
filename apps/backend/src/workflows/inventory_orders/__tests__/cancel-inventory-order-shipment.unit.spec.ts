@@ -35,6 +35,7 @@ const makeContainer = (shipment: any, opts: { activityFails?: boolean } = {}) =>
         activities.push(a)
       },
     },
+    [ContainerRegistrationKeys.PG_CONNECTION]: { raw: async () => ({ rows: [] }) },
     [ContainerRegistrationKeys.LOGGER]: { warn, info: jest.fn() },
   }
   return { container: { resolve: (k: string) => services[k] } as any, activities, updated, warn, order }

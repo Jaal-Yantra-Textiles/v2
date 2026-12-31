@@ -24,8 +24,9 @@ import { getPartnerInspectionRecord } from "../../lib/partner-inspection"
  * error. `website_id: null` makes the state explicit rather than implied by an
  * empty list.
  *
- * READ-ONLY. There is deliberately no POST: creating a page on a partner's
- * behalf is the audited impersonation track (approach #1 on #843).
+ * There is deliberately no POST: creating a page on a partner's behalf is the
+ * audited impersonation track (approach #1 on #843). Staff can correct a block
+ * of an existing page: see `[pageId]/blocks/[blockId]`.
  */
 export const GET = async (req: MedusaRequest, res: MedusaResponse) => {
   const { id: partnerId } = req.params

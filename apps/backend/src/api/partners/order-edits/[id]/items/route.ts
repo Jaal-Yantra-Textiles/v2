@@ -1,13 +1,10 @@
 import { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import { orderEditAddNewItemWorkflow } from "@medusajs/medusa/core-flows"
-import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils"
+import { MedusaError } from "@medusajs/framework/utils"
 import { assertNotWorkOrder, tryGetPartnerStore } from "../../../helpers"
 import { resolvePartnerOrderEditOrderId } from "../resolve-order-edit-order"
-import {
-  hasItemWithoutVariant,
-  requestedVariantIds,
-  unownedVariantIds,
-} from "./check-added-variants"
+import { hasItemWithoutVariant } from "../../../../../lib/partner-order-edit-variants"
+import { assertAddedItems, assertEditKeepsBalance } from "../../../../../lib/partner-order-edits"
 
 export const POST = async (
   req: AuthenticatedMedusaRequest,
@@ -27,18 +24,8 @@ export const POST = async (
   if (hasItemWithoutVariant(body)) {
     throw new MedusaError(MedusaError.Types.NOT_FOUND, "Variant not found")
   }
-  const ids = requestedVariantIds(body)
-  if (ids.length) {
-    const query = req.scope.resolve(ContainerRegistrationKeys.QUERY)
-    const { data: variants } = await query.graph({
-      entity: "product_variants",
-      fields: ["id", "product.sales_channels.id"],
-      filters: { id: ids },
-    })
-    if (unownedVariantIds(ids, (variants ?? []) as any[], store.default_sales_channel_id).length) {
-      throw new MedusaError(MedusaError.Types.NOT_FOUND, "Variant not found")
-    }
-  }
+  await assertAddedItems(req.scope, store.default_sales_channel_id, body)
+  await assertEditKeepsBalance(req.scope, orderId)
 
   const { result } = await orderEditAddNewItemWorkflow(req.scope).run({
     input: {

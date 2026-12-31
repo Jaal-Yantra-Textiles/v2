@@ -92,7 +92,7 @@ const assertPartnersExist = async (container: any, ids: string[]) => {
   }
 }
 
-const assertSupplierSet = async (container: any, buyerPartnerId: string, ids: string[]) => {
+const assertSupplierSet = async (container: any, buyerPartnerId: string | null, ids: string[]) => {
   const problem = supplierSetProblem(buyerPartnerId, ids)
   if (problem) throw new MedusaError(MedusaError.Types.INVALID_DATA, problem)
   await assertPartnersExist(container, ids)
@@ -178,6 +178,21 @@ const validateQuoteEnquiryUpdateStep = createStep(
   "validate-quote-enquiry-update-step",
   async (input: UpdateQuoteEnquiryInput, { container }) => {
     const row = await loadRow(container, input.id)
+
+    // A shop's request opens by itself when the deposit arrives (#2984). Until
+    // then nobody may be invited to it, by hand either.
+    if (row.status === "awaiting_deposit") {
+      throw new MedusaError(
+        MedusaError.Types.NOT_ALLOWED,
+        "The buyer has not paid the deposit yet, so this request can't be changed."
+      )
+    }
+    if (!row.buyer_partner_id && input.for_customer_email !== undefined && !input.for_customer_email) {
+      throw new MedusaError(
+        MedusaError.Types.INVALID_DATA,
+        "This request came from a shop: its quotes go to the buyer, so the buyer's email is needed."
+      )
+    }
 
     if (input.actor.type === "partner") {
       const role = enquiryRoleFor(row, input.actor.partner_id)

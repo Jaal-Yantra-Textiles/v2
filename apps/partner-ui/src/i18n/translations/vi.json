@@ -273,7 +273,17 @@
         "webStore": "Cửa hàng trực tuyến",
         "content": "Nội dung",
         "theme": "Giao diện",
-        "analytics": "Phân tích"
+        "analytics": "Phân tích",
+        "stockAndBuying": "Tồn kho & mua hàng",
+        "buyHandwoven": "Mua vải dệt tay",
+        "findDropshipMakers": "Tìm thợ giao hàng trực tiếp",
+        "madeByYou": "Do bạn làm",
+        "media": "Tệp phương tiện",
+        "allMedia": "Tất cả tệp",
+        "allCustomers": "Tất cả khách hàng",
+        "coupons": "Phiếu giảm giá",
+        "storeCredit": "Tín dụng cửa hàng",
+        "quotesAndRequests": "Báo giá & yêu cầu"
       },
       "settings": {
         "header": "Cài đặt",
@@ -3940,7 +3950,6 @@
         "dropHint": "Thả tệp vào đây hoặc nhấp để duyệt",
         "existing": "Hiện có",
         "selected": "Đã chọn",
-        "loadingDesign": "Đang tải thiết kế...",
         "addAtLeastOne": "Thêm ít nhất một tệp",
         "uploadFailed": "Tải tệp lên thất bại",
         "attached": "Đã đính kèm phương tiện",
@@ -3990,7 +3999,6 @@
       "construction": {
         "heading": "Thêm chi tiết cấu trúc",
         "details": "Chi tiết cấu trúc",
-        "loading": "Đang tải kỹ thuật…",
         "hint": "Chọn một kỹ thuật hoặc một mẫu thiết lập sẵn ở bên trái — các thông số và quy tắc vải sẽ tự động điền vào đây.",
         "label": "Nhãn",
         "parameters": "Thông số",

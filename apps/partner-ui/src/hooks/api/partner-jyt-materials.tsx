@@ -17,6 +17,16 @@ import { inventoryItemsQueryKeys } from "./inventory"
  */
 export const jytMaterialsQueryKeys = queryKeysFactory("partner-jyt-materials" as const)
 
+/** Fabric and making as one price; read again whenever a design's fabric changes. */
+export const finishedPriceQueryKeys = queryKeysFactory("partner-finished-design-price" as const)
+
+const refreshLines = () => {
+  queryClient.invalidateQueries({ queryKey: jytMaterialsQueryKeys.all })
+  queryClient.invalidateQueries({ queryKey: finishedPriceQueryKeys.all })
+  // Taking a fabric also puts it on the design's own material list.
+  queryClient.invalidateQueries({ queryKey: ["partner-design-inventory"] })
+}
+
 export type JytMaterial = {
   id: string
   title: string
@@ -49,8 +59,15 @@ export type JytMaterial = {
   }
 }
 
+/** A JYT fabric you cannot take now: none free, or no price yet. You can ask for it. */
+export type JytAskMaterial = Pick<JytMaterial, "id" | "title" | "thumbnail" | "photos" | "unit" | "color" | "composition" | "width"> & {
+  why: "no_stock" | "no_price"
+}
+
 export type JytMaterialsResponse = {
   materials: JytMaterial[]
+  /** Absent on older servers, which take no questions. */
+  ask?: JytAskMaterial[]
   count: number
   available: boolean
   reason: string | null
@@ -86,6 +103,8 @@ export type JytMaterialLine = {
   maker: { id: string; name: string | null } | null
   shortfall_quantity?: number | null
   pay_link?: string | null
+  /** On one bill with the maker's work: paid there, not here. */
+  paid_with_making?: boolean
   /** What `pay_link` asks for. */
   pay_amount?: number | null
   /** The work was cancelled after some fabric was cut: only the cut metres are paid for. */
@@ -104,7 +123,10 @@ export const useJytMaterials = (options?: { enabled?: boolean }) => {
 export type AttachJytMaterialPayload = {
   design_id: string
   inventory_item_id: string
+  /** The total taken. */
   quantity: number
+  /** What one piece needs, saved on the design. */
+  per_piece_quantity?: number
   location_id?: string
   earmark_id?: string
   /** Sent as `prepaid` when a trusted account's attach does not fit on account. */
@@ -122,7 +144,7 @@ export const useAttachJytMaterial = (
         { method: "POST", body }
       ),
     onSuccess: (data, variables, onMutateResult, context) => {
-      queryClient.invalidateQueries({ queryKey: jytMaterialsQueryKeys.all })
+      refreshLines()
       options?.onSuccess?.(data, variables, onMutateResult, context)
     },
   })
@@ -156,7 +178,7 @@ export const useWithdrawJytMaterial = (
         { method: "DELETE" }
       ),
     onSuccess: (data, variables, onMutateResult, context) => {
-      queryClient.invalidateQueries({ queryKey: jytMaterialsQueryKeys.all })
+      refreshLines()
       options?.onSuccess?.(data, variables, onMutateResult, context)
     },
   })
@@ -234,9 +256,20 @@ export const useReceiveIncomingJytMaterial = (
         body,
       }),
     onSuccess: (data, variables, onMutateResult, context) => {
-      queryClient.invalidateQueries({ queryKey: jytMaterialsQueryKeys.all })
+      refreshLines()
       // The count is stock at the maker's warehouse: the inventory screen must re-read.
       queryClient.invalidateQueries({ queryKey: inventoryItemsQueryKeys.all })
       options?.onSuccess?.(data, variables, onMutateResult, context)
     },
+  })
+
+/** Who gets the fabric. Set once: a change of maker is arranged by JYT. */
+export const useSetJytMaterialMaker = (designId: string) =>
+  useMutation<{ materials: JytMaterialLine[] }, FetchError, { line_id: string; maker_partner_id: string }>({
+    mutationFn: async ({ line_id, maker_partner_id }) =>
+      await sdk.client.fetch(`/partners/designs/${designId}/jyt-materials/${line_id}/maker`, {
+        method: "POST",
+        body: { maker_partner_id },
+      }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: jytMaterialsQueryKeys.all }),
   })

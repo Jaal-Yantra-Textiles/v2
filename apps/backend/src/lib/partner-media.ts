@@ -150,7 +150,8 @@ export async function assertAttachTarget(
   throw new MedusaError(MedusaError.Types.INVALID_DATA, "target_type must be design, production_run or product")
 }
 
-async function assertPartnerMayEditDesign(container: any, partnerId: string, designId: string) {
+/** The design's owner, or a partner it is assigned to. A missing design is false. */
+export async function partnerMayEditDesign(container: any, partnerId: string, designId: string): Promise<boolean> {
   const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
   const { data } = await query.graph({
     entity: "design",
@@ -158,15 +159,66 @@ async function assertPartnerMayEditDesign(container: any, partnerId: string, des
     fields: ["id", "owner_partner_id"],
   })
   const design = data?.[0]
-  if (!design) throw new MedusaError(MedusaError.Types.NOT_FOUND, "Design not found")
-  if (design.owner_partner_id === partnerId) return
+  if (!design) return false
+  if (design.owner_partner_id === partnerId) return true
   const { data: links } = await query.graph({
     entity: designPartnersLink.entryPoint,
     fields: ["design_id", "partner_id"],
     filters: { design_id: designId, partner_id: partnerId },
     pagination: { skip: 0, take: 1 },
   })
-  if (!links?.length) throw new MedusaError(MedusaError.Types.NOT_FOUND, "Design not found")
+  return !!links?.length
+}
+
+async function assertPartnerMayEditDesign(container: any, partnerId: string, designId: string) {
+  if (!(await partnerMayEditDesign(container, partnerId, designId))) {
+    throw new MedusaError(MedusaError.Types.NOT_FOUND, "Design not found")
+  }
+}
+
+type FolderRow = { id: string; name: string; path: string; level?: number | null; parent_folder_id?: string | null }
+
+/** PURE — a folder's place in the tree, from its name and its parent. */
+export function folderPlace(name: string, parent: Pick<FolderRow, "path" | "level"> | null) {
+  const segment = name.trim().replace(/\//g, "-")
+  return {
+    path: `${parent?.path && parent.path !== "/" ? parent.path : ""}/${segment}`,
+    level: parent ? Number(parent.level ?? 0) + 1 : 0,
+  }
+}
+
+/**
+ * PURE — the rows to write when a folder is renamed or moved: the folder, and
+ * every folder inside it, whose paths start with this one's. `folders` is the
+ * partner's whole tree, so a parent that is not theirs is simply not found.
+ */
+export function planFolderChange(
+  folders: FolderRow[],
+  folderId: string,
+  change: { name?: string; parent_folder_id?: string | null }
+): Array<{ id: string; path: string; level: number; name?: string; parent_folder_id?: string | null }> {
+  const byId = new Map(folders.map((f) => [f.id, f]))
+  const folder = byId.get(folderId)
+  if (!folder) throw new MedusaError(MedusaError.Types.NOT_FOUND, "Folder not found")
+
+  const name = change.name?.trim() || folder.name
+  const parentId = change.parent_folder_id === undefined ? folder.parent_folder_id ?? null : change.parent_folder_id
+  const parent = parentId ? byId.get(parentId) : null
+  if (change.parent_folder_id && !parent) throw new MedusaError(MedusaError.Types.NOT_FOUND, "Folder not found")
+
+  const place = folderPlace(name, parent ?? null)
+  const writes: ReturnType<typeof planFolderChange> = [{ id: folder.id, name, parent_folder_id: parentId, ...place }]
+  const seen = new Set([folder.id])
+  for (let i = 0; i < writes.length; i++) {
+    for (const child of folders.filter((f) => f.parent_folder_id === writes[i].id && !seen.has(f.id))) {
+      seen.add(child.id)
+      writes.push({ id: child.id, ...folderPlace(child.name, writes[i]) })
+    }
+  }
+  if (parentId && seen.has(parentId)) {
+    throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "A folder cannot be moved into itself.")
+  }
+  return writes
 }
 
 // ── Target writers (used by the attach/detach workflow steps) ───────────────

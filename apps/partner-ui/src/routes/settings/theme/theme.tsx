@@ -585,9 +585,13 @@ const ThemeEditorInner = () => {
           <RouteFocusModal.Title asChild>
             <Heading>Theme Editor</Heading>
           </RouteFocusModal.Title>
-          <Badge color={iframeReady ? "green" : "orange"} size="2xsmall">
-            {iframeReady ? "Connected" : "Loading..."}
-          </Badge>
+          {iframeReady ? (
+            <Badge color="green" size="2xsmall">
+              Connected
+            </Badge>
+          ) : (
+            <Skeleton className="h-5 w-16 rounded-md" />
+          )}
         </div>
         <div className="flex items-center gap-x-2">
           <Tooltip content="AI Theme Assistant">

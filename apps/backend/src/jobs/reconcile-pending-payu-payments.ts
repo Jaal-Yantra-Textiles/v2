@@ -3,8 +3,9 @@ import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 
 import { completePayuCart } from "../api/store/payu/lib/complete-payu-cart"
 import { verifyPayuTransaction, type VerifyResult } from "../api/store/payu/lib/verify-payment"
-import { payuProviderOptions } from "../lib/payu-provider-config"
-import { findPartnerPayuAccountByKey } from "../modules/payu-payment/lib/find-partner-account"
+import { isStoreInstance } from "../lib/instance-profile"
+import { settleOrderSession } from "../lib/payments/order-link-refresh"
+import { payuAccountOfSession } from "../modules/payu-payment/lib/session-account"
 
 /**
  * PayU safety net: place the order for a checkout PayU took money for, when
@@ -32,7 +33,8 @@ export const RECONCILE_MAX_BATCH = Number(process.env.PAYU_RECONCILE_MAX_BATCH |
 
 export type PendingPayuSession = {
   session_id: string
-  cart_id: string
+  /** Null for a payment link on an existing order, or a buying request deposit. */
+  cart_id: string | null
   amount: string | number | null
   data: Record<string, any> | null
   created_at: string | Date
@@ -88,17 +90,24 @@ export async function selectPendingPayuSessions(
   limit = RECONCILE_MAX_BATCH
 ): Promise<PendingPayuSession[]> {
   const pg: any = container.resolve(ContainerRegistrationKeys.PG_CONNECTION)
+  // Buying request deposits (#2984) have neither cart nor order. A store
+  // instance has no such table.
+  const deposits = !isStoreInstance()
   const result = await pg.raw(
     `select ps.id as session_id, cpc.cart_id, ps.amount, ps.data, ps.created_at
        from payment_session ps
-       join cart_payment_collection cpc
+       left join cart_payment_collection cpc
          on cpc.payment_collection_id = ps.payment_collection_id and cpc.deleted_at is null
-       join cart c on c.id = cpc.cart_id
+       left join cart c on c.id = cpc.cart_id
+       left join order_payment_collection opc
+         on opc.payment_collection_id = ps.payment_collection_id and opc.deleted_at is null
+       ${deposits ? `left join partner_quote_enquiry_deposit qd
+         on qd.payment_collection_id = ps.payment_collection_id and qd.deleted_at is null` : ""}
       where ps.provider_id like 'pp_payu%'
         and ps.deleted_at is null
         and ps.status = 'pending'
-        and c.deleted_at is null
-        and c.completed_at is null
+        and ((c.id is not null and c.deleted_at is null and c.completed_at is null)
+             or (c.id is null and (opc.order_id is not null${deposits ? " or qd.id is not null" : ""})))
         and ps.created_at <= now() - make_interval(mins => ?)
         and ps.created_at >= now() - make_interval(hours => ?)
       order by random()
@@ -117,12 +126,6 @@ export async function reconcilePendingPayuSessions(
   const verify = deps.verify ?? ((o) => verifyPayuTransaction(o))
   const complete = deps.complete ?? completePayuCart
   const now = deps.now ?? new Date()
-  const jyt = payuProviderOptions(deps.env ?? process.env)
-  const jytAccount =
-    jyt && !jyt.partner_credentials_only && jyt.merchant_key && jyt.merchant_salt
-      ? { key: jyt.merchant_key, salt: jyt.merchant_salt, mode: jyt.mode }
-      : null
-
   const counts: ReconcileCounts = {
     scanned: rows.length,
     outside_window: 0,
@@ -150,23 +153,8 @@ export async function reconcilePendingPayuSessions(
       continue
     }
 
-    let account: { key: string; salt: string; mode?: string } | null = null
-    if (data.partner_merchant_key) {
-      const found = await findPartnerPayuAccountByKey(container, data.partner_merchant_key).catch(
-        () => ({ ok: false as const, reason: "missing" as const })
-      )
-      if (found.ok) {
-        account = {
-          key: found.account.merchant_key,
-          salt: found.account.merchant_salt,
-          mode: found.account.mode,
-        }
-      } else {
-        logger.warn(`[payu-reconcile] session ${s.session_id}: partner account ${found.reason}`)
-      }
-    } else {
-      account = jytAccount
-    }
+    const { account, reason } = await payuAccountOfSession(container, data, deps.env ?? process.env)
+    if (reason) logger.warn(`[payu-reconcile] session ${s.session_id}: partner account ${reason}`)
     if (!account) {
       counts.no_account++
       continue
@@ -187,6 +175,16 @@ export async function reconcilePendingPayuSessions(
     }
     if (!verified.paid) {
       counts.not_paid++
+      continue
+    }
+
+    if (!s.cart_id) {
+      const out = await settleOrderSession(container, s.session_id)
+      if (out.kind !== "settled") {
+        counts.not_completed++
+        logger.error(`[payu-reconcile] PayU says txnid=${txnid} is paid but its order was not credited (${out.kind})`)
+      } else if (out.already) counts.already_completed++
+      else counts.completed++
       continue
     }
 

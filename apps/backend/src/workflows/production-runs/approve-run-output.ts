@@ -1,3 +1,4 @@
+import { isEstimateSampleRun, SAMPLE_NOT_FOR_STOCK } from "./lib/sample-run"
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
 import type { IEventBusModuleService } from "@medusajs/types"
 
@@ -263,6 +264,15 @@ export async function applyRunApprovals(
         outcome: "skipped",
         reason:
           "This run has no design behind it, so approval has nothing to create a product from.",
+      })
+      continue
+    }
+
+    if (input.decision === "approve" && isEstimateSampleRun(run)) {
+      reports.push({
+        ...base,
+        outcome: "skipped",
+        reason: `Nothing to approve: ${SAMPLE_NOT_FOR_STOCK}. The producer decides on the sample.`,
       })
       continue
     }

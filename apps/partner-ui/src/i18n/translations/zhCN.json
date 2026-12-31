@@ -273,7 +273,17 @@
         "webStore": "网店",
         "content": "内容",
         "theme": "主题",
-        "analytics": "数据分析"
+        "analytics": "数据分析",
+        "stockAndBuying": "库存与采购",
+        "buyHandwoven": "购买手工织物",
+        "findDropshipMakers": "寻找直发制作者",
+        "madeByYou": "由你制作",
+        "media": "媒体",
+        "allMedia": "全部媒体",
+        "allCustomers": "全部客户",
+        "coupons": "优惠券",
+        "storeCredit": "商店积分",
+        "quotesAndRequests": "报价与请求"
       },
       "settings": {
         "header": "设置",
@@ -3940,7 +3950,6 @@
         "dropHint": "将文件拖到此处或点击浏览",
         "existing": "现有",
         "selected": "已选",
-        "loadingDesign": "正在加载设计...",
         "addAtLeastOne": "请至少添加一个文件",
         "uploadFailed": "文件上传失败",
         "attached": "媒体已附加",
@@ -3990,7 +3999,6 @@
       "construction": {
         "heading": "添加结构细节",
         "details": "结构细节",
-        "loading": "正在加载工艺…",
         "hint": "在左侧选择一种工艺或预设 —— 其参数和面料规则将在此自动填充。",
         "label": "标签",
         "parameters": "参数",

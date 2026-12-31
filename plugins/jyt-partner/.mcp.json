@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "jyt-partner": {
+      "type": "http",
+      "url": "https://v3.jaalyantra.com/mcp/partner"
+    }
+  }
+}

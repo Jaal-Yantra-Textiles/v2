@@ -27,6 +27,7 @@ export type RunSendToResponse = {
   production_run_id: string
   send_to_kind: "location" | "customer" | null
   send_to_location_id: string | null
+  send_to_set_by?: "jyt" | "producer" | null
   send_to_order_id: string | null
   send_to: RunSendToView | null
 }

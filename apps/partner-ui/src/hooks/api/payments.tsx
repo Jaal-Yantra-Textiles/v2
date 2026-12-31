@@ -10,6 +10,7 @@ import { sdk } from "../../lib/client"
 import { queryClient } from "../../lib/query-client"
 import { queryKeysFactory } from "../../lib/query-key-factory"
 import { ordersQueryKeys } from "./orders"
+import { PARTNER_ORDER_FEE_KEY } from "./partner-order-fee"
 import { FetchError } from "@medusajs/js-sdk"
 
 const PAYMENT_QUERY_KEY = "payment" as const
@@ -113,6 +114,9 @@ export const useRefundPayment = (
       queryClient.invalidateQueries({
         queryKey: ordersQueryKeys.preview(orderId),
       })
+
+      // What the partner is paid for the order drops with the refund.
+      queryClient.invalidateQueries({ queryKey: [PARTNER_ORDER_FEE_KEY, orderId] })
 
       options?.onSuccess?.(data, variables, onMutateResult, context)
     },

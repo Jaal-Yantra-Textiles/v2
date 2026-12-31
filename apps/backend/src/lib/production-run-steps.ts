@@ -47,10 +47,16 @@ export const DEFAULT_RUN_STEPS: Record<RunStepKind, DefaultStep[]> = {
   other: [QUALITY_CHECK, JYT_CHECK],
 }
 
+/** Any pick, admin's included: JYT's own check, when it is there, comes last. */
+export function jytCheckLast<T extends { name: string; owner_partner_id?: string | null }>(picked: T[]): T[] {
+  const isCheck = (t: T) => !t.owner_partner_id && t.name === JYT_QUALITY_CHECK_NAME
+  return [...picked.filter((t) => !isCheck(t)), ...picked.filter(isCheck)]
+}
+
 /** A partner's pick with JYT's check on the end — exactly once, wherever they put it. */
 export function withJytCheck<T extends { id: string }>(picked: T[], jytCheck: T | null | undefined): T[] {
-  if (!jytCheck || picked.some((p) => p.id === jytCheck.id)) return picked
-  return [...picked, jytCheck]
+  if (!jytCheck) return picked
+  return [...picked.filter((p) => p.id !== jytCheck.id), jytCheck]
 }
 
 /** The kind of work from a technique slug ("hand_embroidery", "block_print"…). Unknown is "other" (Quality Check only). */

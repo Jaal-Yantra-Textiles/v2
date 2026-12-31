@@ -4,7 +4,7 @@ import {
   Modules,
 } from "@medusajs/framework/utils"
 import type { MedusaContainer } from "@medusajs/framework/types"
-import { resolveShippingProvider } from "../../modules/shipping-providers/resolver"
+import { ensureOwnAccountPickup, resolveShippingProviderForOrder } from "../../lib/partner-courier-account"
 import type {
   CreateShipmentInput,
   CustomsDeclaration,
@@ -42,6 +42,7 @@ import { labelBase64, storeLabelPdf } from "../inventory_orders/lib/store-label-
 import { pickDtdcService } from "../inventory_orders/lib/dtdc-service"
 import { resolveExternalTrackingUrl } from "./external-awb"
 import { PARTNER_BILLING_MODULE } from "../../modules/partner_billing"
+import { COD_CARRIER, LINK_VIA } from "../../modules/shipping-providers/cod-carrier"
 import { assertShipmentBookable } from "../../lib/shipment-preflight"
 import {
   barcodeSpecFor,
@@ -52,6 +53,7 @@ import {
   nonEmptyCode,
   resolveVariantHsCode,
 } from "../../modules/shipping-providers/hs-code-resolution"
+import { isBeingBooked } from "../../lib/india-post/store-parcel"
 
 /**
  * #404 (#31) PR-B — generate a Shiprocket shipment (forward order → AWB → label)
@@ -360,6 +362,8 @@ export type CreateShiprocketShipmentInput = {
  */
 export const ORDER_SHIPMENT_FIELDS = [
   "id",
+  // Whose shop sold it: decides whose courier account it goes on.
+  "sales_channel_id",
   "display_id",
   "email",
   "total",
@@ -392,6 +396,7 @@ export const ORDER_SHIPMENT_FIELDS = [
   "fulfillments.id",
   "fulfillments.location_id",
   "fulfillments.data",
+  "fulfillments.canceled_at",
   // What is actually in the box. Must be named explicitly — the default order
   // payload returns `fulfillments.items` EMPTY, so the shipment silently
   // declared every line of the order instead.
@@ -426,16 +431,47 @@ export async function createShiprocketShipmentForFulfillment(
     )
   }
 
+  if (isBeingBooked(fulfillment)) {
+    throw new MedusaError(
+      MedusaError.Types.NOT_ALLOWED,
+      "JYT's team is booking this parcel with India Post. Cancel this fulfilment first to send it another way."
+    )
+  }
+
+  // The partner's own courier account for their own shop's order, else JYT's.
+  const { provider, account: ownAccount, link } = await resolveShippingProviderForOrder(container, {
+    carrier: input.carrier || "shiprocket",
+    order,
+    locationId: input.pickupStockLocationId || fulfillment.location_id,
+  })
+
+  // Cash on delivery on a dedicated server: JYT books it, on its Delhivery,
+  // from the partner's address on JYT, whatever courier was picked here.
+  const carrier = link ? COD_CARRIER : input.carrier || "shiprocket"
+
   // Pickup nickname: explicit name → explicit ship-from stock location
   // (registered on the fly, no fallback past it) → the fulfillment's
   // stock-location Shiprocket nickname → (registered-pickup fallback, #638).
   let pickupLocationName = input.pickupLocationName
+  if (link) {
+    pickupLocationName = LINK_VIA
+  } else if (ownAccount) {
+    // Their account has its own pickup list; JYT's registered names mean nothing there.
+    const shipFrom =
+      input.pickupStockLocationId ||
+      fulfillment.location_id ||
+      (await resolveOrderShipFromLocation(container, input.orderId)).locationId
+    if (!shipFrom) {
+      throw new MedusaError(MedusaError.Types.INVALID_DATA, "This order has no location to send from.")
+    }
+    pickupLocationName = await ensureOwnAccountPickup(provider, query, shipFrom, input.actingEmail)
+  }
   // DTDC / Blue Dart read the ship-from ADDRESS inline (originAddress below,
   // from the fulfillment's own location). There is no carrier pickup to
   // register, and every branch below registers a SHIPROCKET pickup — a needless
   // external call that can fail the booking (the inventory-order flow learnt
   // this first). The name is kept only for the record.
-  const inlineOrigin = isInlineOriginCarrier(input.carrier)
+  const inlineOrigin = isInlineOriginCarrier(carrier)
   if (inlineOrigin && !pickupLocationName) {
     pickupLocationName = fulfillment.location_id || "inline-origin"
   }
@@ -512,8 +548,6 @@ export async function createShiprocketShipmentForFulfillment(
     }
   }
 
-  const carrier = input.carrier || "shiprocket"
-  const provider = await resolveShippingProvider(container, carrier)
   if (!provider.createShipment) {
     throw new MedusaError(
       MedusaError.Types.NOT_ALLOWED,
@@ -625,8 +659,8 @@ export async function createShiprocketShipmentForFulfillment(
     dimensionsCm: input.dimensionsCm,
     // DTDC: its cheapest B2C service unless someone chose one (as inventory orders do).
     preferredCourierId: pickDtdcService({
-      carrier: input.carrier || "shiprocket",
-      preferred: input.preferredCourierId,
+      carrier,
+      preferred: link ? undefined : input.preferredCourierId,
     }) as any,
     taxId,
     fulfillmentItems,
@@ -637,6 +671,9 @@ export async function createShiprocketShipmentForFulfillment(
     // puts on the waybill and the customs paperwork.
     originAddress: await resolveOriginAddress(container, fulfillment.location_id),
   })
+
+  // One parcel per box: JYT answers a repeat of the same fulfilment with the same label.
+  if (link) shipmentInput.reference_id = input.fulfillmentId
 
   // International FX (#1111 S3). Shiprocket declares the customs value only in a
   // fixed currency set; an order priced outside it (e.g. THB/JPY/ZAR) must be
@@ -678,7 +715,7 @@ export async function createShiprocketShipmentForFulfillment(
   // Plain-language refusal before any courier call: a missing buyer phone or
   // a bad PIN otherwise comes back as the carrier's own opaque error.
   assertShipmentBookable({
-    carrier: input.carrier || "shiprocket",
+    carrier,
     to: {
       phone: shipmentInput.to.phone,
       address_1: shipmentInput.to.address_1,
@@ -785,6 +822,14 @@ export async function createShiprocketShipmentForFulfillment(
       shipment_id: result.provider_refs?.shipment_id,
       sr_order_id: result.provider_refs?.sr_order_id,
       provider_refs: result.provider_refs,
+      // The pickup is booked by this name later, in the same account.
+      ...(ownAccount ? { pickup_location_name: pickupLocationName } : {}),
+      // Only JYT can track, print or cancel it; cleared when a rebook is not JYT's.
+      ...(link
+        ? { via: LINK_VIA, jyt_link_shipment_id: result.provider_refs?.jyt_link_shipment_id }
+        : fulfillment.data?.via
+          ? { via: null, jyt_link_shipment_id: null }
+          : {}),
     },
     ...(result.awb
       ? {
@@ -799,14 +844,18 @@ export async function createShiprocketShipmentForFulfillment(
       : {}),
   })
 
-  await recordPlatformShippingCost(
-    container,
-    input.orderId,
-    input.fulfillmentId,
-    carrier,
-    result,
-    shipmentInput.weight_grams
-  )
+  // On their own account the courier bills the partner: nothing to charge here.
+  // Booked over the link, JYT recorded the cost on its side (`link_shipment`).
+  if (!ownAccount && !link) {
+    await recordPlatformShippingCost(
+      container,
+      input.orderId,
+      input.fulfillmentId,
+      carrier,
+      result,
+      shipmentInput.weight_grams
+    )
+  }
 
   return { ...result, fulfillment_id: input.fulfillmentId, branded_label_url: brandedLabelUrl }
 }

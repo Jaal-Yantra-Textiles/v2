@@ -498,3 +498,30 @@ describe("bulkUpdateProducts — field updates", () => {
     expect(result.variants[0].variant_id).toBe("variant_tracked")
   })
 })
+
+describe("fields a bulk update cannot write", () => {
+  const { ignoredFields } = require("../bulk-update-products")
+  const { BulkUpdateProductsSchema } = require("../../../api/admin/products/bulk-update/validators")
+
+  it("names each one once, wherever it was sent", () => {
+    expect(
+      ignoredFields({
+        product_update: { title: "a", tags: [] },
+        variant_update: { sku: "x", manage_inventory: true },
+        products: [{ product_id: "p", update: { tags: [] }, variants: [{ variant_id: "v", update: { options: {} } }] }],
+      })
+    ).toEqual({ product: ["tags"], variant: ["options"] })
+  })
+
+  it("🔴 refuses prices at every level instead of dropping them (#1966)", () => {
+    const prices = [{ amount: 1, currency_code: "inr" }]
+    for (const body of [
+      { selector: { all: true }, variant_update: { prices } },
+      { selector: { all: true }, product_update: { price: 1 } },
+      { products: [{ product_id: "p", variants: [{ variant_id: "v", update: { prices } }] }] },
+    ]) {
+      expect(BulkUpdateProductsSchema.safeParse(body).success).toBe(false)
+    }
+    expect(BulkUpdateProductsSchema.safeParse({ selector: { all: true }, variant_update: { sku: "x" } }).success).toBe(true)
+  })
+})

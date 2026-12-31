@@ -16,6 +16,7 @@ import { TASKS_MODULE } from "../modules/tasks"
 import {
   JYT_QUALITY_CHECK_NAME,
   allDefaultStepNames,
+  jytCheckLast,
   partnerMayUseTemplate,
   pickDefaultTemplates,
   type RunStepKind,
@@ -166,7 +167,7 @@ export async function resolvePartnerTemplateSelection(
   if (missing.length) {
     throw new MedusaError(MedusaError.Types.NOT_FOUND, `Task template(s) not found: ${missing.join(", ")}`)
   }
-  return wanted.map((id) => byId.get(id) as TemplateRow)
+  return jytCheckLast(wanted.map((id) => byId.get(id) as TemplateRow))
 }
 
 /** JYT's own "JYT Quality Check" (Production) on this server, or null. */

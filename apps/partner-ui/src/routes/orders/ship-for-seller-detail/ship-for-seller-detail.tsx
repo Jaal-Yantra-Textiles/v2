@@ -2,6 +2,7 @@ import { Button, Container, Heading, Text, Textarea, toast } from "@medusajs/ui"
 import { useState } from "react"
 import { Link, useNavigate, useParams } from "react-router-dom"
 
+import { WorkMessages } from "../../../components/work-messages"
 import { TwoColumnPageSkeleton } from "../../../components/common/skeleton"
 import { TwoColumnPage } from "../../../components/layout/pages"
 import { useExtension } from "../../../providers/extension-provider"
@@ -45,6 +46,8 @@ export const ShipForSellerDetail = () => {
       <TwoColumnPage.Main>
         <GeneralSection s={shipment} />
         <ItemsSection s={shipment} />
+        {/* A producer's stock order. A customer's order has nobody to write to. */}
+        {orderId.startsWith("order_") ? null : <StockOrderMessages orderId={orderId} />}
         <ActivitySection s={shipment} />
       </TwoColumnPage.Main>
       <TwoColumnPage.Sidebar>
@@ -56,6 +59,13 @@ export const ShipForSellerDetail = () => {
     </TwoColumnPage>
   )
 }
+
+const StockOrderMessages = ({ orderId }: { orderId: string }) => (
+  <WorkMessages
+    about={{ about_type: "maker_order", about_id: orderId }}
+    className="bg-ui-bg-base shadow-elevation-card-rest rounded-lg px-6 py-4"
+  />
+)
 
 /** PURE: the order as the maker names it. An order from a seller's own server carries the seller's number. */
 export const shipmentHeading = (s: Pick<SupplierShipment, "display_id" | "display_ref">) =>

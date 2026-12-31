@@ -14,6 +14,7 @@ import { usePromotionTableColumns } from "../../../../../hooks/table/columns/use
 import { usePromotionTableFilters } from "../../../../../hooks/table/filters/use-promotion-table-filters"
 import { usePromotionTableQuery } from "../../../../../hooks/table/query/use-promotion-table-query"
 import { useDataTable } from "../../../../../hooks/use-data-table"
+import { removeText } from "../../../common/utils/campaign-limits"
 
 type CampaignPromotionSectionProps = {
   campaign: AdminCampaign
@@ -47,7 +48,7 @@ export const CampaignPromotionSection = ({
       state: rowSelection,
       updater: setRowSelection,
     },
-    meta: { campaignId: campaign.id },
+    meta: { campaign },
   })
 
   if (isError) {
@@ -61,9 +62,7 @@ export const CampaignPromotionSection = ({
 
     const res = await prompt({
       title: t("campaigns.promotions.remove.title", { count: keys.length }),
-      description: t("campaigns.promotions.remove.description", {
-        count: keys.length,
-      }),
+      description: removeText(campaign, keys.length),
       confirmText: t("actions.continue"),
       cancelText: t("actions.cancel"),
     })
@@ -123,13 +122,13 @@ export const CampaignPromotionSection = ({
 
 export const PromotionActions = ({
   promotion,
-  campaignId,
+  campaign,
 }: {
   promotion: AdminPromotion
-  campaignId: string
+  campaign: AdminCampaign
 }) => {
   const { t } = useTranslation()
-  const { mutateAsync } = useAddOrRemoveCampaignPromotions(campaignId)
+  const { mutateAsync } = useAddOrRemoveCampaignPromotions(campaign.id)
 
   const prompt = usePrompt()
 
@@ -138,9 +137,7 @@ export const PromotionActions = ({
       title: t("campaigns.promotions.remove.title", {
         count: 1,
       }),
-      description: t("campaigns.promotions.remove.description", {
-        count: 1,
-      }),
+      description: removeText(campaign, 1),
       confirmText: t("actions.continue"),
       cancelText: t("actions.cancel"),
     })
@@ -219,14 +216,14 @@ const useColumns = () => {
       columnHelper.display({
         id: "actions",
         cell: ({ row, table }) => {
-          const { campaignId } = table.options.meta as {
-            campaignId: string
+          const { campaign } = table.options.meta as {
+            campaign: AdminCampaign
           }
 
           return (
             <PromotionActions
               promotion={row.original}
-              campaignId={campaignId}
+              campaign={campaign}
             />
           )
         },

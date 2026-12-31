@@ -101,6 +101,7 @@ import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import { getPartnerFromAuthContext } from "../../helpers";
 import { TASKS_MODULE } from "../../../../modules/tasks";
 import TaskService from "../../../../modules/tasks/service";
+import { withRunStepOrder } from "../../../../lib/run-step-order";
 import { withProductionRun } from "../../../../workflows/production-runs/lib/run-partner-tasks";
 import { fetchTaskWithPartners } from "../lib";
 
@@ -166,7 +167,11 @@ export async function GET(req: AuthenticatedMedusaRequest, res: MedusaResponse) 
 
     ;(retrievedTask as any).subtasks = subtasks;
 
-    const [withRun] = await withProductionRun(req.scope, [retrievedTask as any], { forPartner: true })
+    const [withRun] = await withProductionRun(
+      req.scope,
+      await withRunStepOrder(req.scope, [retrievedTask as any]),
+      { forPartner: true }
+    )
 
     return res.status(200).json({
       task: withRun,

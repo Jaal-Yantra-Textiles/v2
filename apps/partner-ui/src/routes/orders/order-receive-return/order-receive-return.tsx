@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next"
 import { Heading, toast } from "@medusajs/ui"
 import { useEffect } from "react"
 
+import { FormSkeleton } from "../../../components/common/skeleton"
 import { useOrder, useOrderPreview } from "../../../hooks/api/orders"
 import { RouteDrawer } from "../../../components/modals"
 import { OrderReceiveReturnForm } from "./components/order-receive-return-form"
@@ -23,9 +24,9 @@ export function OrderReceiveReturn() {
    * HOOKS
    */
 
-  const { order } = useOrder(id!, { fields: "+currency_code,*items" })
-  const { order: preview } = useOrderPreview(id!)
-  const { return: orderReturn } = useReturn(return_id ?? "", {
+  const { order, isError: isOrderError, error: orderError } = useOrder(id!, { fields: "+currency_code,*items" })
+  const { order: preview, isError: isPreviewError, error: previewError } = useOrderPreview(id!)
+  const { return: orderReturn, isError: isReturnError, error: returnError } = useReturn(return_id ?? "", {
     fields: "*items.item,*items.item.variant,*items.item.variant.product",
   }) // TODO: fix API needs to return 404 if return not exists and not an empty object
 
@@ -80,6 +81,10 @@ export function OrderReceiveReturn() {
 
   const ready = order && orderReturn && preview
 
+  if (isOrderError || isPreviewError || isReturnError) {
+    throw orderError ?? previewError ?? returnError
+  }
+
   return (
     <RouteDrawer>
       <RouteDrawer.Header>
@@ -89,6 +94,7 @@ export function OrderReceiveReturn() {
           })}
         </Heading>
       </RouteDrawer.Header>
+      {!ready && <FormSkeleton />}
       {ready && (
         <OrderReceiveReturnForm
           order={order}

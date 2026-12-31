@@ -50,6 +50,15 @@ const PartnerQuoteBrief = model.define("partner_quote_brief", {
   /** Our estimate: days from her brief to sample photos. Null = not said. */
   sample_days: model.number().nullable(),
 
+  /** The prices already include delivery, so the shop page must not say freight is extra. Tax is always added. */
+  delivery_included: model.boolean().default(false),
+  /** The deposit in percent for this buyer, put on the quote. Null = 30%. */
+  deposit_pct: model.number().nullable(),
+  /** What makes the rest due. Null = before dispatch. */
+  balance_trigger: model.enum(["dispatch", "sample_approved", "manual"]).nullable(),
+  /** GST in percent, given by staff. Null = not said: the page says "tax" and names no number. */
+  gst_rate: model.float().nullable(),
+
   /**
    * draft → open (link minted) → submitted (buyer sent answers) → sampling
    * (pieces being made, updates posted) → quoted (a priced quote exists) → closed.

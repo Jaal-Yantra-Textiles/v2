@@ -106,6 +106,13 @@ export type CreateProductFromDesignInput = {
    */
   made_to_order?: boolean;
   /**
+   * Agreed with one buyer: the product is in NO sales channel, so no shop
+   * lists it, its price or its wording. It is still published, because a cart
+   * refuses a draft product. `sales_channel_id` then only picks the shipping
+   * profile.
+   */
+  unlisted?: boolean;
+  /**
    * The price to list, in major units and already in `currency_code`.
    *
    * Overrides `estimated_cost` when given. Both are now written verbatim —
@@ -625,7 +632,10 @@ const createProductAndVariantStep = createStep(
         // nothing the `is_custom_design` metadata does not, and it read badly
         // everywhere the title is shown. `design_type` rides in metadata below.
         title: naming.title,
-        description: design.description || `Custom design: ${design.name}`,
+        // The design's text can hold what the buyer told us. It stays with the maker.
+        description: input.unlisted ? design.name : design.description || `Custom design: ${design.name}`,
+        // Two buyers may both order "Plain stoles".
+        ...(input.unlisted ? { handle: `made-${String(design.id).toLowerCase().replace(/[^a-z0-9]+/g, "-")}` } : {}),
         // Draft is not purchasable. A made-to-order product has to be live for
         // the cart an accepted quote builds to be completable at all.
         status: (madeToOrder ? "published" : "draft") as "draft" | "published",
@@ -638,7 +648,7 @@ const createProductAndVariantStep = createStep(
           design_id: design.id,
           design_type: design.design_type,
         },
-        sales_channels: [{ id: salesChannelId }],
+        sales_channels: input.unlisted ? [] : [{ id: salesChannelId }],
         options: [
           {
             title: naming.optionTitle,

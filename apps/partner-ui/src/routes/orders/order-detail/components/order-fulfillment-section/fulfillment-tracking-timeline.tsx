@@ -1,5 +1,6 @@
-import { Container, Text, Badge } from "@medusajs/ui"
+import { Text, Badge } from "@medusajs/ui"
 import { format } from "date-fns"
+import { ListSkeleton } from "../../../../../components/common/skeleton"
 
 type TrackingEvent = {
   timestamp: string
@@ -45,13 +46,7 @@ export const FulfillmentTrackingTimeline = ({
   isLoading,
 }: FulfillmentTrackingTimelineProps) => {
   if (isLoading) {
-    return (
-      <div className="px-6 py-4">
-        <Text size="small" className="text-ui-fg-muted">
-          Loading tracking information...
-        </Text>
-      </div>
-    )
+    return <ListSkeleton />
   }
 
   if (!tracking || !tracking.events?.length) {

@@ -135,7 +135,7 @@ setupSharedTestSuite(() => {
       }
     })
 
-    it("tools/call without any key returns an in-band error, not HTTP 500", async () => {
+    it("tools/call with no key and no `store` answers from the main shop (2026-12-29)", async () => {
       const res = await api.post(
         "/mcp",
         rpc("tools/call", { name: "list_products", arguments: {} }),
@@ -143,8 +143,8 @@ setupSharedTestSuite(() => {
       )
 
       expect(res.status).toBe(200)
-      expect(res.data?.result?.isError).toBe(true)
-      expect(res.data.result.content[0].text).toMatch(/publishable key/i)
+      expect(res.data?.result?.isError).toBeFalsy()
+      expect(JSON.parse(res.data.result.content[0].text)).toHaveProperty("products")
     })
   })
 })

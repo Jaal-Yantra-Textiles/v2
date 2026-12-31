@@ -28,6 +28,7 @@
  * crafted `state` would then run script on a page with a password field.
  */
 import { loginOutcome } from "./login-outcome"
+import { isLoopbackUri } from "../../../lib/mcp-oauth"
 
 export const esc = (value: unknown): string =>
   String(value ?? "")
@@ -213,7 +214,11 @@ export const renderAuthorizePage = (input: AuthorizePageInput): string => {
     <div class="card">
       <b>${esc(input.clientName)}</b>
       <small>redirects to <code>${esc(input.redirectUri)}</code></small>
-    </div>
+${
+  isLoopbackUri(input.redirectUri)
+    ? `      <small>This app runs on a computer, not on a website, so its name cannot be checked. Continue only if you just started it yourself.</small>\n`
+    : ""
+}    </div>
 
     <div id="credentials" class="stack">
       <input type="email" id="email" placeholder="${partner ? "Email" : "Admin email"}" autocomplete="username" aria-label="Email" required>

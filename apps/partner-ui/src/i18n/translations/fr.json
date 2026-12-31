@@ -273,7 +273,17 @@
         "webStore": "Boutique en ligne",
         "content": "Contenu",
         "theme": "Thème",
-        "analytics": "Analyse"
+        "analytics": "Analyse",
+        "stockAndBuying": "Stock et achats",
+        "buyHandwoven": "Acheter du tissu fait main",
+        "findDropshipMakers": "Trouver des artisans en livraison directe",
+        "madeByYou": "Fabriqué par vous",
+        "media": "Médias",
+        "allMedia": "Tous les médias",
+        "allCustomers": "Tous les clients",
+        "coupons": "Codes promo",
+        "storeCredit": "Avoirs de la boutique",
+        "quotesAndRequests": "Devis et demandes"
       },
       "settings": {
         "header": "Paramètres",
@@ -3945,7 +3955,6 @@
         "dropHint": "Déposez des fichiers ici ou cliquez pour parcourir",
         "existing": "Existants",
         "selected": "Sélectionnés",
-        "loadingDesign": "Chargement du design...",
         "addAtLeastOne": "Ajoutez au moins un fichier",
         "uploadFailed": "Échec du téléversement des fichiers",
         "attached": "Médias associés",
@@ -3995,7 +4004,6 @@
       "construction": {
         "heading": "Ajouter un détail de fabrication",
         "details": "Détails de fabrication",
-        "loading": "Chargement des techniques…",
         "hint": "Choisissez une technique ou un préréglage à gauche — ses paramètres et règles de tissu se remplissent automatiquement ici.",
         "label": "Libellé",
         "parameters": "Paramètres",

@@ -266,3 +266,27 @@ describe("designMilestones", () => {
     expect(both.find((m) => m.key === "make")).toMatchObject({ done: false, current: true })
   })
 })
+
+describe("a sample before the full order", () => {
+  const checked = "2026-01-02T00:00:00.000Z"
+  const passed = () => est("accepted", { job: job("completed"), bill: bill({ quality_checked_at: checked }) })
+  const sample = (over: Partial<NextStepRequest> = {}) => req("s1", [passed()], { purpose: "sample", sample: { can_decide: true }, ...over })
+
+  it("the sample passed: decide, before anything else is done", () => {
+    expect(designNextStep({ materials: 1, requests: [sample()] })).toMatchObject({ key: "decide_sample", kind: "act", requestId: "s1" })
+    expect(designNextStep({ materials: 1, requests: [sample({ sample: { can_decide: false } })] }).key).toBe("done")
+  })
+
+  it("approved: the full order is a new round, and its price is the next step", () => {
+    const full = req("f1", [est("firm")], { created_at: "2026-01-03T00:00:00.000Z", purpose: "production" })
+    expect(designNextStep({ materials: 1, requests: [sample({ sample: { can_decide: false } }), full] })).toMatchObject({
+      key: "choose_estimate", requestId: "f1", stage: 1, stages: 1,
+    })
+  })
+
+  it("a cancelled request is no longer part of the plan", () => {
+    const gone = req("c1", [est("firm")], { cancelled_at: checked })
+    expect(designNextStep({ materials: 1, requests: [gone] }).key).toBe("ask_makers")
+    expect(designNextStep({ materials: 1, requests: [gone, req("r2", [est("awaiting")])] })).toMatchObject({ key: "wait_for_estimates", stages: 1 })
+  })
+})

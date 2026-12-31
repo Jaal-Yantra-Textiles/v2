@@ -14,6 +14,7 @@
  * typed line columns must survive a round trip, and every link must resolve.
  */
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
+import { withOwnCurrency } from "../../src/lib/work-orders/own-currency"
 import { toOrderShape } from "../../src/lib/work-orders/to-order-shape"
 import {
   pickWorkOrderContract,
@@ -87,7 +88,11 @@ setupSharedTestSuite(() => {
       })
       const stored = storedRows[0]
       expect(stored).toBeTruthy()
-      return { stored, served: toOrderShape(stored) }
+      // As the partner routes do: the row carries the stamped currency, the answer the order's own.
+      const [served] = await withOwnCurrency(getContainer(), [
+        { ...toOrderShape(stored), order_kind: stored.kind } as any,
+      ])
+      return { stored, served }
     }
 
     const oldDetail = async (orderId: string) => {

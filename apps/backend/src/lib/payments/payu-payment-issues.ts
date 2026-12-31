@@ -1,5 +1,7 @@
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
 
+import { verifiedUdf1, type VerifyResult } from "../../api/store/payu/lib/verify-payment"
+
 /**
  * Money PayU took that we could not apply to an order (#2572).
  *
@@ -117,6 +119,52 @@ export const recordPayuPaymentIssue = async (
       },
     ])
   } catch (e: any) {
+    logger?.warn?.(`[PayU payment issue] admin feed post failed: ${e?.message ?? e}`)
+  }
+}
+
+/**
+ * PayU confirms it took this money, but nothing here could be marked paid with
+ * it: PayU's own record names something else, names nothing, or names a record
+ * we do not have. The buyer has paid and no order says so, so staff are told,
+ * once per PayU transaction however often the webhook arrives.
+ *
+ * 🔴 The webhook that brings us here is unauthenticated. So this speaks only
+ * when PayU ITSELF says the transaction succeeded, repeats only what PayU says
+ * about the money, and writes on no cart, bill or balance. Never throws.
+ */
+export const alertUnmatchedPayuPayment = async (
+  scope: any,
+  input: { /** What the webhook said it was for. */ claimed: string | null; txnid: string; verified: VerifyResult | null | undefined }
+): Promise<void> => {
+  const v = input.verified
+  if (v?.status !== "success") return
+  const logger: any = scope.resolve(ContainerRegistrationKeys.LOGGER)
+  const named = verifiedUdf1(v)
+  const amount = v.amount === null ? "a payment" : `₹${v.amount.toFixed(2)}`
+  const about = !named
+    ? "PayU does not say what it was for"
+    : named === input.claimed
+      ? `PayU says it was for ${named}`
+      : `PayU says it was for ${named}, not that`
+  const description =
+    `PayU took ${amount} (txn ${input.txnid}). The webhook named ${input.claimed || "nothing"}; ${about}. ` +
+    `Nothing was marked paid with it. Find the buyer in the PayU dashboard, then record the payment or refund it.`
+  logger?.error?.(`[PayU payment issue] ${description}`)
+  try {
+    const notifications: any = scope.resolve(Modules.NOTIFICATION)
+    await notifications.createNotifications([
+      {
+        to: "",
+        channel: "feed",
+        template: "admin-ui",
+        // PayU's own payment id, so a respelled txnid cannot repeat the alert.
+        idempotency_key: `payu-unmatched:${(v.raw as any)?.mihpayid || input.txnid}`,
+        data: { title: "PayU payment not matched", description },
+      },
+    ])
+  } catch (e: any) {
+    // Two webhooks in the same instant: the unique key refuses the second.
     logger?.warn?.(`[PayU payment issue] admin feed post failed: ${e?.message ?? e}`)
   }
 }

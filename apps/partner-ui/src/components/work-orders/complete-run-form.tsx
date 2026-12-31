@@ -30,6 +30,10 @@ import {
   showCompletionSection,
   type CompletionStepKey,
 } from "../../lib/completion-steps"
+import { money } from "../../lib/payment-submission-money"
+import { runCostCurrency } from "../../lib/run-formatting"
+import { ownPendingTasks } from "../../lib/task-row"
+import { isProducerJob, offeredPay, payForGood } from "../../lib/run-pay"
 import { resolveRunMaterialOptions } from "../../lib/run-materials"
 
 export const UNIT_OPTIONS = [
@@ -83,9 +87,7 @@ export const CompleteRunForm = ({
   const { options: inventoryItems, constrained: materialsConstrained } =
     resolveRunMaterialOptions(run, design)
   const tasks = run.tasks || []
-  const pendingTasks = tasks.filter(
-    (t: any) => t.status !== "completed" && t.status !== "cancelled"
-  )
+  const pendingTasks = ownPendingTasks(tasks as any[])
   const prompt = usePrompt()
   const runQuantity = run.quantity || 1
 
@@ -183,14 +185,13 @@ export const CompleteRunForm = ({
   const toStock = Math.max(0, produced)
   const split = planSplit(axes, splitValues, toStock)
   const costValue = parseFloat(partnerEstimate) || 0
-  /**
-   * 🔴 The payout multiplier is the ORDERED quantity, not the produced one —
-   * see `runPayableAmount`: correcting a partner's output figure deliberately
-   * does not move the money. This preview used `produced`, so on any run where
-   * the two differed it showed a total the payment would never match.
-   */
+  // Paid for the good pieces, never more than were ordered: the payout's own
+  // rule (`runPayableOffer` on the backend, #3095).
   const costUnits = runQuantity > 0 ? runQuantity : 1
-  const totalCost = costType === "per_unit" ? Math.round(costValue * costUnits * 100) / 100 : costValue
+  const paidUnits = Math.min(produced, costUnits)
+  const totalCost = costType === "per_unit"
+    ? payForGood({ cost: costValue, costType, ordered: costUnits, good: produced })
+    : costValue
   const perUnitCost = costType === "total" && costUnits > 0 ? Math.round(costValue / costUnits * 100) / 100 : costValue
 
   const updateConsumption = (idx: number, field: keyof ConsumptionEntry, value: string) => {
@@ -198,6 +199,13 @@ export const CompleteRunForm = ({
       prev.map((c, i) => (i === idx ? { ...c, [field]: value } : c))
     )
   }
+
+  // A producer's accepted estimate already carries the price: the server keeps
+  // it whatever is typed here, so it is shown instead of asked for.
+  const agreed = isProducerJob(run) ? offeredPay(run) : null
+  const agreedPay = agreed
+    ? payForGood({ cost: agreed.total, costType: "total", ordered: costUnits, good: produced, perPieceShare: true })
+    : 0
 
   const buildBody = () => {
     // quantity_basis "total": the form asks what was consumed during this run.
@@ -252,9 +260,14 @@ export const CompleteRunForm = ({
         `${unaccounted} piece${unaccounted !== 1 ? "s" : ""} unaccounted for`,
         {
           description:
-            "Say what happened to them — record them as rejected, or write the reason in the shortfall box. Don't raise the produced count to cover them.",
+            "Say what happened to them: count them as failed, or write the reason in the box. Don't raise the good count to cover them.",
         }
       )
+      return false
+    }
+
+    if (rejected > 0 && !rejectionReason) {
+      toast.error("Choose why the pieces failed")
       return false
     }
 
@@ -283,7 +296,7 @@ export const CompleteRunForm = ({
     if (!body) return
 
     // Warn if no cost data
-    if (!costValue && !isSample) {
+    if (!costValue && !isSample && !agreed) {
       const confirmed = await prompt({
         title: "Complete without a cost estimate?",
         description: "No production cost entered. This helps with pricing and margin tracking.",
@@ -294,7 +307,7 @@ export const CompleteRunForm = ({
     }
 
     // Sample runs: stricter — warn if no cost AND no materials
-    if (isSample && !costValue && existingConsumptionCount === 0 && !body.consumptions?.length) {
+    if (isSample && !costValue && !agreed && existingConsumptionCount === 0 && !body.consumptions?.length) {
       const confirmed = await prompt({
         title: "Complete sample without cost or material data?",
         description: "Sample runs need this data for cost estimation. Are you sure?",
@@ -358,25 +371,28 @@ export const CompleteRunForm = ({
         <div className="grid grid-cols-2 gap-4">
           <div className="min-w-0">
             <Text size="xsmall" className="text-ui-fg-subtle mb-1">
-              Good pieces produced
+              Good pieces
             </Text>
             <Input
               type="number"
               min="0"
               max={runQuantity}
               step="1"
+              aria-label="Good pieces"
               value={producedQty}
               onChange={(e) => setProducedQty(e.target.value)}
             />
           </div>
           <div className="min-w-0">
             <Text size="xsmall" className="text-ui-fg-subtle mb-1">
-              Rejected
+              Failed pieces
             </Text>
             <Input
               type="number"
               min="0"
               step="1"
+              placeholder="0"
+              aria-label="Failed pieces"
               value={rejectedQty}
               onChange={(e) => setRejectedQty(e.target.value)}
             />
@@ -384,15 +400,14 @@ export const CompleteRunForm = ({
         </div>
 
         {/* Yield indicator */}
-        {produced > 0 && (
+        {produced + rejected > 0 && (
           <div className="flex flex-wrap items-center gap-3 mt-3 pt-3 border-t border-ui-border-base">
             <StatusBadge color={yieldPct >= 90 ? "green" : yieldPct >= 70 ? "orange" : "red"}>
               {yieldPct}% yield
             </StatusBadge>
             <Text size="xsmall" className="text-ui-fg-muted">
-              {produced} of {runQuantity} pieces
-              {rejected > 0 ? ` · ${rejected} rejected` : ""}
-              {unaccounted > 0 ? ` · ${unaccounted} unaccounted for` : ""}
+              {produced + rejected} made: {produced} good
+              {rejected > 0 ? `, ${rejected} failed` : ""} · {runQuantity} ordered
             </Text>
           </div>
         )}
@@ -419,12 +434,12 @@ export const CompleteRunForm = ({
                   setShortfallReason("")
                 }}
               >
-                They were rejected
+                They failed
               </Button>
             </div>
             <Text size="xsmall" className="text-ui-fg-subtle mb-1">
-              If they failed quality, record them as rejected. Otherwise say what
-              happened — a recorded shortfall is fine, a wrong produced count is not.
+              If they were made but not good, count them as failed. Otherwise say
+              what happened.
             </Text>
             <Textarea
               rows={2}
@@ -440,10 +455,10 @@ export const CompleteRunForm = ({
           <div className="mt-3 pt-3 border-t border-ui-border-base">
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div className="min-w-0">
-                <Text size="xsmall" className="text-ui-fg-subtle mb-1">Reason</Text>
+                <Text size="xsmall" className="text-ui-fg-subtle mb-1">Why they failed</Text>
                 <Select value={rejectionReason} onValueChange={setRejectionReason}>
                   <Select.Trigger>
-                    <Select.Value placeholder="Select reason" />
+                    <Select.Value placeholder="Choose" />
                   </Select.Trigger>
                   <Select.Content>
                     {REJECTION_REASONS.map((r) => (
@@ -515,8 +530,19 @@ export const CompleteRunForm = ({
         </div>
       )}
 
+      {show("cost") && agreed ? (
+        <div className="rounded-xl border border-ui-border-base bg-ui-bg-base px-4 py-4 mb-4">
+          <Text size="small" weight="plus" className="mb-1">Your pay</Text>
+          <Text size="small">{money(agreedPay, runCostCurrency(run, design as any))}</Text>
+          <Text size="xsmall" className="text-ui-fg-subtle">
+            {money(agreed.total, runCostCurrency(run, design as any))} was agreed for {costUnits} piece
+            {costUnits !== 1 ? "s" : ""}. You are paid for the good ones: {paidUnits}.
+          </Text>
+        </div>
+      ) : null}
+
       {/* ── Step 2: Cost ── (a phone shows it last, with the notes) */}
-      {show("cost") && (
+      {show("cost") && !agreed && (
       <div className="rounded-xl border border-ui-border-base bg-ui-bg-base px-4 py-4 mb-4">
         <Text size="small" weight="plus" className="mb-1">
           Your production cost
@@ -569,18 +595,15 @@ export const CompleteRunForm = ({
         </div>
 
         {/* What this run will actually pay.
-            🔴 Stated against the ORDERED quantity, because that is the
-            multiplier the payout uses (`runPayableAmount`). The old line used
-            the produced figure, so on any run where the two differed it
-            previewed a total the payment would never match. */}
+            Good pieces, never more than ordered: the payout's own figure. */}
         {costValue > 0 && costType && (
           <div className="flex items-center gap-3 mt-3 pt-3 border-t border-ui-border-base">
             <Text size="xsmall" className="text-ui-fg-muted break-words">
               {(() => {
-                const cur = ((design as any)?.cost_currency || "").toUpperCase()
+                const cur = (runCostCurrency(run, design as any) || "").toUpperCase()
                 const prefix = cur ? `${cur} ` : ""
                 return costType === "per_unit"
-                  ? `${prefix}${costValue} × ${costUnits} ordered = ${prefix}${totalCost} total`
+                  ? `${prefix}${costValue} × ${paidUnits} good = ${prefix}${totalCost} total`
                   : `${prefix}${totalCost} total · ${prefix}${perUnitCost} per piece of ${costUnits}`
               })()}
             </Text>

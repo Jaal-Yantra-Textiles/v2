@@ -3,7 +3,8 @@ import {
   MedusaError,
 } from "@medusajs/framework/utils"
 import type { MedusaContainer } from "@medusajs/framework/types"
-import { resolveShippingProvider } from "../../modules/shipping-providers/resolver"
+import { resolveOrderShipFromLocation } from "../../modules/shipping-providers/order-partner-origin"
+import { resolveShippingProviderForOrder } from "../../lib/partner-courier-account"
 import { isInternationalDestination } from "../../modules/shipping-providers/destination"
 import { SHIPROCKET_PICKUP_METADATA_KEY } from "../../modules/shipping-providers/pickup-locations"
 import { buildShipmentLaneBlock, ShipmentLaneBlock, wantsLaneBlock } from "../../lib/carrier-b2b-options"
@@ -75,6 +76,8 @@ export type ShiprocketRatesResult = {
   destination_country?: string
   /** True when quoted through the carrier's cross-border product. */
   international?: boolean
+  /** Priced on the partner's own courier account. */
+  own_account?: boolean
   /** Only with `includeLane`, domestic. */
   lane?: ShipmentLaneBlock["lane"]
   b2b_options?: ShipmentLaneBlock["b2b_options"]
@@ -90,6 +93,7 @@ export async function getShiprocketRatesForOrder(
     entity: "order",
     fields: [
       "id",
+      "sales_channel_id",
       "metadata",
       "shipping_address.postal_code",
       "shipping_address.country_code",
@@ -153,7 +157,12 @@ export async function getShiprocketRatesForOrder(
   }
 
   const carrier = input.carrier || "shiprocket"
-  const provider = await resolveShippingProvider(container, carrier)
+  // Quoted on the account the label will be booked on.
+  const { provider, account: ownAccount, link } = await resolveShippingProviderForOrder(container, {
+    carrier,
+    order,
+    locationId,
+  })
   if (!provider.getRates) {
     throw new MedusaError(
       MedusaError.Types.NOT_ALLOWED,
@@ -182,7 +191,21 @@ export async function getShiprocketRatesForOrder(
   const needsOrigin = provider.ratesNeedOriginPincode !== false
   let originPincode = ""
 
-  if (needsOrigin) {
+  if (needsOrigin && ownAccount) {
+    // The partner's own account has no pickup list to read: the PIN is the
+    // one of the address the parcel leaves from.
+    const shipFrom = locationId || (await resolveOrderShipFromLocation(container, input.orderId)).locationId
+    const { data: from } = shipFrom
+      ? await query.graph({ entity: "stock_location", fields: ["id", "address.postal_code"], filters: { id: shipFrom } })
+      : { data: [] }
+    originPincode = String(from?.[0]?.address?.postal_code || "").trim()
+    if (!originPincode) {
+      throw new MedusaError(
+        MedusaError.Types.INVALID_DATA,
+        "Add the PIN code of the address you send from, under Settings → Locations, to see the courier's price."
+      )
+    }
+  } else if (needsOrigin) {
     if (!provider.listPickupLocations) {
       throw new MedusaError(
         MedusaError.Types.NOT_ALLOWED,
@@ -218,7 +241,8 @@ export async function getShiprocketRatesForOrder(
 
   // #2949, opt-in. The B2B accounts are domestic, so an export gets no block.
   const laneBlock =
-    input.includeLane && !international
+    // JYT's B2B lanes are not part of a partner's own account.
+    input.includeLane && !international && !ownAccount && !link
       ? await buildShipmentLaneBlock(container, {
           origin_pincode: originPincode || undefined,
           destination_pincode: destinationPincode,
@@ -238,6 +262,7 @@ export async function getShiprocketRatesForOrder(
     dimensions_cm: input.dimensionsCm,
     cod,
     rates,
+    ...(ownAccount ? { own_account: true } : {}),
   }
 }
 

@@ -8,10 +8,12 @@ import { carrierLabel } from "./carrier-label"
  */
 export const RUN_TRANSFER_CARRIER_IDS = ["dtdc", "delhivery", "shiprocket"] as const
 
-export const RUN_TRANSFER_CARRIERS = RUN_TRANSFER_CARRIER_IDS.map((id) => ({
-  value: id,
-  label: carrierLabel(id),
-}))
+/** India Post joins the list only where JYT can book it (`india_post` on the transfers read). */
+export const runTransferCarriers = (indiaPost: boolean) =>
+  [...RUN_TRANSFER_CARRIER_IDS, ...(indiaPost ? ["india_post"] : [])].map((id) => ({
+    value: id,
+    label: carrierLabel(id),
+  }))
 
 /**
  * DTDC books on the weight entered (the server would otherwise assume a

@@ -28,6 +28,8 @@ import { balanceHeldForQualityCheck } from "../modules/inventory_orders/lib/purc
 import { PARTNER_QUOTE_MODULE } from "../modules/partner-quote"
 import { PRODUCTION_RUNS_MODULE } from "../modules/production_runs"
 import { TASKS_MODULE } from "../modules/tasks"
+import { withoutRunParents } from "./run-parent-task"
+import { isJytTask } from "./task-done-by"
 
 export type PartnerAskKind =
   | "run_to_accept"
@@ -330,7 +332,7 @@ async function billsToPay(container: any, partnerId: string, now: Date): Promise
     const jobs = (bill.jobs ?? []).filter(Boolean)
     const due = nextBillStep(bill as any, payments as any, adjustments as any)
     if (!due || due.amount <= 0) continue
-    if (due.kind === "balance" && balanceHeldForQualityCheck(jobs as any)) continue
+    if (due.kind === "balance" && balanceHeldForQualityCheck(jobs as any, bill as any)) continue
     const order = (bill.orders ?? []).find(Boolean)
     const designId = jobs[0]?.design_id ?? (bill.materials ?? []).find(Boolean)?.design_id ?? null
     const currency = String(bill.currency_code ?? "inr").toUpperCase()
@@ -339,14 +341,15 @@ async function billsToPay(container: any, partnerId: string, now: Date): Promise
       ask(now, {
         kind: "bill_to_pay",
         title: `${step} due: ${currency} ${due.amount.toLocaleString("en-IN")}`,
-        line: order ? "Your purchase" : designId ? "Your production job" : null,
+        line: jobs.length && (order || (bill.materials ?? []).some(Boolean)) ? "Your design, fabric and making" : order ? "Your purchase" : designId ? "Your production job" : null,
         priority: "high",
         since: iso(bill.updated_at ?? bill.created_at),
         due_at: null,
         resource_type: "purchase_bill",
         resource_id: bill.id,
         related: { ...(order ? { inventory_order_id: order.id } : {}), ...(designId ? { design_id: designId } : {}) },
-        web_path: order ? `/orders/purchases/${order.id}` : designId ? `/designs/${designId}` : "/orders/purchases",
+        // Clubbed with a maker's job: paid from the design, where all of it is shown.
+        web_path: order && !jobs.length ? `/orders/purchases/${order.id}` : designId ? `/designs/${designId}` : "/orders/purchases",
         app: { screen: "web", id: null },
       })
     )
@@ -356,7 +359,7 @@ async function billsToPay(container: any, partnerId: string, now: Date): Promise
 
 const OPEN_TASK = new Set(["pending", "assigned", "accepted", "in_progress"])
 
-/** A task assigned to this partner that is still open. */
+/** A task assigned to this partner that is still open: not JYT's own step, nor the task that only groups a run's steps. */
 async function tasks(container: any, partnerId: string, now: Date): Promise<PartnerAsk[]> {
   const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
   const { data } = await query.graph({ entity: "partner", fields: ["id", "tasks.id"], filters: { id: partnerId } })
@@ -364,8 +367,8 @@ async function tasks(container: any, partnerId: string, now: Date): Promise<Part
   if (!ids.length) return []
   const svc: any = container.resolve(TASKS_MODULE)
   const rows: any[] = await svc.listTasks({ id: ids }, { take: 200, order: { created_at: "DESC" } })
-  return rows
-    .filter((t) => OPEN_TASK.has(String(t.status)))
+  return withoutRunParents(rows)
+    .filter((t) => OPEN_TASK.has(String(t.status)) && !isJytTask(t))
     .slice(0, MAX_PER_KIND)
     .map((t) =>
       ask(now, {

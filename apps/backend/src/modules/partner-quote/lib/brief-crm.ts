@@ -9,6 +9,7 @@
  * 🔑 Never throws into the buyer's request: the brief is already saved, and a
  * CRM hiccup must not tell her "could not send". The caller logs the error.
  */
+import { briefAnswerText } from "../../../lib/brief-answer-text"
 import { CRM_MODULE } from "../../crm"
 import { importLeadToCrm } from "../../crm/import-lead"
 import { SOCIALS_MODULE } from "../../socials"
@@ -20,11 +21,18 @@ export const summariseBrief = (view: any): string => {
   const lines = [`Brief "${view.title}"${view.recipient_name ? ` from ${view.recipient_name}` : ""}.`]
   for (const o of picked) {
     lines.push(`• ${o.title}`)
+    const titles = new Map<string, string>()
+    for (const p of o.parts ?? []) {
+      titles.set(p.id, p.title)
+      const t = o.order?.parts.find((x: any) => x.part_id === p.id)
+      const money = t && (t.complete || t.total_high > 0) ? `: ${t.total_low}–${t.total_high}${t.complete ? "" : " so far"}` : ": to confirm"
+      lines.push(`   ${p.quantity} × ${p.title}${p.size ? `, ${p.size}` : ""}${money}`)
+    }
     for (const s of o.steps ?? []) {
       const pick = (s.choices ?? []).find((c: any) => c.id === s.selected_choice_id)
       const who =
         s.state === "exploring" ? "no partner yet" : pick ? pick.partner.name : `open: ${(s.choices ?? []).map((c: any) => c.partner.name).join(" / ")}`
-      lines.push(`   – ${s.label}: ${who}`)
+      lines.push(`   – ${s.part_id ? `${titles.get(s.part_id)}: ` : ""}${s.label}: ${who}`)
     }
     const e = o.estimate
     if (e?.per_piece_high > 0) {
@@ -35,10 +43,14 @@ export const summariseBrief = (view: any): string => {
       )
     }
   }
+  const partTitles = new Map<string, string>(
+    (view.options ?? []).flatMap((o: any) => (o.parts ?? []).map((p: any) => [p.id, p.title]))
+  )
   for (const q of view.questions ?? []) {
     if (q.answer == null || (Array.isArray(q.answer) && !q.answer.length)) continue
-    const a = q.kind === "file" ? (q.answer as any[]).map((f) => `${f.name} ${f.url}`).join(", ") : Array.isArray(q.answer) ? q.answer.join(", ") : String(q.answer)
-    lines.push(`${q.label} ${a}`)
+    // Files keep their address here: the note is where the team opens them.
+    const a = q.kind === "file" ? (q.answer as any[]).map((f) => `${f.name} ${f.url}`).join(", ") : briefAnswerText(q)
+    if (a) lines.push(`${q.part_id ? `${partTitles.get(q.part_id)}: ` : ""}${q.label} ${a}`)
   }
   return lines.join("\n")
 }

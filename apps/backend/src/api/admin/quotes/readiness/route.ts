@@ -101,6 +101,7 @@ export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
     currency_code: body.currency_code,
     // #1439 S12 — a hand-named freight makes an unrateable lane assessable.
     freight_override_amount: body.freight_override_amount ?? null,
+    delivery_included: body.delivery_included ?? false,
     region_id: body.region_id ?? null,
     carrier: body.carrier,
     partner_label: partner.name || partnerId,

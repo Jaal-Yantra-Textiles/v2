@@ -1,6 +1,7 @@
 import { Button, Container, Heading } from "@medusajs/ui"
 import { Link } from "react-router-dom"
 
+import { isJytStep } from "../../../../lib/task-row"
 import { PartnerAssignedTask } from "../../../../hooks/api/partner-assigned-tasks"
 
 type TaskActionsSectionProps = {
@@ -13,6 +14,9 @@ export const TaskActionsSection = ({
   isPending = false,
 }: TaskActionsSectionProps) => {
   const status = String(task?.status || "")
+
+  // Refused by the server: only JYT staff can do this step.
+  if (isJytStep(task)) return null
 
   const canAccept = status === "pending" || status === "assigned" || status === "incoming"
   const canFinish = status === "accepted" || status === "in_progress" || status === "finished"

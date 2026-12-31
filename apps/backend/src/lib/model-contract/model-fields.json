@@ -338,6 +338,54 @@
       "viewed_at"
     ]
   },
+  "AiBudget (modules/ai_usage/models/ai-budget.ts)": {
+    "file": "modules/ai_usage/models/ai-budget.ts",
+    "fields": [
+      "created_at",
+      "deleted_at",
+      "id",
+      "last_notice",
+      "partner_micros",
+      "reset_day",
+      "total_micros",
+      "updated_at"
+    ]
+  },
+  "AiModelCall (modules/ai_usage/models/ai-model-call.ts)": {
+    "file": "modules/ai_usage/models/ai-model-call.ts",
+    "fields": [
+      "cache_read_tokens",
+      "cache_write_tokens",
+      "cost_micros",
+      "created_at",
+      "deleted_at",
+      "error_code",
+      "feature",
+      "id",
+      "input_tokens",
+      "model",
+      "output_tokens",
+      "paid_by",
+      "partner_id",
+      "platform_id",
+      "requests",
+      "status",
+      "updated_at"
+    ]
+  },
+  "AiPartnerAccess (modules/ai_usage/models/ai-partner-access.ts)": {
+    "file": "modules/ai_usage/models/ai-partner-access.ts",
+    "fields": [
+      "created_at",
+      "deleted_at",
+      "enabled",
+      "id",
+      "last_notice",
+      "limit_micros",
+      "partner_id",
+      "updated_at"
+    ]
+  },
   "AiUsageEvent (modules/ai_usage/models/ai-usage-event.ts)": {
     "file": "modules/ai_usage/models/ai-usage-event.ts",
     "fields": [
@@ -959,6 +1007,43 @@
       "valuation_cap"
     ]
   },
+  "CourierBooking (modules/fullfilled_orders/models/courier_booking.ts)": {
+    "file": "modules/fullfilled_orders/models/courier_booking.ts",
+    "fields": [
+      "approved_by",
+      "article_number",
+      "booker",
+      "booking_day",
+      "booking_ref",
+      "cancelled_at",
+      "cancelled_by",
+      "carrier",
+      "charged_weight",
+      "confirmed_at",
+      "confirmed_by",
+      "cost_bearer",
+      "cost_reason",
+      "created_at",
+      "deleted_at",
+      "error",
+      "finished_at",
+      "goods_transfer_id",
+      "id",
+      "inventory_order_id",
+      "inventory_shipment_id",
+      "job_id",
+      "max_total_paise",
+      "partner_id",
+      "pickup_date",
+      "price_paise",
+      "production_run_id",
+      "quoted_paise",
+      "requested_by",
+      "started_at",
+      "status",
+      "updated_at"
+    ]
+  },
   "CustomerJourney (modules/ad-planning/models/customer-journey.ts)": {
     "file": "modules/ad-planning/models/customer-journey.ts",
     "fields": [
@@ -1174,19 +1259,27 @@
     "fields": [
       "after_inquiry_id",
       "brief_note",
+      "cancel_reason",
+      "cancelled_at",
+      "cancelled_by",
       "closed_at",
       "created_at",
       "created_by",
       "deleted_at",
       "design_id",
       "facets",
+      "full_quantity",
       "id",
       "kind",
       "metadata",
+      "purpose",
       "questions",
       "reference_media_ids",
       "requested_by_partner_id",
       "responses",
+      "sample_of_inquiry_id",
+      "sent_by",
+      "sent_by_user_id",
       "spec_version",
       "status",
       "title",
@@ -1206,6 +1299,28 @@
       "response",
       "updated_at",
       "value"
+    ]
+  },
+  "DesignInquiryPrice (modules/design_inquiry/models/design-inquiry-price.ts)": {
+    "file": "modules/design_inquiry/models/design-inquiry-price.ts",
+    "fields": [
+      "created_at",
+      "currency_code",
+      "deleted_at",
+      "firm_until",
+      "id",
+      "lead_time_days",
+      "quantity",
+      "rate_id",
+      "raw_setup_fee",
+      "raw_total",
+      "raw_unit_price",
+      "response_id",
+      "setup_fee",
+      "total",
+      "unit",
+      "unit_price",
+      "updated_at"
     ]
   },
   "DesignInquiryQuestion (modules/design_inquiry/models/design-inquiry-question.ts)": {
@@ -1235,6 +1350,7 @@
       "currency_code",
       "deleted_at",
       "firm_until",
+      "full_prefill",
       "id",
       "indicative_price",
       "inquiry",
@@ -1306,6 +1422,20 @@
       "scope",
       "scope_id",
       "token_hash",
+      "updated_at"
+    ]
+  },
+  "DesignSampleDecision (modules/design_inquiry/models/design-sample-decision.ts)": {
+    "file": "modules/design_inquiry/models/design-sample-decision.ts",
+    "fields": [
+      "created_at",
+      "decided_by_partner_id",
+      "decision",
+      "deleted_at",
+      "id",
+      "inquiry_id",
+      "notes",
+      "round",
       "updated_at"
     ]
   },
@@ -1967,6 +2097,23 @@
       "updated_at"
     ]
   },
+  "HandmadeShawlMark (modules/tax_invoice/models/handmade-shawl-mark.ts)": {
+    "file": "modules/tax_invoice/models/handmade-shawl-mark.ts",
+    "fields": [
+      "confirmed_at",
+      "confirmed_by",
+      "created_at",
+      "deleted_at",
+      "id",
+      "is_confirmed",
+      "note",
+      "partner_id",
+      "partner_said_at",
+      "partner_says",
+      "product_id",
+      "updated_at"
+    ]
+  },
   "HangTagSettings (modules/hang_tag_settings/models/hang-tag-settings.ts)": {
     "file": "modules/hang_tag_settings/models/hang-tag-settings.ts",
     "fields": [
@@ -2055,6 +2202,19 @@
       "updated_at"
     ]
   },
+  "IndiaPostNumber (modules/fullfilled_orders/models/india_post_number.ts)": {
+    "file": "modules/fullfilled_orders/models/india_post_number.ts",
+    "fields": [
+      "courier_booking_id",
+      "created_at",
+      "deleted_at",
+      "id",
+      "number",
+      "prefix",
+      "serial",
+      "updated_at"
+    ]
+  },
   "InternalPaymentAttachment (modules/internal_payments/models/payment_attachment.ts)": {
     "file": "modules/internal_payments/models/payment_attachment.ts",
     "fields": [
@@ -2123,6 +2283,30 @@
       "supplier_stock_taken_at",
       "tracking_number",
       "transaction_id",
+      "updated_at"
+    ]
+  },
+  "InventoryMaterialAsk (modules/inventory_orders/models/material-ask.ts)": {
+    "file": "modules/inventory_orders/models/material-ask.ts",
+    "fields": [
+      "answer",
+      "answered_at",
+      "answered_by",
+      "closed_at",
+      "closed_by",
+      "created_at",
+      "deleted_at",
+      "design_id",
+      "fabric",
+      "id",
+      "inventory_item_id",
+      "needed_by",
+      "note",
+      "partner_id",
+      "quantity",
+      "raw_quantity",
+      "status",
+      "unit",
       "updated_at"
     ]
   },
@@ -2268,6 +2452,8 @@
       "metadata",
       "order_date",
       "orderlines",
+      "origin_bill_id",
+      "origin_location_id",
       "partner_assignment_id",
       "payment_terms",
       "quality_checks",
@@ -2290,9 +2476,11 @@
       "currency_code",
       "deleted_at",
       "deposit_pct",
+      "first_payment_amount",
       "id",
       "jobs",
       "materials",
+      "merged_into_bill_id",
       "metadata",
       "orders",
       "paid_by_credit_at",
@@ -2403,6 +2591,8 @@
       "location_id",
       "maker_partner_id",
       "metadata",
+      "origin_bill_id",
+      "planned_total_added",
       "producer_partner_id",
       "quantity",
       "raw_accepted_quantity",
@@ -2986,6 +3176,24 @@
       "updated_at"
     ]
   },
+  "LinkServer (modules/jyt_link/models/link-server.ts)": {
+    "file": "modules/jyt_link/models/link-server.ts",
+    "fields": [
+      "built_at",
+      "commit",
+      "created_at",
+      "deleted_at",
+      "id",
+      "last_calls",
+      "last_update",
+      "link_version",
+      "maker_products",
+      "partner_id",
+      "reported_at",
+      "sync",
+      "updated_at"
+    ]
+  },
   "LinkShipment (modules/jyt_link/models/link-shipment.ts)": {
     "file": "modules/jyt_link/models/link-shipment.ts",
     "fields": [
@@ -2993,9 +3201,18 @@
       "awb",
       "canceled_at",
       "carrier",
+      "cod_amount",
+      "cod_commission_amount",
+      "cod_jyt_brought",
+      "cod_jyt_ref",
+      "cod_paid_on_amount",
+      "cod_paid_on_at",
+      "cod_paid_on_by",
+      "cod_payout_ref",
       "created_at",
       "currency_code",
       "deleted_at",
+      "delivered_at",
       "from_location_id",
       "id",
       "instance_audience",
@@ -3006,6 +3223,9 @@
       "partner_id",
       "provider_refs",
       "raw_amount",
+      "raw_cod_amount",
+      "raw_cod_commission_amount",
+      "raw_cod_paid_on_amount",
       "reference_id",
       "status",
       "tracking_url",
@@ -3023,6 +3243,18 @@
       "is_export_origin",
       "note",
       "stock_location_id",
+      "updated_at"
+    ]
+  },
+  "MainBuildRun (modules/jyt_link/models/main-build-run.ts)": {
+    "file": "modules/jyt_link/models/main-build-run.ts",
+    "fields": [
+      "commit",
+      "created_at",
+      "deleted_at",
+      "id",
+      "last_seen_at",
+      "started_at",
       "updated_at"
     ]
   },
@@ -3432,6 +3664,19 @@
       "updated_at"
     ]
   },
+  "OrderSellerMark (modules/tax_invoice/models/order-seller-mark.ts)": {
+    "file": "modules/tax_invoice/models/order-seller-mark.ts",
+    "fields": [
+      "created_at",
+      "deleted_at",
+      "id",
+      "marked_by",
+      "order_id",
+      "reason",
+      "seller",
+      "updated_at"
+    ]
+  },
   "Page (modules/website/models/page.ts)": {
     "file": "modules/website/models/page.ts",
     "fields": [
@@ -3835,16 +4080,21 @@
       "accepted_at",
       "accepted_cart_id",
       "adjusted_at",
+      "agreed_gst_rate",
       "balance_trigger",
+      "brief_fingerprint",
+      "brief_id",
       "buyer_partner_id",
       "buyer_tax_id",
       "buyer_tax_id_type",
+      "courier_cost_estimate",
       "created_at",
       "created_by",
       "currency_code",
       "customer_group_id",
       "customer_id",
       "deleted_at",
+      "delivery_included",
       "deposit_pct",
       "destination_city",
       "destination_country_code",
@@ -3859,6 +4109,7 @@
       "id",
       "last_viewed_at",
       "lines",
+      "made_from_draft_id",
       "metadata",
       "partner_id",
       "partner_note",
@@ -3881,6 +4132,7 @@
       "quoted_tax_status",
       "quoted_tax_total",
       "quoted_weight_grams",
+      "raw_courier_cost_estimate",
       "raw_quoted_ddp_fee_total",
       "raw_quoted_duty_total",
       "raw_quoted_freight",
@@ -3902,6 +4154,7 @@
   "PartnerQuoteBrief (modules/partner-quote/models/partner-quote-brief.ts)": {
     "file": "modules/partner-quote/models/partner-quote-brief.ts",
     "fields": [
+      "balance_trigger",
       "buyer_email",
       "created_at",
       "created_by",
@@ -3910,8 +4163,11 @@
       "currency_code",
       "customer_id",
       "deleted_at",
+      "delivery_included",
+      "deposit_pct",
       "destination_country_code",
       "expires_at",
+      "gst_rate",
       "id",
       "intro",
       "last_viewed_at",
@@ -3958,7 +4214,9 @@
       "created_at",
       "deleted_at",
       "description",
+      "hidden",
       "id",
+      "parts",
       "position",
       "steps",
       "story",
@@ -3966,9 +4224,27 @@
       "updated_at"
     ]
   },
+  "PartnerQuoteBriefPart (modules/partner-quote/models/partner-quote-brief-part.ts)": {
+    "file": "modules/partner-quote/models/partner-quote-brief-part.ts",
+    "fields": [
+      "buyer_quantity",
+      "created_at",
+      "deleted_at",
+      "hidden",
+      "id",
+      "min_quantity",
+      "option",
+      "position",
+      "quantity",
+      "size",
+      "title",
+      "updated_at"
+    ]
+  },
   "PartnerQuoteBriefQuestion (modules/partner-quote/models/partner-quote-brief-question.ts)": {
     "file": "modules/partner-quote/models/partner-quote-brief-question.ts",
     "fields": [
+      "allow_custom",
       "answer",
       "answered_at",
       "brief",
@@ -3979,8 +4255,11 @@
       "key",
       "kind",
       "label",
+      "must_add_up",
+      "only_listed",
       "option_ids",
       "options",
+      "part_id",
       "position",
       "required",
       "updated_at"
@@ -4003,6 +4282,7 @@
       "note",
       "option",
       "optional",
+      "part_id",
       "per_order",
       "position",
       "qty_per_piece",
@@ -4037,21 +4317,81 @@
       "created_by_id",
       "created_by_type",
       "deleted_at",
+      "deposits",
       "destination_country_code",
       "details",
+      "files",
+      "for_customer_company",
       "for_customer_email",
       "for_customer_name",
       "for_customer_phone",
+      "for_customer_tax_id",
       "id",
+      "lines",
       "metadata",
       "quantity",
       "ship_to_address_1",
+      "ship_to_address_2",
       "ship_to_city",
       "ship_to_postal_code",
+      "ship_to_province",
       "status",
+      "store_id",
       "suppliers",
       "title",
+      "updated_at",
+      "wants_jyt_help"
+    ]
+  },
+  "PartnerQuoteEnquiryDeposit (modules/partner-quote/models/partner-quote-enquiry-deposit.ts)": {
+    "file": "modules/partner-quote/models/partner-quote-enquiry-deposit.ts",
+    "fields": [
+      "amount",
+      "country_code",
+      "created_at",
+      "credited_cart_id",
+      "credited_quote_id",
+      "currency_code",
+      "deleted_at",
+      "enquiry",
+      "id",
+      "paid_at",
+      "partner_id",
+      "payment_collection_id",
+      "payment_id",
+      "raw_amount",
+      "refund_attempts",
+      "refund_due_at",
+      "refund_error",
+      "refund_reason",
+      "refund_requested_at",
+      "refund_warned_at",
+      "refunded_at",
+      "region_id",
+      "sales_channel_id",
+      "status",
+      "store_id",
+      "token_hash",
       "updated_at"
+    ]
+  },
+  "PartnerQuoteEnquiryLine (modules/partner-quote/models/partner-quote-enquiry-line.ts)": {
+    "file": "modules/partner-quote/models/partner-quote-enquiry-line.ts",
+    "fields": [
+      "created_at",
+      "deleted_at",
+      "enquiry",
+      "id",
+      "note",
+      "options",
+      "position",
+      "product_id",
+      "quantity",
+      "thumbnail",
+      "title",
+      "updated_at",
+      "variant_id",
+      "variant_title"
     ]
   },
   "PartnerQuoteEnquirySupplier (modules/partner-quote/models/partner-quote-enquiry-supplier.ts)": {
@@ -4085,9 +4425,13 @@
   "PartnerQuoteLine (modules/partner-quote/models/partner-quote-line.ts)": {
     "file": "modules/partner-quote/models/partner-quote-line.ts",
     "fields": [
+      "agreed_unit_amount",
+      "charged_once",
       "created_at",
       "deleted_at",
       "design_id",
+      "handmade_shawl",
+      "hs_code",
       "id",
       "metadata",
       "note",
@@ -4103,11 +4447,55 @@
       "quoted_unit_amount",
       "quoted_unit_weight_grams",
       "quoted_weight_source",
+      "raw_agreed_unit_amount",
       "raw_override_input_amount",
       "raw_quoted_subtotal",
       "raw_quoted_unit_amount",
+      "size",
+      "title",
       "updated_at",
       "variant_id"
+    ]
+  },
+  "PartnerQuotePriceAsk (modules/partner-quote/models/partner-quote-price-ask.ts)": {
+    "file": "modules/partner-quote/models/partner-quote-price-ask.ts",
+    "fields": [
+      "amount",
+      "answered_at",
+      "answered_by",
+      "basis",
+      "created_at",
+      "currency_code",
+      "deleted_at",
+      "enquiry_id",
+      "id",
+      "is_unproven",
+      "note",
+      "quote_id",
+      "raw_amount",
+      "raw_shop_asked_amount",
+      "reply_note",
+      "revised_quote_id",
+      "shop_asked_amount",
+      "shop_asked_at",
+      "shop_asked_basis",
+      "status",
+      "store_id",
+      "token_hash",
+      "updated_at"
+    ]
+  },
+  "PartnerQuoteStoreSetting (modules/partner-quote/models/partner-quote-store-setting.ts)": {
+    "file": "modules/partner-quote/models/partner-quote-store-setting.ts",
+    "fields": [
+      "created_at",
+      "deleted_at",
+      "id",
+      "is_allowed",
+      "partner_id",
+      "receives_b2b_requests",
+      "store_id",
+      "updated_at"
     ]
   },
   "PartnerSubscription (modules/partner-plan/models/partner-subscription.ts)": {
@@ -4152,6 +4540,25 @@
       "partner_id",
       "updated_at",
       "zone"
+    ]
+  },
+  "PartnerWorkMessage (modules/messaging/models/work-message.ts)": {
+    "file": "modules/messaging/models/work-message.ts",
+    "fields": [
+      "about_id",
+      "about_label",
+      "about_type",
+      "body",
+      "created_at",
+      "deleted_at",
+      "delivery",
+      "from_partner_id",
+      "id",
+      "kind",
+      "reply_to_id",
+      "request_key",
+      "to_partner_id",
+      "updated_at"
     ]
   },
   "PaymentAllocation (modules/internal_payments/models/payment_allocation.ts)": {
@@ -4598,6 +5005,7 @@
       "send_to_kind",
       "send_to_location_id",
       "send_to_order_id",
+      "send_to_set_by",
       "short_close_reason",
       "short_closed_at",
       "short_closed_by",
@@ -4938,6 +5346,18 @@
       "updated_at"
     ]
   },
+  "SocialDataDeletion (modules/social_sign_in/models/social-data-deletion.ts)": {
+    "file": "modules/social_sign_in/models/social-data-deletion.ts",
+    "fields": [
+      "confirmation_code",
+      "created_at",
+      "deleted_at",
+      "id",
+      "provider",
+      "removed",
+      "updated_at"
+    ]
+  },
   "SocialPlatform (modules/socials/models/SocialPlatform.ts)": {
     "file": "modules/socials/models/SocialPlatform.ts",
     "fields": [
@@ -4999,6 +5419,34 @@
       "related_item_type",
       "scheduled_at",
       "status",
+      "updated_at"
+    ]
+  },
+  "SocialSignInAttempt (modules/social_sign_in/models/social-sign-in-attempt.ts)": {
+    "file": "modules/social_sign_in/models/social-sign-in-attempt.ts",
+    "fields": [
+      "browser_hash",
+      "client_id",
+      "code_hash",
+      "code_verifier",
+      "created_at",
+      "deleted_at",
+      "email",
+      "email_proven",
+      "expires_at",
+      "first_name",
+      "id",
+      "last_name",
+      "nonce",
+      "partner_id",
+      "platform_id",
+      "provider",
+      "return_to",
+      "return_url",
+      "state_hash",
+      "step",
+      "store_id",
+      "subject",
       "updated_at"
     ]
   },
@@ -5649,6 +6097,7 @@
       "id",
       "metadata",
       "name",
+      "own_code_last_at",
       "pages",
       "primary_language",
       "published_shell_version",

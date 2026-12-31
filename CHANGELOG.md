@@ -1,3 +1,65 @@
+## [13.208.1](https://github.com/Jaal-Yantra-Textiles/v2/compare/v13.208.0...v13.208.1) (2026-12-30)
+
+
+### Bug Fixes
+
+* **quotes:** the quote page takes off the deposit already paid, as accepting does ([#2984](https://github.com/Jaal-Yantra-Textiles/v2/issues/2984)) ([#3199](https://github.com/Jaal-Yantra-Textiles/v2/issues/3199)) ([636e0d6](https://github.com/Jaal-Yantra-Textiles/v2/commit/636e0d61e25bc75e9ab02ec9017d6358e95c0381))
+
+# [13.208.0](https://github.com/Jaal-Yantra-Textiles/v2/compare/v13.207.0...v13.208.0) (2026-12-30)
+
+
+### Features
+
+* **b2b:** buying requests from a partner's shop, brief colours, GST on shawls ([#2984](https://github.com/Jaal-Yantra-Textiles/v2/issues/2984), [#2608](https://github.com/Jaal-Yantra-Textiles/v2/issues/2608)) ([#3197](https://github.com/Jaal-Yantra-Textiles/v2/issues/3197)) ([b9d866d](https://github.com/Jaal-Yantra-Textiles/v2/commit/b9d866d7503d78badcea684b58685e9e68c5c3ba))
+
+# [13.207.0](https://github.com/Jaal-Yantra-Textiles/v2/compare/v13.206.0...v13.207.0) (2026-12-30)
+
+
+### Bug Fixes
+
+* **partner-ui:** a design's fabric cards show their photo, name and JYT's price ([#3196](https://github.com/Jaal-Yantra-Textiles/v2/issues/3196)) ([c3106fe](https://github.com/Jaal-Yantra-Textiles/v2/commit/c3106fed97a659c80856e5b7484cf617a2076d66))
+* **runs:** a partner whose shop reaches several places sends from its default one ([#3191](https://github.com/Jaal-Yantra-Textiles/v2/issues/3191)) ([64f0348](https://github.com/Jaal-Yantra-Textiles/v2/commit/64f034831341a430e4fd60a4dc7052483f109699))
+* **partner-mcp:** changing one price of a variant keeps the others ([#1966](https://github.com/Jaal-Yantra-Textiles/v2/issues/1966)) ([#3192](https://github.com/Jaal-Yantra-Textiles/v2/issues/3192)) ([fa63fa5](https://github.com/Jaal-Yantra-Textiles/v2/commit/fa63fa5493f1869a0ebf055d29c82fece52cc8a2))
+* **partner-ui:** closing the buy-material pop-up no longer leaves the address form behind ([#3195](https://github.com/Jaal-Yantra-Textiles/v2/issues/3195)) ([b052b69](https://github.com/Jaal-Yantra-Textiles/v2/commit/b052b69887999e4c536fc8ba4ffc9e9d45bff496))
+* **designs:** JYT fabric taken for a design no longer goes into the metres one piece needs ([#3198](https://github.com/Jaal-Yantra-Textiles/v2/issues/3198)) ([16c4cdd](https://github.com/Jaal-Yantra-Textiles/v2/commit/16c4cdd30b9e0fd64d13dad668d3e7d0e25c79fd))
+
+
+### Features
+
+* **briefs:** staff can hide, show and reword a style on a live brief ([#3194](https://github.com/Jaal-Yantra-Textiles/v2/issues/3194)) ([22d3712](https://github.com/Jaal-Yantra-Textiles/v2/commit/22d371268510c017aea967269e56f62fd20d1bc4))
+
+# [13.206.0](https://github.com/Jaal-Yantra-Textiles/v2/compare/v13.205.0...v13.206.0) (2026-12-30)
+
+
+### Features
+
+* **admin-mcp:** set a variant's price without losing the others, and refuse prices in bulk updates ([#1966](https://github.com/Jaal-Yantra-Textiles/v2/issues/1966)) ([#3190](https://github.com/Jaal-Yantra-Textiles/v2/issues/3190)) ([a9512bb](https://github.com/Jaal-Yantra-Textiles/v2/commit/a9512bb7a69aced7532e28322273e36b992ea95b))
+
+# [13.205.0](https://github.com/Jaal-Yantra-Textiles/v2/compare/v13.204.0...v13.205.0) (2026-12-29)
+
+
+### Bug Fixes
+
+* **assistant:** sensitive actions always go through the approval card ([#3184](https://github.com/Jaal-Yantra-Textiles/v2/issues/3184)) ([65e98cd](https://github.com/Jaal-Yantra-Textiles/v2/commit/65e98cd41fde0cc87c539d88adedab9251565899))
+
+
+### Features
+
+* **runs:** one final reminder for work accepted and never started, and an answer to "which one?" ([#1232](https://github.com/Jaal-Yantra-Textiles/v2/issues/1232)) ([#3179](https://github.com/Jaal-Yantra-Textiles/v2/issues/3179)) ([b42e7f7](https://github.com/Jaal-Yantra-Textiles/v2/commit/b42e7f7db514931f452671a15d413d03a60a61a4))
+
+# [13.204.0](https://github.com/Jaal-Yantra-Textiles/v2/compare/v13.203.2...v13.204.0) (2026-12-29)
+
+
+### Bug Fixes
+
+* **payments:** a claim on an inventory order is at most what was received ([#1712](https://github.com/Jaal-Yantra-Textiles/v2/issues/1712)) ([#3176](https://github.com/Jaal-Yantra-Textiles/v2/issues/3176)) ([02045c6](https://github.com/Jaal-Yantra-Textiles/v2/commit/02045c6dc002f8980eab1d0889d6204d555ffa2b))
+* **test:** backend build is red on main since [#3176](https://github.com/Jaal-Yantra-Textiles/v2/issues/3176) ([#3180](https://github.com/Jaal-Yantra-Textiles/v2/issues/3180)) ([8593037](https://github.com/Jaal-Yantra-Textiles/v2/commit/859303769d7edae479528352ebec1ef7b3e80596)), closes [#1712](https://github.com/Jaal-Yantra-Textiles/v2/issues/1712) [#2274](https://github.com/Jaal-Yantra-Textiles/v2/issues/2274)
+
+
+### Features
+
+* **runs:** last step finishes a run, a count completes it; idle runs reminded every 3 days ([#2274](https://github.com/Jaal-Yantra-Textiles/v2/issues/2274), [#1232](https://github.com/Jaal-Yantra-Textiles/v2/issues/1232)) ([#3177](https://github.com/Jaal-Yantra-Textiles/v2/issues/3177)) ([a010d47](https://github.com/Jaal-Yantra-Textiles/v2/commit/a010d47d74d14e966abb9e771839ad2ae650b02c))
+
 ## [13.203.2](https://github.com/Jaal-Yantra-Textiles/v2/compare/v13.203.1...v13.203.2) (2026-12-28)
 
 

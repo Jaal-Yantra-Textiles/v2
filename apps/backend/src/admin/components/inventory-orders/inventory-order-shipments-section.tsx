@@ -4,6 +4,7 @@ import { Badge, Button, Container, Heading, Input, Label, Text, Textarea, toast 
 import { ArrowUpRightOnBox, DocumentText } from "@medusajs/icons";
 
 import { inventoryOrderQueryKeys } from "../../hooks/api/inventory-orders";
+import { CourierBookingPanel } from "../courier-bookings/courier-booking-panel";
 import { VITE_MEDUSA_BACKEND_URL } from "../../lib/config";
 
 type InventoryOrderShipmentsSectionProps = {
@@ -44,6 +45,28 @@ const CARRIER_LABEL: Record<string, string> = {
 const carrierLabel = (carrier?: string | null) =>
   (carrier && CARRIER_LABEL[carrier]) || carrier || "";
 
+/** The booker fills the parcel in on India Post; a person still finishes it there. */
+const useSendToIndiaPostBot = (inventoryOrderId: string, shipmentId: string) => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async () => {
+      const base = VITE_MEDUSA_BACKEND_URL?.replace(/\/$/, "") || "";
+      const res = await fetch(
+        `${base}/admin/inventory-orders/${inventoryOrderId}/shipments/${shipmentId}/india-post-bot`,
+        { method: "POST", credentials: "include" }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data?.message || `Failed with status ${res.status}`);
+      return data;
+    },
+    onSuccess: () => {
+      toast.success("Sent to the India Post bot. It takes about 4 minutes.");
+      queryClient.invalidateQueries({ queryKey: inventoryOrderQueryKeys.detail(inventoryOrderId) });
+    },
+    onError: (error: any) => toast.error(error?.message || "Could not reach the India Post bot"),
+  });
+};
+
 type CompleteBookingInput = {
   awb: string;
   trackingUrl: string;
@@ -64,38 +87,16 @@ const ManualBookingPanel = ({
   inventoryOrderId: string;
 }) => {
   const queryClient = useQueryClient();
-  const botBooking = s?.metadata?.auto_booking;
-  // A bot booking already has its AWB; the team only adds the label.
-  const [awb, setAwb] = useState<string>(
-    botBooking?.status === "booked" ? String(botBooking.article_number || "") : ""
-  );
+  const auto = s?.metadata?.auto_booking || null;
+  const [awb, setAwb] = useState<string>(String(auto?.article_number || ""));
   const [trackingUrl, setTrackingUrl] = useState("");
   const [notes, setNotes] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [fileInputKey, setFileInputKey] = useState(0);
 
   const request = s?.metadata?.manual_booking || {};
-  const auto = s?.metadata?.auto_booking || null;
 
-  // Hand the request to the India Post bot (or retry it). A retry is a NEW real
-  // booking, so after an "unknown" attempt the admin checks the portal first.
-  const { mutate: sendToBot, isPending: isSendingToBot } = useMutation({
-    mutationFn: async () => {
-      const base = VITE_MEDUSA_BACKEND_URL?.replace(/\/$/, "") || "";
-      const res = await fetch(
-        `${base}/admin/inventory-orders/${inventoryOrderId}/shipments/${s.id}/india-post-bot`,
-        { method: "POST", credentials: "include" }
-      );
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data?.message || `Failed with status ${res.status}`);
-      return data;
-    },
-    onSuccess: () => {
-      toast.success("Sent to the India Post bot. It takes about a minute; refresh to see the result.");
-      queryClient.invalidateQueries({ queryKey: inventoryOrderQueryKeys.detail(inventoryOrderId) });
-    },
-    onError: (error: any) => toast.error(error?.message || "Could not reach the India Post bot"),
-  });
+  const sendToBot = useSendToIndiaPostBot(inventoryOrderId, s.id);
   const dims = s.dimensions_cm || {};
   const dimText = [dims.length, dims.width ?? dims.breadth, dims.height]
     .filter((v: any) => v != null)
@@ -207,38 +208,22 @@ const ManualBookingPanel = ({
           </Text>
         )}
       </div>
-      {s.carrier === "india_post" && (
-        <div className="flex flex-col gap-y-1 rounded-md border border-ui-border-base p-2">
-          <Text size="small" leading="compact" weight="plus">
-            India Post bot
-          </Text>
-          <Text
-            size="xsmall"
-            className={auto?.status === "failed" || auto?.status === "unknown" ? "text-ui-fg-error" : "text-ui-fg-subtle"}
-          >
-            {!auto && "Not tried. Send it to the bot, or book it by hand below."}
-            {auto?.status === "running" && "Booking now (about a minute). Refresh to see the result."}
-            {auto?.status === "failed" && `Failed, nothing was booked: ${auto.error}. Retry, or book it by hand below.`}
-            {auto?.status === "booked" &&
-              `Booked: AWB ${auto.article_number}${auto.booking_ref ? `, booking reference ${auto.booking_ref}` : ""}. ` +
-                `Pay it in the India Post portal (Pending booking references), download the label, then complete the booking below.`}
-            {auto?.status === "unknown" &&
-              `Unclear: ${auto.error}. A booking may exist. Check "Pending booking references" in the India Post portal before retrying or booking by hand.`}
-          </Text>
-          {auto?.status !== "running" && auto?.status !== "booked" && (
-            <div>
-              <Button
-                size="small"
-                variant="secondary"
-                type="button"
-                isLoading={isSendingToBot}
-                onClick={() => sendToBot()}
-              >
-                {auto ? "Retry with the bot" : "Book with the bot"}
-              </Button>
-            </div>
-          )}
-        </div>
+      {s.carrier === "india_post" && auto?.status !== "booked" && auto?.status !== "unknown" && auto?.status !== "running" && (
+        <Button
+          size="small"
+          variant="secondary"
+          type="button"
+          className="self-start"
+          isLoading={sendToBot.isPending}
+          onClick={() => sendToBot.mutate()}
+        >
+          Send to the India Post bot
+        </Button>
+      )}
+      {auto?.article_number && (
+        <Text size="xsmall" className="text-ui-fg-subtle">
+          {`The bot put this in the India Post cart${auto.booking_ref ? `, reference ${auto.booking_ref}` : ""}. Finish it there, then complete it below.`}
+        </Text>
       )}
       <form onSubmit={handleSubmit} className="flex flex-col gap-y-2">
         <Text size="small" leading="compact" weight="plus">
@@ -319,6 +304,7 @@ const ShipmentRow = ({
   inventoryOrderId: string;
 }) => {
   const [showTracking, setShowTracking] = useState(false);
+  const sendToBot = useSendToIndiaPostBot(inventoryOrderId, s.id);
   const awb = s.awb || s.tracking_number;
   const dims = s.dimensions_cm || {};
   const dimText = [dims.length, dims.width ?? dims.breadth, dims.height]
@@ -334,7 +320,9 @@ const ShipmentRow = ({
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-x-3">
           <Badge size="2xsmall" color={STATUS_COLOR[s.status] || "blue"}>
-            {STATUS_LABEL[s.status] || s.status}
+            {s.status === "booking_pending" && s.courier_booking
+              ? s.courier_booking.label
+              : STATUS_LABEL[s.status] || s.status}
           </Badge>
           <Text size="small" className="text-ui-fg-base">
             {carrierLabel(s.carrier)}
@@ -386,7 +374,15 @@ const ShipmentRow = ({
           </Text>
         )}
       </div>
-      {s.status === "booking_pending" && s.id !== "legacy" && (
+      {s.courier_booking && s.status !== "cancelled" && (
+        <CourierBookingPanel
+          key={s.courier_booking.status}
+          booking={s.courier_booking}
+          refreshKey={inventoryOrderQueryKeys.detail(inventoryOrderId)}
+          onSendToBot={{ run: () => sendToBot.mutate(), busy: sendToBot.isPending }}
+        />
+      )}
+      {s.status === "booking_pending" && s.id !== "legacy" && !s.courier_booking && (
         <ManualBookingPanel s={s} inventoryOrderId={inventoryOrderId} />
       )}
       {trackingEvents.length > 0 && (

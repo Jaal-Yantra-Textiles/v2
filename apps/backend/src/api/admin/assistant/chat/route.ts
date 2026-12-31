@@ -59,6 +59,7 @@ import {
   resolveContextCache,
   buildRunPlanTool,
 } from "../../../../lib/assistant-context"
+import { asProposed } from "../../../../lib/assistant-context/proposed"
 import { normaliseUiMessages } from "../../../../lib/assistant-messages"
 import { keepStreamAlive } from "../../../../lib/ai/stream-keepalive"
 import type { AdminAssistantChatReq } from "./validators"
@@ -242,7 +243,7 @@ export const POST = async (
           renderToolGuidance(def),
         inputSchema: jsonSchema(buildToolInputSchema(def)),
         execute: async (input: any) =>
-          capToolResult(await dispatchAdminTool(ctx, def.name, input)),
+          capToolResult(await dispatchAdminTool(ctx, def.name, asProposed(input))),
       }),
     ])
   )
@@ -390,7 +391,7 @@ export const POST = async (
   tools.run_plan = buildRunPlanTool({
     ctx,
     tools: enabled,
-    dispatch: (name, args) => dispatchAdminTool(ctx, name, args),
+    dispatch: (name, args) => dispatchAdminTool(ctx, name, asProposed(args)),
     resolveEntity,
     cap: capToolResult,
   })

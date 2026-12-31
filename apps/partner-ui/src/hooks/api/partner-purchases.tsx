@@ -10,6 +10,7 @@ import {
 import { sdk } from "../../lib/client"
 import { queryClient } from "../../lib/query-client"
 import { queryKeysFactory } from "../../lib/query-key-factory"
+import { finishedPriceQueryKeys, type JytMaterialLine } from "./partner-jyt-materials"
 import { partnerIncomingDeliveriesQueryKeys } from "./partner-incoming-deliveries"
 
 /**
@@ -153,6 +154,8 @@ export type CreatePurchasePayload = {
   currency_code?: string
   expected_delivery_date?: string
   notes?: string
+  /** One of your designs this fabric is for: it can then be paid with the making. */
+  design_id?: string
 }
 
 type QOpts<T> = Omit<UseQueryOptions<T, FetchError, T, QueryKey>, "queryFn" | "queryKey">
@@ -231,12 +234,15 @@ export const useCreatePartnerPurchase = (
       }),
     onSuccess: (data, variables, onMutateResult, context) => {
       queryClient.invalidateQueries({ queryKey: partnerPurchasesQueryKeys.all })
+      queryClient.invalidateQueries({ queryKey: finishedPriceQueryKeys.all })
       // A new purchase is a delivery on its way to this partner.
       queryClient.invalidateQueries({ queryKey: partnerIncomingDeliveriesQueryKeys.all })
       options?.onSuccess?.(data, variables, onMutateResult, context)
     },
   })
 }
+
+export { finishedPriceQueryKeys }
 
 /** #2732 S1b — a bill groups purchases; the producer pays the bill once through JYT. */
 export const purchaseBillsQueryKeys = queryKeysFactory("partner-purchase-bills" as const)
@@ -264,7 +270,20 @@ export type PurchaseBill = {
   balance_on_hold?: boolean
   pay_link: string | null
   pay_link_reason: string | null
-  orders: { id: string; status: string; total_price: number; replaces_order_id: string | null; supplier: { id: string; name: string | null } | null }[]
+  orders: {
+    id: string
+    status: string
+    total_price: number
+    title?: string | null
+    /** Sent straight to this maker, not to your warehouse. */
+    deliver_to?: { id: string; name: string | null } | null
+    replaces_order_id: string | null
+    supplier: { id: string; name: string | null } | null
+  }[]
+  /** Makers' work on this bill. */
+  jobs?: { id: string; status: string; amount: number; quantity: number; design_id: string; maker: { id: string; name: string | null } }[]
+  /** JYT's own fabric on this bill. */
+  materials?: JytMaterialLine[]
   payments: { id: string; kind: string; amount: number; status: string; paid_at: string | null }[]
   adjustments: {
     id: string
@@ -290,7 +309,8 @@ export const usePurchaseBill = (id: string | undefined, options?: QOpts<{ bill: 
   return { ...rest, bill: data?.bill }
 }
 
-const invalidateBillAndPurchases = () => {
+export const invalidateBillAndPurchases = () => {
+  queryClient.invalidateQueries({ queryKey: finishedPriceQueryKeys.all })
   queryClient.invalidateQueries({ queryKey: purchaseBillsQueryKeys.all })
   queryClient.invalidateQueries({ queryKey: partnerPurchasesQueryKeys.all })
 }

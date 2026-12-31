@@ -55,13 +55,15 @@ type DescribedFee = {
   /** Retired freight charges — shown for continuity, never deducted. */
   shipping_reversals: ReversedShippingCharge[]
   /** order_total − commission − platform shipping. */
-  net_payout: number
+  net_payout: number | null
 }
 
 type PartnerFeeResponse = {
   order_id: string
   fee: unknown | null
   display: DescribedFee | null
+  /** What JYT pays the partner, from the payout's own calculation (INR). */
+  payout?: { amount: number; refunded: number; to_recover: number; currency_code: string } | null
 }
 
 const STATUS_COLOR: Record<string, "green" | "orange" | "grey" | "red"> = {
@@ -222,9 +224,19 @@ const OrderPartnerFeeWidget = ({ data: order }: DetailWidgetProps<AdminOrder>) =
               Partner receives
             </Text>
             <Text size="small" weight="plus">
-              {formatMoney(fee.net_payout, fee.currency_code)}
+              {data?.payout
+                ? formatMoney(data.payout.amount, data.payout.currency_code)
+                : "Not paid out by JYT"}
             </Text>
           </div>
+          {data?.payout && data.payout.refunded > 0 && (
+            <Text size="xsmall" className="text-ui-fg-muted">
+              After {formatMoney(data.payout.refunded, data.payout.currency_code)} refunded to the buyer.
+              {data.payout.to_recover > 0
+                ? ` ${formatMoney(data.payout.to_recover, data.payout.currency_code)} was already paid and is to be taken off a later payout.`
+                : ""}
+            </Text>
+          )}
           {/* Read from the lines, not the rollup: on a multi-box order the
               rollup is the deductible total and is never itself foreign, so
               keying the footnote off it would hide the asterisk it explains. */}

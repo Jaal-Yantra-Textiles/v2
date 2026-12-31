@@ -11,7 +11,7 @@ import { MedusaError } from "@medusajs/framework/utils"
 import { PARTNER_ONBOARDING_PROFILE_MODULE } from "../../../../../modules/partner-onboarding-profile"
 import { upsertPartnerOnboardingProfileWorkflow } from "../../../../../workflows/partner/upsert-partner-onboarding-profile"
 import { assertPartnerExists } from "../lib/partner-inspection"
-import type { OnboardingProfileUpdateInput } from "../../../../../api/partners/onboarding-profile/validators"
+import type { AdminOnboardingProfileUpdateInput } from "../../../../../api/partners/onboarding-profile/validators"
 
 /**
  * GET /admin/partners/:id/onboarding-profile
@@ -42,11 +42,11 @@ export const GET = async (req: MedusaRequest, res: MedusaResponse) => {
  * record one answer at a time.
  */
 export const PUT = async (
-  req: MedusaRequest<OnboardingProfileUpdateInput>,
+  req: MedusaRequest<AdminOnboardingProfileUpdateInput>,
   res: MedusaResponse
 ) => {
   const { id: partnerId } = req.params
-  const data = ((req as any).validatedBody || {}) as OnboardingProfileUpdateInput
+  const data = ((req as any).validatedBody || {}) as AdminOnboardingProfileUpdateInput
 
   const { result, errors } = await upsertPartnerOnboardingProfileWorkflow(
     req.scope

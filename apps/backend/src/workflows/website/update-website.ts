@@ -46,9 +46,11 @@ export const updateWebsiteStep = createStep(
     // generated update deep-merges JSON into the stored value, so a key the
     // caller removed would survive (jyt#2636).
     const { theme, theme_author, ...rest } = input
+    // The partner's own scripts ran until now, or run from now on (#2984).
+    const ownCode = [originalWebsite.analytics_provider, input.analytics_provider].includes("custom")
     let updatedWebsite = (await websiteService.updateWebsites({
       selector: { id: input.id },
-      data: { ...rest },
+      data: { ...rest, ...(ownCode ? { own_code_last_at: new Date() } : {}) },
     })) as unknown as Website;
     if (theme !== undefined) {
       await websiteService.replaceWebsiteTheme(input.id, theme)
@@ -74,7 +76,7 @@ export const updateWebsiteStep = createStep(
     const websiteService: WebsiteService = container.resolve(WEBSITE_MODULE);
 
     // Restore the original state to compensate
-    const { theme, ...rest } = compensationData.originalData || {}
+    const { theme, own_code_last_at: _keep, ...rest } = compensationData.originalData || {}
     await websiteService.updateWebsites({
       selector: { id: compensationData.id },
       data: { ...rest },

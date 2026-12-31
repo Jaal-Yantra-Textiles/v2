@@ -1,6 +1,7 @@
 import { Button, Heading, Text, toast } from "@medusajs/ui"
 import { useMemo, useState } from "react"
 import { useTranslation } from "react-i18next"
+import { LoadingRegion, TextSkeleton } from "../../../components/common/skeleton"
 import { useResolvedDesignId } from "../../../hooks/use-resolved-design-id"
 import { FileType, FileUpload } from "../../../components/common/file-upload"
 import { RouteDrawer, useRouteModal } from "../../../components/modals"
@@ -147,19 +148,19 @@ const DesignMediaContent = ({ id }: { id: string }) => {
           </div>
 
           <div>
-            <Text size="small" className="text-ui-fg-subtle">
-              {t("partner.designs.media.existing")}: {existing.length}
-            </Text>
+            {isDesignPending ? (
+              <LoadingRegion>
+                <TextSkeleton characters={12} />
+              </LoadingRegion>
+            ) : (
+              <Text size="small" className="text-ui-fg-subtle">
+                {t("partner.designs.media.existing")}: {existing.length}
+              </Text>
+            )}
             <Text size="small" className="text-ui-fg-subtle">
               {t("partner.designs.media.selected")}: {files.length}
             </Text>
           </div>
-
-          {isDesignPending && (
-            <Text size="small" className="text-ui-fg-subtle">
-              {t("partner.designs.media.loadingDesign")}
-            </Text>
-          )}
         </div>
       </RouteDrawer.Body>
       <RouteDrawer.Footer>

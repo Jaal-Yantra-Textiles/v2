@@ -35,9 +35,10 @@ import {
   type MaterialJobHold,
   type QualityRemedy,
 } from "../modules/inventory_orders/lib/jyt-material"
-import { billEffectiveTotal, billPaidSoFar, billRefundedTotal, billSettledSoFar, billWaivedSoFar, nextBillStatus } from "../modules/inventory_orders/lib/purchase-bill"
+import { billEffectiveTotal, billPaidSoFar, billRefundedTotal, billReleased, billSettledSoFar, billWaivedSoFar, nextBillStatus } from "../modules/inventory_orders/lib/purchase-bill"
 import { CONSUMPTION_LOG_MODULE } from "../modules/consumption_log"
 import { FULLFILLED_ORDERS_MODULE } from "../modules/fullfilled_orders"
+import { markMetresStated, metresAfterTakeBack } from "./jyt-material-metres"
 import { PARTNER_MODULE } from "../modules/partner"
 import { PRODUCTION_RUNS_MODULE } from "../modules/production_runs"
 import { resolveCoreLocationIds } from "../workflows/consumption-logs/lib/apply-to-inventory"
@@ -252,6 +253,52 @@ export async function listJytMaterials(container: any, producerPartnerId: string
       },
     }
   })
+}
+
+export type JytAskMaterial = {
+  id: string
+  title: string
+  thumbnail: string | null
+  photos: string[]
+  unit: string | null
+  color: string | null
+  composition: string | null
+  width: string | null
+  /** Known to JYT but none free now, or no price yet. */
+  why: "no_stock" | "no_price"
+}
+
+/**
+ * JYT's own fabrics this producer cannot take right now: none free, or no
+ * price. They can ask for one. No price, amount or place is told.
+ */
+export async function listJytAskMaterials(container: any, offered: Array<{ id: string }>): Promise<JytAskMaterial[]> {
+  const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
+  const { coreLocationIds } = await resolveCoreLocationIds(container)
+  const core = Array.from(coreLocationIds).filter(Boolean)
+  if (!core.length) return []
+  const { data: levels } = await query.graph({ entity: "inventory_level", fields: ["inventory_item_id"], filters: { location_id: core } })
+  const taken = new Set(offered.map((o) => o.id))
+  const ids = Array.from(new Set(((levels ?? []) as any[]).map((l) => l.inventory_item_id))).filter((id) => id && !taken.has(id))
+  if (!ids.length) return []
+  const { data: items } = await query.graph({ entity: "inventory_item", fields: MATERIAL_FIELDS, filters: { id: ids } })
+  return ((items ?? []) as any[])
+    .filter((i) => rawOf(i))
+    .map((i): JytAskMaterial => {
+      const rm = rawOf(i)
+      return {
+        id: i.id,
+        title: String(i.title ?? rm.name ?? i.id),
+        thumbnail: i.thumbnail ?? null,
+        photos: photosOf(i, rm),
+        unit: rm.unit_of_measure ?? null,
+        color: rm.color ?? null,
+        composition: rm.composition || null,
+        width: rm.width || null,
+        why: whyNotOffered(rm) ? "no_price" : "no_stock",
+      }
+    })
+    .sort((a, b) => a.title.localeCompare(b.title))
 }
 
 /** The one offer an attach is for. Someone else's earmark reads exactly like a missing one. */
@@ -505,17 +552,18 @@ async function writeDesignLink(container: any, designId: string, itemId: string,
 
 /**
  * The design's material line for this fabric: made if the design did not list
- * it, else its planned quantity grows and it points at where the fabric is.
- * Returns what was there before, so the attach can be undone exactly.
+ * it, and pointed at where the fabric is. The metres taken stay on the bill
+ * line; the design's figure is for ONE piece, and changes only when the caller
+ * states it. Returns what was there before, so the attach can be undone.
  */
 export async function addLineToDesign(
   container: any,
-  line: { id: string; design_id: string; inventory_item_id: string; quantity: number; location_id: string }
-): Promise<{ previous: DesignLinkRow | null }> {
+  line: { id: string; design_id: string; inventory_item_id: string; per_piece_quantity?: number | null; location_id: string }
+): Promise<{ previous: DesignLinkRow | null; stated_line_ids: string[] }> {
   const previous = await readDesignLink(container, line.design_id, line.inventory_item_id)
   const ids: string[] = Array.isArray(previous?.metadata?.jyt_material_line_ids) ? previous!.metadata!.jyt_material_line_ids : []
   await writeDesignLink(container, line.design_id, line.inventory_item_id, {
-    planned_quantity: q6(Number(previous?.planned_quantity ?? 0) + line.quantity),
+    planned_quantity: line.per_piece_quantity ?? previous?.planned_quantity ?? null,
     consumed_quantity: previous?.consumed_quantity ?? null,
     consumed_at: previous?.consumed_at ?? null,
     location_id: line.location_id,
@@ -525,23 +573,28 @@ export async function addLineToDesign(
       jyt_material_line_ids: Array.from(new Set([...ids, line.id])),
     },
   })
-  return { previous }
+  const stated_line_ids =
+    line.per_piece_quantity != null ? await markMetresStated(container, line.design_id, [line.inventory_item_id]) : []
+  return { previous, stated_line_ids }
 }
 
 export async function restoreDesignLink(container: any, designId: string, itemId: string, previous: DesignLinkRow | null) {
   await writeDesignLink(container, designId, itemId, previous)
 }
 
-/** Take a line's quantity back off the design. The row goes only if this attach made it and nothing else is on it. */
-async function removeLineFromDesign(container: any, line: any, quantity: number) {
+/** Take a line off the design. The row goes only if an attach made it, no other fabric is on it and nobody said what one piece needs. */
+async function removeLineFromDesign(container: any, line: any) {
   const current = await readDesignLink(container, line.design_id, line.inventory_item_id)
   if (!current) return
   const ids: string[] = (Array.isArray(current.metadata?.jyt_material_line_ids) ? current.metadata!.jyt_material_line_ids : []).filter(
     (id: string) => id !== line.id
   )
-  const planned = q6(Math.max(0, Number(current.planned_quantity ?? 0) - quantity))
+  const planned = metresAfterTakeBack(current.planned_quantity, {
+    quantity: Number(line.quantity),
+    planned_total_added: line.planned_total_added,
+  })
   const ours = current.metadata?.source === JYT_MATERIAL_RESERVATION_SOURCE
-  if (ours && !ids.length && planned <= 0) {
+  if (ours && !ids.length && !planned) {
     await writeDesignLink(container, line.design_id, line.inventory_item_id, null)
     return
   }
@@ -637,6 +690,16 @@ export async function assignLineMaker(container: any, lineId: string, makerPartn
       "This fabric is already set aside for another maker. Ask JYT to move it to the new maker."
     )
   }
+  // Paid for together with a maker's job: the fabric is for that maker.
+  const [job] = line.bill_id
+    ? await svc.listPurchaseBillJobs({ bill_id: line.bill_id, status: ["awaiting_payment", "sent"] }, { take: 1 })
+    : []
+  if (job && job.maker_partner_id !== makerPartnerId) {
+    throw new MedusaError(
+      MedusaError.Types.NOT_ALLOWED,
+      "This fabric is on one bill with another maker's job, so it goes to that maker."
+    )
+  }
   await resolveMakerWarehouse(container, makerPartnerId)
   if (!line.maker_partner_id) await svc.updatePurchaseBillMaterials({ id: line.id, maker_partner_id: makerPartnerId })
   return ensureLineTransfer(container, line.id)
@@ -652,8 +715,8 @@ export async function activateBillMaterials(container: any, billId: string): Pro
   const svc = bills(container)
   const waiting: any[] = await svc.listPurchaseBillMaterials({ bill_id: billId, status: "awaiting_payment" }, { take: null })
   if (!waiting.length) return []
-  const payments: any[] = await svc.listPurchaseBillPayments({ bill_id: billId })
-  if (!(billSettledSoFar(payments) > 0)) return []
+  const bill: any = await svc.retrievePurchaseBill(billId, { relations: ["payments", "adjustments"] }).catch(() => null)
+  if (!bill || !billReleased(bill, bill.payments ?? [], bill.adjustments ?? [])) return []
   const pg: any = container.resolve(ContainerRegistrationKeys.PG_CONNECTION)
   const logger: any = container.resolve(ContainerRegistrationKeys.LOGGER)
   const designs = new Set<string>()
@@ -893,10 +956,12 @@ export async function withdrawMaterialLine(
   const next = input.lapsed ? "lapsed" : "cancelled"
   const won = await pg.raw(
     `update inventory_purchase_bill_material set status = ?, updated_at = now()
-      where id = ? and status = ? and deleted_at is null returning id`,
+      where id = ? and status = ? and deleted_at is null returning id, bill_id`,
     [next, line.id, input.lapsed ? "awaiting_payment" : line.status]
   )
   if (!(won?.rows ?? []).length) throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "This material was just changed. Reload and try again.")
+  // Its bill may have changed since the read above (clubbed with the making, or put back).
+  line.bill_id = won.rows[0].bill_id
   if (input.lapsed) {
     // The webhook may have recorded money while we flipped: put the line back
     // and let the payment make it the producer's.
@@ -935,7 +1000,7 @@ export async function withdrawMaterialLine(
   if (line.transfer_id && !line.received_at) {
     await cancelMaterialTransfer(container, { transferId: line.transfer_id, reason: "JYT material withdrawn", actingUserId: input.by }).catch(() => null)
   }
-  await removeLineFromDesign(container, line, Number(line.quantity)).catch(() => null)
+  await removeLineFromDesign(container, line).catch(() => null)
 
   const bill = await svc.retrievePurchaseBill(line.bill_id, { relations: ["payments", "adjustments", "materials", "jobs", "orders"] })
   const paid = billSettledSoFar(bill.payments ?? []) > 0
@@ -966,6 +1031,8 @@ export async function withdrawMaterialLine(
         notes: input.reason ?? (input.lapsed ? "Unpaid hold lapsed" : "Withdrawn before the fabric was cut"),
         created_by: input.by,
       })
+      // An open link still asks for this fabric: off, so the next one asks for what is left.
+      await cancelOpenBillPayment(container, bill.id, "JYT material withdrawn").catch(() => null)
     }
     const fresh = await svc.retrievePurchaseBill(bill.id, { relations: ["payments", "adjustments"] })
     await svc.updatePurchaseBills({ id: bill.id, status: nextBillStatus(fresh, fresh.payments ?? [], fresh.adjustments ?? []) })
@@ -2352,6 +2419,7 @@ export async function recordMaterialQualityFailure(
       location_id: shelf!.location_id,
       maker_partner_id: line.maker_partner_id ?? null,
       quantity: plan.replacement_quantity,
+      planned_total_added: false,
       unit_cost: Number(line.unit_cost),
       fee_bps: line.fee_bps,
       gst_bps: line.gst_bps,
@@ -2374,7 +2442,6 @@ export async function recordMaterialQualityFailure(
         id: created.id,
         design_id: line.design_id,
         inventory_item_id: line.inventory_item_id,
-        quantity: plan.replacement_quantity,
         location_id: shelf!.location_id,
       })
     } catch (e) {

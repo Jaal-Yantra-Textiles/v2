@@ -97,9 +97,11 @@ export type EnquiryInviteRow = {
 /** PURE — the bell / push copy for one supplier. */
 export function enquiryInviteAppNotice(
   enquiry: { id: string; title: string; quantity?: number | null },
-  producerName: string | null
+  producerName: string | null,
+  /** The title then already says what and how many pieces. */
+  fromShop = false
 ) {
-  const what = enquiry.quantity ? `${enquiry.quantity} × ${enquiry.title}` : enquiry.title
+  const what = enquiry.quantity && !fromShop ? `${enquiry.quantity} × ${enquiry.title}` : enquiry.title
   return {
     title: "New buying request",
     description: `${producerName || "A producer we work with"} is looking for ${what}. Send them a quote.`,
@@ -127,10 +129,14 @@ export async function notifySuppliersOfEnquiry(
     const { data: partners } = await query.graph({
       entity: "partners",
       fields: ["id", "name", "admins.email", "admins.first_name", "admins.role", "admins.is_active"],
-      filters: { id: [enquiry.buyer_partner_id, ...ids] },
+      filters: { id: [enquiry.buyer_partner_id, ...ids].filter(Boolean) },
     })
     const byId = new Map<string, any>((partners || []).map((p: any) => [p.id, p]))
-    const producerName = byId.get(enquiry.buyer_partner_id)?.name ?? null
+    // No producer = a buyer sent it from a shop (#2984): name them instead.
+    const fromShop = !enquiry.buyer_partner_id
+    const producerName = fromShop
+      ? enquiry.for_customer_name || "A buyer"
+      : byId.get(enquiry.buyer_partner_id)?.name ?? null
 
     let template: any = ENQUIRY_INVITE_TEMPLATE
     try {
@@ -150,7 +156,7 @@ export async function notifySuppliersOfEnquiry(
       const app = supplier
         ? await createPartnerNotification(container, {
             partner_id: id,
-            ...enquiryInviteAppNotice(enquiry, producerName),
+            ...enquiryInviteAppNotice(enquiry, producerName, fromShop),
             idempotency_key: `enquiry-invite:${enquiry.id}:${id}:app`,
           })
         : false

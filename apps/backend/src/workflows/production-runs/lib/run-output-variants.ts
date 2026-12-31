@@ -23,6 +23,7 @@
  * Nothing here guesses a size. A run whose split is unknown never reaches this
  * module with lines; see `resolveProducedOutput`.
  */
+import { isEstimateSampleRun, SAMPLE_NOT_FOR_STOCK } from "./sample-run"
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
 import {
   createAndLinkProductOptionsToProductWorkflow,
@@ -687,6 +688,8 @@ export async function decideRunStockTarget(
       order_line_item_id?: string | null
       snapshot?: unknown
       produced_output?: unknown
+      run_type?: string | null
+      metadata?: unknown
     }
     good_quantity: number
     /** See `resolveRunStockTarget`. */
@@ -695,6 +698,9 @@ export async function decideRunStockTarget(
 ): Promise<RunStockDecision> {
   const { run } = input
   if (!(input.good_quantity > 0) || !run.design_id) return { mode: "legacy" }
+
+  // Before anything else: "legacy" would bank a sample onto the design's own product.
+  if (isEstimateSampleRun(run)) return { mode: "skip", reason: SAMPLE_NOT_FOR_STOCK }
 
   // An intermediate stage hands its pieces to the next partner; only the
   // final stage makes them a product and stock (see `findLaterStages`).

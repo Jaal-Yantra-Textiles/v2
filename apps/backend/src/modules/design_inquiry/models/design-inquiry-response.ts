@@ -51,6 +51,9 @@ const DesignInquiryResponse = model.define("design_inquiry_response", {
    */
   prefill: model.json().nullable(),
 
+  /** On a sample request: the same, for the FULL order's quantity. */
+  full_prefill: model.json().nullable(),
+
   /**
    * #2753 S2d — the producer took THIS estimate. Set once; the run it became
    * is `production_run_id` (the maker's run, a child of the producer's). If

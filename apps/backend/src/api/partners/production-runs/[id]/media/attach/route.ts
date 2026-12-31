@@ -5,6 +5,7 @@ import { z } from "@medusajs/framework/zod"
 import { updateDesignWorkflow } from "../../../../../../workflows/designs/update-design"
 import { listSingleDesignsWorkflow } from "../../../../../../workflows/designs/list-single-design"
 import { assertAttachableMedia } from "../../../../../../lib/partner-url-guard"
+import { recordRunPhotos } from "../../../../../../lib/producer-job-progress"
 import { retrieveRunForMakerOrProducer } from "../../../../../../lib/producer-run-access"
 
 const attachMediaSchema = z.object({
@@ -120,6 +121,15 @@ export async function POST(
       "Failed to attach media"
     )
   }
+
+  // Which photos came with this job: the producer's job card shows them. One
+  // already on the design (its own reference photo) is not a photo of the work.
+  const before = new Set(existing.map((m: any) => (typeof m === "string" ? m : m?.url)))
+  await recordRunPhotos(req.scope, {
+    run,
+    partnerId,
+    urls: media_files.map((m) => m.url).filter((u) => !before.has(u)),
+  })
 
   const { result: updated } = await listSingleDesignsWorkflow(req.scope).run({
     input: { id: designId, fields: ["*"] },

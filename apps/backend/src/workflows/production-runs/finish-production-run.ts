@@ -42,6 +42,10 @@ const updateRunFinishedStep = createStep(
       id: input.production_run_id,
       finished_at: new Date(),
       ...(input.notes ? { finish_notes: input.notes } : {}),
+      // Finished again after rework: the failed pieces told with the earlier
+      // finish are not this one's. Left there, they would cover for pieces
+      // nobody has accounted for when the run is completed.
+      ...(previousFinishedAt ? { rejected_quantity: null } : {}),
     })
 
     return new StepResponse(
@@ -50,6 +54,7 @@ const updateRunFinishedStep = createStep(
         production_run_id: input.production_run_id,
         previous_finished_at: previousFinishedAt,
         previous_notes: previousNotes,
+        previous_rejected: run.rejected_quantity ?? null,
       }
     )
   },
@@ -60,6 +65,7 @@ const updateRunFinishedStep = createStep(
       id: rollbackData.production_run_id,
       finished_at: rollbackData.previous_finished_at ?? null,
       finish_notes: rollbackData.previous_notes ?? null,
+      rejected_quantity: rollbackData.previous_rejected,
     })
   }
 )

@@ -13,6 +13,7 @@ jest.mock("@medusajs/core-flows", () => ({
 import { verifiedTxnIsFor, verifiedUdf1 } from "../../../api/store/payu/lib/verify-payment"
 import { settlePayuBalance } from "../payu-balance"
 import { settlePurchaseBillPayment } from "../purchase-bill-payu"
+import { settlePartnerBillFromPayu } from "../../partner-bill-payment"
 
 const paidFor = (udf1?: string) => async () =>
   ({ paid: true, status: "success", amount: 5000, raw: udf1 === undefined ? {} : { udf1 } }) as any
@@ -107,7 +108,9 @@ describe("purchase-bill payment: the txn must be this payment's", () => {
     expect(h.raw).toHaveBeenCalledTimes(1)
     const [sql, params] = h.raw.mock.calls[0] as any[]
     expect(sql).toMatch(/where id = \? and deleted_at is null and status not in \('paid', 'cancelled'\)/)
-    expect(params).toEqual(["T1", "pbpay_1"])
+    // Recorded on the bill it was asked for: no shared bill has taken this one over.
+    expect(sql).toMatch(/set status = 'paid', bill_id = \?, payu_txnid = \?/)
+    expect(params).toEqual(["pbill_1", "T1", "pbpay_1"])
   })
 
   it("a repeat webhook that loses the claim records nothing", async () => {
@@ -123,16 +126,18 @@ describe("purchase-bill payment: the txn must be this payment's", () => {
 describe("order balance: the txn must be this balance's", () => {
   const build = () => {
     const markBalancePaid = jest.fn(async () => ({}))
+    const createNotifications = jest.fn(async () => [])
     const schedule = { id: "psch_1", order_id: "order_1", balance_status: "due", balance_amount: 5000, metadata: {} as any }
     const scope = {
       resolve: (key: string) => {
         if (key === "logger") return { info: jest.fn(), warn: jest.fn(), error: jest.fn() }
+        if (key === "notification") return { createNotifications }
         if (key === "query")
           return { graph: jest.fn(async () => ({ data: [{ id: "order_1", payment_collections: [] }] })) }
         return { retrievePaymentSchedule: jest.fn(async () => schedule), markBalancePaid }
       },
     }
-    return { scope, schedule, markBalancePaid }
+    return { scope, schedule, markBalancePaid, createNotifications }
   }
 
   it("refuses a real txn PayU recorded for another record", async () => {
@@ -140,6 +145,7 @@ describe("order balance: the txn must be this balance's", () => {
     const out = await settlePayuBalance(h.scope, "psch_1", { txnid: "T9" }, { verifyTransaction: paidFor("pbill:pbpay_1") })
     expect(out).toMatchObject({ settled: false, reason: "not_verified" })
     expect(h.markBalancePaid).not.toHaveBeenCalled()
+    expect(h.createNotifications).toHaveBeenCalledTimes(1)
   })
 
   it("settles a txn bound to it", async () => {
@@ -158,5 +164,35 @@ describe("order balance: the txn must be this balance's", () => {
     })
     expect(out.settled).toBe(true)
     expect(h.markBalancePaid).toHaveBeenCalledWith("psch_1", "T-real")
+    // The invoice settled it: nothing for staff to do.
+    expect(h.createNotifications).not.toHaveBeenCalled()
+  })
+})
+
+describe("partner monthly bill: money PayU has that this bill cannot take", () => {
+  const settle = async (verifyTransaction: any) => {
+    const createNotifications = jest.fn(async () => [])
+    const container = {
+      resolve: (key: string) => {
+        if (key === "logger") return { info: jest.fn(), warn: jest.fn(), error: jest.fn() }
+        if (key === "notification") return { createNotifications }
+        return { retrievePartnerBill: jest.fn(async () => ({ id: "b1", status: "open", amount_due: 5000 })) }
+      },
+    }
+    const out = await settlePartnerBillFromPayu(container, "b1", { txnid: "T1" }, { verifyTransaction })
+    return { out, createNotifications }
+  }
+
+  it("tells staff when PayU names another record or none, and leaves the bill open", async () => {
+    for (const udf1 of ["ptbill:b2", undefined]) {
+      const h = await settle(paidFor(udf1))
+      expect(h.out).toMatchObject({ settled: false, reason: "not_verified" })
+      expect(h.createNotifications).toHaveBeenCalledTimes(1)
+    }
+  })
+
+  it("says nothing when PayU does not confirm the payment", async () => {
+    const h = await settle(async () => ({ paid: false, status: "failure", amount: 5000, raw: {} }))
+    expect(h.createNotifications).not.toHaveBeenCalled()
   })
 })

@@ -11,6 +11,29 @@ import {
   validatePartnerStoreAccess,
 } from "../../../../../../helpers"
 import { requestVariantPriceFanout } from "../../../../../../../../workflows/fx/fanout-variant-prices"
+import { loadVariantPrices, setVariantPricesWorkflow } from "../../../../../../../../workflows/products/set-variant-prices"
+import { planVariantPrices } from "../../../../../../../../lib/variant-prices/plan"
+import { SetVariantPricesSchema } from "../../../../../../../admin/products/[id]/variants/[variant_id]/prices/validators"
+
+/**
+ * `?other_prices=keep`: the caller names only the prices to set (#1966).
+ *
+ * Without it `prices` is the COMPLETE list and core deletes every row whose id
+ * is not in it. The partner apps rely on that (it is how a price is removed),
+ * so it stays the default; the assistant's tool always sends `keep`.
+ */
+const readKeptPrices = (req: AuthenticatedMedusaRequest, body: Record<string, any>) => {
+  if (req.query.other_prices !== "keep" || body.prices === undefined) return null
+  const parsed = SetVariantPricesSchema.shape.prices.safeParse(body.prices)
+  if (!parsed.success) {
+    const [issue] = parsed.error.issues
+    throw new MedusaError(
+      MedusaError.Types.INVALID_DATA,
+      `prices${issue.path.length ? `.${issue.path.join(".")}` : ""}: ${issue.message}. Each price is only { amount, currency_code }. Nothing was changed.`
+    )
+  }
+  return parsed.data
+}
 
 export const GET = async (
   req: AuthenticatedMedusaRequest,
@@ -85,7 +108,15 @@ export const POST = async (
     variantId: req.params.variantId,
   })
 
-  const body = req.body as Record<string, any>
+  const body = { ...(req.body as Record<string, any>) }
+
+  const keptPrices = readKeptPrices(req, body)
+  if (keptPrices) {
+    // Refuse what cannot be priced before any other field is saved.
+    const { existing } = await loadVariantPrices(req.scope, req.params.productId, req.params.variantId)
+    planVariantPrices(existing, keptPrices)
+    delete body.prices
+  }
 
   // Use updateProductVariantsWorkflow rather than the bare product service.
   // The bare service belongs to the product module and has no knowledge of
@@ -108,6 +139,18 @@ export const POST = async (
   })
 
   const variant = result?.[0]
+
+  if (keptPrices) {
+    const { result: saved } = await setVariantPricesWorkflow(req.scope).run({
+      input: {
+        product_id: req.params.productId,
+        variant_id: req.params.variantId,
+        prices: keptPrices,
+        store_id: store.id,
+      },
+    })
+    return res.json({ variant, prices: { ...saved.plan, conversion: saved.conversion } })
+  }
 
   // FX fanout — re-run so any changed/added price re-materialises the store's
   // other supported currencies. Idempotent (existing currencies are skipped) +

@@ -38,6 +38,11 @@ export type NextStepRequest = {
   after_request_id?: string | null
   facets: { technique: string; quantity: number }
   estimates: NextStepEstimate[]
+  /** Taken back: no longer part of the plan. */
+  cancelled_at?: string | null
+  purpose?: string | null
+  /** A sample: may the producer decide on it now? */
+  sample?: { can_decide: boolean } | null
 }
 
 export type NextStepJytLine = { id: string; status: string; pay_link?: string | null }
@@ -75,6 +80,8 @@ export type NextStepKey =
   | "wait_for_check"
   /** The maker finished; the partner checks the work. */
   | "check_work"
+  /** The sample passed the check; go on with the full order, or stop. */
+  | "decide_sample"
   /** The check failed; the maker is reworking the pieces. */
   | "wait_for_rework"
   /** Money is due now (the balance, after the check). */
@@ -136,6 +143,39 @@ export const orderStages = <R extends NextStepRequest>(requests: R[]): StageEntr
   return out
 }
 
+/** When a stage was finished, checked and closed; null while it is not. */
+const closedAt = (r: NextStepRequest): string | null => {
+  const e = r.estimates.find((x) => x.state === "accepted")
+  return e?.job?.maker_run_status === "completed" ? e.bill?.quality_checked_at ?? null : null
+}
+
+/**
+ * The same design ordered again. A plan started after EVERY earlier stage was
+ * finished and checked is a new round, so its stages count from 1 and the next
+ * step reads it alone. Until then a new request is one more stage of the plan
+ * in hand. Oldest round first; each request is in exactly one.
+ */
+export const orderRounds = <R extends NextStepRequest>(requests: R[]): R[][] => {
+  const chains: R[][] = []
+  for (const { request, after } of orderStages(requests.filter((r) => !r.cancelled_at))) {
+    if (after == null || !chains.length) chains.push([request])
+    else chains[chains.length - 1].push(request)
+  }
+  const rounds: R[][] = []
+  for (const chain of chains) {
+    const round = rounds[rounds.length - 1]
+    const startedAfter = (r: R) => {
+      const closed = closedAt(r)
+      return !!closed && Date.parse(closed) <= Date.parse(chain[0].created_at)
+    }
+    if (round && !round.every(startedAfter)) round.push(...chain)
+    else rounds.push([...chain])
+  }
+  return rounds
+}
+
+export const latestRound = <R extends NextStepRequest>(requests: R[]): R[] => orderRounds(requests).pop() ?? []
+
 export type StageStep = { key: NextStepKey; kind: NextStepKind; estimate: NextStepEstimate | null; count: number }
 
 const step = (key: NextStepKey, kind: NextStepKind, estimate: NextStepEstimate | null = null, count = 0): StageStep => ({
@@ -187,6 +227,7 @@ export const stageStep = (r: NextStepRequest, earlierIsJob = true): StageStep =>
       if (bill.quality_check_task_id) return step("check_work", "act", accepted)
       return step("wait_for_check", "wait", accepted)
     }
+    if (r.sample?.can_decide) return step("decide_sample", "act", accepted)
     return step("done", "done", accepted)
   }
   if (status === "sent_to_partner") return step("wait_for_maker", "wait", accepted)
@@ -220,7 +261,8 @@ export const stageSteps = <R extends NextStepRequest>(requests: R[]) => {
  *  5. everything finished.
  */
 export const designNextStep = (input: NextStepInput): NextStep => {
-  const stages = orderStages(input.requests)
+  const requests = latestRound(input.requests)
+  const stages = orderStages(requests)
   const unpaidLine =
     (input.jytLines ?? []).find((l) => l.status === "awaiting_payment" && !!l.pay_link) ?? null
   const base = { stages: stages.length, jytLine: null as NextStepJytLine | null }
@@ -239,7 +281,7 @@ export const designNextStep = (input: NextStepInput): NextStep => {
     return input.materials > 0 ? plain("ask_makers", "act") : plain("add_materials", "act")
   }
 
-  const steps = stageSteps(input.requests)
+  const steps = stageSteps(requests)
   const of = (s: (typeof steps)[number]): NextStep => ({
     ...base,
     key: s.step.key,
@@ -256,7 +298,8 @@ export const designNextStep = (input: NextStepInput): NextStep => {
   if (unpaidLine) return { ...plain("pay_material", "act"), jytLine: unpaidLine }
   const wait = steps.find((s) => s.step.kind === "wait")
   if (wait) return of(wait)
-  return plain("done", "done")
+  // The first stage names the round, for "Order again".
+  return { ...plain("done", "done"), requestId: stages[0].request.id }
 }
 
 export type MilestoneKey = "materials" | "ask" | "accept" | "make" | "check"
@@ -268,12 +311,13 @@ export type Milestone = { key: MilestoneKey; done: boolean; current: boolean }
  * done is the current one.
  */
 export const designMilestones = (input: NextStepInput): Milestone[] => {
-  const accepted = input.requests.flatMap((r) => r.estimates.filter((e) => e.state === "accepted"))
+  const requests = latestRound(input.requests)
+  const accepted = requests.flatMap((r) => r.estimates.filter((e) => e.state === "accepted"))
   const jobs = accepted.filter((e) => !!e.job)
-  const everyStageIsJob = input.requests.length > 0 && input.requests.every(isJob)
+  const everyStageIsJob = requests.length > 0 && requests.every(isJob)
   const done: Record<MilestoneKey, boolean> = {
     materials: input.materials > 0,
-    ask: input.requests.length > 0,
+    ask: requests.length > 0,
     accept: everyStageIsJob,
     make: everyStageIsJob && jobs.every((e) => e.job!.maker_run_status === "completed"),
     check: everyStageIsJob && jobs.every((e) => !!e.bill?.quality_checked_at),
@@ -283,10 +327,14 @@ export const designMilestones = (input: NextStepInput): Milestone[] => {
   return order.map((key) => ({ key, done: done[key], current: key === next }))
 }
 
+/** The ask form, filled in from an earlier order: a stage's request, or the producer's run of one job. */
+export const orderAgainPath = (designId: string, from: string) =>
+  `/designs/${designId}/estimate-request?again=${encodeURIComponent(from)}`
+
 /** What a button for a step does. The label and the look are the renderer's. */
 export type StepActionSpec =
   /** Go to a page inside the app. */
-  | { type: "link"; to: string; label: "action" | "fromJyt"; primary: boolean }
+  | { type: "link"; to: string; label: "action"; primary: boolean }
   /** Open a payment page outside the app. */
   | { type: "external"; href: string; label: "action"; primary: true }
   /** Scroll to the stage on this page. */
@@ -295,8 +343,7 @@ export type StepActionSpec =
   | { type: "pay"; responseId: string; primary: true }
 
 /**
- * The buttons for a step: at most one main one, and for "add materials" the
- * second way to do the same thing. Links are absolute, because the design page
+ * The buttons for a step: at most one main one. Links are absolute, because the design page
  * also renders nested under an order where the design's child routes do not
  * exist. Both the list card and the board's band render from this.
  */
@@ -305,14 +352,12 @@ export const nextStepActions = (step: NextStep, designId: string): StepActionSpe
   const job = step.estimate?.job?.producer_run_id
   switch (step.key) {
     case "add_materials":
-      return [
-        { type: "link", to: `${base}/add-inventory`, label: "action", primary: true },
-        { type: "link", to: `/orders/purchases/create?design=${designId}`, label: "fromJyt", primary: false },
-      ]
+      return [{ type: "link", to: `${base}/add-inventory`, label: "action", primary: true }]
     case "ask_makers":
     case "ask_again":
       return [{ type: "link", to: `${base}/estimate-request`, label: "action", primary: true }]
     case "choose_estimate":
+    case "decide_sample":
       return step.requestId ? [{ type: "scroll", requestId: step.requestId, label: "action", primary: true }] : []
     case "wait_for_estimates":
       return step.requestId ? [{ type: "scroll", requestId: step.requestId, label: "action", primary: false }] : []
@@ -333,6 +378,8 @@ export const nextStepActions = (step: NextStep, designId: string): StepActionSpe
     case "wait_for_check":
     case "wait_for_rework":
       return job ? [{ type: "link", to: `/production-runs/${job}`, label: "action", primary: false }] : []
+    case "done":
+      return step.requestId ? [{ type: "link", to: orderAgainPath(designId, step.requestId), label: "action", primary: false }] : []
     default:
       return []
   }

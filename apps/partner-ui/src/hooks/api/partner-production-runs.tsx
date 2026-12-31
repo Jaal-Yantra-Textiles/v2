@@ -38,6 +38,7 @@ export type PartnerProductionRun = Record<string, any> & {
   tasks?: Array<Record<string, any>>
   /** Where JYT said the finished goods go. Null/absent = not said yet. */
   send_to?: PartnerRunSendTo | null
+  send_to_set_by?: "jyt" | "producer" | null
 }
 
 export type PartnerRunSendTo = {
@@ -74,6 +75,8 @@ export type PartnerProductionRunsListResponse = {
 }
 
 export type PartnerProductionRunDetailResponse = {
+  /** The order this run is shown on. Null for an old run that has none. */
+  unified_order_id?: string | null
   production_run: PartnerProductionRun
   tasks: Array<Record<string, any>>
 }
@@ -144,6 +147,7 @@ export const usePartnerProductionRun = (
   return {
     ...data,
     production_run: data?.production_run,
+    unified_order_id: data?.unified_order_id,
     tasks: data?.tasks ?? data?.production_run?.tasks ?? [],
     ...rest,
   }
@@ -187,6 +191,22 @@ const createRunMilestoneHook = (action: string) => {
 
 export const useAcceptPartnerProductionRun = createRunMilestoneHook("accept")
 export const useStartPartnerProductionRun = createRunMilestoneHook("start")
+
+export type DeclineReason = "capacity" | "materials_unavailable" | "scheduling_conflict" | "other"
+
+/** The maker turns a job down before accepting it. The run leaves their list for good. */
+export const useDeclinePartnerProductionRun = (id: string) =>
+  useMutation<unknown, FetchError, { reason: DeclineReason; notes?: string }>({
+    mutationFn: async (body) =>
+      await sdk.client.fetch(`/partners/production-runs/${id}/decline`, { method: "POST", body }),
+    onSuccess: () => {
+      // Removed, not refetched: the run is no longer theirs to open.
+      queryClient.removeQueries({ queryKey: partnerProductionRunsQueryKeys.detail(id) })
+      queryClient.invalidateQueries({ queryKey: partnerProductionRunsQueryKeys.lists() })
+      queryClient.invalidateQueries({ queryKey: ["partner-designs"] })
+      queryClient.invalidateQueries({ queryKey: ["partner-asks"] })
+    },
+  })
 
 // Finish hook accepts optional body (notes)
 export const useFinishPartnerProductionRun = (
@@ -320,12 +340,20 @@ export type CreatePartnerProductionRunPayload = {
   run_type?: "production" | "sample"
   /** #2753 — always in_house; another maker makes a design through maker estimates. */
   execution_mode: "in_house"
+  /** The run's steps, in order. Left out: JYT's usual steps. */
+  task_template_ids?: string[]
+}
+
+export type CreatePartnerProductionRunResult = {
+  production_run: PartnerProductionRun
+  /** The run was made but its steps were not: say so. */
+  steps_error?: string | null
 }
 
 export const useCreatePartnerProductionRun = (
   designId: string,
   options?: UseMutationOptions<
-    { production_run: PartnerProductionRun },
+    CreatePartnerProductionRunResult,
     FetchError,
     CreatePartnerProductionRunPayload
   >
@@ -333,7 +361,7 @@ export const useCreatePartnerProductionRun = (
   return useMutation({
     ...options,
     mutationFn: async (payload) =>
-      sdk.client.fetch<{ production_run: PartnerProductionRun }>(
+      sdk.client.fetch<CreatePartnerProductionRunResult>(
         `/partners/designs/${designId}/production-runs`,
         { method: "POST", body: payload }
       ),
@@ -551,6 +579,21 @@ export const useSwapJobMaker = (
   })
 }
 
+/** Uploads photos against a run without putting them on it. */
+export const uploadRunFiles = async (runId: string, files: File[]) => {
+  const formData = new FormData()
+  for (const f of files) formData.append("files", f)
+  return await sdk.client.fetch<{ files: Array<{ id?: string; url: string }> }>(
+    `/partners/production-runs/${runId}/media`,
+    {
+      method: "POST",
+      // Let the browser set the multipart boundary.
+      headers: { "content-type": null } as any,
+      body: formData,
+    }
+  )
+}
+
 /**
  * Founder 2026-12-28: a producer (or the maker) puts photos on the job's run.
  * Uploads the files, then attaches them to the run's design.
@@ -562,17 +605,7 @@ export const useAddRunPhotos = (
   const { onSuccess, ...restOptions } = options || {}
   return useMutation({
     mutationFn: async (files) => {
-      const formData = new FormData()
-      for (const f of files) formData.append("files", f)
-      const uploaded = await sdk.client.fetch<{ files: Array<{ id?: string; url: string }> }>(
-        `/partners/production-runs/${runId}/media`,
-        {
-          method: "POST",
-          // Let the browser set the multipart boundary.
-          headers: { "content-type": null } as any,
-          body: formData,
-        }
-      )
+      const uploaded = await uploadRunFiles(runId, files)
       if (uploaded.files?.length) {
         await sdk.client.fetch(`/partners/production-runs/${runId}/media/attach`, {
           method: "POST",
@@ -583,6 +616,7 @@ export const useAddRunPhotos = (
     },
     onSuccess: (data, variables, onMutateResult, context) => {
       queryClient.invalidateQueries({ queryKey: ["partner-designs"] })
+      queryClient.invalidateQueries({ queryKey: partnerProductionRunsQueryKeys.details() })
       onSuccess?.(data, variables, onMutateResult, context)
     },
     ...restOptions,

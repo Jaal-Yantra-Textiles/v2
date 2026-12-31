@@ -33,6 +33,8 @@ const PurchaseBillMaterial = model.define("inventory_purchase_bill_material", {
   quantity: model.bigNumber(),
   /** The maker's count (or an admin's override). Null until counted. */
   accepted_quantity: model.bigNumber().nullable(),
+  /** Null: attached by the old code, so `quantity` was added to the design's metres per piece. See lib/jyt-material-metres.ts. */
+  planned_total_added: model.boolean().nullable(),
   /** What consumption has taken off this line's stock so far. */
   consumed_quantity: model.bigNumber().nullable(),
   unit_cost: model.bigNumber(),
@@ -75,6 +77,8 @@ const PurchaseBillMaterial = model.define("inventory_purchase_bill_material", {
   /** A free replacement of fabric that failed JYT's quality check: the line it replaces. */
   replaces_line_id: model.text().nullable(),
   bill: model.belongsTo(() => PurchaseBill, { mappedBy: "materials" }),
+  /** The line's own bill, while it sits on a shared one with a maker's job: it goes back there if the acceptance is withdrawn. */
+  origin_bill_id: model.text().nullable(),
   metadata: model.json().nullable(),
 });
 

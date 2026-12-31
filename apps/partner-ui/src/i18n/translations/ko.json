@@ -273,7 +273,17 @@
         "webStore": "웹스토어",
         "content": "콘텐츠",
         "theme": "테마",
-        "analytics": "분석"
+        "analytics": "분석",
+        "stockAndBuying": "재고 및 구매",
+        "buyHandwoven": "수직 원단 구매",
+        "findDropshipMakers": "직배송 제작자 찾기",
+        "madeByYou": "내가 만든 상품",
+        "media": "미디어",
+        "allMedia": "전체 미디어",
+        "allCustomers": "전체 고객",
+        "coupons": "쿠폰",
+        "storeCredit": "스토어 크레딧",
+        "quotesAndRequests": "견적 및 요청"
       },
       "settings": {
         "header": "설정",
@@ -3940,7 +3950,6 @@
         "dropHint": "파일을 여기에 끌어다 놓거나 클릭하여 찾아보기",
         "existing": "기존",
         "selected": "선택됨",
-        "loadingDesign": "디자인 불러오는 중...",
         "addAtLeastOne": "최소 하나의 파일을 추가하세요",
         "uploadFailed": "파일 업로드에 실패했습니다",
         "attached": "미디어가 첨부되었습니다",
@@ -3990,7 +3999,6 @@
       "construction": {
         "heading": "구조 상세 추가",
         "details": "구조 상세",
-        "loading": "기법 불러오는 중…",
         "hint": "왼쪽에서 기법이나 프리셋을 선택하세요. 매개변수와 원단 규칙이 여기에 자동 입력됩니다.",
         "label": "라벨",
         "parameters": "매개변수",

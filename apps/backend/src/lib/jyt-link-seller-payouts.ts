@@ -30,7 +30,8 @@
  * CASH ON DELIVERY is the same money by another road: the courier is on
  * JYT's account, so the buyer's cash reaches JYT. A delivered maker order
  * with a `cod_amount` is listed here too (`kind: "cod"`, keyed by the maker
- * order id), with no gateway fee (the courier's COD fee is in the label cost
+ * order id), and so is a delivered parcel the seller sent themselves (a
+ * `link_shipment`, keyed by its `lshp_...` id), with no gateway fee (the courier's COD fee is in the label cost
  * the seller already paid) and the same 7 days, counted from delivery.
  * 🔴 "Delivered" is the courier's tracking; the courier's own remittance
  * statement is not read. A parcel that came back collected nothing and is
@@ -58,7 +59,7 @@ export type SellerRemainderStatus = "hold" | "payable" | "paid" | "nothing_owed"
 export type SellerRemainder = {
   /** `payu`: paid online through JYT's PayU. `cod`: cash the courier collected. */
   kind: "payu" | "cod"
-  /** The PayU txnid, or for cash on delivery the maker order id (`lmo_...`). */
+  /** The PayU txnid, or for cash on delivery the maker order id (`lmo_...`) or the parcel's (`lshp_...`). */
   txnid: string
   /** The instance's own reference for the payment (its payment session). */
   reference: string | null
@@ -193,6 +194,16 @@ type CodOrderRow = {
 export const isCollectedCod = (o: Pick<CodOrderRow, "status" | "cod_amount" | "delivered_at">) =>
   o.status === "delivered" && num(o.cod_amount) > 0 && !!o.delivered_at
 
+/**
+ * PURE — a parcel the seller sent, in the shape of a maker order. The two carry
+ * the same cash fields, so one rule prices both.
+ */
+export const codOrderOfShipment = (s: any): CodOrderRow => ({
+  ...s,
+  display_ref: s.awb ? `AWB ${s.awb}` : null,
+  status: s.status === "booked" && s.delivered_at ? "delivered" : s.status,
+})
+
 /** PURE — the cash of one delivered COD maker order, as a remainder row. */
 export function codRemainder(order: CodOrderRow, opts: { commissionBps?: number; now?: Date } = {}): SellerRemainder {
   const row = sellerRemainder(
@@ -230,11 +241,19 @@ async function load(container: MedusaContainer, partnerId: string, now?: Date) {
   const codOrders: CodOrderRow[] = (
     await svc.listLinkMakerOrders({ partner_id: partnerId, status: "delivered" }, { take: 5000, order: { created_at: "DESC" } })
   ).filter(isCollectedCod)
+  const codParcels: CodOrderRow[] = (
+    await svc.listLinkShipments(
+      { partner_id: partnerId, status: "booked", delivered_at: { $ne: null }, cod_amount: { $gt: 0 } },
+      { take: 5000, order: { created_at: "DESC" } }
+    )
+  )
+    .map(codOrderOfShipment)
+    .filter(isCollectedCod)
   // JYT's own store keeps every rupee: no gateway fee, no commission.
   const [account] = await svc.listLinkAccounts({ partner_id: partnerId }, { take: 1 })
   const house = account?.house === true
   const commissionBps = house ? 0 : (await resolveRetailFeeRates(container, { partnerId })).commission_bps
-  const cod = codOrders.map((order) => ({ order, remainder: codRemainder(order, { commissionBps, now }) }))
+  const cod = [...codOrders, ...codParcels].map((order) => ({ order, remainder: codRemainder(order, { commissionBps, now }) }))
   const entries: any[] = payments.length
     ? await svc.listLinkDepositEntries(
         { partner_id: partnerId, source_ref: payments.map((p) => paymentSourceRef(p.txnid)) },
@@ -303,6 +322,10 @@ export type SellerPayoutInput = {
 
 export type SellerPayoutUndo = Array<{ id: string; cod?: boolean }>
 
+/** The cash fields are the same on both tables; the id says which one the row is in. */
+const updateCodRow = (svc: any, row: { id: string } & Record<string, unknown>) =>
+  row.id.startsWith("lshp_") ? svc.updateLinkShipments(row) : svc.updateLinkMakerOrders(row)
+
 /**
  * Write down that these payments' remainders were sent to the seller in one
  * bank transfer. All or nothing: a payment that is not owed (already paid on,
@@ -339,7 +362,7 @@ export async function recordSellerPayout(container: MedusaContainer, partnerId: 
     try {
       for (const { payment, order, remainder } of chosen) {
         if (order) {
-          await svc.updateLinkMakerOrders({
+          await updateCodRow(svc, {
             id: order.id,
             cod_paid_on_amount: remainder.owed,
             cod_commission_amount: remainder.commission,
@@ -386,7 +409,7 @@ export async function undoSellerPayout(container: MedusaContainer, undo: SellerP
   const svc: any = container.resolve(JYT_LINK_MODULE)
   for (const { id, cod } of undo) {
     if (cod) {
-      await svc.updateLinkMakerOrders({
+      await updateCodRow(svc, {
         id,
         cod_paid_on_amount: null,
         cod_commission_amount: null,
@@ -436,7 +459,7 @@ export async function markJytBrought(
       return row
     })
     for (const { payment, order } of chosen) {
-      if (order) await svc.updateLinkMakerOrders({ id: order.id, cod_jyt_brought: !!input.jyt_brought })
+      if (order) await updateCodRow(svc, { id: order.id, cod_jyt_brought: !!input.jyt_brought })
       else if (payment) await svc.updateLinkPayments({ id: payment.id, jyt_brought: !!input.jyt_brought })
     }
     return { marked: wanted, jyt_brought: !!input.jyt_brought }

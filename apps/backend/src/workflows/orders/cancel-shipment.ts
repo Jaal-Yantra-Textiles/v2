@@ -7,9 +7,9 @@ import type { MedusaContainer } from "@medusajs/framework/types"
 import type { INotificationModuleService } from "@medusajs/types"
 import {
   isSupportedCarrier,
-  resolveShippingProvider,
   shipmentRefFromFulfillment,
 } from "../../modules/shipping-providers/resolver"
+import { resolveShippingProviderForShipment } from "../../lib/partner-courier-account"
 import { prepareEmail } from "../../lib/partner-email-templates/prepare-email"
 import { PARTNER_BILLING_MODULE } from "../../modules/partner_billing"
 import type { ShippingReversal } from "../../modules/partner_billing/shipping-ledger"
@@ -95,6 +95,9 @@ const CARRIER_DATA_KEYS = [
   "shipment_id",
   "sr_order_id",
   "provider_refs",
+  // Booked by JYT over the link: gone with the label, so a rebook starts clean.
+  "via",
+  "jyt_link_shipment_id",
   // The dead waybill's telemetry. Nulled here ONLY because
   // `captureTrackingHistory` has already folded it into the cancellation
   // record — never drop these without preserving them first, or the reason a
@@ -315,7 +318,8 @@ export async function cancelShipmentForFulfillment(
     )
   }
 
-  const provider = await resolveShippingProvider(container, carrier)
+  // The account that booked it: a waybill can only be cancelled there.
+  const provider = await resolveShippingProviderForShipment(container, carrier, data)
   if (!provider.cancelShipment) {
     throw new MedusaError(
       MedusaError.Types.NOT_ALLOWED,

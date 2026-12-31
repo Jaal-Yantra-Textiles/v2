@@ -273,6 +273,14 @@ if(p.dependencies&&p.dependencies['@jytextiles/mikrohyperbee']){\
 p.dependencies['@jytextiles/mikrohyperbee']=require('./node_modules/@jytextiles/mikrohyperbee/package.json').version;\
 fs.writeFileSync('./package.json',JSON.stringify(p,null,2)+'\n');}"
 
+# Which build this is (read by src/lib/build-info.ts, told to JYT by a dedicated
+# store, shown to the partner). Last on purpose: these change on every commit,
+# and an ARG/ENV re-creates every layer after it.
+ARG JYT_BUILD_COMMIT=""
+ARG JYT_BUILD_TIME=""
+ENV JYT_BUILD_COMMIT=${JYT_BUILD_COMMIT} \
+    JYT_BUILD_TIME=${JYT_BUILD_TIME}
+
 EXPOSE 9000
 
 # Both roles just start — neither migrates inline. Migrations are run as a
@@ -282,4 +290,10 @@ EXPOSE 9000
 #
 # Escape hatch: set RUN_MIGRATIONS_ON_BOOT=1 to restore the old inline behavior
 # (e.g. for a local/standalone run with no separate migration step).
-CMD ["sh", "-c", "if [ \"${RUN_MIGRATIONS_ON_BOOT}\" = \"1\" ] && [ \"${MEDUSA_WORKER_MODE}\" != \"worker\" ]; then pnpm predeploy:force; fi; pnpm run start"]
+#
+# A dedicated store (JYT_INSTANCE_PROFILE=store) always takes the SAFE link
+# command: it leaves modules out, and `--execute-all-links` DELETES the link
+# tables of every module that is not loaded. A failed migration stops the boot
+# there, so tenant.sh sees it and goes back, instead of a half-migrated store
+# taking orders. JYT's own path is unchanged.
+CMD ["sh", "-c", "if [ \"${RUN_MIGRATIONS_ON_BOOT}\" = \"1\" ] && [ \"${MEDUSA_WORKER_MODE}\" != \"worker\" ]; then if [ \"${JYT_INSTANCE_PROFILE}\" = \"store\" ]; then pnpm predeploy || exit 1; else pnpm predeploy:force; fi; fi; pnpm run start"]

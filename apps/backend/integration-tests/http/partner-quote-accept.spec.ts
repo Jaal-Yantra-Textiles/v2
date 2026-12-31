@@ -103,7 +103,7 @@ setupSharedTestSuite(() => {
       // 🔑 THE assertion. The freight method only exists if the minted option
       // was visible to this cart — which is defects 2 and 3 in one line.
       expect((cart?.shipping_methods ?? []).length).toBe(1)
-      expect(String(cart.shipping_methods[0].name)).toContain("Quoted freight")
+      expect(cart.shipping_methods[0].name).toBe("Delivery")
       expect(Number(cart.shipping_methods[0].amount)).toBeGreaterThan(0)
 
       // Bound to the quote's own customer server-side, so the price list rules.

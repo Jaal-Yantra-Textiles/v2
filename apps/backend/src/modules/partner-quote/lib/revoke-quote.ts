@@ -1,7 +1,9 @@
-import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
+import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils"
 import { deletePriceListsWorkflow } from "@medusajs/medusa/core-flows"
 
 import { PARTNER_QUOTE_MODULE } from ".."
+import { withQuoteLock } from "../../../lib/quotes/locks"
+import { retireQuoteProducts } from "../../../lib/quotes/quote-only-products"
 import { deleteQuoteFreightOptions } from "./quote-freight-option"
 
 /**
@@ -51,6 +53,29 @@ import { deleteQuoteFreightOptions } from "./quote-freight-option"
  * and a guard that runs after the row is in hand cannot re-derive who asked.
  */
 export const revokeQuote = async (
+  scope: any,
+  quote: any,
+  actor: { type: "partner" | "admin"; id?: string | null }
+) => {
+  // In the quote's own lock, on the row as it is now: a buyer may be accepting it.
+  const result = await withQuoteLock(scope, quote.id, async () => {
+    const now = await scope.resolve(PARTNER_QUOTE_MODULE).retrievePartnerQuote(quote.id)
+    if (now.accepted_at && actor.type === "partner") {
+      throw new MedusaError(
+        MedusaError.Types.NOT_ALLOWED,
+        "This quote has just been accepted by the buyer, so it cannot be revoked here. Ask an operator to unwind the deal."
+      )
+    }
+    return revokeOnce(scope, now, actor)
+  })
+  // The hourly job does this too, so a failure here is only logged.
+  await retireQuoteProducts(scope, quote.id).catch((e: any) =>
+    scope.resolve(ContainerRegistrationKeys.LOGGER).error(`[quote] revoke ${quote.id}: its products are still on sale: ${e?.message ?? e}`)
+  )
+  return result
+}
+
+const revokeOnce = async (
   scope: any,
   quote: any,
   actor: { type: "partner" | "admin"; id?: string | null }

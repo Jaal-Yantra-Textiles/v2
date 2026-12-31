@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 
 import { sdk } from "../../lib/config"
 import { queryKeysFactory } from "../../lib/query-key-factory"
+import { quoteQueryKeys } from "./quotes"
 
 /** #2608 — quote briefs: the multi-partner, pre-price conversation with a buyer. */
 export const briefQueryKeys = queryKeysFactory("quote_briefs" as const)
@@ -70,6 +71,15 @@ export const useUpdateQuoteBrief = (id: string) => {
   })
 }
 
+/** "Make a quote": opens the brief's draft, or fills one. `refill` takes the buyer's latest answers. */
+export const useMakeBriefQuote = (id: string) => {
+  const qc = useQueryClient()
+  return useMutation<{ draft_id: string; created: boolean; to_check: string[] }, FetchError, { refill?: boolean }>({
+    mutationFn: (body) => sdk.client.fetch(`/admin/quote-briefs/${id}/quote`, { method: "POST", body }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: quoteQueryKeys.all }),
+  })
+}
+
 export const useOpenQuoteBrief = (id: string) => {
   const qc = useQueryClient()
   return useMutation<
@@ -126,6 +136,46 @@ export const usePartnerRates = (partnerId: string | null, enabled = true) =>
     enabled: !!partnerId && enabled,
   })
 
+/** One style of a brief: title, description, hidden or shown. */
+export const useUpdateBriefOption = (briefId: string) => {
+  const qc = useQueryClient()
+  return useMutation<
+    { brief: AdminBrief },
+    FetchError,
+    { optionId: string; title?: string; description?: string | null; hidden?: boolean }
+  >({
+    mutationFn: ({ optionId, ...body }) =>
+      sdk.client.fetch(`/admin/quote-briefs/${briefId}/options/${optionId}`, { method: "POST", body }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: briefQueryKeys.detail(briefId) }),
+  })
+}
+
+/** Change a part (partId set), or add one to a style. */
+export const useSaveBriefPart = (briefId: string) => {
+  const qc = useQueryClient()
+  return useMutation<{ brief: AdminBrief }, FetchError, { partId?: string; optionId?: string; body: Record<string, unknown> }>({
+    mutationFn: ({ partId, optionId, body }) =>
+      sdk.client.fetch(`/admin/quote-briefs/${briefId}/${partId ? `parts/${partId}` : `options/${optionId}/parts`}`, {
+        method: "POST",
+        body,
+      }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: briefQueryKeys.detail(briefId) }),
+  })
+}
+
+/** Which part a step is for, and how it is charged. */
+export const useUpdateBriefStep = (briefId: string) => {
+  const qc = useQueryClient()
+  return useMutation<
+    { brief: AdminBrief },
+    FetchError,
+    { stepId: string; part_id?: string | null; per_order?: boolean; qty_per_piece?: number | null }
+  >({
+    mutationFn: ({ stepId, ...body }) => sdk.client.fetch(`/admin/quote-briefs/${briefId}/steps/${stepId}`, { method: "POST", body }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: briefQueryKeys.detail(briefId) }),
+  })
+}
+
 /** Attach / swap / clear the rate on one choice (null = "we'll confirm"). */
 export const useUpdateBriefChoice = (briefId: string) => {
   const qc = useQueryClient()
@@ -136,6 +186,16 @@ export const useUpdateBriefChoice = (briefId: string) => {
   >({
     mutationFn: ({ choiceId, ...body }) =>
       sdk.client.fetch(`/admin/quote-briefs/${briefId}/choices/${choiceId}`, { method: "POST", body }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: briefQueryKeys.detail(briefId) }),
+  })
+}
+
+/** Change a question (questionId set) or add one. Same link, same answers. */
+export const useSaveBriefQuestion = (briefId: string) => {
+  const qc = useQueryClient()
+  return useMutation<{ brief: AdminBrief }, FetchError, { questionId?: string; body: Record<string, unknown> }>({
+    mutationFn: ({ questionId, body }) =>
+      sdk.client.fetch(`/admin/quote-briefs/${briefId}/questions${questionId ? `/${questionId}` : ""}`, { method: "POST", body }),
     onSuccess: () => qc.invalidateQueries({ queryKey: briefQueryKeys.detail(briefId) }),
   })
 }

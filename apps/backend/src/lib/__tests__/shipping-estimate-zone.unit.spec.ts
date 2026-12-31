@@ -6,7 +6,7 @@ import { pickFreightOption } from "../../modules/partner-quote/lib/build-quote-v
 import {
   QUOTE_FREIGHT_OPTION_RULE_ATTRIBUTE,
   QUOTE_FREIGHT_OPTION_TYPE_CODE,
-  quoteFreightOptionName,
+  quoteDeliveryName,
 } from "../../modules/partner-quote/lib/quote-freight-option"
 
 /**
@@ -105,7 +105,7 @@ describe("isQuotableShippingOption — one buyer's freight is not another's offe
   it("🔴 refuses an option scoped to a quote by its rule", () => {
     expect(
       isQuotableShippingOption({
-        name: quoteFreightOptionName("01M0QF8CN2S0TPA0HTKD0YHGJ7"),
+        name: quoteDeliveryName({}),
         rules: [
           { attribute: "enabled_in_store", value: "true", operator: "eq" },
           {
@@ -175,21 +175,10 @@ describe("isQuotableShippingOption — one buyer's freight is not another's offe
   })
 })
 
-/**
- * The option's name is an IDENTIFIER, not a label (#1527).
- *
- * `revokeQuote`'s teardown finds the option by this exact string, so the
- * minting step and the teardown must never be able to disagree about it — and
- * a mismatch would be invisible, because a teardown that matches nothing does
- * not fail. Hence one constructor, pinned here.
- */
-describe("quoteFreightOptionName", () => {
-  it("is the exact string acceptance mints and revoke looks for", () => {
-    expect(quoteFreightOptionName("01M0QF8CN2S0TPA0HTKD0YHGJ7")).toBe(
-      "Quoted freight — 01M0QF8CN2S0TPA0HTKD0YHGJ7"
-    )
-    // An em dash, not a hyphen. An exact-match filter does not forgive it.
-    expect(quoteFreightOptionName("q_1")).toContain("—")
+describe("quoteDeliveryName", () => {
+  it("says what the buyer gets, and never the quote's id", () => {
+    expect(quoteDeliveryName({ delivery_included: true })).toBe("Delivery included")
+    expect(quoteDeliveryName({ delivery_included: false })).toBe("Delivery")
   })
 })
 

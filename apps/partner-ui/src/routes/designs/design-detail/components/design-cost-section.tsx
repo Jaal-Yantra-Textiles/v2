@@ -85,6 +85,11 @@ export const DesignCostSection = ({ design }: Props) => {
   const currency = cost?.cost_currency
   const confidence = cost?.cost_breakdown?.confidence
   const feePercent = cost?.cost_breakdown?.platform_fee_percent ?? 10
+  // Counted as 1 for want of a figure: the cost is not a real price yet.
+  const assumed = (cost?.cost_breakdown?.items ?? [])
+    .filter((i) => i.quantity_given === false)
+    .map((i) => i.name)
+    .join(", ")
   const prodIsPartnerEntered =
     cost?.cost_breakdown?.production_cost_source === "partner_entered"
 
@@ -152,6 +157,17 @@ export const DesignCostSection = ({ design }: Props) => {
             title={t("partner.designs.cost.materialCost")}
             value={fmt(cost?.material_cost, currency)}
           />
+          {assumed && (
+            <div className="px-6 py-4">
+              <Text size="small" className="text-ui-fg-subtle">
+                {t("partner.designs.cost.quantityAssumed", {
+                  names: assumed,
+                  defaultValue:
+                    "How much one piece needs is not given for {{names}}, so 1 was counted. Add it for a true cost.",
+                })}
+              </Text>
+            </div>
+          )}
           <SectionRow
             title={t("partner.designs.cost.productionCost")}
             value={

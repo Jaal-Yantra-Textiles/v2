@@ -9,6 +9,7 @@ import { countByBox, dueLabel, formatRef, isOverdue, sortOpenNotes } from "../..
 import { effectiveQuoteStatus } from "../../../modules/partner-quote/lib/token"
 import { readPartnerLedger } from "../../../api/admin/payments/partners/[id]/ledger/read-ledger"
 import { listOrdersAwaitingCount } from "../../../workflows/inventory_orders/lib/awaiting-count"
+import { listMaterialAsksForStaff } from "../../material-asks"
 import { listDeliveredUncounted } from "../../../workflows/inventory_orders/lib/delivered-uncounted"
 import { GraphBuilder, asArray, money } from "../builder"
 import type { Graph, GraphNode, NodeItem, SpineContext } from "../types"
@@ -457,6 +458,24 @@ const workNotes = async ({ scope }: SpineContext): Promise<BucketResult> => {
   }
 }
 
+/** Producers waiting for JYT to answer about a fabric. Oldest first. */
+const materialAsks = async ({ scope }: SpineContext): Promise<BucketResult> => {
+  const { asks, count } = await listMaterialAsksForStaff(scope, { status: "open" }, { take: 200, skip: 0 })
+  return {
+    count,
+    summary: count ? `oldest asked ${ago(asks[asks.length - 1].created_at)}` : "every question is answered",
+    items: [...asks].reverse().map((a) => ({
+      id: a.id,
+      label: `${a.quantity} ${a.unit === "Meter" ? "m" : a.unit} of ${a.fabric}`,
+      sublabel: [a.partner_name, a.design_name, a.needed_by ? `needed by ${a.needed_by}` : null, ago(a.created_at)].filter(Boolean).join(" · "),
+      status: "waiting for an answer",
+      href: "/jyt-materials?tab=asks",
+      props: a.note ? [{ key: "note", value: a.note }] : [],
+      remove: null,
+    })),
+  }
+}
+
 // ----------------------------------------------------------------- HELPERS
 
 const partnerNames = async (scope: any, ids: string[]): Promise<Map<string, string>> => {
@@ -485,6 +504,7 @@ export const PENDING_WORK_BUCKETS: Bucket[] = [
   { key: "products-awaiting", label: "Products awaiting creation", side: "us", href: "/queues/products-awaiting", load: (c) => fromQueue(c, resolveProductsAwaiting) },
   { key: "runs-awaiting-dispatch", label: "Runs awaiting dispatch", side: "us", href: "/queues/runs-awaiting-dispatch", load: (c) => fromQueue(c, resolveRunsAwaitingDispatch) },
   { key: "runs-rejected", label: "Rejected production runs", side: "us", href: "/queues/runs-rejected", load: (c) => fromQueue(c, resolveRunsRejected) },
+  { key: "material-asks", label: "Producers asking for fabric", side: "us", href: "/jyt-materials?tab=asks", load: materialAsks },
   { key: "goods-to-count", label: "Goods waiting to be counted", side: "us", href: null, load: goodsToCount },
   { key: "parcels-to-confirm", label: "Parcels to mark delivered", side: "us", href: "/orders", load: resolveParcelsToConfirm },
   { key: "runs-awaiting-count", label: "Runs finished, count missing", side: "partner", href: "/production-runs", load: runsAwaitingCount },

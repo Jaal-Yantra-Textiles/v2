@@ -108,6 +108,12 @@ describe("paymentCollectedBy", () => {
     expect(paymentCollectedBy(order({ data: { btcpay_store_id: "theirs" } }), "ours")).toBe("seller")
   })
 
+  it("cash at the seller's own pickup point → seller; any other cash → jyt", () => {
+    const cash = order({ provider_id: "pp_system_default", data: {} })
+    expect(paymentCollectedBy(cash, "ours", true)).toBe("seller")
+    expect(paymentCollectedBy({ ...cash, metadata: { payment_mode: "cod" } }, "ours", false)).toBe("jyt")
+  })
+
   it("ignores a canceled payment", () => {
     expect(
       paymentCollectedBy(order({ canceled_at: "2026-12-01", data: { partner_merchant_key: "k" } }, { data: {} }), "ours")

@@ -1,8 +1,10 @@
 import { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/framework/utils"
 
+import { withBriefLock } from "../../../../../lib/quotes/locks"
 import { PARTNER_QUOTE_MODULE } from "../../../../../modules/partner-quote"
-import { BriefAnswerError, missingRequired, validateBriefAnswer } from "../../../../../modules/partner-quote/lib/brief-answers"
+import { BriefAnswerError, missingRequired, questionApplies, validateBriefAnswer } from "../../../../../modules/partner-quote/lib/brief-answers"
+import { askedQuestions, colourProblems, readPart } from "../../../../../modules/partner-quote/lib/brief-parts"
 import { buildBriefView } from "../../../../../modules/partner-quote/lib/brief-view"
 import { recordBriefInCrm } from "../../../../../modules/partner-quote/lib/brief-crm"
 import { assertQuoteVisibleToCaller } from "../../../../../modules/partner-quote/lib/quote-tenant-guard"
@@ -32,9 +34,9 @@ const loadBrief = async (req: MedusaRequest) => {
   return { service, brief }
 }
 
-/** Two styles offer "the same extra" when technique and label match. */
-const extraKey = (s: { technique?: string | null; label: string }) =>
-  `${s.technique ?? ""}|${s.label.trim().toLowerCase()}`
+/** Two styles offer "the same extra" when technique and label match. An extra of one part is that part's alone. */
+const extraKey = (s: { technique?: string | null; label: string; part_id?: string | null }) =>
+  `${s.part_id ?? ""}|${s.technique ?? ""}|${s.label.trim().toLowerCase()}`
 
 /** The page's /<country>/ segment decides the estimate currency. */
 const countryOf = (req: MedusaRequest) =>
@@ -60,6 +62,13 @@ export const GET = async (req: MedusaRequest, res: MedusaResponse) => {
 }
 
 export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
+  const { brief } = await loadBrief(req)
+  // A quote being sent holds this lock, so her save never undoes "quoted".
+  res.json({ brief: await withBriefLock(req.scope, brief.id, () => saveBrief(req)) })
+}
+
+const saveBrief = async (req: MedusaRequest) => {
+  // Read again: it may have changed while we waited.
   const { service, brief } = await loadBrief(req)
   const now = new Date()
   if (linkState(brief, now) !== "live" || !EDITABLE.has(brief.status)) {
@@ -89,8 +98,17 @@ export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
   }
 
   const options = await service.listPartnerQuoteBriefOptions({ brief_id: brief.id })
-  const optionIds = new Set<string>(options.map((o: any) => o.id))
+  // Staff can take a style off a live brief; a page opened before that must not
+  // still pick it, or change its steps.
+  const shown = options.filter((o: any) => !o.hidden)
+  const optionIds = new Set<string>(shown.map((o: any) => o.id))
   if (body.selected_option_ids) {
+    if (body.selected_option_ids.some((id) => options.some((o: any) => o.id === id && o.hidden))) {
+      throw new MedusaError(
+        MedusaError.Types.INVALID_DATA,
+        "The style you had open is no longer offered. Reload the page to see the current one."
+      )
+    }
     const bad = body.selected_option_ids.filter((id) => !optionIds.has(id))
     if (bad.length) throw new MedusaError(MedusaError.Types.INVALID_DATA, `Unknown option(s): ${bad.join(", ")}`)
   }
@@ -140,7 +158,7 @@ export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
     for (const [stepId, included] of Object.entries(body.step_included)) {
       wanted.set(extraKey(stepById.get(stepId)), !!included)
     }
-    const siblings = await service.listPartnerQuoteBriefSteps({ option_id: [...optionIds], optional: true })
+    const siblings = await service.listPartnerQuoteBriefSteps({ option_id: options.map((o: any) => o.id), optional: true })
     for (const s of siblings) {
       if (sent.has(s.id)) continue
       const included = wanted.get(extraKey(s))
@@ -151,24 +169,50 @@ export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
     }
   }
 
+  const partRows: any[] = options.length
+    ? await service.listPartnerQuoteBriefParts({ option_id: options.map((o: any) => o.id) })
+    : []
+  const partUpdates: any[] = []
+  for (const [partId, quantity] of Object.entries(body.part_quantities ?? {})) {
+    const part = partRows.find((p) => p.id === partId && !p.hidden && optionIds.has(p.option_id))
+    if (!part) {
+      throw new MedusaError(MedusaError.Types.INVALID_DATA, "This order has changed. Reload the page to see the current one.")
+    }
+    if (part.min_quantity == null) {
+      throw new MedusaError(MedusaError.Types.INVALID_DATA, `${part.title}: the number of pieces is fixed`)
+    }
+    if (quantity < part.min_quantity) {
+      throw new MedusaError(MedusaError.Types.INVALID_DATA, `${part.title}: ${part.min_quantity} pieces or more`)
+    }
+    part.buyer_quantity = quantity
+    partUpdates.push({ id: part.id, buyer_quantity: quantity })
+  }
+
   if (body.submit) {
-    const selected = body.selected_option_ids ?? options.filter((o: any) => o.buyer_selected).map((o: any) => o.id)
-    // A question for another style is hidden from her, so it can't block her.
-    const missing = missingRequired(questions, selected)
+    const selected = body.selected_option_ids ?? shown.filter((o: any) => o.buyer_selected).map((o: any) => o.id)
+    const parts = partRows.map(readPart)
+    // A question for another style, or in a hidden part, is off her page, so it can't block her.
+    const asked = askedQuestions(questions as any[], parts, [...optionIds])
+    const missing = missingRequired(asked, selected)
     if (missing.length) {
       throw new MedusaError(MedusaError.Types.INVALID_DATA, `Please answer: ${missing.join("; ")}`)
     }
     if (!selected.length) {
       throw new MedusaError(MedusaError.Types.INVALID_DATA, "Please pick at least one option you're interested in.")
     }
+    const wrong = colourProblems(asked.filter((q) => questionApplies(q, selected)), parts)
+    if (wrong.length) {
+      throw new MedusaError(MedusaError.Types.INVALID_DATA, `Please check the colours. ${wrong.join("; ")}.`)
+    }
   }
 
   if (answerUpdates.length) await service.updatePartnerQuoteBriefQuestions(answerUpdates)
   if (stepUpdates.length) await service.updatePartnerQuoteBriefSteps(stepUpdates)
+  if (partUpdates.length) await service.updatePartnerQuoteBriefParts(partUpdates)
   if (body.selected_option_ids) {
     const chosen = new Set(body.selected_option_ids)
     await service.updatePartnerQuoteBriefOptions(
-      options.map((o: any) => ({ id: o.id, buyer_selected: chosen.has(o.id) }))
+      shown.map((o: any) => ({ id: o.id, buyer_selected: chosen.has(o.id) }))
     )
   }
   if (body.submit) {
@@ -218,7 +262,5 @@ export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
         .error(`[brief] CRM intake failed for ${brief.id}: ${e?.message ?? e}`)
     }
   }
-  res.json({
-    brief: { ...view, link_state: linkState(fresh, now), editable: EDITABLE.has(fresh.status) },
-  })
+  return { ...view, link_state: linkState(fresh, now), editable: EDITABLE.has(fresh.status) }
 }

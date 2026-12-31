@@ -35,10 +35,13 @@ import {
 import { ESTIMATE_RUN_SOURCE } from "../design-inquiries/estimate-job-constants"
 import { HELD_PAYOUT_BLOCK_MESSAGE } from "./lib/run-retention"
 import { heldPayoutBlockFor } from "./lib/held-payout-block"
+import { failureReportHoldFor } from "./lib/failure-report-hold"
 import { DYE_JOB_SOURCE, DYE_PAYOUT_HOLD_MESSAGE, dyePayoutHold } from "../dye-jobs/lib/dye-job-rules"
 import { rejectHeldTwinsStep } from "./lib/reject-held-twins-step"
+import { readApprovalCheck, type ApprovalCheck } from "./lib/approval-check"
 import { appliedCreditTotal, netPayoutAmount } from "./lib/applied-credits"
 import { runJobShare } from "../../lib/estimate-job-share"
+import { currencyByRun } from "../../lib/work-orders/own-currency"
 
 export type ReviewPaymentSubmissionInput = {
   submission_id: string
@@ -136,7 +139,7 @@ const assertEstimateJobPayoutReleasedStep = createStep(
 
     const runs: any[] = await (container.resolve(PRODUCTION_RUNS_MODULE) as any).listProductionRuns(
       { id: runIds },
-      { select: ["id", "metadata", "quantity", "produced_quantity", "arrived_quantity", "handed_over_quantity"] }
+      { select: ["id", "metadata", "quantity", "produced_quantity", "rejected_quantity", "arrived_quantity", "handed_over_quantity"] }
     )
     const estimateRuns = runs.filter((r) => r?.metadata?.source === ESTIMATE_RUN_SOURCE && r.metadata?.purchase_bill_job_id)
     if (!estimateRuns.length) return new StepResponse({ checked: 0 })
@@ -187,6 +190,38 @@ const assertEstimateJobPayoutReleasedStep = createStep(
 )
 
 /**
+ * A payout still says the currency its work is in when it is approved: the
+ * job's or its design's currency may have been corrected after it was raised.
+ * Rejecting is never held, and nothing already approved comes through here.
+ */
+const assertPayoutCurrencyStep = createStep(
+  "assert-payout-currency",
+  async (input: { action: string; submission: any }, { container }) => {
+    if (input.action !== "approve") return new StepResponse({ checked: 0 })
+    const runIds = new Set<string>()
+    for (const item of input.submission?.items ?? []) {
+      // Converted at a recorded rate before 2026-12-29: the line says so itself.
+      if (item?.cost_breakdown?.fx) continue
+      const held = item?.source_type === "retention" ? [item?.cost_breakdown?.production_run_id] : []
+      for (const id of [...(Array.isArray(item?.production_run_ids) ? item.production_run_ids : []), ...held]) {
+        if (id) runIds.add(String(id))
+      }
+    }
+    const currency = String(input.submission?.currency || "inr").toLowerCase()
+    for (const [id, own] of await currencyByRun(container, [...runIds])) {
+      if (own !== currency) {
+        throw new MedusaError(
+          MedusaError.Types.NOT_ALLOWED,
+          `This payout is in ${currency.toUpperCase()} but job ${id} is in ${own.toUpperCase()}. Amounts are never converted: ` +
+            `reject it and raise it again in ${own.toUpperCase()}, or correct the currency on the job or its design.`
+        )
+      }
+    }
+    return new StepResponse({ checked: runIds.size })
+  }
+)
+
+/**
  * #3095 — the HELD part of a run payout (retention) is paid only after its
  * hold ends AND no quality failure that is the maker's fault is still open or
  * in rework on the run: such a failure may yet take money from it. Rejecting
@@ -204,6 +239,20 @@ const assertHeldPayoutReleasedStep = createStep(
       )
     }
     return new StepResponse({ checked: input.submission?.hold_reason ? 1 : 0 })
+  }
+)
+
+/**
+ * Founder, 2026-12-29: the maker's final payment waits while a producer's
+ * report of failed pieces is open. Rejecting is never held.
+ */
+const assertNoOpenFailureReportStep = createStep(
+  "assert-no-open-failure-report",
+  async (input: { action: string; submission: any }, { container }) => {
+    if (input.action !== "approve") return new StepResponse({ held: false })
+    const hold = await failureReportHoldFor(container, input.submission)
+    if (hold) throw new MedusaError(MedusaError.Types.NOT_ALLOWED, `This payout cannot be approved yet. ${hold}`)
+    return new StepResponse({ held: false })
   }
 )
 
@@ -230,6 +279,32 @@ const loadAppliedCreditsStep = createStep(
       )
     }
     return new StepResponse(credited)
+  }
+)
+
+/**
+ * #1712 — what staff should know about the inventory orders this claim bills:
+ * over the allowed amount, or already paid. Every approval door (screen, API,
+ * WhatsApp) returns it. It warns and never stops an approval (founder,
+ * 2026-12-29), so a failure to read it is reported instead of thrown.
+ */
+const readApprovalCheckStep = createStep(
+  "read-approval-check",
+  async (input: { submission_id: string; amount_override: number | null }, { container }) => {
+    let check: ApprovalCheck | null
+    try {
+      check = await readApprovalCheck(container, input.submission_id, input)
+    } catch (e: any) {
+      container
+        .resolve(ContainerRegistrationKeys.LOGGER)
+        .error(`approval check failed for ${input.submission_id}: ${e?.message}`)
+      check = {
+        orders: [],
+        warnings: [{ code: "not_checked", message: "The claim's limit and past payments could not be checked." }],
+        needs_confirmation: true,
+      }
+    }
+    return new StepResponse(check)
   }
 )
 
@@ -580,6 +655,29 @@ export const reviewPaymentSubmissionWorkflow = createWorkflow(
       }))
     )
 
+    assertNoOpenFailureReportStep(
+      transform({ submission, input }, ({ submission, input }) => ({
+        action: input.action,
+        submission,
+      }))
+    )
+
+    assertPayoutCurrencyStep(
+      transform({ submission, input }, ({ submission, input }) => ({
+        action: input.action,
+        submission,
+      }))
+    )
+
+    const isApproval = transform(input, (i) => i.action === "approve")
+
+    const approvalCheck = when("approval-check", isApproval, (val) => val).then(() =>
+      readApprovalCheckStep({
+        submission_id: input.submission_id,
+        amount_override: transform(input, (i) => i.amount_override ?? null),
+      })
+    )
+
     updateSubmissionStatusStep({
       submission_id: input.submission_id,
       action: input.action,
@@ -587,8 +685,6 @@ export const reviewPaymentSubmissionWorkflow = createWorkflow(
       rejection_reason: input.rejection_reason,
       notes: input.notes,
     })
-
-    const isApproval = transform(input, (i) => i.action === "approve")
 
     /**
      * 🔴 #3095 — credits applied to this payout come OFF what it pays. They
@@ -686,6 +782,6 @@ export const reviewPaymentSubmissionWorkflow = createWorkflow(
       })
     )
 
-    return new WorkflowResponse({ submission, paid_to: paidToMethod })
+    return new WorkflowResponse({ submission, paid_to: paidToMethod, approval_check: approvalCheck })
   }
 )

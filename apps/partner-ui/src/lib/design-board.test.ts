@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest"
 
 import {
   BoardInput,
-  MAX_MATERIAL_TILES,
   boardMoney,
+  boardQuotes,
   boardRegions,
   boardTiles,
   formatMaterialQuantity,
@@ -50,9 +50,9 @@ describe("boardTiles — only what the design really has", () => {
       notes: "Side slits 4 inches.",
       moodboard: { hasContent: true, frameCount: 2, elementCount: 5 },
     })
-    expect(tiles.map((t) => t.kind)).toEqual(["photo", "material", "photo", "colours", "sizes", "notes", "moodboard"])
+    expect(tiles.map((t) => t.kind)).toEqual(["photo", "photo", "material", "colours", "sizes", "notes", "moodboard"])
     expect(tiles[0]).toMatchObject({ kind: "photo", hero: true, index: 0, url: "u1" })
-    expect(tiles[2]).toMatchObject({ kind: "photo", hero: false, index: 1, url: "u2" })
+    expect(tiles[1]).toMatchObject({ kind: "photo", hero: false, index: 1, url: "u2" })
     expect(tiles[4]).toMatchObject({
       kind: "sizes",
       sizes: [
@@ -90,6 +90,62 @@ describe("boardTiles — only what the design really has", () => {
     expect(b).toMatchObject({ kind: "material", quantity: null, photoUrl: "https://img/cotton.jpg" })
   })
 
+  it("reads the one fabric object the server really sends: its name, unit, photo and JYT's price", () => {
+    const line = {
+      id: "iitem_1",
+      inventory_item_id: "iitem_1",
+      planned_quantity: 3,
+      inventory_item: {
+        title: "Stock name",
+        raw_materials: { name: "Striped linen", unit_of_measure: "Meter", media: { files: ["https://img/stripes.jpg"] } },
+      },
+    }
+    const jytOffers = [{ id: "iitem_1", unit_price: 825, currency_code: "inr", unit: "Meter" }]
+    const [, tile] = boardTiles({ ...empty, materials: [line], jytOffers })
+    expect(tile).toMatchObject({
+      name: "Striped linen",
+      quantity: "3 m",
+      photoUrl: "https://img/stripes.jpg",
+      price: { amount: 825, currency: "inr", unit: "m" },
+    })
+  })
+
+  it("says what JYT has of it: an amount, none, no price yet, or nothing when it is not known", () => {
+    const line = (id: string) => ({ id, inventory_item_id: id, inventory_item: { title: id, raw_materials: { name: id } } })
+    const offer = (id: string, available_quantity?: number) => ({ id, unit_price: 100, unit: "Meter", jyt: { available_quantity } })
+    const stock = Object.fromEntries(
+      boardRegions(
+        boardTiles({
+          ...empty,
+          materials: ["some", "empty", "ask", "unpriced", "own", "old_server"].map(line),
+          jytOffers: [offer("some", 47.5), offer("empty", 0), offer("old_server")],
+          jytAsk: [
+            { id: "ask", why: "no_stock" },
+            { id: "unpriced", why: "no_price" },
+          ],
+        })
+      ).materials.map((m) => [m.itemId, m.stock])
+    )
+    expect(stock).toEqual({
+      some: { state: "in_stock", amount: "47.5 m" },
+      empty: { state: "no_stock" },
+      ask: { state: "no_stock" },
+      unpriced: { state: "no_price" },
+      own: null,
+      old_server: null,
+    })
+  })
+
+  it("no price for fabric JYT is not offering, and the stock photo when the fabric has none", () => {
+    const line = {
+      id: "iitem_2",
+      inventory_item: { title: "Own linen", thumbnail: "https://img/thumb.jpg", raw_materials: { name: "Own linen", media: null } },
+    }
+    const jytOffers = [{ id: "iitem_1", unit_price: 825, unit: "Meter" }]
+    const [, tile] = boardTiles({ ...empty, materials: [line], jytOffers })
+    expect(tile).toMatchObject({ price: null, photoUrl: "https://img/thumb.jpg" })
+  })
+
   it("'From JYT' only when a LIVE JYT line on the design carries the same name", () => {
     const line = material("m1", "Matka silk")
     const tile = (jytLines: BoardInput["jytLines"]) =>
@@ -103,10 +159,9 @@ describe("boardTiles — only what the design really has", () => {
   })
 
   it("more materials than fit: the rest are counted, and a line with no name is skipped", () => {
-    const many = Array.from({ length: MAX_MATERIAL_TILES + 2 }, (_, i) => material(`m${i}`, `Fabric ${i}`))
+    const many = Array.from({ length: 9 }, (_, i) => material(`m${i}`, `Fabric ${i}`))
     const tiles = boardTiles({ ...empty, materials: many })
-    expect(tiles.filter((t) => t.kind === "material")).toHaveLength(MAX_MATERIAL_TILES)
-    expect(tiles.find((t) => t.kind === "more_materials")).toMatchObject({ count: 2 })
+    expect(tiles.filter((t) => t.kind === "material")).toHaveLength(9)
     const nameless = { id: "x", inventory_item: { title: " ", raw_materials: [] } }
     expect(kinds({ ...empty, materials: [nameless] })).toEqual(["add_photo", "moodboard"])
   })
@@ -202,7 +257,7 @@ describe("the view switch is remembered", () => {
 })
 
 describe("where the tiles sit", () => {
-  it("the first photo leads; every other tile packs beside it, none lost", () => {
+  it("pictures on the grid, first photo first; words under them; none lost", () => {
     const tiles = boardTiles({
       ...empty,
       photos: [{ id: "a", url: "u1" }, { id: "b", url: "u2" }],
@@ -210,14 +265,45 @@ describe("where the tiles sit", () => {
       sizes: [{ label: "M" }],
       notes: "Side slits.",
     })
-    const { lead, rest } = boardRegions(tiles)
-    expect(lead.map((t) => t.kind)).toEqual(["photo"])
-    expect(lead[0]).toMatchObject({ hero: true })
-    expect(rest.map((t) => t.kind)).toEqual(["material", "photo", "sizes", "notes", "moodboard"])
-    expect(lead.length + rest.length).toBe(tiles.length)
+    const { pictures, materials, facts } = boardRegions(tiles)
+    expect(pictures.map((t) => t.kind)).toEqual(["photo", "photo"])
+    expect(materials.map((t) => t.kind)).toEqual(["material"])
+    expect(pictures[0]).toMatchObject({ hero: true })
+    expect(facts.map((t) => t.kind)).toEqual(["sizes", "notes", "moodboard"])
     const bare = boardRegions(boardTiles(empty))
-    expect(bare.lead.map((t) => t.kind)).toEqual(["add_photo"])
-    expect(bare.rest.map((t) => t.kind)).toEqual(["moodboard"])
+    expect(bare.pictures.map((t) => t.kind)).toEqual(["add_photo"])
+    expect(bare.facts.map((t) => t.kind)).toEqual(["moodboard"])
+  })
+})
+
+describe("the makers' prices at the top", () => {
+  const est = (state: string, total: number | null, over = {}) => ({ state, total, quantity: 10, currency_code: "inr", ...over })
+  const stage = (estimates: ReturnType<typeof est>[], sources?: Array<string | undefined>) => ({
+    request: { facets: { materials: sources?.map((source) => ({ source })) }, estimates },
+  })
+
+  it("only a price that can be chosen now; none while waiting, and none once a maker is chosen", () => {
+    expect(boardQuotes([])).toEqual([])
+    expect(boardQuotes([stage([est("awaiting", null)]), stage([est("expired", 900)]), stage([est("firm", null)])])).toEqual([])
+    expect(boardQuotes([stage([est("accepted", 900), est("firm", 800)])])).toEqual([])
+    const [q] = boardQuotes([stage([est("firm", 900), est("awaiting", null), est("declined", null)])])
+    expect(q).toMatchObject({ lowest: null, waiting: 1, fabric: null })
+    expect(q.quotes).toHaveLength(1)
+  })
+
+  it("names the lowest only among prices for the same pieces in the same money", () => {
+    expect(boardQuotes([stage([est("firm", 900), est("firm", 800)])])[0].lowest).toBe(800)
+    expect(boardQuotes([stage([est("firm", 900), est("firm", 800, { quantity: 5 })])])[0].lowest).toBeNull()
+    expect(boardQuotes([stage([est("firm", 900), est("firm", 800, { currency_code: "aud" })])])[0].lowest).toBeNull()
+  })
+
+  it("says fabric is not in the price only when the request says who brings all of it", () => {
+    const fabric = (sources?: Array<string | undefined>) => boardQuotes([stage([est("firm", 1)], sources)])[0].fabric
+    expect(fabric(["jyt", "own"])).toBe("not_included")
+    expect(fabric(["maker"])).toBe("included")
+    expect(fabric(["maker", "jyt"])).toBeNull()
+    expect(fabric(["jyt", undefined])).toBeNull()
+    expect(fabric()).toBeNull()
   })
 })
 
@@ -240,11 +326,10 @@ describe("what the next step's buttons do (shared by the list card and the board
     ...over,
   })
 
-  it("add materials: the main button, and JYT fabric as the second way", () => {
+  it("add materials: one button; JYT fabric is chosen on that page", () => {
     const step = designNextStep({ materials: 0, requests: [] })
     expect(nextStepActions(step, "des_1")).toEqual([
       { type: "link", to: "/designs/des_1/add-inventory", label: "action", primary: true },
-      { type: "link", to: "/orders/purchases/create?design=des_1", label: "fromJyt", primary: false },
     ])
   })
 
@@ -282,7 +367,7 @@ describe("what the next step's buttons do (shared by the list card and the board
     ])
   })
 
-  it("a waiting job offers 'view job' only when there is a job to open; done offers nothing", () => {
+  it("a waiting job offers 'view job' only when there is a job to open; done offers only 'order again'", () => {
     const working = (producer_run_id: string | null) =>
       est("accepted", { job: { maker_run_id: "rm", maker_run_status: "in_progress", producer_run_id }, bill: null })
     expect(nextStepActions(designNextStep({ materials: 1, requests: [req("r1", [working("rp")])] }), "d")).toEqual([
@@ -293,7 +378,9 @@ describe("what the next step's buttons do (shared by the list card and the board
       job: { maker_run_id: "rm", maker_run_status: "completed", producer_run_id: "rp" },
       bill: { id: "b", quality_checked_at: "2026-01-01" },
     })
-    expect(nextStepActions(designNextStep({ materials: 1, requests: [req("r1", [finished])] }), "d")).toEqual([])
+    expect(nextStepActions(designNextStep({ materials: 1, requests: [req("r1", [finished])] }), "d")).toEqual([
+      { type: "link", to: "/designs/d/estimate-request?again=r1", label: "action", primary: false },
+    ])
   })
 
   it("stageSteps marks a priced later stage as blocked until the earlier stage is a paid job", () => {

@@ -7,7 +7,7 @@ import { ORDER_INVENTORY_MODULE } from "../../modules/inventory_orders"
 import { PARTNER_MODULE } from "../../modules/partner"
 import { UNIFIED_ORDER_STATUS_MODULE } from "../../modules/unified_order_status"
 import { UNIFIED_ORDER_KIND_MODULE } from "../../modules/unified_order_kind"
-import { pickDefaultCurrency } from "../../lib/resolve-store-currency"
+import { currencyForNewCopy } from "../../lib/work-orders/own-currency"
 import { inventoryLineUnitPrice } from "./lib/line-unit-price"
 import { shadowSyncWorkOrder } from "../../lib/work-orders/sync-from-mirror"
 
@@ -329,11 +329,10 @@ export const dualWriteUnifiedOrderStep = createStep(
       const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
 
       // Region + currency: legacy rows have neither (GAP-2). Use the store's
-      // default region (or any region) and default currency, flagged as
-      // assumed so FX work can re-rate later.
+      // default region (or any region).
       const { data: stores } = await query.graph({
         entity: "store",
-        fields: ["id", "default_region_id", "supported_currencies.*"],
+        fields: ["id", "default_region_id"],
       })
       const store = stores?.[0]
       let regionId: string | undefined = store?.default_region_id ?? undefined
@@ -354,15 +353,13 @@ export const dualWriteUnifiedOrderStep = createStep(
           skipped: "no_region",
         })
       }
-      // #778 H9 — prefer the order's own currency_code; only fall back to the
-      // store/platform default when it's missing (legacy rows). #485: centralised
-      // default-currency selection; the #457 backfill job re-stamps to the
-      // partner currency later.
-      const orderCurrency =
-        typeof (order as any).currency_code === "string" && (order as any).currency_code
-          ? String((order as any).currency_code)
-          : null
-      const currencyCode = orderCurrency || pickDefaultCurrency(store, "inr")
+      // The order's own currency, read back from the row: the object handed to
+      // this step can lack it (the column default is filled in by the database),
+      // and the house store's default is EUR while the work is in rupees.
+      const { currencyCode, known: currencyKnown } = await currencyForNewCopy(container, {
+        kind: "inventory",
+        id: order.id,
+      })
 
       // Internal sales channel keeps work-orders out of storefront analytics
       // and retail listings. Lazily ensured (idempotent) instead of a seed
@@ -431,8 +428,8 @@ export const dualWriteUnifiedOrderStep = createStep(
         to_stock_location_id:
           input.to_stock_location_id || input.stock_location_id,
         from_stock_location_id: input.from_stock_location_id ?? null,
-        // #778 H9 — only "assumed" when the order didn't carry its own currency.
-        currency_assumed: !orderCurrency,
+        // #778 H9 — only "assumed" when the order's own currency was unreadable.
+        currency_assumed: !currencyKnown,
         ...(extra ? { shipping_address_extra: extra } : {}),
       }
 

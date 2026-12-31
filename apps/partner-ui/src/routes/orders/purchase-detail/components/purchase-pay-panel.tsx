@@ -1,6 +1,9 @@
 import { Badge, Button, Text, toast } from "@medusajs/ui"
 import { useState } from "react"
+import { useTranslation } from "react-i18next"
 
+import { FormSkeleton } from "../../../../components/common/skeleton"
+import { BillContents, isDesignBill } from "../../../../components/purchase-bill/bill-contents"
 import {
   Purchase,
   PurchaseBill,
@@ -85,10 +88,13 @@ const StartPayment = ({ purchase }: { purchase: Purchase }) => {
 }
 
 const BillPanel = ({ billId, sent }: { billId: string; sent: boolean }) => {
+  const { t } = useTranslation()
   const { bill, isPending } = usePurchaseBill(billId)
   const { mutateAsync, isPending: isPaying } = usePayPurchaseBill(billId)
-  if (isPending || !bill) return null
+  if (isPending) return <FormSkeleton fields={1} className="px-6 py-4" />
+  if (!bill) return null
 
+  const live = bill.orders.filter((o) => o.status !== "Cancelled").length
   const pay = async () => {
     // An open link for the right amount is reused; otherwise /pay mints one.
     if (bill.pay_link && bill.due_now) {
@@ -112,15 +118,28 @@ const BillPanel = ({ billId, sent }: { billId: string; sent: boolean }) => {
           <Badge color="grey" size="2xsmall">Waiting for payment</Badge>
         )}
       </div>
+      {isDesignBill(bill) ? (
+        <>
+          <Text size="small" className="text-ui-fg-subtle">
+            {t(
+              bill.status === "awaiting_payment"
+                ? "partner.purchaseBill.clubbedWaiting"
+                : "partner.purchaseBill.clubbed"
+            )}
+          </Text>
+          <BillContents billId={billId} />
+        </>
+      ) : (
       <Text size="small" className="text-ui-fg-subtle">
         Paid {formatMoney(bill.paid, bill.currency_code)} of {formatMoney(bill.total, bill.currency_code)}
-        {bill.orders.length > 1 ? ` · this bill covers ${bill.orders.length} purchases` : ""}.
+        {live > 1 ? ` · this bill covers ${live} purchases` : ""}.
         {bill.status === "awaiting_payment"
           ? " The order goes to the supplier once your payment is confirmed."
           : sent
             ? " The supplier has your order."
             : " We have your payment and are sending the order to the supplier."}
       </Text>
+      )}
       {(bill.waived ?? 0) > 0 && (
         <Text size="small" className="text-ui-fg-subtle">
           JYT waived {formatMoney(bill.waived ?? 0, bill.currency_code)} of this bill. It stays on the bill as a record and you are not asked to pay it.
@@ -128,7 +147,7 @@ const BillPanel = ({ billId, sent }: { billId: string; sent: boolean }) => {
       )}
       {(bill.credits > 0 || bill.refunded > 0) && (
         <Text size="small" className="text-ui-fg-subtle">
-          {bill.credits > 0 ? `${formatMoney(bill.credits, bill.currency_code)} came off this bill after JYT's quality check, so you owe ${formatMoney(bill.owed_total, bill.currency_code)} in all.` : ""}
+          {bill.credits > 0 ? `${formatMoney(bill.credits, bill.currency_code)} came off this bill, so you owe ${formatMoney(bill.owed_total, bill.currency_code)} in all.` : ""}
           {bill.refunded > 0 ? ` JYT has sent ${formatMoney(bill.refunded, bill.currency_code)} back to you.` : ""}
         </Text>
       )}

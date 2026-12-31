@@ -4,6 +4,7 @@ import { PARTNER_QUOTE_MODULE } from "../../../modules/partner-quote"
 import {
   buildEnquiryView,
   buildEnquiryViews,
+  ENQUIRY_RELATIONS,
   enquiryPaging,
   retrieveEnquiryRow,
 } from "../../../modules/partner-quote/lib/enquiry-view"
@@ -13,7 +14,10 @@ import type { AdminCreateQuoteEnquiryReqType } from "./validators"
 
 /**
  * Producer enquiries (#2856). An admin posts one FOR a producer partner and
- * picks the suppliers who may quote. Creating one sends nothing.
+ * picks the suppliers who may quote; each of them is emailed.
+ *
+ * A request from a shop whose deposit is not paid (#2984) is left out unless
+ * asked for with `status=awaiting_deposit`: most are abandoned forms.
  */
 export const GET = async (req: AuthenticatedMedusaRequest, res: MedusaResponse) => {
   const service: any = req.scope.resolve(PARTNER_QUOTE_MODULE)
@@ -23,12 +27,14 @@ export const GET = async (req: AuthenticatedMedusaRequest, res: MedusaResponse) 
   }
   if (typeof req.query.status === "string" && req.query.status) {
     filters.status = req.query.status
+  } else {
+    filters.status = ["open", "closed", "cancelled"]
   }
   const { take, skip } = enquiryPaging(req.query as any)
   const [rows, count] = await service.listAndCountPartnerQuoteEnquiries(filters, {
     take,
     skip,
-    relations: ["suppliers"],
+    relations: ENQUIRY_RELATIONS,
     order: { created_at: "DESC" },
   })
   const enquiries = await buildEnquiryViews(req.scope, rows ?? [], "admin")

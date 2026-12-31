@@ -6,7 +6,7 @@ import {
   AdminOrderPreview,
   AdminReturn,
 } from "@medusajs/types"
-import { Alert, Button, Input, Switch, Text, toast } from "@medusajs/ui"
+import { Alert, Button, Input, Text, toast, usePrompt } from "@medusajs/ui"
 import { useEffect, useMemo } from "react"
 import { useForm } from "react-hook-form"
 import { useTranslation } from "react-i18next"
@@ -25,6 +25,7 @@ import {
   useUpdateReceiveItem,
 } from "../../../../../hooks/api/returns"
 import { getStylizedAmount } from "../../../../../lib/money-amount-helpers"
+import { moneyOutcome } from "../../../common/rma-money"
 import { ReceiveReturnSchema } from "./constants"
 import DismissedQuantity, { DismissedQuantityForm } from "./dismissed-quantity"
 
@@ -41,6 +42,7 @@ export function OrderReceiveReturnForm({
 }: OrderAllocateItemsFormProps) {
   const { t } = useTranslation()
   const { handleSuccess } = useRouteModal()
+  const prompt = usePrompt()
 
   /**
    * Items on the preview order that are part of the return we are receiving currently.
@@ -97,7 +99,6 @@ export function OrderReceiveReturnForm({
         .map((i) => ({
           item_id: i.id,
         })),
-      send_notification: false,
     },
     resolver: zodResolver(ReceiveReturnSchema),
   })
@@ -130,9 +131,24 @@ export function OrderReceiveReturnForm({
    * HANDLERS
    */
 
-  const handleSubmit = form.handleSubmit(async (data) => {
+  const handleSubmit = form.handleSubmit(async () => {
+    const confirmed = await prompt({
+      title: t("general.areYouSure"),
+      description: `The pieces you counted go back in stock, the damaged ones do not, and the order's total drops. ${moneyOutcome(
+        preview.summary.pending_difference || 0,
+        (amount) => getStylizedAmount(amount, order.currency_code)
+      )}`,
+      confirmText: t("actions.continue"),
+      cancelText: t("actions.cancel"),
+      variant: "confirmation",
+    })
+
+    if (!confirmed) {
+      return
+    }
+
     try {
-      await confirmReturnReceive({ no_notification: !data.send_notification })
+      await confirmReturnReceive({ no_notification: true })
 
       handleSuccess(`/orders/${order.id}`)
 
@@ -352,38 +368,6 @@ export function OrderReceiveReturnForm({
             {t("orders.returns.receive.inventoryWarning")}
           </Alert>
 
-          <div className="bg-ui-bg-subtle shadow-elevation-card-rest my-2 rounded-xl p-3">
-            <Form.Field
-              control={form.control}
-              name="send_notification"
-              render={({ field: { onChange, value, ...field } }) => {
-                return (
-                  <Form.Item>
-                    <div className="flex items-center gap-3">
-                      <Form.Control>
-                        <Switch
-                          dir="ltr"
-                          className="mt-1 self-start rtl:rotate-180"
-                          checked={!!value}
-                          onCheckedChange={onChange}
-                          {...field}
-                        />
-                      </Form.Control>
-                      <div className="flex flex-col">
-                        <Form.Label>
-                          {t("orders.returns.sendNotification")}
-                        </Form.Label>
-                        <Form.Hint className="!mt-1">
-                          {t("orders.returns.receive.sendNotificationHint")}
-                        </Form.Hint>
-                      </div>
-                    </div>
-                    <Form.ErrorMessage />
-                  </Form.Item>
-                )
-              }}
-            />
-          </div>
         </RouteDrawer.Body>
         <RouteDrawer.Footer className="overflow-hidden">
           <div className="flex items-center gap-x-2">

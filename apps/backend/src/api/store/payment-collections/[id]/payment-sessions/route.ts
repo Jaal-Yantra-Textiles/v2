@@ -17,12 +17,13 @@ import {
   resolvePartnerBtcpayStore,
   btcpayContext,
 } from "../../../../../modules/btcpay-payment/lib/resolve-partner-store"
+import { depositForCollection } from "../../../../../lib/buying-requests/deposit-lookup"
 import { resolveCollectionPaymentContext } from "../../../../../lib/payments/resolve-collection-customer"
 import { saveCardSessionData } from "../../../../../lib/payments/save-card-intent"
 import { stripReservedPayuSessionKeys } from "../../../../../lib/payments/payu-session-reserved-keys"
 import { ensureCartPaymentCollection } from "../../../../../lib/payments/ensure-cart-collection"
 import { syncCodFeeForSession } from "../../../../../lib/cod/cod-fee"
-import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
+import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils"
 
 const DEFAULT_FIELDS = ["id", "currency_code", "amount", "*payment_sessions"]
 
@@ -57,6 +58,8 @@ export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
     provider_id: string
     data?: Record<string, unknown>
   }
+
+  await assertLinkOpen(req, collectionId)
 
   let context: Record<string, unknown> | undefined
   const pid = String(provider_id || "")
@@ -177,6 +180,27 @@ export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
   })
 
   res.status(200).json({ payment_collection: paymentCollection })
+}
+
+/** A payment link replaced after an order edit takes no new payment. */
+async function assertLinkOpen(req: MedusaRequest, collectionId: string) {
+  // A buying request deposit (#2984) is paid on its own page, which offers
+  // Stripe and PayU only. Here a caller could name any provider.
+  if (await depositForCollection(req.scope, collectionId)) {
+    throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "Please pay this deposit from its payment page.")
+  }
+  const query: any = req.scope.resolve(ContainerRegistrationKeys.QUERY)
+  const { data } = await query.graph({
+    entity: "payment_collection",
+    filters: { id: collectionId },
+    fields: ["id", "status"],
+  })
+  if (data?.[0]?.status === "canceled") {
+    throw new MedusaError(
+      MedusaError.Types.NOT_ALLOWED,
+      "This payment link no longer works. Please use the newest one we sent you."
+    )
+  }
 }
 
 async function cartIdForCollection(

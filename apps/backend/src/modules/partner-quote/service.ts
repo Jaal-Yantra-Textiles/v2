@@ -1,15 +1,21 @@
-import { MedusaService } from "@medusajs/framework/utils"
+import type { Context } from "@medusajs/framework/types"
+import { InjectTransactionManager, MedusaContext, MedusaService } from "@medusajs/framework/utils"
 import PartnerQuote from "./models/partner-quote"
 import PartnerQuoteLine from "./models/partner-quote-line"
 import PartnerQuoteEvent from "./models/partner-quote-event"
 import PartnerQuoteBrief from "./models/partner-quote-brief"
 import PartnerQuoteBriefOption from "./models/partner-quote-brief-option"
+import PartnerQuoteBriefPart from "./models/partner-quote-brief-part"
 import PartnerQuoteBriefStep from "./models/partner-quote-brief-step"
 import PartnerQuoteBriefChoice from "./models/partner-quote-brief-choice"
 import PartnerQuoteBriefQuestion from "./models/partner-quote-brief-question"
 import PartnerQuoteBriefUpdate from "./models/partner-quote-brief-update"
 import PartnerQuoteEnquiry from "./models/partner-quote-enquiry"
 import PartnerQuoteEnquirySupplier from "./models/partner-quote-enquiry-supplier"
+import PartnerQuoteEnquiryLine from "./models/partner-quote-enquiry-line"
+import PartnerQuoteEnquiryDeposit from "./models/partner-quote-enquiry-deposit"
+import PartnerQuoteStoreSetting from "./models/partner-quote-store-setting"
+import PartnerQuotePriceAsk from "./models/partner-quote-price-ask"
 
 class PartnerQuoteService extends MedusaService({
   PartnerQuote,
@@ -17,13 +23,49 @@ class PartnerQuoteService extends MedusaService({
   PartnerQuoteEvent,
   PartnerQuoteBrief,
   PartnerQuoteBriefOption,
+  PartnerQuoteBriefPart,
   PartnerQuoteBriefStep,
   PartnerQuoteBriefChoice,
   PartnerQuoteBriefQuestion,
   PartnerQuoteBriefUpdate,
   PartnerQuoteEnquiry,
   PartnerQuoteEnquirySupplier,
+  PartnerQuoteEnquiryLine,
+  PartnerQuoteEnquiryDeposit,
+  PartnerQuoteStoreSetting,
+  PartnerQuotePriceAsk,
 }) {
+  /** Save a quote and, when given, replace all its lines. In one transaction: a line that is refused loses nothing. */
+  @InjectTransactionManager()
+  async saveQuoteWithLines(
+    quote: { id?: string } & Record<string, unknown>,
+    lines: Record<string, unknown>[] | null,
+    @MedusaContext() sharedContext: Context = {}
+  ): Promise<string> {
+    const { id: known, ...patch } = quote
+    let id = known
+    if (!id) id = ((await this.createPartnerQuotes(patch as any, sharedContext)) as any).id as string
+    else if (Object.keys(patch).length) await this.updatePartnerQuotes({ id, ...patch } as any, sharedContext)
+    if (lines) {
+      if (known) await this.removeQuoteLines(id, sharedContext)
+      if (lines.length) await this.createPartnerQuoteLines(lines.map((l) => ({ ...l, quote_id: id })) as any, sharedContext)
+    }
+    return id
+  }
+
+  /** Delete a quote. Its lines go first: the parent cannot go while they point at it. */
+  @InjectTransactionManager()
+  async deleteQuoteWithLines(id: string, @MedusaContext() sharedContext: Context = {}): Promise<void> {
+    await this.removeQuoteLines(id, sharedContext)
+    // An ARRAY, always: a bare string is read as a relationship selector.
+    await this.deletePartnerQuotes([id], sharedContext)
+  }
+
+  private async removeQuoteLines(id: string, sharedContext: Context) {
+    const old = await this.listPartnerQuoteLines({ quote_id: id } as any, { take: null as any, select: ["id"] }, sharedContext)
+    if (old.length) await this.deletePartnerQuoteLines(old.map((l: any) => l.id), sharedContext)
+  }
+
   /**
    * Look up a quote by the sha256 of its raw token. Returns null when no row
    * matches (unknown or tampered token) — the caller decides whether that is a

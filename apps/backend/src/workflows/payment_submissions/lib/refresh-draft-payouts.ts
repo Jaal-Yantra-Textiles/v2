@@ -1,4 +1,5 @@
 import { PAYMENT_SUBMISSIONS_MODULE } from "../../../modules/payment_submissions"
+import { currencyOfRun } from "../../../lib/work-orders/own-currency"
 import { assessRunPayout } from "../../production-runs/lib/run-payable"
 import { hydrateRunKind } from "../../production-runs/lib/run-kind"
 import { listHeldPayoutsForRun } from "./apply-run-retention"
@@ -65,6 +66,7 @@ export const refreshUnclaimedDraftPayouts = async (
   }
 
   const service: any = scope.resolve(PAYMENT_SUBMISSIONS_MODULE)
+  const currency = await currencyOfRun(scope, run)
 
   const items = (await service.listPaymentSubmissionItems(
     { design_id: [String(run.design_id)] },
@@ -81,7 +83,7 @@ export const refreshUnclaimedDraftPayouts = async (
    */
   const held = await listHeldPayoutsForRun(scope, runId)
   if (held.length) {
-    const out = await resplitHeldPair(scope, runId, held, payout, items || [])
+    const out = await resplitHeldPair(scope, runId, held, { ...payout, currency }, items || [])
     if (out.ok) refreshed.push(...out.refreshed)
     else skipped.push(...held.map((h: any) => String(h.id)))
     return { refreshed, skipped }
@@ -108,7 +110,18 @@ export const refreshUnclaimedDraftPayouts = async (
       continue
     }
 
+    // The run's currency was corrected: the draft follows it. Not when the draft
+    // also pays for something else, which would then be in the wrong currency.
+    const submissionId = String(item.submission?.id || item.submission_id || "")
+    const siblings = (await service.listPaymentSubmissionItems({ submission_id: submissionId }, {})) as any[]
+    const sameCurrency = String(item?.submission?.currency || "inr").toLowerCase() === currency
+    if (!sameCurrency && siblings.length !== 1) {
+      skipped.push(submissionId)
+      continue
+    }
+
     const unchanged =
+      sameCurrency &&
       Number(item.amount) === payout.amount &&
       Number(item.quantity) === payout.quantity &&
       (item.unit_amount == null ? null : Number(item.unit_amount)) === payout.unit_amount
@@ -125,12 +138,7 @@ export const refreshUnclaimedDraftPayouts = async (
 
     // The submission total is stored, not derived, so it has to move too — a
     // line and a header that disagree is worse than either being wrong alone.
-    const submissionId = String(item.submission?.id || item.submission_id || "")
     if (submissionId) {
-      const siblings = (await service.listPaymentSubmissionItems(
-        { submission_id: submissionId },
-        {}
-      )) as any[]
       const total = (siblings || []).reduce(
         (sum: number, s: any) =>
           sum + (String(s.id) === String(item.id) ? payout.amount : Number(s.amount) || 0),
@@ -139,6 +147,7 @@ export const refreshUnclaimedDraftPayouts = async (
       await service.updatePaymentSubmissions({
         id: submissionId,
         total_amount: Math.round(total * 100) / 100,
+        currency,
       })
       refreshed.push(submissionId)
     }
@@ -158,7 +167,7 @@ const resplitHeldPair = async (
   scope: any,
   runId: string,
   held: any[],
-  payout: { amount: number; quantity: number },
+  payout: { amount: number; quantity: number; currency: string },
   items: any[]
 ): Promise<{ ok: true; refreshed: string[] } | { ok: false }> => {
   if (held.length !== 1 || String(held[0].status) !== "Draft" || (held[0].items || []).length !== 1) {
@@ -181,8 +190,16 @@ const resplitHeldPair = async (
     return { ok: false }
   }
 
+  const service: any = scope.resolve(PAYMENT_SUBMISSIONS_MODULE)
+  const payNowId = String(line.submission?.id || line.submission_id || "")
+  const siblings = (await service.listPaymentSubmissionItems({ submission_id: payNowId }, {})) as any[]
+  const currency = payout.currency
+  const sameCurrency = [line.submission, heldSub].every((s) => String(s?.currency || "inr").toLowerCase() === currency)
+  if (!sameCurrency && siblings.length !== 1) return { ok: false }
+
   const { pay_now, held: heldNow } = splitRetention(payout.amount, bps)
   if (
+    sameCurrency &&
     Math.abs(Number(line.amount) - pay_now) < 0.005 &&
     Number(line.quantity) === payout.quantity &&
     Math.abs(Number(heldLine.amount) - heldNow) < 0.005
@@ -190,8 +207,6 @@ const resplitHeldPair = async (
     return { ok: true, refreshed: [] }
   }
 
-  const service: any = scope.resolve(PAYMENT_SUBMISSIONS_MODULE)
-  const payNowId = String(line.submission?.id || line.submission_id || "")
   const prevBreakdown = (line.cost_breakdown as Record<string, any>) || {}
   await service.updatePaymentSubmissionItems({
     id: line.id,
@@ -203,18 +218,17 @@ const resplitHeldPair = async (
       retention: { ...(prevBreakdown.retention || {}), retention_bps: bps, full_amount: payout.amount, held: heldNow },
     },
   })
-  const siblings = (await service.listPaymentSubmissionItems({ submission_id: payNowId }, {})) as any[]
   const total = (siblings || []).reduce(
     (sum: number, s: any) => sum + (String(s.id) === String(line.id) ? pay_now : Number(s.amount) || 0),
     0
   )
-  await service.updatePaymentSubmissions({ id: payNowId, total_amount: Math.round(total * 100) / 100 })
+  await service.updatePaymentSubmissions({ id: payNowId, total_amount: Math.round(total * 100) / 100, currency })
 
   await service.updatePaymentSubmissionItems({
     id: heldLine.id,
     amount: heldNow,
     cost_breakdown: { ...(heldLine.cost_breakdown || {}), full_amount: payout.amount, pay_now },
   })
-  await service.updatePaymentSubmissions({ id: heldSub.id, total_amount: heldNow })
+  await service.updatePaymentSubmissions({ id: heldSub.id, total_amount: heldNow, currency })
   return { ok: true, refreshed: [payNowId, String(heldSub.id)] }
 }

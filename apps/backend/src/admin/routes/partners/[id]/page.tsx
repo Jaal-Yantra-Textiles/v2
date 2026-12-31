@@ -11,10 +11,12 @@ import { PartnerBillingSection } from "../../../components/partners/partner-bill
 import { PartnerTasksSection } from "../../../components/partners/partner-tasks-section"
 import { PartnerFeedbacksSection } from "../../../components/partners/partner-feedbacks-section"
 import { PartnerStorefrontSection } from "../../../components/partners/partner-storefront-section"
+import { PartnerDedicatedServerSection } from "../../../components/partners/partner-dedicated-server-section"
 import { PartnerStoreSwitchSection } from "../../../components/partners/partner-store-switch-section"
 import { PartnerInspectionSection } from "../../../components/partners/partner-inspection-section"
 import { PartnerSubscriptionSection } from "../../../components/partners/partner-subscription-section"
 import { PartnerPeopleSection } from "../../../components/partners/partner-people-section"
+import { PartnerAiAssistantSection } from "../../../components/partners/partner-ai-assistant-section"
 import { PartnerWhatsAppSection } from "../../../components/partners/partner-whatsapp-section"
 import { PartnerEmailVerificationSection } from "../../../components/partners/partner-email-verification-section"
 import { PartnerTransactionFeesSection } from "../../../components/partners/partner-transaction-fees-section"
@@ -75,6 +77,7 @@ const PartnerDetailPage = () => {
           <PartnerInspectionSection partnerId={partner.id} />
           <PartnerTasksSection partnerId={partner.id} />
           <PartnerStoreSwitchSection partnerId={partner.id} />
+          <PartnerDedicatedServerSection partnerId={partner.id} />
           <PartnerStorefrontSection partnerId={partner.id} />
         </TwoColumnPage.Main>
         <TwoColumnPage.Sidebar>
@@ -89,6 +92,7 @@ const PartnerDetailPage = () => {
             partnerName={partner.name}
           />
           <PartnerSubscriptionSection partnerId={partner.id} />
+          <PartnerAiAssistantSection partnerId={partner.id} />
           <PartnerPeopleSection partnerId={partner.id} />
           <PartnerAdminsSection partnerId={partner.id} admins={partner.admins || []} />
           {/* ONE panel over both money records (#1612). It used to be two —

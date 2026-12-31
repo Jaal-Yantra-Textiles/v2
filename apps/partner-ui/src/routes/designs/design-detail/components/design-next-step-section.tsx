@@ -2,11 +2,12 @@ import { Badge, Button, Container, Heading, Text } from "@medusajs/ui"
 import { useTranslation } from "react-i18next"
 import { Link } from "react-router-dom"
 
+import { SectionSkeleton } from "../../../../components/common/skeleton"
 import { usePartnerDesignInventory } from "../../../../hooks/api/partner-design-inventory"
 import { PartnerDesign } from "../../../../hooks/api/partner-designs"
 import { useDesignEstimateRequests } from "../../../../hooks/api/partner-estimate-requests"
 import { useDesignJytMaterials } from "../../../../hooks/api/partner-jyt-materials"
-import { StepActionSpec, designMilestones, designNextStep, nextStepActions } from "../../../../lib/design-next-step"
+import { StepActionSpec, designMilestones, designNextStep, latestRound, nextStepActions } from "../../../../lib/design-next-step"
 import { PayEstimateButton, stageAnchorId } from "./design-estimates-section"
 
 const BADGE = { act: "blue", wait: "orange", done: "green" } as const
@@ -29,7 +30,7 @@ export const useDesignNextStep = (design: PartnerDesign) => {
   const isOwner = !!design.is_owner
   const { estimate_requests, isPending: requestsPending } = useDesignEstimateRequests(design.id, isOwner)
   const { inventory_items, isPending: materialsPending } = usePartnerDesignInventory(design.id, { enabled: isOwner })
-  const { materials: jytLines } = useDesignJytMaterials(design.id, { enabled: isOwner })
+  const { materials: jytLines, isLoading: linesLoading } = useDesignJytMaterials(design.id, { enabled: isOwner })
 
   const input = { materials: inventory_items.length, jytLines, requests: estimate_requests }
   const step = designNextStep(input)
@@ -64,9 +65,11 @@ export const useDesignNextStep = (design: PartnerDesign) => {
     stageLabel,
     actions,
     billFor,
-    requests: estimate_requests,
+    /** The order in hand: earlier orders of the same design are left out. */
+    requests: latestRound(estimate_requests),
     materials: inventory_items,
     jytLines,
+    linesLoading,
   }
 }
 
@@ -82,7 +85,8 @@ export const useDesignNextStep = (design: PartnerDesign) => {
 export const DesignNextStepSection = ({ design }: { design: PartnerDesign }) => {
   const { t } = useTranslation()
   const next = useDesignNextStep(design)
-  if (next.isPending) return null
+  // The hook stays pending for someone who does not own the design: nothing is coming.
+  if (next.isPending) return design.is_owner ? <SectionSkeleton rows={1} /> : null
   const { step, milestones } = next
 
   return (

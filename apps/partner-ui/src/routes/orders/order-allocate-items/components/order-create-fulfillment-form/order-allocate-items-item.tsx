@@ -89,8 +89,8 @@ export function OrderAllocateItemsItem({
   )
 
   return (
-    <div className="bg-ui-bg-subtle shadow-elevation-card-rest my-2 min-w-[720px] divide-y divide-dashed rounded-xl">
-      <div className="flex items-center gap-x-3 p-3 text-sm">
+    <div className="bg-ui-bg-subtle shadow-elevation-card-rest my-2 divide-y md:min-w-[720px] divide-dashed rounded-xl">
+      <div className="flex flex-col gap-3 p-3 text-sm md:flex-row md:items-center">
         <div className="flex flex-1 items-center">
           <div className="flex items-center gap-x-3">
             {hasQuantityError && (

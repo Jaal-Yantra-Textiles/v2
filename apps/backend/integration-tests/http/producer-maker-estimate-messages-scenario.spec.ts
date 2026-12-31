@@ -28,6 +28,7 @@ import { getSharedTestEnv, setupSharedTestSuite } from "./shared-test-setup"
 import { processPayuLinkWebhook } from "../../src/api/store/payu/lib/process-link-webhook"
 import { ORDER_INVENTORY_MODULE } from "../../src/modules/inventory_orders"
 import { MESSAGING_MODULE } from "../../src/modules/messaging"
+import { PARTNER_ONBOARDING_PROFILE_MODULE } from "../../src/modules/partner-onboarding-profile"
 import { PARTNER_MODULE } from "../../src/modules/partner"
 import { PARTNER_PLAN_MODULE } from "../../src/modules/partner-plan"
 import { SOCIAL_PROVIDER_MODULE } from "../../src/modules/social-provider"
@@ -85,7 +86,7 @@ setupSharedTestSuite(() => {
         status: "active",
       })
       const l2 = await api.post("/auth/partner/emailpass", { email, password: PASSWORD })
-      return { id, phone, headers: { headers: { Authorization: `Bearer ${l2.data.token}` } } }
+      return { id, email, phone, headers: { headers: { Authorization: `Bearer ${l2.data.token}` } } }
     }
 
     const makeProducer = async (partnerId: string) => {
@@ -293,7 +294,7 @@ setupSharedTestSuite(() => {
       const received = [...bell("estimate_received", "New estimate"), ...bell("estimate_received", "New estimate")]
       expect(await heard(producer.id)).toEqual(received)
       const receivedFeed = (await rowsOf(producer.id, "estimate_received")).filter((r) => r.channel === "feed")
-      expect(receivedFeed.map((r) => r.data.description.match(/₹(\d+) for 12/)?.[1]).sort()).toEqual(["11800", "9600"])
+      expect(receivedFeed.map((r) => r.data.description.match(/₹([\d,]+) for 12/)?.[1].replace(",", "")).sort()).toEqual(["11800", "9600"])
       expect(receivedFeed.every((r) => r.resource_id === request.id)).toBe(true)
       expect(await whatsappTo(producer.id)).toEqual([])
       // The makers do not hear each other's prices.
@@ -386,6 +387,88 @@ setupSharedTestSuite(() => {
       expect(bill).toMatchObject({ paid: 4800, balance_on_hold: false, due_now: { kind: "balance", amount: 4800 } })
     })
 
+    it("emails: each maker is asked once in words that fit their rate; the producer gets each new answer, not a repeat; the bell shows no email rows", async () => {
+      const producer = await partner("producer-mail")
+      await makeProducer(producer.id)
+      const withRate = await partner("maker-rate")
+      const noRate = await partner("maker-norate")
+      await rate(withRate.id, { price_low: 950, setup_fee: 400 })
+      // Open for work, but no saved price for hand embroidery.
+      await rate(noRate.id, { technique: "stitching" })
+      const n: any = getContainer().resolve(Modules.NOTIFICATION)
+      const mails = async (to: string, template: string) =>
+        ((await n.listNotifications({ to }, { take: 100, order: { created_at: "ASC" } })) as any[]).filter((x) => x.template === template)
+      const d = await api.post(
+        "/partners/designs",
+        { name: "Kantha <b>shawl</b>", description: "for estimate", design_type: "Original", priority: "High" },
+        producer.headers
+      )
+      const designId = d.data.design.id as string
+      // One maker agreed their own rate with JYT; the other is on the usual one.
+      const profiles: any = getContainer().resolve(PARTNER_ONBOARDING_PROFILE_MODULE)
+      const profile = await profiles.findByPartner(withRate.id)
+      if (profile) await profiles.updatePartnerOnboardingProfiles({ id: profile.id, commission_bps: 1250 })
+      else await profiles.createPartnerOnboardingProfiles({ partner_id: withRate.id, commission_bps: 1250 })
+      const created = await api.post(
+        `/partners/designs/${designId}/estimate-requests`,
+        { maker_ids: [withRate.id, noRate.id], facets: FACETS, note: "Needed before spring" },
+        producer.headers
+      )
+      expect(created.status).toBe(201)
+      expect(created.data.notifications).toMatchObject({ bell: 2, whatsapp: 2, email: 2, failed: [] })
+      const inquiryId = created.data.estimate_request.id as string
+
+      const [a, ...moreA] = await mails(withRate.email, "partner-estimate-request")
+      const [b, ...moreB] = await mails(noRate.email, "partner-estimate-request")
+      expect([moreA.length, moreB.length]).toEqual([0, 0])
+      expect(a.data._template_html_content).toContain("from your saved rate")
+      expect(b.data._template_html_content).toContain("Please enter your price per piece")
+      expect(b.data._template_html_content).not.toContain("saved rate")
+      const keeps = (pct: string) => `JYT keeps ${pct}% of your price. You will see exactly what you receive before you send it.`
+      expect(a.data._template_html_content).toContain(keeps("12.5"))
+      expect(b.data._template_html_content).toContain(keeps("15"))
+      for (const m of [a, b]) {
+        expect(m.data._template_html_content).toContain(`/inquiries/${inquiryId}`)
+        expect(m.data._template_html_content).toContain("Needed before spring")
+        expect(m.data._template_html_content).not.toContain("<b>shawl")
+        // The maker is not told who is asking.
+        expect(JSON.stringify(m.data)).not.toContain("producer-mail")
+      }
+      // WhatsApp and the bell say the same thing the email says.
+      expect((await whatsappTo(withRate.id))[0][2]).toContain("Your rate card has pre-filled a price")
+      expect((await whatsappTo(noRate.id))[0][2]).toContain("Please enter your price")
+      expect((await whatsappTo(noRate.id))[0][2]).not.toContain("rate card")
+      expect((await rowsOf(noRate.id, "estimate_request"))[0].data.description).toContain("Enter your price and send it.")
+
+      const submit = (who: any, body: any) => api.post(`/partners/inquiries/${inquiryId}/submit`, body, who.headers)
+      const answers = () => mails(producer.email, "partner-estimate-answered")
+      const price = { verdict: "can_make", unit_price: 1500, lead_time_days: 14 }
+      expect((await submit(noRate, price)).status).toBe(200)
+      expect((await answers()).map((m) => m.data.total)).toEqual(["₹18,000"])
+      // The same price sent again is not a second email; a new price is.
+      await submit(noRate, price)
+      expect(await answers()).toHaveLength(1)
+      await submit(noRate, { ...price, unit_price: 500 })
+      const two = await answers()
+      expect(two.map((m) => [m.data.total, m.data.changed])).toEqual([["₹18,000", false], ["₹6,000", true]])
+      expect(two[1].data._template_subject).toContain("changed their price")
+      expect(two[1].data._template_html_content).toContain(`/designs/${designId}`)
+      await submit(withRate, { verdict: "cannot_make", notes: "No looms free" })
+      const last = (await answers())[2]
+      expect(last.data._template_subject).toContain("can't make")
+      expect(last.data._template_html_content).toContain("No looms free")
+      // The producer is never told what JYT keeps; WhatsApp and the bell do not say it either.
+      expect(JSON.stringify((await answers()).map((m) => m.data))).not.toMatch(/commission|JYT keeps/i)
+      expect(JSON.stringify([await whatsappTo(withRate.id), await rowsOf(withRate.id, "estimate_request").then((r: any[]) => r.filter((x) => x.channel === "feed"))])).not.toMatch(/commission|JYT keeps/i)
+
+      // The bell list: every entry has a title, and none is an email.
+      for (const who of [producer, withRate, noRate]) {
+        const feed = (await api.get("/partners/notifications?limit=100", who.headers)).data.notifications as any[]
+        expect(feed.length).toBeGreaterThan(0)
+        expect(feed.every((x) => x.channel === "feed" && x.data?.title)).toBe(true)
+      }
+    })
+
     it("the check fails: the maker hears each rework, the producer each re-check; the last failure tells all three, once", async () => {
       const t = await paidJob("fail")
       await makeIt(t.maker, t.runId)
@@ -431,8 +514,8 @@ setupSharedTestSuite(() => {
       await quiet()
       const money = await feedOnly(t.producer.id, "estimate_job_money_back")
       expect(money.map((x) => x.data.title)).toEqual(["Your money is coming back"])
-      expect(money[0].data.description).toContain("₹4800")
-      expect(money[0].data.description).not.toContain("₹9600")
+      expect(money[0].data.description).toContain("₹4,800")
+      expect(money[0].data.description).not.toContain("₹9,600")
       const closed = await feedOnly(t.maker.id, "estimate_job_closed_unpaid")
       expect(closed.map((x) => x.data.title)).toEqual(["Job closed — not paid"])
       expect(closed[0]).toMatchObject({ resource_type: "production_run", resource_id: t.runId })
@@ -442,8 +525,8 @@ setupSharedTestSuite(() => {
       expect(waClosed[0][2]).toContain("do not sell them")
       const staff = await adminFeed("Maker job failed its last check — refund due")
       expect(staff).toHaveLength(1)
-      expect(staff[0].data.description).toContain("₹9600 came off")
-      expect(staff[0].data.description).toContain("₹4800 of what they paid is due back")
+      expect(staff[0].data.description).toContain("₹9,600 came off")
+      expect(staff[0].data.description).toContain("₹4,800 of what they paid is due back")
       // Neither side hears the other's closing message.
       expect(await feedOnly(t.maker.id, "estimate_job_money_back")).toHaveLength(0)
       expect(await feedOnly(t.producer.id, "estimate_job_closed_unpaid")).toHaveLength(0)

@@ -45,6 +45,7 @@ import { OrderCustomerSection } from "./components/order-customer-section"
 import { OrderFulfillmentSection } from "./components/order-fulfillment-section"
 import { OrderGeneralSection } from "./components/order-general-section"
 import { OrderMakerShippingSection } from "./components/order-maker-shipping-section"
+import { OrderPaymentLinkAlert } from "./components/order-payment-link-alert"
 import { OrderPaymentSection } from "./components/order-payment-section"
 import { OrderSummarySection } from "./components/order-summary-section"
 import { WorkOrderStatusSection } from "./components/work-order-status-section"
@@ -144,6 +145,10 @@ export const OrderDetail = () => {
   const isInventoryResolving =
     kind === "inventory" && !!legacyId && !inventoryOrder && !isInventoryError
 
+  // The inventory order's own currency: its unified copy may carry another one,
+  // and every figure below is the inventory order's.
+  const inventoryCurrency = inventoryOrder?.currency_code ?? (order as any)?.currency_code
+
   const invalidateOrder = () =>
     queryClient.invalidateQueries({ queryKey: ordersQueryKeys.detail(id!) })
 
@@ -189,6 +194,7 @@ export const OrderDetail = () => {
       <TwoColumnPage.Main>
         {!isWorkOrder && (
           <>
+            <OrderPaymentLinkAlert order={order} />
             <OrderActiveEditSection order={order} />
             <ActiveOrderClaimSection orderPreview={orderPreview!} />
             <ActiveOrderExchangeSection orderPreview={orderPreview!} />
@@ -299,19 +305,19 @@ export const OrderDetail = () => {
               <>
                 <InventoryOrderChangeBanner
                   inventoryOrder={inventoryOrder}
-                  currencyCode={(order as any).currency_code}
+                  currencyCode={inventoryCurrency}
                 />
                 <WorkOrderSummarySection kind="inventory" inventoryOrder={inventoryOrder} />
                 <InventoryOrderLines
                   orderLines={(inventoryOrder.order_lines ?? []) as Array<Record<string, any>>}
-                  currencyCode={(order as any).currency_code}
+                  currencyCode={inventoryCurrency}
                   totalPrice={(inventoryOrder as any).total_price}
                   charges={appliedCharges}
                   payableCeiling={payableCeiling}
                 />
                 <InventoryPaymentsSection
                   payments={((inventoryOrder as any).payments ?? []) as Array<Record<string, any>>}
-                  currencyCode={(order as any).currency_code}
+                  currencyCode={inventoryCurrency}
                 />
                 <InventoryFulfillmentsSection
                   orderLines={(inventoryOrder.order_lines ?? []) as Array<Record<string, any>>}

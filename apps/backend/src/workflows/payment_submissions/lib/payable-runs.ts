@@ -1,3 +1,4 @@
+import { currencyByRun } from "../../../lib/work-orders/own-currency"
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 import type { MedusaContainer } from "@medusajs/framework/types"
 
@@ -58,6 +59,7 @@ export const listPayableRuns = async (
       "handed_over_quantity",
       "partner_cost_estimate",
       "cost_type",
+      "cost_currency",
       "completed_at",
       // Needed to group the order-backed runs below, and to say which order a
       // row belongs to.
@@ -317,6 +319,8 @@ export const listPayableRuns = async (
   const { billedRuns, designsWithUnrecordedClaims, designsWithOpenSubmission } =
     foldPartnerBilling(priorItems as any[])
 
+  const currencies = await currencyByRun(container, completedRuns)
+
   const payable_runs = completedRuns
     .map((run) => {
       const design = designById.get(String(run.design_id))
@@ -333,7 +337,8 @@ export const listPayableRuns = async (
       const payable_quantity = offer.quantity
 
       const produced = Number(run.produced_quantity)
-      const hasProduced = Number.isFinite(produced) && produced > 0
+      // A recorded 0 is shown as 0, the figure the offer is priced on.
+      const hasProduced = run.produced_quantity != null && Number.isFinite(produced)
       const ordered = Number(run.quantity)
 
       return {
@@ -385,6 +390,8 @@ export const listPayableRuns = async (
          */
         unit_is_derived: offer.unit_is_derived,
         amount: offer.amount,
+        // What a claim for this run is made in: the same rule `create` uses.
+        currency_code: currencies.get(String(run.id)) ?? "inr",
         cost_type: run.cost_type ?? null,
         partner_cost_estimate:
           run.partner_cost_estimate === null ||

@@ -1,6 +1,8 @@
 import { updateCartWorkflow } from "@medusajs/medusa/core-flows"
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils"
 
+import { refuseQuoteCartEdit } from "../../lib/quotes/quote-cart"
+
 /**
  * A design order's cart cannot change region (#2646).
  *
@@ -24,6 +26,7 @@ export const designOrderRegionChangeMessage = (currencyCode?: string | null) => 
   )
 }
 
+/** #2608: a region change prices every line again, and an accepted quote has its prices agreed. */
 updateCartWorkflow.hooks.validate(async ({ input, cart }, { container }) => {
   const currentRegionId = (cart as any)?.region?.id ?? null
   const nextRegionId = (input as any)?.region_id ?? null
@@ -32,6 +35,8 @@ updateCartWorkflow.hooks.validate(async ({ input, cart }, { container }) => {
   if (!nextRegionId || nextRegionId === currentRegionId) {
     return
   }
+
+  await refuseQuoteCartEdit(container, (cart as any)?.id)
 
   // The workflow's own cart read does not fetch metadata.
   const query: any = container.resolve(ContainerRegistrationKeys.QUERY)

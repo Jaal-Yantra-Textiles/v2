@@ -13,6 +13,7 @@ import {
   toast,
 } from "@medusajs/ui"
 
+import { ListSkeleton } from "../../../components/common/skeleton"
 import { preselectRunIds } from "../../../lib/collated-actions"
 import { RouteFocusModal } from "../../../components/modals"
 import {
@@ -921,10 +922,8 @@ export const PaymentSubmissionCreate = () => {
 
           {/* ── One table of payable work ──────────────────────────── */}
           {isLoading && (
-            <Container className="p-4">
-              <Text size="small" className="text-ui-fg-subtle">
-                Loading your payable work…
-              </Text>
+            <Container className="p-0">
+              <ListSkeleton rows={5} amount className="px-4 py-3" />
             </Container>
           )}
 
@@ -1264,7 +1263,7 @@ const TaskRow = ({
         </Badge>
       </div>
       <Text size="small" className="mt-1 text-ui-fg-subtle">
-        {task.status}
+        {[task.production_run?.design_name, task.status].filter(Boolean).join(" · ")}
       </Text>
     </Table.Cell>
 

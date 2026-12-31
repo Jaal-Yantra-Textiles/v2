@@ -1,11 +1,10 @@
 import { describe, expect, it } from "vitest"
 
 import {
-  bookingPendingNoteKey,
   carrierLabel,
   isBookedIndiaPost,
   isBookingPending,
-  normalizeBookingStage,
+  isWaitingForJyt,
 } from "./carrier-label"
 
 describe("carrierLabel", () => {
@@ -35,20 +34,13 @@ describe("isBookingPending", () => {
   })
 })
 
-describe("bookingPendingNoteKey", () => {
-  it("picks the note by booking stage", () => {
-    expect(bookingPendingNoteKey("booking")).toBe("partner.workOrders.bookingStageBookingNote")
-    expect(bookingPendingNoteKey("awaiting_label")).toBe(
-      "partner.workOrders.bookingStageAwaitingLabelNote"
-    )
-    expect(bookingPendingNoteKey("requested")).toBe("partner.workOrders.bookingPendingNote")
-  })
-
-  it("treats a missing or unknown stage as requested (older backends)", () => {
-    expect(bookingPendingNoteKey(undefined)).toBe("partner.workOrders.bookingPendingNote")
-    expect(bookingPendingNoteKey(null)).toBe("partner.workOrders.bookingPendingNote")
-    expect(bookingPendingNoteKey("paid")).toBe("partner.workOrders.bookingPendingNote")
-    expect(normalizeBookingStage("weird")).toBe("requested")
+describe("isWaitingForJyt", () => {
+  it("is a parcel JYT must confirm, never one that is booked or booked by hand", () => {
+    expect(isWaitingForJyt({ status: "booking_pending", booking_stage: "waiting_confirm" })).toBe(true)
+    expect(isWaitingForJyt({ status: "booking_pending", booking_stage: "requested" })).toBe(false)
+    expect(isWaitingForJyt({ status: "booking_pending" })).toBe(false)
+    expect(isWaitingForJyt({ status: "created", booking_stage: "waiting_confirm" })).toBe(false)
+    expect(isWaitingForJyt(null)).toBe(false)
   })
 })
 

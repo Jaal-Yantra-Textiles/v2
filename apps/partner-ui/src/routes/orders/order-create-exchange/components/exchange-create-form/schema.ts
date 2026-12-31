@@ -20,7 +20,6 @@ export const ExchangeCreateSchema = z.object({
   location_id: z.string().optional(),
   inbound_option_id: z.string().nullish(),
   outbound_option_id: z.string().nullish(),
-  send_notification: z.boolean().optional(),
   carry_over_promotions: z.boolean().optional(),
 })
 

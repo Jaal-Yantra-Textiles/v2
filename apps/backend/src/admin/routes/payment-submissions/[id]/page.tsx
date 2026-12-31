@@ -35,6 +35,7 @@ import {
   PaymentLineLinks,
   RefLink,
 } from "../../../components/payments/payment-line-links"
+import { ApprovalCheckPanel } from "../_components/approval-check-panel"
 import { SubmissionDocuments } from "../_components/submission-documents"
 
 /**
@@ -313,6 +314,8 @@ const PaymentSubmissionDetailPage = () => {
 
   const {
     payment_submission: submission,
+    approval_check: approvalCheck,
+    pay_hold: payHold,
     isPending: isLoading,
     isError,
     error,
@@ -419,6 +422,14 @@ const PaymentSubmissionDetailPage = () => {
               </div>
             )}
           </div>
+
+          {payHold ? (
+            <div className="px-6 py-4">
+              <Text size="small" className="text-ui-fg-subtle">
+                {payHold}
+              </Text>
+            </div>
+          ) : null}
 
           {/* Metadata Grid */}
           <div className="px-6 py-4">
@@ -536,6 +547,22 @@ const PaymentSubmissionDetailPage = () => {
             <Heading>{documents.length}</Heading>
           </Container>
         </div>
+
+        {/* Claimed, allowed now and already paid, per inventory order (#1712) */}
+        {approvalCheck && (
+          <Container className="divide-y p-0">
+            <div className="px-6 py-4">
+              <Heading level="h2">Inventory order check</Heading>
+            </div>
+            <div className="px-6 py-4">
+              <ApprovalCheckPanel
+                check={approvalCheck}
+                items={items}
+                money={(amount) => money(amount, submission.currency)}
+              />
+            </div>
+          </Container>
+        )}
 
         {/* Payout lines — every source type, one table */}
         {items.length > 0 && (

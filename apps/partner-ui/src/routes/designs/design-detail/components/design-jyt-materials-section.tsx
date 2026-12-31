@@ -1,3 +1,5 @@
+import { useState } from "react"
+import { useTranslation } from "react-i18next"
 import { Badge, Button, Container, Heading, Text, toast, usePrompt } from "@medusajs/ui"
 
 import { PartnerDesign } from "../../../../hooks/api/partner-designs"
@@ -6,6 +8,8 @@ import {
   useDesignJytMaterials,
   useWithdrawJytMaterial,
 } from "../../../../hooks/api/partner-jyt-materials"
+import { usePayPurchaseBill } from "../../../../hooks/api/partner-purchases"
+import { FabricMakerDrawer } from "./fabric-maker-drawer"
 import { describeJytLine } from "../../../../lib/jyt-material-line"
 
 type Props = { design: PartnerDesign }
@@ -25,6 +29,8 @@ export const DesignJytMaterialsSection = ({ design }: Props) => {
   const { materials, isPending } = useDesignJytMaterials(design.id)
   const { mutateAsync: withdraw, isPending: withdrawing } = useWithdrawJytMaterial(design.id)
   const prompt = usePrompt()
+  const { t } = useTranslation()
+  const [choosing, setChoosing] = useState<JytMaterialLine | null>(null)
 
   if (isPending || !materials.length) return null
 
@@ -77,6 +83,9 @@ export const DesignJytMaterialsSection = ({ design }: Props) => {
                   } = ${money(line.amount + Math.floor(Number(line.freight_amount ?? 0)))}`}
             </Text>
             {d.note ? <Text size="small" className="text-ui-fg-subtle">{d.note}</Text> : null}
+            {line.status === "awaiting_payment" && line.paid_with_making ? (
+              <Text size="small" className="text-ui-fg-subtle">{t("partner.designs.fabricBill.onBill")}</Text>
+            ) : null}
             <div className="flex flex-wrap gap-2">
               {line.pay_link ? (
                 <Button size="small" asChild>
@@ -84,6 +93,16 @@ export const DesignJytMaterialsSection = ({ design }: Props) => {
                     {/* Settled to the cut metres: the link asks for the lowered amount. */}
                     Pay {money(line.cut_settlement ? line.pay_amount ?? line.cut_settlement.new_amount : line.amount)}
                   </a>
+                </Button>
+              ) : line.status === "awaiting_payment" && line.bill_id && !line.paid_with_making ? (
+                <PayLineButton billId={line.bill_id} amount={money(line.amount)} />
+              ) : null}
+              {/* On the design's bill it goes to the maker who was accepted. */}
+              {(line.status === "active" || (line.status === "awaiting_payment" && !line.paid_with_making)) &&
+              !line.maker &&
+              line.where === "at_jyt" ? (
+                <Button size="small" variant="secondary" onClick={() => setChoosing(line)}>
+                  {t("partner.designs.fabricMaker.button")}
                 </Button>
               ) : null}
               {d.canTakeBack ? (
@@ -95,6 +114,28 @@ export const DesignJytMaterialsSection = ({ design }: Props) => {
           </div>
         )
       })}
+      {choosing ? (
+        <FabricMakerDrawer designId={design.id} line={choosing} onClose={() => setChoosing(null)} />
+      ) : null}
     </Container>
+  )
+}
+
+/** Fabric back on its own bill, with no open link yet: ask for one and open it. */
+const PayLineButton = ({ billId, amount }: { billId: string; amount: string }) => {
+  const { t } = useTranslation()
+  const { mutateAsync, isPending } = usePayPurchaseBill(billId)
+  const pay = () =>
+    mutateAsync(undefined, {
+      onSuccess: ({ bill }) =>
+        bill.pay_link
+          ? window.open(bill.pay_link, "_blank", "noopener,noreferrer")
+          : toast.error(bill.pay_link_reason ?? "We could not create the payment link. Please try again."),
+      onError: (e) => toast.error(e.message),
+    }).catch(() => {})
+  return (
+    <Button size="small" isLoading={isPending} onClick={() => void pay()}>
+      {t("partner.designs.fabricBill.pay", { amount })}
+    </Button>
   )
 }

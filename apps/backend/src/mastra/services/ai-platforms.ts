@@ -36,6 +36,7 @@
 import type { MedusaContainer } from "@medusajs/framework"
 import { SOCIALS_MODULE } from "../../modules/socials"
 import type SocialsService from "../../modules/socials/service"
+import { isPartnerOwnedPlatform } from "../../modules/socials/lib/partner-providers"
 import { decryptApiKey } from "../../modules/socials/utils/token-helpers"
 
 export type AiProviderType =
@@ -46,6 +47,8 @@ export type AiProviderType =
   | "fal"
   | "groq"
   | "bazaarlink"
+  // Claude, through its own SDK (not the OpenAI-compatible path).
+  | "anthropic"
   | "custom"
   // System One (typed judgments, not text) — lib/ai/classify.ts. Only ever
   // resolved for the `ai_classification` role; never built as a chat model.
@@ -95,6 +98,9 @@ export type AiRole =
   // classification call; a cheap model configured here is the right answer.
   | "ai_design_product_type"
   | "ai_partner_assistant"
+  // JYT's shared Claude key for chosen partners (lib/partner-claude). Staff
+  // switch it on per partner; it is metered against a monthly limit.
+  | "ai_partner_claude"
   // Admin agentic assistant chat (#1092). Resolves the assistant provider from
   // the admin-configured External Platform; falls back to the auto-rotating
   // OpenRouter free models. The model drives the Admin API via the shared MCP
@@ -177,6 +183,10 @@ export const PROVIDER_DEFAULTS: Record<
     baseUrl: "https://bazaarlink.ai/api/v1",
     defaultModelHint: "qwen/qwen3.7-flash:free",
   },
+  anthropic: {
+    baseUrl: "https://api.anthropic.com/v1",
+    defaultModelHint: "claude-haiku-5-5",
+  },
   fal: {
     // FAL has its own SDK — not OpenAI-compatible. The helper here is
     // only used to surface the API key; callers use the @fal-ai/client
@@ -234,6 +244,9 @@ const normalizeProviderType = (raw: unknown): AiProviderType | null => {
     case "bazaar_link":
     case "bazaar-link":
       return "bazaarlink"
+    case "anthropic":
+    case "claude":
+      return "anthropic"
     case "custom":
     case "openai_compatible":
     case "openai-compatible":
@@ -411,6 +424,7 @@ export const getAiPlatformsForRole = async (
 
 // ── AI SDK adapters ────────────────────────────────────────────────────
 
+import { createAnthropic } from "@ai-sdk/anthropic"
 import { createOpenAI } from "@ai-sdk/openai"
 import { createOpenRouter } from "@openrouter/ai-sdk-provider"
 
@@ -560,6 +574,9 @@ export const buildChatModel = (
     const router = createOpenRouter({ apiKey: config.apiKey })
     return router.chat(id)
   }
+  if (config.providerType === "anthropic") {
+    return createAnthropic({ apiKey: config.apiKey, baseURL: config.baseUrl })(id)
+  }
   const fetchImpl = platformFetch(config)
   const client = createOpenAI({
     baseURL: config.baseUrl,
@@ -622,6 +639,9 @@ export const buildEmbeddingModel = (
     throw new Error(
       "OpenRouter does not host embedding models — pick dashscope / cloudflare / google / hf_local for the embed role"
     )
+  }
+  if (config.providerType === "anthropic") {
+    throw new Error("Claude has no embedding model. Pick another provider for the embed role")
   }
   const client = createOpenAI({
     baseURL: config.baseUrl,
@@ -994,7 +1014,8 @@ export const sweepAiPlatformsByCategory = async (
     const filters: any = { category: "ai" }
     if (!opts.includeInactive) filters.status = "active"
     const rows = await socials.listSocialPlatforms(filters, { take: 200 })
-    return summarizeAiPlatformCatalog(rows ?? [])
+    // A partner's own key is theirs, not one of JYT's platforms.
+    return summarizeAiPlatformCatalog((rows ?? []).filter((r: any) => !isPartnerOwnedPlatform(r)))
   } catch (e: any) {
     console.warn(
       `[ai-platforms] sweepAiPlatformsByCategory failed: ${e?.message ?? e}`
@@ -1010,6 +1031,7 @@ export const PROVIDER_TYPES: AiProviderType[] = [
   "vercel_ai_gateway",
   "groq",
   "bazaarlink",
+  "anthropic",
   "custom",
 ]
 
@@ -1034,6 +1056,7 @@ export const AI_ROLES: AiRole[] = [
   "ai_redesign",
   "ai_design_product_type",
   "ai_partner_assistant",
+  "ai_partner_claude",
   "ai_admin_assistant",
   "ai_whatsapp_partner_chat",
   // Groups a partner's website/records into capability proposals (#2249).

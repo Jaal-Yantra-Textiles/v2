@@ -9,6 +9,7 @@ import {
 import { FetchError } from "@medusajs/js-sdk"
 
 import { sdk } from "../../lib/client"
+import type { IndiaPostPickupOffer } from "../../lib/india-post-parcel"
 import { queryKeysFactory } from "../../lib/query-key-factory"
 
 /**
@@ -36,6 +37,8 @@ export type GoodsTransfer = {
   quantity: number
   from_location_id: string
   to_location_id?: string | null
+  /** Absent on older servers. */
+  to_location_name?: string | null
   /** The customer leg: the order the goods went to (no location then). */
   to_order_id?: string | null
   reason: "finishing" | "qc" | "packaging" | "stock" | "customer" | "other"
@@ -43,11 +46,34 @@ export type GoodsTransfer = {
   shipment_id?: string | null
   shipped_at?: string | null
   received_at?: string | null
+  received_quantity?: number | null
+  /** The parcel, when a courier takes it. It may still wait for JYT. */
+  shipment?: {
+    carrier: string | null
+    label_url?: string | null
+    awb: string | null
+    tracking_url: string | null
+  } | null
+  /** An India Post parcel through JYT. */
+  courier_booking?: CourierBooking | null
+  /** Set on a hop to the next maker, which the stage panel shows instead. */
+  metadata?: Record<string, unknown> | null
   notes?: string | null
   created_at?: string
 }
 
-export type GoodsTransfersResponse = { goods_transfers: GoodsTransfer[] }
+export type CourierBooking = {
+  state: "waiting_confirm" | "confirmed" | "cancelled"
+  pickup_date: string
+  /** Rupees taken from this partner's JYT balance, once confirmed. */
+  charged_to_you: number | null
+}
+
+export type GoodsTransfersResponse = {
+  goods_transfers: GoodsTransfer[]
+  /** How India Post can take a parcel through JYT; null when it can't. */
+  india_post?: IndiaPostPickupOffer | null
+}
 
 export type CreateGoodsTransferPayload = {
   /** Omit when JYT set where the run's goods go: the backend uses that. */
@@ -65,6 +91,8 @@ export type CreateGoodsTransferPayload = {
     height?: number
   }
   preferred_courier_id?: string | number
+  /** India Post only: the day the postman comes, YYYY-MM-DD. */
+  pickup_date?: string
   notes?: string
 }
 
@@ -81,6 +109,7 @@ export type CreateGoodsTransferResponse = {
     tracking_url?: string
     label_url?: string
     shipment_id?: string
+    booking_stage?: string
   }
 }
 
@@ -130,6 +159,66 @@ export const useCreatePartnerGoodsTransfer = (
         queryKey: goodsTransfersQueryKeys.list(runId),
       })
       options?.onSuccess?.(...args)
+    },
+  })
+}
+
+
+export type GoodsReceipt = {
+  transfer_id: string
+  run_id: string
+  /** True when it was counted in before: nothing moved this time. */
+  already_received: boolean
+  received_quantity: number
+  /** False while the run's stock waits for its approval. */
+  moved: boolean
+}
+
+/** The producer counts in the maker's pieces. `runId` is the maker's run. */
+export const useReceiveGoodsTransfer = (
+  runId: string,
+  options?: UseMutationOptions<
+    { receipt: GoodsReceipt },
+    FetchError,
+    { transfer_id: string; received_quantity: number; notes?: string }
+  >
+) => {
+  const queryClient = useQueryClient()
+  const { onSuccess, ...rest } = options ?? {}
+  return useMutation({
+    ...rest,
+    mutationFn: ({ transfer_id, ...body }) =>
+      sdk.client.fetch<{ receipt: GoodsReceipt }>(
+        `/partners/production-runs/${runId}/transfers/${transfer_id}/receive`,
+        { method: "POST", body }
+      ),
+    onSuccess: (...args) => {
+      queryClient.invalidateQueries({ queryKey: goodsTransfersQueryKeys.list(runId) })
+      // Pieces short of what was sent become a transit loss on the job.
+      queryClient.invalidateQueries({ queryKey: ["partner-transit-losses"] })
+      onSuccess?.(...args)
+    },
+  })
+}
+
+/** Cancel a transfer no courier has been booked for (the maker or the producer). */
+export const useCancelGoodsTransfer = (
+  runId: string,
+  options?: UseMutationOptions<{ goods_transfer: GoodsTransfer; message: string }, FetchError, string>
+) => {
+  const queryClient = useQueryClient()
+  const { onSettled, ...rest } = options ?? {}
+  return useMutation({
+    ...rest,
+    mutationFn: (transferId) =>
+      sdk.client.fetch<{ goods_transfer: GoodsTransfer; message: string }>(
+        `/partners/production-runs/${runId}/transfers/${transferId}`,
+        { method: "DELETE" }
+      ),
+    // Also after a refusal: it was booked or received meanwhile, so show that.
+    onSettled: (...args) => {
+      queryClient.invalidateQueries({ queryKey: goodsTransfersQueryKeys.list(runId) })
+      onSettled?.(...args)
     },
   })
 }

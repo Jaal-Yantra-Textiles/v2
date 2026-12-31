@@ -15,7 +15,9 @@ import { Check, HandTruck, Trash, TruckFast, XCircle } from "@medusajs/icons"
 import { useState } from "react"
 
 import { ActionMenu, type Action } from "../common/action-menu"
+import { CourierBookingPanel } from "../courier-bookings/courier-booking-panel"
 import {
+  goodsTransferQueryKeys,
   useCancelGoodsTransfer,
   useCreateGoodsTransfer,
   useDeleteGoodsTransfer,
@@ -201,7 +203,7 @@ export const GoodsTransferSection = ({ runId }: Props) => {
   }
 
   /** Drafts are the only rows that can be cleared — nothing was ever booked. */
-  const drafts = transfers.filter((t) => t.status === "draft")
+  const drafts = transfers.filter((t) => t.status === "draft" && !t.shipment_id)
 
   /**
    * Clear every abandoned draft in one go.
@@ -463,6 +465,13 @@ export const GoodsTransferSection = ({ runId }: Props) => {
                     </Text>
                   )}
                 </div>
+                {t.courier_booking && t.status !== "cancelled" && (
+                  <CourierBookingPanel
+                    key={t.courier_booking.status}
+                    booking={t.courier_booking}
+                    refreshKey={goodsTransferQueryKeys.list(runId)}
+                  />
+                )}
                 {/* The history the re-booking preserves, said out loud. */}
                 {(replaces || replacedBy || t.notes) && (
                   <Text size="xsmall" className="text-ui-fg-subtle">

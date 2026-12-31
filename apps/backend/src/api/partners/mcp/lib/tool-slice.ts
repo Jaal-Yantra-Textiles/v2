@@ -61,6 +61,8 @@ const PREFIX_DOMAINS: ReadonlyArray<readonly [string, PartnerToolDomain]> = [
   ["/partners/notifications", "core"],
   // #3041 — "what is waiting on me" must answer from any conversation.
   ["/partners/asks", "core"],
+  // Writing to a maker, or answering one, comes up in any conversation too.
+  ["/partners/work-messages", "core"],
   // Recipes are how the model finds the ORDER of a multi-step job, before it
   // knows which domain the job lives in. They have to be on every turn: a
   // recipe that loads only after the right words are said is found too late.
@@ -92,6 +94,7 @@ const PREFIX_DOMAINS: ReadonlyArray<readonly [string, PartnerToolDomain]> = [
   // "Ship for sellers": orders this partner makes and ships for another seller.
   ["/partners/dropship-shipments", "orders"],
   ["/partners/order-edits", "orders"],
+  ["/partners/draft-orders", "orders"],
   ["/partners/returns", "orders"],
   ["/partners/claims", "orders"],
   ["/partners/exchanges", "orders"],
@@ -124,6 +127,8 @@ const PREFIX_DOMAINS: ReadonlyArray<readonly [string, PartnerToolDomain]> = [
   ["/partners/storefront", "storefront"],
   // #3062 slice 7 — store visitor analytics.
   ["/partners/analytics", "storefront"],
+  // Coupon campaigns: what the shop runs to bring buyers in.
+  ["/partners/campaigns", "storefront"],
   // Settings → Emails: the wording of the emails the shop sends its buyers.
   ["/partners/email-templates", "storefront"],
 
@@ -255,17 +260,22 @@ export function toolRouteFamily(def: McpToolDef): string {
  */
 const DOMAIN_KEYWORDS: Record<Exclude<PartnerToolDomain, "core">, string[]> = {
   orders: [
+    // Hinglish.
+    "bhejna", "bhejo", "bhej do", "pahuncha", "parcel", "kab aayega",
     "order", "orders", "fulfil", "fulfill", "fulfilment", "fulfillment",
     "ship", "shipped", "shipping", "shipment", "deliver", "delivered",
     "delivery", "courier", "awb", "waybill", "label", "tracking", "cancel",
     "refund", "return", "returns", "claim", "claims", "exchange", "exchanges",
     "line item", "line items", "mark as delivered", "mark delivered",
+    "draft order", "draft orders", "draft",
     "order edit", "order edits", "edit order", "request edit", "confirm edit",
     // B2B quotes (#1439) — the ask that reaches `mint_quote` and its preflight.
     "quote", "quotes", "quoted", "quotation", "rfq", "mint a quote",
     "deposit", "moq", "bulk order", "wholesale",
   ],
   catalog: [
+    // Hinglish.
+    "daam", "rang",
     "product", "products", "variant", "variants", "sku", "catalog",
     "catalogue", "category", "categories", "collection", "collections",
     "tag", "tags", "product type", "product types", "price", "prices",
@@ -305,6 +315,8 @@ const DOMAIN_KEYWORDS: Record<Exclude<PartnerToolDomain, "core">, string[]> = {
     "block", "blocks", "domain", "provision", "provisioning", "deploy",
     "redeploy", "seed", "region", "regions",
     "homepage", "home page", "landing", "hero",
+    "campaign", "campaigns", "coupon", "coupons", "promo code", "promo codes",
+    "promotion", "promotions", "discount code", "discount codes",
     // Settings → Emails (the shop's own wording for its buyer emails).
     "email template", "email templates", "email wording", "order email",
     "order emails", "buyer email", "buyer emails", "customer email",
@@ -362,6 +374,8 @@ const DOMAIN_KEYWORDS: Record<Exclude<PartnerToolDomain, "core">, string[]> = {
     "work order", "work orders",
   ],
   inventory: [
+    // Hinglish.
+    "kapda", "kapde", "kapada", "dhaga", "maal",
     "inventory", "stock", "stocks", "raw material", "raw materials",
     "material", "materials", "fabric", "yarn", "warehouse", "location",
     "restock", "purchase order", "reservation", "reservations",
@@ -380,6 +394,8 @@ const DOMAIN_KEYWORDS: Record<Exclude<PartnerToolDomain, "core">, string[]> = {
    * domain would have been both wrong and unreachable.
    */
   people: [
+    // Hinglish.
+    "karigar", "kaarigar", "bunkar", "julaha",
     "id card", "id cards", "identity card", "identity document", "identity documents",
     "aadhaar", "aadhar", "pan card", "voter id", "voter card", "driving licence",
     "driving license", "passport",
@@ -392,6 +408,8 @@ const DOMAIN_KEYWORDS: Record<Exclude<PartnerToolDomain, "core">, string[]> = {
     "photos of", "photographs of", "scan", "scanned",
   ],
   money: [
+    // Hinglish.
+    "paisa", "paise", "bhugtan", "hisab", "hisaab", "udhaar", "baki",
     "payment", "payments", "payout", "payouts", "invoice", "invoices",
     "revenue", "settle", "settlement", "money", "paid", "unpaid", "balance",
     "submission", "payment submission", "payment provider", "payment providers",

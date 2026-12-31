@@ -73,10 +73,18 @@ export type StripePageParams = {
   amountLabel?: string
   /** Absolute URL Stripe redirects back to after redirect-based methods. */
   returnUrl?: string
+  /** Where "Pay with PayU" posts. Alone, or below the card form. */
+  payuAction?: string | null
   /** Shown as the page heading. */
   title?: string
-  /** Optional message rendered for paid/unavailable states. */
+  /** Optional message rendered for paid/unavailable states, or above the ways to pay. */
   message?: string
+  /** "Back to the shop", below everything else. Our own server builds it. */
+  backUrl?: string | null
+  /** Shown once Stripe says the payment went through. */
+  paidMessage?: string
+  /** Where to go then; the page stays open when absent. */
+  afterPaidUrl?: string | null
 }
 
 /**
@@ -87,6 +95,10 @@ export type StripePageParams = {
 export function buildStripePaymentPageHtml(p: StripePageParams): string {
   const title = escapeHtml(p.title || "Complete your payment")
   const amount = escapeHtml(p.amountLabel || "")
+  const back =
+    p.backUrl && /^https?:\/\//.test(p.backUrl)
+      ? `<p class="back"><a href="${escapeHtml(p.backUrl)}">Back to the shop</a></p>`
+      : ""
 
   if (p.state !== "pay") {
     const heading = p.state === "paid" ? "Payment received" : "Payment unavailable"
@@ -100,7 +112,29 @@ export function buildStripePaymentPageHtml(p: StripePageParams): string {
       `<div class="card">
         <div class="status ${p.state === "paid" ? "ok" : "warn"}">${escapeHtml(heading)}</div>
         <p class="muted">${escapeHtml(body)}</p>
+        ${back}
       </div>`,
+      ""
+    )
+  }
+
+  const note = p.message ? `<p class="note" role="status">${escapeHtml(p.message)}</p>` : ""
+  const payuForm = p.payuAction
+    ? `<form method="post" action="${escapeHtml(p.payuAction)}">
+        <button class="payu" type="submit">Pay${amount ? ` ${amount}` : ""} with PayU</button>
+        <p class="muted">UPI, cards and net banking</p>
+      </form>`
+    : ""
+
+  // PayU only: nothing of Stripe's is loaded.
+  if (!p.publishableKey || !p.clientSecret) {
+    return baseDoc(
+      title,
+      `<div class="card">
+      <h1>${title}</h1>
+      ${amount ? `<p class="amount">${amount}</p>` : ""}
+      ${note}${payuForm}${back}
+    </div>`,
       ""
     )
   }
@@ -113,21 +147,32 @@ export function buildStripePaymentPageHtml(p: StripePageParams): string {
       : null
   const cs = JSON.stringify(p.clientSecret || "")
   const returnUrl = JSON.stringify(p.returnUrl || "")
+  const inScript = (s: string) => JSON.stringify(s).replace(/</g, "\\u003c")
+  const paidMessage = inScript(
+    p.paidMessage || "Payment received — your order is being placed. You can close this window."
+  )
+  const afterPaidUrl = inScript(p.afterPaidUrl || "")
 
   const bodyHtml = `<div class="card">
       <h1>${title}</h1>
       ${amount ? `<p class="amount">${amount}</p>` : ""}
-      <form id="payment-form">
+      ${note}<form id="payment-form">
         <div id="payment-element"></div>
         <button id="submit" type="submit"><span id="btn-text">Pay${amount ? ` ${amount}` : ""}</span></button>
         <div id="message" class="message" role="alert"></div>
-      </form>
+      </form>${payuForm ? `<div class="or">or</div>${payuForm}` : ""}${back}
     </div>`
 
   const script = `
     const stripe = Stripe(${pk}${acct ? `, ${acct}` : ""});
     const clientSecret = ${cs};
     const returnUrl = ${returnUrl};
+    const afterPaidUrl = ${afterPaidUrl};
+    function paid() {
+      form.style.display = "none";
+      show(${paidMessage}, "ok");
+      if (afterPaidUrl) setTimeout(() => { window.location.href = afterPaidUrl; }, 1200);
+    }
     const form = document.getElementById("payment-form");
     const submit = document.getElementById("submit");
     const btnText = document.getElementById("btn-text");
@@ -153,8 +198,7 @@ export function buildStripePaymentPageHtml(p: StripePageParams): string {
       stripe.retrievePaymentIntent(params.get("payment_intent_client_secret")).then(({ paymentIntent }) => {
         if (!paymentIntent) return;
         if (paymentIntent.status === "succeeded" || paymentIntent.status === "requires_capture" || paymentIntent.status === "processing") {
-          form.style.display = "none";
-          show("Payment received — your order is being placed. You can close this window.", "ok");
+          paid();
         } else if (paymentIntent.status === "requires_payment_method") {
           show("Payment was not completed. Please try again.", "warn");
         }
@@ -177,8 +221,7 @@ export function buildStripePaymentPageHtml(p: StripePageParams): string {
       }
       // No redirect was needed (e.g. cards): we have the outcome inline.
       if (paymentIntent && (paymentIntent.status === "succeeded" || paymentIntent.status === "requires_capture" || paymentIntent.status === "processing")) {
-        form.style.display = "none";
-        show("Payment received — your order is being placed. You can close this window.", "ok");
+        paid();
       } else {
         show("Payment could not be confirmed. Please try again.", "warn");
         busy(false);
@@ -213,10 +256,16 @@ ${script ? '<script src="https://js.stripe.com/v3/"></script>' : ""}
   button { width: 100%; padding: 12px 16px; border: 0; border-radius: 8px; background: #635bff; color: #fff;
     font-size: 15px; font-weight: 600; cursor: pointer; }
   button:disabled { opacity: .6; cursor: default; }
+  button.payu { background: #1c1c1c; }
+  @media (prefers-color-scheme: dark) { button.payu { background: #f4f4f5; color: #1c1c1c; } }
+  .or { text-align: center; color: #6b7280; font-size: 14px; margin: 8px 0 16px; }
+  .note { font-size: 14px; margin: 0 0 16px; padding: 12px; border-radius: 8px; background: rgba(180,68,31,.1); }
   .message { margin-top: 14px; font-size: 14px; min-height: 18px; }
   .message.warn, .status.warn { color: #b4441f; }
   .message.ok, .status.ok { color: #1a7f37; }
   .status { font-size: 18px; font-weight: 600; margin-bottom: 8px; }
+  .back { margin: 20px 0 0; font-size: 14px; }
+  .back a { color: inherit; }
   .muted { color: #6b7280; font-size: 14px; }
 </style>
 </head>

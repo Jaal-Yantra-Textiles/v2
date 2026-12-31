@@ -21,7 +21,13 @@ function world(failReopen: boolean) {
   const calls: Record<string, any[]> = {}
   const log = (k: string, v: any) => (calls[k] ??= []).push(v)
   const acceptedAt = new Date("2026-12-20T10:00:00Z")
+  // This job was paid for on its own: every read for fabric on its bill finds none.
+  const noRows: any = new Proxy({}, {
+    get: (_t, key) =>
+      key === "then" ? (resolve: (rows: any[]) => void) => resolve([]) : () => noRows,
+  })
   const pg = {
+    transaction: jest.fn(async (work: (trx: any) => Promise<unknown>) => work(() => noRows)),
     raw: jest.fn(async (text: string, args: any[]) => {
       sql.push({ text, args })
       return { rows: /returning id/.test(text) ? [{ id: args[0] }] : [] }
@@ -51,7 +57,7 @@ function world(failReopen: boolean) {
     [DESIGN_INQUIRY_MODULE]: asValue(inquiries),
     [ORDER_INVENTORY_MODULE]: asValue(bills),
   })
-  return { container, sql, calls, acceptedAt }
+  return { container, sql, calls, acceptedAt, fabricChecked: pg.transaction }
 }
 
 const input = { producer_partner_id: "prt_p", design_id: "des_1", inquiry_id: "dinq_1" }
@@ -64,6 +70,7 @@ describe("withdrawEstimateAcceptanceWorkflow", () => {
     const out: any = await withdrawEstimateAcceptanceWorkflow(w.container).run({ input, throwOnError: false })
     expect(out.errors ?? []).toEqual([])
     expect(w.calls.bill).toEqual([{ id: "pbill_1", status: "cancelled" }])
+    expect(w.fabricChecked).toHaveBeenCalledTimes(1)
     expect(cancelPending).toHaveBeenCalledTimes(1)
   })
 

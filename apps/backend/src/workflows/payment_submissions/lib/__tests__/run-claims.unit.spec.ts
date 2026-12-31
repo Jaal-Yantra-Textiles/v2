@@ -306,6 +306,8 @@ describe("inventoryOrdersAlreadyClaimedMessage", () => {
           claimed_total: 30000,
           requested: 10000,
           limit: 35000,
+          received_value: 35000,
+          unpriced_lines: 0,
           basis: "received",
           advance_percent: 0,
         },

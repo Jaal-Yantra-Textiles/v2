@@ -320,25 +320,29 @@ setupSharedTestSuite(() => {
       }
     })
 
-    it("an admin completion that loses to another one does not reopen the run when it undoes itself", async () => {
+    it("an admin completion that loses to another one writes nothing over it", async () => {
       const me = await registerPartner("loses")
       const run = await seedRun(me.id, { started_at: null })
       const locking: any = getContainer().resolve(Modules.LOCKING)
+      const won = { started_at: new Date(Date.now() - 60_000), finished_at: new Date(Date.now() - 30_000), completed_at: new Date() }
       let losing: Promise<any> = Promise.resolve()
-      // Hold the completion lock until the admin's override has written, then
-      // let the other completion land first.
+      // The other completion holds the lock: the admin must wait for it before
+      // touching the run, then find it completed and be refused.
       await locking.execute(`production-run-complete:${run.id}`, async () => {
         losing = api
           .post(`/admin/production-runs/${run.id}/complete`, { produced_quantity: 4 }, admin)
           .catch((e: any) => e.response)
-        await until(async () => (await read(run.id)).finished_at)
-        await sleep(500)
-        await runs().updateProductionRuns({ id: run.id, status: "completed", completed_at: new Date(), produced_quantity: 3 })
+        await sleep(1500)
+        const waiting = await read(run.id)
+        expect([waiting.status, waiting.started_at, waiting.finished_at]).toEqual([run.status, null, null])
+        await runs().updateProductionRuns({ id: run.id, status: "completed", produced_quantity: 3, ...won })
       })
       expect((await losing).status).not.toBe(200)
       const after = await read(run.id)
       expect([after.status, after.produced_quantity]).toEqual(["completed", 3])
-      expect(after.finished_at).toBeTruthy()
+      for (const k of ["started_at", "finished_at", "completed_at"] as const) {
+        expect(new Date(after[k]).getTime()).toBe(won[k].getTime())
+      }
     })
 
     it("the admin completing a run with open steps completes it once", async () => {

@@ -10,8 +10,10 @@ import type {
 } from "../modules/shipping-providers/provider-interface"
 import {
   isSupportedCarrier,
-  resolveShippingProvider,
 } from "../modules/shipping-providers/resolver"
+import { bookedOverLink, LINK_VIA } from "../modules/shipping-providers/cod-carrier"
+import { PARTNER_ACCOUNT_REF, partnerAccountIdOf } from "../modules/shipping-providers/partner-shipping-account"
+import { resolveShippingProviderForShipment } from "./partner-courier-account"
 import { shipmentStatusFromTracking } from "../workflows/inventory_orders/lib/shipment-tracking"
 
 /**
@@ -284,6 +286,8 @@ export type StoredShipment = {
   status: PublicTrackingStatus
   /** Our recorded scans (`metadata|data.tracking_events`), for the offline view. */
   events: PublicTrackingEvent[]
+  /** Whose courier account it was booked on. Used for the lookup, never shown. */
+  account_ref?: Record<string, string | null>
 }
 
 /** `tracking_events` our sync workflows append (status + when we heard it). */
@@ -399,6 +403,10 @@ export async function findStoredShipment(
     carrier: normalizeCarrier(data.carrier || carrierFromProviderId(f.provider_id)),
     status,
     events: storedEventsToPublic(data.tracking_events),
+    account_ref: {
+      [PARTNER_ACCOUNT_REF]: partnerAccountIdOf(data),
+      via: bookedOverLink(data) ? LINK_VIA : null,
+    },
   }
 }
 
@@ -467,7 +475,9 @@ function resolveCache(container: MedusaContainer): any | null {
 export async function fetchLiveTracking(
   container: MedusaContainer,
   carrier: string,
-  awb: string
+  awb: string,
+  /** The booking's stored data: says whose courier account it is on. */
+  data?: Record<string, any> | null
 ): Promise<CachedLive> {
   if (!isSupportedCarrier(carrier)) return { ok: false }
 
@@ -485,7 +495,7 @@ export async function fetchLiveTracking(
   const work = (async (): Promise<CachedLive> => {
     let result: CachedLive
     try {
-      const provider = await resolveShippingProvider(container, carrier)
+      const provider = await resolveShippingProviderForShipment(container, carrier, data)
       if (typeof provider?.track !== "function") {
         result = { ok: false }
       } else {
@@ -557,7 +567,7 @@ export async function getPublicTracking(
 
   // A cancelled waybill is final; asking the carrier about it is a wasted call.
   const live =
-    stored.status === "cancelled" ? ({ ok: false } as CachedLive) : await fetchLiveTracking(container, stored.carrier, awb)
+    stored.status === "cancelled" ? ({ ok: false } as CachedLive) : await fetchLiveTracking(container, stored.carrier, awb, stored.account_ref)
 
   return buildPublicTrackingResponse({
     awb,

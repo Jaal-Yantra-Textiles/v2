@@ -30,6 +30,16 @@ export {
 } from "./tiers"
 export { dispatchMcpTool } from "./dispatch"
 export {
+  mcpToolAnnotations,
+  mcpToolTitle,
+  type McpToolAnnotations,
+} from "./annotations"
+export {
+  isMcpDirectoryMode,
+  isWithheldInDirectory,
+  PARTNER_DIRECTORY_WITHHELD,
+} from "./directory-mode"
+export {
   executeMcpPlan,
   navPlanPath,
   isEmptyPlanResult,

@@ -101,6 +101,12 @@ describe("composeQuoteAssurance", () => {
     expect(charge(a, "duty").included).toBe(true)
   })
 
+  it("says delivery is included instead of a freight of zero", () => {
+    const facts = { ...base, cross_border: false, producer: null, provenance: null }
+    expect(charge(composeQuoteAssurance({ ...facts, delivery_included: true }), "freight")).toMatchObject({ label: "Delivery", amount: null, included: true })
+    expect(charge(composeQuoteAssurance(facts), "freight").label).toBe("Freight")
+  })
+
   it("never mentions import duty on a domestic lane", () => {
     // Telling a Mumbai buyer on an Indian lane that duty is payable on arrival
     // is both false and alarming.

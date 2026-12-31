@@ -256,6 +256,7 @@ const NO_ROUTE_VALIDATOR = new Set<string>([
    * bind here — `partner-mcp-quotes.spec.ts` proves the tool reaches the route,
    * and `partner-quote-revoke.spec.ts` proves another partner's id 404s.
    */
+  "partner:decline_production_run",
   "partner:revoke_quote",
   /**
    * #2937 — the four stage writes (#2935 routes). Each handler `safeParse`s its
@@ -294,6 +295,19 @@ const NO_ROUTE_VALIDATOR = new Set<string>([
   "partner:production_link_order",
   // The route parses its own body (new_maker_id, reason) — founder 2026-12-28 maker swap.
   "partner:swap_job_maker",
+  /**
+   * 2026-12-29, the tools the partner recipes needed. These routes read the
+   * body in the handler: complete parses `CompleteBodySchema`, the label and
+   * pickup routes read their own fields, attach-awb reads `awb`, the returns
+   * ones pass the body to core's return workflows, recalculate-cost reads
+   * `production_cost`. `partner-recipes-scenario.spec.ts` drives them through
+   * the real dispatcher against a running stack.
+   */
+  "partner:complete_production_run",
+  "partner:recalculate_design_cost",
+  "partner:book_order_label",
+  "partner:attach_order_awb",
+  "partner:book_order_pickup",
   // Core routes: core registers its own validator, so it never appears in this
   // repo's middlewares config. The product/variant/option ones are contract-
   // checked against core's imported validators in the sibling spec
@@ -375,7 +389,13 @@ const NO_ROUTE_VALIDATOR = new Set<string>([
   "partner:capture_payment",
   "partner:refund_payment",
   "partner:request_order_edit",
-  "partner:create_return",
+  /**
+   * The routes bind core's AdminCreateCampaign / AdminUpdateCampaign, which are
+   * `WithAdditionalData(...)` functions, not zod objects, so this file cannot
+   * read their fields. The tools forward exactly core's keys for each.
+   */
+  "partner:create_campaign",
+  "partner:update_campaign",
   "partner:set_inventory_level",
   "partner:set_inventory_levels_batch",
   "partner:create_customer",
@@ -482,8 +502,19 @@ const NO_ROUTE_VALIDATOR = new Set<string>([
  *     come back, not a claim that the omission is correct.
  */
 const DELIBERATELY_OMITTED: Record<string, Record<string, string>> = {
+  "partner:create_return": {
+    no_notification: "core only records it: no return email of ours reads it, so it would promise something",
+    metadata: "free-form; nothing reads it on a return",
+  },
+  "partner:start_return_receipt": {
+    description: "free-form; internal_note is the one people read",
+    metadata: "free-form; nothing reads it on a return",
+  },
   "admin:update_partner_storefront_theme": {
     kit: "a record of which style kit was last applied; the kit apply endpoint stamps it together with the kit's colours and fonts, so writing it by hand would claim a kit that isn't there",
+  },
+  "partner:update_onboarding_profile": {
+    commission_bps: "set by staff; the route only accepts the key, and drops it, because an older portal still sends it",
   },
   "partner:mint_quote": {
     enquiry_id: "quoting FROM a producer enquiry (#2856) happens in the partner app's enquiry screen, where the enquiry is in hand; the agent mints ordinary quotes",
@@ -686,6 +717,43 @@ const DELIBERATELY_OMITTED: Record<string, Record<string, string>> = {
     shipping_profile_id:
       "#1983: accepted for old clients and IGNORED — the server always puts a partner's option on the partner shipping profile",
   },
+  "partner:update_order_edit_item": {
+    compare_at_unit_price: "a struck-out price is a listing matter, not an order edit",
+    metadata: "partner tools do not expose raw metadata writes",
+  },
+  "partner:add_order_edit_shipping": {
+    description: "core stores it on the action only; internal_note says the same",
+    metadata: "partner tools do not expose raw metadata writes",
+  },
+  "partner:update_order_edit_shipping": {
+    metadata: "partner tools do not expose raw metadata writes",
+  },
+  "partner:update_draft_order_edit_item": {
+    compare_at_unit_price: "as update_order_edit_item",
+    metadata: "partner tools do not expose raw metadata writes",
+  },
+  "partner:add_draft_order_edit_shipping": {
+    description: "as add_order_edit_shipping",
+    metadata: "partner tools do not expose raw metadata writes",
+  },
+  "partner:create_payment_submission": {
+    documents: "invoices are uploaded files; attach them on the claim's own screen",
+    task_cost_overrides: "a task claim uses the task's own agreed price",
+    rate_breakdown: "two-rate lines are entered on the claim screen, where the bands are shown",
+    metadata: "partner tools do not expose raw metadata writes",
+  },
+  "partner:create_design": {
+    design_files: "files go through the media tools",
+    media_files: "as design_files",
+    moodboard: "as design_files",
+    thumbnail_url: "as design_files",
+    custom_sizes: "the older size shape; size_sets carries sizes",
+    color_palette: "the older colour shape; colors carries colours",
+    metadata: "partner tools do not expose raw metadata writes",
+    estimated_cost: "worked out by recalculate_design_cost, not typed in",
+    inspiration_sources: "GAP (#1394): free-form array, no schema written yet",
+    status: "a new design starts as Conceptual; update_design moves it on",
+  },
   "partner:update_design": {
     design_files: "files go through the media tools",
     media_files: "as design_files",
@@ -693,8 +761,6 @@ const DELIBERATELY_OMITTED: Record<string, Record<string, string>> = {
     thumbnail_url: "as design_files",
     custom_sizes: "GAP (#1394): structured size payload, no schema written yet",
     color_palette: "GAP (#1394): as custom_sizes",
-    colors: "GAP (#1394): as custom_sizes",
-    size_sets: "GAP (#1394): as custom_sizes",
     metadata: "partner tools do not expose raw metadata writes",
     estimated_cost: "costing is an admin concern",
     inspiration_sources: "GAP (#1394): free-form array, no schema written yet",

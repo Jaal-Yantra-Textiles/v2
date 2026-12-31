@@ -10,31 +10,37 @@
  * `POST /partners/production-runs/:id/transfers/:transferId/receive`.
  *
  * Body: { location_id: string } to set, { location_id: null } to clear.
- * Success: 200 -> { production_run_id, send_to_kind, send_to_location_id, changed }
+ * Success: 200 -> { production_run_id, send_to_kind, send_to_location_id, set_by, changed }
  * A run that is not theirs reads as 404; a location that is not theirs is 400.
+ * A place JYT set is refused: the producer asks JYT to change it.
  */
 import { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import { MedusaError } from "@medusajs/framework/utils"
 import { z } from "@medusajs/framework/zod"
 
-import { partnerOwnLocationIds, retrieveRunForProducer } from "../../../../../lib/producer-run-access"
-import { PRODUCTION_RUNS_MODULE } from "../../../../../modules/production_runs"
-import { planSendToWrite, runSendToTarget } from "../../../../../workflows/production-runs/lib/run-send-to"
+import { partnerOwnLocations, retrieveRunForProducer, type PartnerOwnLocation } from "../../../../../lib/producer-run-access"
+import { setProducerSendTo } from "../../../../../lib/producer-send-to"
+import { sendToSetBy } from "../../../../../workflows/production-runs/lib/run-send-to"
 
 const SendToSchema = z.object({ location_id: z.string().min(1).nullable() })
 
-const view = (run: any, locations: string[]) => ({
+const view = (run: any, locations: PartnerOwnLocation[]) => ({
   production_run_id: run.id as string,
   send_to_kind: (run.send_to_kind ?? null) as string | null,
   send_to_location_id: (run.send_to_location_id ?? null) as string | null,
-  your_location_ids: locations,
+  /** "jyt": the producer cannot change it, they ask JYT. */
+  set_by: sendToSetBy(run, locations.map((l) => l.id)),
+  your_location_ids: locations.map((l) => l.id),
+  // The names, so a screen can offer them without a second read (a dedicated
+  // store's own location list has different ids).
+  your_locations: locations,
 })
 
 export const GET = async (req: AuthenticatedMedusaRequest & { params: { id: string } }, res: MedusaResponse) => {
   const partnerId = req.auth_context?.actor_id
   if (!partnerId) throw new MedusaError(MedusaError.Types.UNAUTHORIZED, "Partner authentication required")
   const run = await retrieveRunForProducer(req.scope, req.params.id, partnerId)
-  res.json(view(run, await partnerOwnLocationIds(req.scope, partnerId)))
+  res.json(view(run, await partnerOwnLocations(req.scope, partnerId)))
 }
 
 export const POST = async (req: AuthenticatedMedusaRequest & { params: { id: string } }, res: MedusaResponse) => {
@@ -45,23 +51,6 @@ export const POST = async (req: AuthenticatedMedusaRequest & { params: { id: str
     throw new MedusaError(MedusaError.Types.INVALID_DATA, parsed.error.issues.map((i) => i.message).join("; "))
   }
   const run = await retrieveRunForProducer(req.scope, req.params.id, partnerId)
-  if (run.status === "cancelled") {
-    throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "This job is cancelled.")
-  }
-  // A customer delivery or a JYT warehouse is set by JYT; the producer only points at their own warehouse.
-  if (run.send_to_kind === "customer") {
-    throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "JYT set these pieces to go to a customer. Ask JYT to change it.")
-  }
-  const mine = await partnerOwnLocationIds(req.scope, partnerId)
-  const locationId = parsed.data.location_id
-  if (locationId && !mine.includes(locationId)) {
-    throw new MedusaError(MedusaError.Types.INVALID_DATA, "Choose one of your own warehouses.")
-  }
-  const columns = planSendToWrite(locationId ? { kind: "location", location_id: locationId } : { kind: null }, run)
-  const changed = JSON.stringify(runSendToTarget(run)) !== JSON.stringify(runSendToTarget(columns))
-  if (changed) {
-    const runs: any = req.scope.resolve(PRODUCTION_RUNS_MODULE)
-    await runs.updateProductionRuns({ id: run.id, ...columns })
-  }
-  res.json({ ...view({ ...run, ...columns }, mine), changed })
+  const set = await setProducerSendTo(req.scope, run, partnerId, parsed.data.location_id)
+  res.json({ ...view(set.run, set.mine), changed: set.changed })
 }

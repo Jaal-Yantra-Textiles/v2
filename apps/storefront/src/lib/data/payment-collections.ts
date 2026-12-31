@@ -26,6 +26,8 @@ export type PreparedPaymentCollection = {
     } | null
   }
   settled: boolean
+  /** Posting a form here takes the buyer to PayU. Missing or null: no PayU. */
+  payu_url?: string | null
   order: {
     id: string
     display_id: number | null

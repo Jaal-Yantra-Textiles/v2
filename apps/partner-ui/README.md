@@ -1,3 +1,9 @@
+# JYT partner portal
+
+**Loading:** the first load of a page, section or modal shows a skeleton from `src/components/common/skeleton`, never "Loading…" text, a bare spinner or a blank. Show it only while there is no data yet, and check the error first. `no-text-loaders.spec.ts` fails otherwise.
+
+---
+
 # React + TypeScript + Vite
 
 This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.

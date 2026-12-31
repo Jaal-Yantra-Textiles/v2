@@ -79,9 +79,9 @@ describe("Home → Waiting on you", () => {
     expect(render()).toContain("Some items could not be loaded just now")
   })
 
-  it("stays out of the way while loading or on error", () => {
+  it("shows a skeleton on first load, and stays out of the way on error", () => {
     asks.mockReturnValue({ isPending: true, isError: false, data: undefined })
-    expect(render()).toBe("")
+    expect(render()).toContain('aria-busy="true"')
     asks.mockReturnValue({ isPending: false, isError: true, data: undefined })
     expect(render()).toBe("")
   })

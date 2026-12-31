@@ -1,6 +1,9 @@
 import { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils"
 
+import { actorEmail } from "../../../../../../lib/actor-email"
+import { cancelTransferBooking } from "../../../../../../lib/courier-booking/settle"
+import { courierBookingsOf } from "../../../../../../lib/courier-booking/store"
 import { FULLFILLED_ORDERS_MODULE } from "../../../../../../modules/fullfilled_orders"
 import { PRODUCTION_RUNS_MODULE } from "../../../../../../modules/production_runs"
 
@@ -40,6 +43,13 @@ export const DELETE = async (
 
   if (transfer.status === "cancelled") {
     return res.status(200).json({ goods_transfer: transfer, message: "Already cancelled" })
+  }
+
+  // An India Post parcel through JYT: the booking and its cost go with it.
+  const booking = (await courierBookingsOf(req.scope, [transfer.shipment_id])).get(transfer.shipment_id)
+  if (booking) {
+    await cancelTransferBooking(req.scope, booking, { reason: undefined, actingEmail: await actorEmail(req) })
+    return res.status(200).json({ goods_transfer: await service.retrieveGoodsTransfer(transferId) })
   }
 
   if (transfer.status !== "draft") {

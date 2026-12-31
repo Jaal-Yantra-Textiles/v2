@@ -1,4 +1,4 @@
-import { onboardingProfileUpdateSchema } from "../validators"
+import { adminOnboardingProfileUpdateSchema, onboardingProfileUpdateSchema } from "../validators"
 
 describe("onboardingProfileUpdateSchema (#648 slice 1)", () => {
   it("accepts a full valid payload", () => {
@@ -77,28 +77,21 @@ describe("onboardingProfileUpdateSchema (#648 slice 1)", () => {
     ).toBe(false)
   })
 
-  it("accepts commission_bps within 0..10000", () => {
-    expect(
-      onboardingProfileUpdateSchema.safeParse({ commission_bps: 1500 }).success
-    ).toBe(true)
-    expect(
-      onboardingProfileUpdateSchema.safeParse({ commission_bps: 0 }).success
-    ).toBe(true)
+  it("partner: drops commission_bps whatever its value, and keeps the rest", () => {
+    for (const commission_bps of [0, 1500, 10001, -1, 12.5, null, "15"]) {
+      expect(onboardingProfileUpdateSchema.parse({ team_size: 4, commission_bps })).toEqual({ team_size: 4 })
+    }
   })
 
-  it("rejects commission_bps above 100% (>10000) or negative", () => {
-    expect(
-      onboardingProfileUpdateSchema.safeParse({ commission_bps: 10001 }).success
-    ).toBe(false)
-    expect(
-      onboardingProfileUpdateSchema.safeParse({ commission_bps: -1 }).success
-    ).toBe(false)
+  it("staff: commission_bps is a whole number of basis points from 0 to 10000", () => {
+    const ok = (commission_bps: unknown) => adminOnboardingProfileUpdateSchema.safeParse({ commission_bps }).success
+    expect([0, 1500, 10000, null].map(ok)).toEqual([true, true, true, true])
+    expect([10001, -1, 12.5, "15"].map(ok)).toEqual([false, false, false, false])
+    expect(adminOnboardingProfileUpdateSchema.parse({ commission_bps: 1500 })).toEqual({ commission_bps: 1500 })
   })
 
-  it("rejects a non-integer commission_bps", () => {
-    expect(
-      onboardingProfileUpdateSchema.safeParse({ commission_bps: 12.5 }).success
-    ).toBe(false)
+  it("staff: unknown fields are still refused", () => {
+    expect(adminOnboardingProfileUpdateSchema.safeParse({ not_real: "x" }).success).toBe(false)
   })
 
   // #859 / #861 — supplier capability (orthogonal to selling_mode)

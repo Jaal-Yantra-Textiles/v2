@@ -8,8 +8,10 @@ import {
 } from "@tanstack/react-query"
 import qs from "qs"
 
+import type { AskPayment } from "../../lib/ask-payment"
 import { sdk } from "../../lib/client"
 import { queryClient } from "../../lib/query-client"
+import type { IndiaPostPickupOffer } from "../../lib/india-post-parcel"
 import { queryKeysFactory } from "../../lib/query-key-factory"
 
 const PARTNER_INVENTORY_ORDERS_QUERY_KEY =
@@ -26,6 +28,8 @@ export type PartnerInventoryOrder = Record<string, any> & {
   expected_delivery_date?: string | null
   order_date?: string | null
   is_sample?: boolean | null
+  currency_code?: string | null
+  ask_payment?: AskPayment | null
   created_at?: string
   updated_at?: string
   partner_info?: Record<string, any>
@@ -322,6 +326,8 @@ export type PartnerShipmentCarrier = {
   booking: "api" | "manual"
   rates: boolean
   pickup: boolean
+  /** India Post through JYT's account. Absent when the team books it by hand. */
+  pickup_offer?: IndiaPostPickupOffer
 }
 
 /**

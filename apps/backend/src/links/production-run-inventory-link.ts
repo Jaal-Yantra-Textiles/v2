@@ -1,6 +1,7 @@
 import { defineLink } from "@medusajs/framework/utils"
 import ProductionRunsModule from "../modules/production_runs"
 import InventoryModule from "@medusajs/medusa/inventory"
+import { linkOff, OFF_LINK } from "../lib/instance-modules"
 
 /**
  * The per-ASSIGNMENT material allocation: which of a design's inventory items
@@ -25,7 +26,8 @@ import InventoryModule from "@medusajs/medusa/inventory"
  * enforcement only engages once someone has actually made a selection. A run
  * with rows here is constrained to them; a run with none is unconstrained.
  */
-export default defineLink(
+// Skips itself on a store instance that leaves this module out (#3063).
+export default linkOff("production_runs") ? OFF_LINK : defineLink(
   { linkable: ProductionRunsModule.linkable.productionRuns, isList: true },
   { linkable: InventoryModule.linkable.inventoryItem, isList: true },
   {

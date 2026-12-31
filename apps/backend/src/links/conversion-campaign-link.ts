@@ -1,6 +1,7 @@
 import { defineLink } from "@medusajs/framework/utils"
 import AdPlanningModule from "../modules/ad-planning"
 import SocialsModule from "../modules/socials"
+import { linkOff, OFF_LINK } from "../lib/instance-modules"
 
 /**
  * Read-only link from Conversion to AdCampaign
@@ -12,7 +13,8 @@ import SocialsModule from "../modules/socials"
  * Note: Uses field name "tracked_conversions" to avoid conflict with
  * AdCampaign's existing "conversions" field (which stores count as bigNumber)
  */
-export default defineLink(
+// Skips itself on a store instance that leaves this module out (#3063).
+export default linkOff("ad-planning") ? OFF_LINK : defineLink(
   {
     linkable: SocialsModule.linkable.adCampaign,
     field: "id",

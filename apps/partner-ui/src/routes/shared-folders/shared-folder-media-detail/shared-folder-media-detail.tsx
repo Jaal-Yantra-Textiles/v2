@@ -10,6 +10,7 @@ import { ArrowDownTray, ChatBubble } from "@medusajs/icons"
 import { useMemo, useState } from "react"
 import { useParams } from "react-router-dom"
 
+import { ListSkeleton, LoadingRegion, Skeleton } from "../../../components/common/skeleton"
 import { RouteFocusModal } from "../../../components/modals"
 import {
   useAddSharedFolderComment,
@@ -82,8 +83,14 @@ export const SharedFolderMediaDetail = () => {
       <RouteFocusModal.Body className="flex flex-1 overflow-hidden p-0">
         {/* Left: preview */}
         <div className="bg-ui-bg-subtle flex flex-1 items-center justify-center overflow-hidden p-6">
-          {isPending || !media ? (
-            <div className="bg-ui-bg-component h-[60%] w-[60%] animate-pulse rounded-xl" />
+          {isPending ? (
+            <LoadingRegion className="flex h-full items-center justify-center">
+              <Skeleton className="h-3/5 w-3/5 rounded-xl" />
+            </LoadingRegion>
+          ) : !media ? (
+            <Text size="small" className="text-ui-fg-subtle">
+              This file could not be found.
+            </Text>
           ) : isImage ? (
             <img
               src={media.file_path}
@@ -170,9 +177,7 @@ const CommentsPanel = ({
 
       <div className="flex flex-1 flex-col gap-y-3 overflow-y-auto px-4 py-3">
         {isPending ? (
-          <Text size="small" className="text-ui-fg-muted">
-            Loading comments...
-          </Text>
+          <ListSkeleton className="py-3" />
         ) : comments.length === 0 ? (
           <div className="flex flex-col items-center gap-y-2 py-10">
             <ChatBubble className="text-ui-fg-muted" />

@@ -1,4 +1,5 @@
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
+import { depositForCollection } from "../../../lib/buying-requests/deposit-lookup"
 import { readPayuSalt } from "../../partner-payment-config/lib/credentials"
 
 export const PAYU_CONFIG_PROVIDER_ID = "pp_payu_payu"
@@ -15,6 +16,9 @@ export type ResolvedPayuCredentials = {
  * core `cart_payment_collection` link back to its cart. The store
  * payment-sessions route only receives a collection id, but partner resolution
  * keys off the cart's sales channel.
+ *
+ * A payment link on an existing order has no cart: its channel is the order's.
+ * Without it the money went into JYT's account, not the partner's own.
  */
 export const resolveSalesChannelForCollection = async (
   scope: any,
@@ -31,7 +35,26 @@ export const resolveSalesChannelForCollection = async (
     .catch(() => ({ data: [] }))
 
   const cartId = links?.[0]?.cart_id
-  if (!cartId) return undefined
+  if (!cartId) {
+    const { data: orderLinks } = await query
+      .graph({
+        entity: "order_payment_collection",
+        filters: { payment_collection_id: collectionId },
+        fields: ["order_id"],
+      })
+      .catch(() => ({ data: [] }))
+    const orderId = orderLinks?.[0]?.order_id
+    // An undefined filter value matches every order.
+    if (!orderId) {
+      // Or the deposit on a buying request, which has neither (#2984).
+      const deposit = await depositForCollection(scope, collectionId)
+      return deposit?.sales_channel_id ?? undefined
+    }
+    const { data: orders } = await query
+      .graph({ entity: "order", filters: { id: orderId }, fields: ["sales_channel_id"] })
+      .catch(() => ({ data: [] }))
+    return orders?.[0]?.sales_channel_id ?? undefined
+  }
 
   const { data: carts } = await query
     .graph({

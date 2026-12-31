@@ -273,7 +273,17 @@
         "webStore": "Web Mağazası",
         "content": "İçerik",
         "theme": "Tema",
-        "analytics": "Analizler"
+        "analytics": "Analizler",
+        "stockAndBuying": "Stok ve satın alma",
+        "buyHandwoven": "El dokuması kumaş satın al",
+        "findDropshipMakers": "Doğrudan gönderen üreticileri bul",
+        "madeByYou": "Sizin yaptıklarınız",
+        "media": "Medya",
+        "allMedia": "Tüm medya",
+        "allCustomers": "Tüm müşteriler",
+        "coupons": "Kuponlar",
+        "storeCredit": "Mağaza kredisi",
+        "quotesAndRequests": "Teklifler ve talepler"
       },
       "settings": {
         "header": "Ayarlar",
@@ -3944,7 +3954,6 @@
         "dropHint": "Dosyaları buraya bırakın veya göz atmak için tıklayın",
         "existing": "Mevcut",
         "selected": "Seçilen",
-        "loadingDesign": "Tasarım yükleniyor...",
         "addAtLeastOne": "En az bir dosya ekleyin",
         "uploadFailed": "Dosyalar yüklenemedi",
         "attached": "Medya eklendi",
@@ -3994,7 +4003,6 @@
       "construction": {
         "heading": "Yapı detayı ekle",
         "details": "Yapı detayları",
-        "loading": "Teknikler yükleniyor…",
         "hint": "Soldan bir teknik veya hazır ayar seçin — parametreleri ve kumaş kuralları buraya otomatik olarak doldurulur.",
         "label": "Etiket",
         "parameters": "Parametreler",
