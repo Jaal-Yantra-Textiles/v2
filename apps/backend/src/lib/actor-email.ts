@@ -1,4 +1,3 @@
-// spec pass ledger proof: temporary line, removed before review
 import { Modules } from "@medusajs/framework/utils"
 
 /** The signed-in staff member's email, for the record. Undefined when it cannot be read. */

@@ -1,4 +1,3 @@
-// spec pass ledger proof: temporary line, removed before review
 import { createAdminUser, getAuthHeaders } from "../helpers/create-admin-user"
 import { getSharedTestEnv, setupSharedTestSuite } from "./shared-test-setup"
 

@@ -1,4 +1,3 @@
-// spec pass ledger proof: temporary line, removed before review
 /**
  * Two-step sign-in (authenticator-app codes) for PARTNERS.
  *
