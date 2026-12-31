@@ -335,7 +335,8 @@ setupSharedTestSuite(() => {
     // 50 m for another producer: not there at all.
     const p = await plan(producer, d, `?quantity=10&maker_id=${maker.id}`)
     expect(p.fabric_options[0]).toMatchObject({ held_at_maker: 0, at_jyt: 8 })
-    expect(JSON.stringify(p)).not.toContain("50")
+    // The number, not two characters inside a random id or a time.
+    expect(JSON.stringify(p)).not.toMatch(/(?<![\dA-Z]|\d:)50(?![\dA-Z])/)
     // Held for them at a maker they may not ask: the same answer as an unknown one.
     const unknown = await plan(producer, d, "?quantity=10&maker_id=nobody")
     expect(await plan(producer, d, `?quantity=10&maker_id=${stranger.id}`)).toEqual(unknown)
