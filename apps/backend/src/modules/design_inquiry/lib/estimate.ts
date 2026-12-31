@@ -150,7 +150,8 @@ export function estimateFromSubmission(
     setup_fee?: number | null
     unit?: string | null
   },
-  defaults: { quantity: number; unit?: string | null },
+  /** `quantity_fixed`: a sample. Its fabric, sizes and full order are for the pieces that were asked. */
+  defaults: { quantity: number; unit?: string | null; quantity_fixed?: boolean },
   submittedAt: Date
 ): {
   quantity: number | null
@@ -165,6 +166,9 @@ export function estimateFromSubmission(
   }
   if (body.unit_price == null) {
     throw new Error("An estimate needs a price per piece (unit_price)")
+  }
+  if (defaults.quantity_fixed && body.quantity != null && body.quantity !== defaults.quantity) {
+    throw new Error(`The producer asked for ${defaults.quantity} ${defaults.quantity === 1 ? "piece" : "pieces"}. Give your price for that many`)
   }
   const quantity = body.quantity ?? defaults.quantity
   const setup = body.setup_fee ?? 0

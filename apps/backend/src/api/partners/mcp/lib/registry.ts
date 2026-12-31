@@ -5820,7 +5820,7 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
           additionalProperties: false,
         },
         quantity: INT(
-          "ESTIMATE requests only: the quantity priced, if the partner changes the one asked for. Leave out to keep the producer's quantity."
+          "ESTIMATE requests only: the quantity priced, if the partner changes the one asked for. Leave out to keep the producer's quantity, and always on a SAMPLE request: its quantity cannot be changed."
         ),
         setup_fee: {
           type: "number",

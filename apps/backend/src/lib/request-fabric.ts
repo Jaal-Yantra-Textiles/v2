@@ -122,28 +122,14 @@ export async function readRequestFabric(
 }
 
 /**
- * The fabric a sample will be made from, checked as its price is accepted: one
- * is picked, and it has not run out since. Null on a request with no choice.
+ * The fabric a sample will be made from: one is picked before its price is
+ * accepted. Not in stock is no reason to refuse; the price says so instead
+ * (`fabric_waiting`). Null on a request with no choice.
  */
-export async function assertPickedFabricStands(container: any, inquiry: any): Promise<RequestMaterial | null> {
+export function requirePickedFabric(inquiry: any): RequestMaterial | null {
   if (!inquiry.pick_one_fabric) return null
   const picked = pickedFabric(inquiry)
   if (!picked) throw new MedusaError(MedusaError.Types.NOT_ALLOWED, NO_FABRIC_PICKED)
-  if (picked.source !== "jyt" || !inquiry.picked_fabric_in_stock) return picked
-  const [now] =
-    (
-      await readRequestFabric(container, {
-        producer_partner_id: inquiry.requested_by_partner_id,
-        design_id: inquiry.design_id,
-        asks: [{ id: inquiry.id, materials: [picked], pieces: Number(inquiry.facets?.quantity) }],
-      })
-    ).get(inquiry.id) ?? []
-  if (now?.asked.state === "woven_to_order") {
-    throw new MedusaError(
-      MedusaError.Types.NOT_ALLOWED,
-      `${picked.name} has run out since you picked it: ${now.ready} m left, ${now.asked.metres} m needed. Pick another fabric, or pick this one again to have it woven to order.`
-    )
-  }
   return picked
 }
 

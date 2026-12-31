@@ -34,7 +34,9 @@ setupSharedTestSuite(() => {
     const t = await w.setup()
     const unpaid = await t.accepted()
     const made = await t.paid()
-    expect((await t.act(unpaid.request.id, "withdraw")).status).toBe(200)
+    // Paying the second took the unpaid one back already: nothing is left to withdraw.
+    expect((await t.act(unpaid.request.id, "withdraw")).status).toBe(400)
+    expect((await w.jobRow(unpaid.jobId)).status).toBe("cancelled")
     const live = (await w.bills().listPurchaseBillJobs({ design_id: t.designId })).filter((j: any) => j.status !== "cancelled")
     expect(live.map((j: any) => j.id)).toEqual([made.jobId])
     // The maker cut a pattern for this one.
@@ -89,8 +91,8 @@ setupSharedTestSuite(() => {
     expect(e.sample_price).toMatchObject({ fabric_not_priced: ["Edge cloth"], total: null })
     const took = await t.accept(request)
     const extra = took.status === 201 ? Number((await w.jobRow(took.data.job_id)).maker_extra_amount) : null
-    // Refused as with a choice of fabrics, or 10% of 1,200 + 400.
-    expect([null, 160]).toContain(extra)
+    // Not refused: 10% of what JYT will bill, 3 m at 600, and of 400 (both halves are on the metres billed).
+    expect(extra).toBe(220)
   })
 
   // api/partners/inquiries/[inquiryId]/submit: the maker's own `quantity` is taken, the cloth is for the producer's.

@@ -10,6 +10,7 @@ import partnerOrderLink from "../../links/partner-order"
 import { PARTNER_MODULE } from "../../modules/partner"
 
 import { materialHoldForJob } from "../../lib/jyt-materials"
+import { takeBackSecondPatterns } from "../../lib/sample-price"
 import { createPartnerNotification } from "../../lib/notifications/create-partner-notification"
 import { notifyMakersNotChosen } from "../../lib/estimate-not-chosen-notice"
 import { DESIGN_INQUIRY_MODULE } from "../../modules/design_inquiry"
@@ -564,6 +565,10 @@ async function startWaitingBillJobs(container: any, billId: string): Promise<str
 
   const started: string[] = []
   for (const job of jobs) {
+    // One pattern for a design and maker: this one is paid, so an unpaid second one goes.
+    await takeBackSecondPatterns(container, job, bill.buyer_partner_id).catch((e: any) =>
+      logger?.error?.(`[estimate-job] job=${job.id} is paid, but another accepted sample still asks for a pattern: ${e?.message ?? e}`)
+    )
     try {
       // #2990 — JYT fabric on this design: the job waits until it is paid for
       // and counted in at this maker. The job stays `awaiting_payment`; paying

@@ -89,10 +89,10 @@ setupSharedTestSuite(() => {
       }
       expect(await billed(1)).toMatchObject({ metres_used: 1.75, metres_billed: 3 })
       expect(await billed(3)).toMatchObject({ metres_used: 5.25, metres_billed: 5.25 })
-      // The maker's 10% is on what is used, never on the metres of the minimum.
+      // The maker's 10% is on the 3 m billed, as JYT's is: 1,800 + 400.
       const r = await t.ask()
       await t.price(r.id)
-      expect((await t.read(r.id)).estimates[0].sample_price.job.maker_extra_amount).toBe(145)
+      expect((await t.read(r.id)).estimates[0].sample_price.job.maker_extra_amount).toBe(220)
     })
 
     it("the pattern: again for another design, once when the first was taken back and asked again", async () => {
@@ -222,7 +222,7 @@ setupSharedTestSuite(() => {
       await both()
       // Made again at the maker's cost: the same bill, the same pay, no second pattern.
       expect((await w.bills().retrievePurchaseBill(s.billId)).total).toEqual(bill.total)
-      expect(await t.staffJob(s.jobId)).toMatchObject({ maker_owed: 1560, state: "rework", payout_hold: { reason: "awaiting_quality_check" } })
+      expect(await t.staffJob(s.jobId)).toMatchObject({ maker_owed: 1620, state: "rework", payout_hold: { reason: "awaiting_quality_check" } })
       expect(await w.bills().listPurchaseBillJobs({ design_id: t.designId })).toHaveLength(1)
     })
 
@@ -262,7 +262,7 @@ setupSharedTestSuite(() => {
         api.post(`/admin/production-runs/${s.runId}/quality-failures/${report.data.quality_failure.id}/resolve`, { action: "waive" }, t.admin)
       )
       expect(settle.status).toBeLessThan(300)
-      expect(await t.staffJob(s.jobId)).toMatchObject({ payout_hold: null, maker_owed: 1560 })
+      expect(await t.staffJob(s.jobId)).toMatchObject({ payout_hold: null, maker_owed: 1620 })
     })
   })
 

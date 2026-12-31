@@ -177,39 +177,39 @@ setupSharedTestSuite(() => {
     const before = (await t.seenBy(t.maker, request.id)).response
     expect(before).toMatchObject({
       commission_bps: null,
-      sample_price: { extra_percent: 10, extra_on_fabric: 120, pattern_usual: 1000, pattern_made_before: false, your_price: null },
+      sample_price: { extra_percent: 10, extra_on_fabric: 180, pattern_usual: 1000, pattern_made_before: false, your_price: null },
     })
     await t.price(t.maker, request.id)
     const seen = (await t.seenBy(t.maker, request.id)).response.sample_price
-    expect(seen).toMatchObject({ your_price: 400, your_extra: 160, pattern: 1000, you_receive: 1560 })
+    expect(seen).toMatchObject({ your_price: 400, your_extra: 220, pattern: 1000, you_receive: 1620 })
     expect(JSON.stringify(seen)).not.toMatch(/jyt|gst|total|600/)
 
     const [e] = (await t.read(request.id)).estimates
-    // Cloth from JYT's store: 3 m is the least, the 20% is on the 2 m used.
+    // Cloth from JYT's store: 3 m is the least, and both halves of the 20% are on those 3 m.
     expect(e.sample_price).toMatchObject({
       fabric: [{ metres_used: 2, metres_billed: 3, price_per_metre: 600, cost: 1800, fee: 180, gst: 99, amount: 2079, taken: false, at_maker: false }],
-      job: { making_amount: 400, maker_extra_amount: 160, pattern_amount: 1000, maker_amount: 1560, jyt_fee_amount: 40, jyt_fee_gst_amount: 2, amount: 1602 },
-      total: 3681,
+      job: { making_amount: 400, maker_extra_amount: 220, pattern_amount: 1000, maker_amount: 1620, jyt_fee_amount: 40, jyt_fee_gst_amount: 2, amount: 1662 },
+      total: 3741,
     })
     // What was shown is what is asked for, or nothing is.
     const stale = await t.accept(request.id, e.response_id, { expected_amount: 1500 })
     expect(stale.data.message).toMatch(/price changed/)
     expect((await t.read(request.id)).estimates[0].accepted_at).toBeNull()
-    const took = await t.accept(request.id, e.response_id, { expected_amount: 1602 })
+    const took = await t.accept(request.id, e.response_id, { expected_amount: 1662 })
     expect(took.status).toBe(201)
-    expect(took.data.bill.total).toBe(1602)
-    expect(took.data.bill.jobs[0].sample_price).toMatchObject({ pattern_amount: 1000, maker_amount: 1560 })
+    expect(took.data.bill.total).toBe(1662)
+    expect(took.data.bill.jobs[0].sample_price).toMatchObject({ pattern_amount: 1000, maker_amount: 1620 })
     // The cloth getting dearer moves nothing that was agreed.
     const query: any = getContainer().resolve(ContainerRegistrationKeys.QUERY)
     const { data } = await query.graph({ entity: "inventory_item", fields: ["raw_materials.id"], filters: { id: t.cloth } })
     await (getContainer().resolve("raw_materials") as any).updateRawMaterials({ id: [data[0].raw_materials].flat()[0].id, unit_cost: 900 })
-    expect((await t.seenBy(t.maker, request.id)).response.sample_price.you_receive).toBe(1560)
+    expect((await t.seenBy(t.maker, request.id)).response.sample_price.you_receive).toBe(1620)
 
     await world.payBill(took.data.bill.id)
     const job = await jobRow(took.data.job_id)
-    expect(await runs().retrieveProductionRun(job.production_run_id)).toMatchObject({ partner_cost_estimate: 1560, fixed_pay: 1000 })
+    expect(await runs().retrieveProductionRun(job.production_run_id)).toMatchObject({ partner_cost_estimate: 1620, fixed_pay: 1000 })
     const staff = (await api.get(`/admin/estimate-jobs/${job.id}`, admin)).data
-    expect(staff.estimate_job ?? staff.job).toMatchObject({ maker_owed: 1560, jyt_commission: 0, sample_price: { amount: 1602 } })
+    expect(staff.estimate_job ?? staff.job).toMatchObject({ maker_owed: 1620, jyt_commission: 0, sample_price: { amount: 1662 } })
   })
 
   it("takes only the metres of the sample when the cloth is already at that maker, and the rest stays held", async () => {
@@ -251,12 +251,18 @@ setupSharedTestSuite(() => {
     const took = await Promise.all([first, second].map((r) => t.accept(r.id, r.estimates[0].response_id)))
     expect(took.map((r) => r.status)).toEqual([201, 201])
     const rows = await Promise.all(took.map((r) => jobRow(r.data.job_id)))
-    expect(rows.map((j) => Number(j.pattern_amount)).sort()).toEqual([0, 1000])
+    // Not paid, so nobody knows yet which one is made. The one that is paid takes the other back.
+    expect(rows.map((j) => Number(j.pattern_amount))).toEqual([1000, 1000])
+    await world.payBill(took[0].data.bill.id)
+    expect([(await jobRow(rows[0].id)).status, (await jobRow(rows[1].id)).status]).toEqual(["sent", "cancelled"])
+    expect((await t.read(second.id)).estimates[0]).toMatchObject({ accepted_at: null, sample_price: { pattern_made_before: true, job: { pattern_amount: 0 } } })
+    const again = await t.accept(second.id, second.estimates[0].response_id)
+    expect(Number((await jobRow(again.data.job_id)).pattern_amount)).toBe(0)
 
     // Asked again later: nothing for the pattern unless the maker says a new one is needed.
     const third = await t.ask([t.maker])
     await t.price(t.maker, third.id)
-    expect((await t.seenBy(t.maker, third.id)).response.sample_price).toMatchObject({ pattern_made_before: true, pattern: 0, you_receive: 560 })
+    expect((await t.seenBy(t.maker, third.id)).response.sample_price).toMatchObject({ pattern_made_before: true, pattern: 0, you_receive: 620 })
     await t.price(t.maker, third.id, { pattern_fee: 700 })
     expect((await t.read(third.id)).estimates[0].sample_price.job.pattern_amount).toBe(700)
     // Another maker makes their own.
@@ -294,7 +300,7 @@ setupSharedTestSuite(() => {
     await caught(api.post(`/partners/production-runs/${early.runId}/decline`, { reason: "capacity" }, t.maker.headers))
     const back = await until(() => jobRow(early.jobId), (j: any) => j.status === "cancelled")
     await until(() => jobRow(early.jobId), (j: any) => j.bill.adjustments.length === 1)
-    expect(Number((await jobRow(early.jobId)).bill.adjustments[0].amount)).toBe(1602)
+    expect(Number((await jobRow(early.jobId)).bill.adjustments[0].amount)).toBe(1662)
     expect(back.pattern_kept_at).toBeNull()
 
     // Nothing was made, so the next sample has its pattern; this one is stopped by JYT once started.
@@ -304,7 +310,7 @@ setupSharedTestSuite(() => {
     const stop = await caught(api.post(`/admin/production-runs/${late.runId}/cancel`, { reason: "Stopped" }, admin))
     expect(stop.status).toBe(200)
     const kept = await until(() => jobRow(late.jobId), (j: any) => j.bill.adjustments.length === 1)
-    expect(Number(kept.bill.adjustments[0].amount)).toBe(602)
+    expect(Number(kept.bill.adjustments[0].amount)).toBe(662)
     expect(kept.pattern_kept_at).toBeTruthy()
     const staff = (await api.get(`/admin/estimate-jobs/${late.jobId}`, admin)).data
     expect((staff.estimate_job ?? staff.job).maker_owed).toBe(1000)
@@ -328,8 +334,8 @@ setupSharedTestSuite(() => {
     await until(() => jobRow(p.jobId), (j: any) => !!j.quality_check_task_id && j.quality_check_task_id !== "claiming")
     const credit = (credit_amount: number) =>
       caught(api.post(`/admin/estimate-jobs/${p.jobId}/quality-check`, { result: "failed", outcome: "partial_credit", credit_amount, notes: "Loose seam" }, admin))
-    expect((await credit(603)).data.message).toMatch(/at most 602/)
-    expect((await credit(602)).status).toBeLessThan(300)
+    expect((await credit(663)).data.message).toMatch(/at most 662/)
+    expect((await credit(662)).status).toBeLessThan(300)
     expect(Number((await runs().retrieveProductionRun(p.runId)).partner_cost_estimate)).toBe(1000)
   })
 
@@ -406,18 +412,18 @@ setupSharedTestSuite(() => {
       const mine = (await t.seenBy(t.maker, t.request.id)).response.sample_price
       expect(mine).toMatchObject({ your_price: null, you_receive: null })
       expect(mine.options.map((o: any) => [o.name, o.your_price, o.your_extra, o.you_receive])).toEqual([
-        ["Plain cloth", 400, 160, 1560],
+        ["Plain cloth", 400, 220, 1620],
         ["Slub", 400, 200, 1600],
-        ["Dyed", 500, 250, 1750],
+        ["Dyed", 500, 350, 1850],
       ])
 
       const e = await t.estimate()
       expect(e.sample_price).toMatchObject({ job: null, total: null, fabric: [] })
       const rows = e.sample_price.options
       expect(rows.map((o: any) => [o.name, o.picked, o.fabric.length, o.fabric[0].metres_billed, o.job.amount, o.total])).toEqual([
-        ["Plain cloth", false, 1, 3, 1602, 1602 + 2079],
+        ["Plain cloth", false, 1, 3, 1662, 1662 + 2079],
         ["Slub", false, 1, 2, 1642, 1642 + 1848],
-        ["Dyed", false, 1, 3, 1803, 1803 + 3465],
+        ["Dyed", false, 1, 3, 1903, 1903 + 3465],
       ])
       expect((await t.read(t.request.id)).fabric_pick).toMatchObject({ picked_id: null, can_change: true, options: [{ name: "Plain cloth" }, { name: "Slub" }, { name: "Dyed" }] })
       expect(await t.lines()).toHaveLength(0)
@@ -459,13 +465,13 @@ setupSharedTestSuite(() => {
       const taken = await t.attach({ inventory_item_id: t.cloth, sample_response_id: t.responseId })
       expect(taken.status).toBe(201)
       const [line] = await t.lines({ status: "awaiting_payment" })
-      const first = await t.accept(t.request.id, t.responseId, { jyt_material_line_ids: [line.id], expected_amount: 1602 })
-      expect(first.data.bill.total).toBe(1602 + 2079)
+      const first = await t.accept(t.request.id, t.responseId, { jyt_material_line_ids: [line.id], expected_amount: 1662 })
+      expect(first.data.bill.total).toBe(1662 + 2079)
       // Unpaid, so the others can still be compared; what was agreed stays on the picked one only.
       expect((await t.estimate()).sample_price.options.map((o: any) => [o.name, o.picked, o.job.amount, o.fabric[0].line_id])).toEqual([
-        ["Plain cloth", true, 1602, line.id],
+        ["Plain cloth", true, 1662, line.id],
         ["Slub", false, 1642, null],
-        ["Dyed", false, 1803, null],
+        ["Dyed", false, 1903, null],
       ])
       const planned = async () =>
         (await api.get(`/partners/designs/${t.designId}/cost-plan?pieces=80`, t.producer.headers)).data.cost_plan.fabrics
@@ -481,9 +487,9 @@ setupSharedTestSuite(() => {
       expect((await bills().retrievePurchaseBill(first.data.bill.id)).status).toBe("cancelled")
       expect(await t.lines({ status: ["awaiting_payment", "active"] })).toHaveLength(0)
       // The old total is not the price of the new fabric.
-      expect((await t.accept(t.request.id, t.responseId, { expected_amount: 1602 })).data.message).toMatch(/price changed/)
-      const second = await t.accept(t.request.id, t.responseId, { expected_amount: 1803 })
-      expect(second.data.bill.total).toBe(1803)
+      expect((await t.accept(t.request.id, t.responseId, { expected_amount: 1662 })).data.message).toMatch(/price changed/)
+      const second = await t.accept(t.request.id, t.responseId, { expected_amount: 1903 })
+      expect(second.data.bill.total).toBe(1903)
       await world.payBill(second.data.bill.id)
 
       const late = await t.pick(t.request.id, t.cloth)
@@ -492,7 +498,7 @@ setupSharedTestSuite(() => {
       expect((await t.read(t.request.id)).fabric_pick).toMatchObject({ picked_id: t.dyed, can_change: false })
 
       const job = await jobRow(second.data.job_id)
-      expect(await runs().retrieveProductionRun(job.production_run_id)).toMatchObject({ partner_cost_estimate: 1750 })
+      expect(await runs().retrieveProductionRun(job.production_run_id)).toMatchObject({ partner_cost_estimate: 1850 })
       const notes = (await api.get("/partners/notifications", t.maker.headers)).data.notifications
       expect(JSON.stringify(notes)).toContain("1 piece in Dyed for")
       expect((await t.seenBy(t.maker, t.request.id)).inquiry.facets.picked_fabric).toBe("Dyed")
@@ -518,19 +524,22 @@ setupSharedTestSuite(() => {
       expect((await t.pick(t.request.id, t.dyed)).data.message).toMatch(/paid for this sample in Plain cloth/)
     })
 
-    it("says when the picked fabric ran out, and lets another be picked", async () => {
+    it("says when the picked fabric ran out, lets it be accepted all the same, and another be picked", async () => {
       const t = await choice()
       await t.price(t.maker, t.request.id)
       await t.pick(t.request.id, t.dyed)
       const [level] = await t.inventory.listInventoryLevels({ inventory_item_id: t.dyed })
       await t.inventory.updateInventoryLevels([{ inventory_item_id: t.dyed, location_id: level.location_id, stocked_quantity: 1 }])
-      expect((await t.accept(t.request.id, t.responseId)).data.message).toMatch(/Dyed has run out since you picked it: 1 m left, 2 m needed/)
+      const waits = (metres_ready: number) => [{ name: "Dyed", metres_needed: 2, metres_ready, price_per_metre: 1000, wait_days: null }]
+      const dyed = async () => (await t.estimate()).sample_price.options.find((o: any) => o.name === "Dyed")
+      expect(await dyed()).toMatchObject({ total: null, fabric: [], fabric_waiting: waits(1) })
       expect((await t.attach({ inventory_item_id: t.dyed, quantity: 2, sample_response_id: t.responseId })).data.message).toMatch(/Only 1 .*pick another fabric/)
-      // None at all: no price either.
+      // None at all: the same, and what the maker gets does not change.
       await t.inventory.updateInventoryLevels([{ inventory_item_id: t.dyed, location_id: level.location_id, stocked_quantity: 0 }])
       expect((await t.pick(t.request.id, t.dyed)).status).toBe(200)
-      expect((await t.accept(t.request.id, t.responseId)).data.message).toMatch(/no price for Dyed now/)
-      expect((await t.estimate()).accepted_at).toBeNull()
+      expect((await dyed()).job.maker_amount).toBe(1740)
+      const took = await t.accept(t.request.id, t.responseId)
+      expect([took.status, took.data.fabric_waiting]).toEqual([201, [expect.objectContaining(waits(0)[0])]])
       await t.pick(t.request.id, t.cloth)
       expect((await t.accept(t.request.id, t.responseId)).status).toBe(201)
     })
@@ -543,7 +552,7 @@ setupSharedTestSuite(() => {
       const now = await t.read(t.request.id)
       if (now.estimates[0].accepted_at) {
         const [job] = await bills().listPurchaseBillJobs({ design_inquiry_response_id: t.responseId, status: "awaiting_payment" })
-        expect(Number(job.amount)).toBe(now.fabric_pick.picked_id === t.dyed ? 1803 : 1602)
+        expect(Number(job.amount)).toBe(now.fabric_pick.picked_id === t.dyed ? 1903 : 1662)
       } else {
         expect(now.fabric_pick.picked_id).toBe(t.dyed)
         expect([201, 400]).toContain(took.status)

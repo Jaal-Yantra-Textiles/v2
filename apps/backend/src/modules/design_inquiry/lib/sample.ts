@@ -154,7 +154,12 @@ export function raisesAgreedPrice(
   )
 }
 
-export type SampleStageLike = { accepted: boolean; job_state: string | null }
+export type SampleStageLike = {
+  accepted: boolean
+  job_state: string | null
+  /** The producer reported failed pieces after passing it, and that is not settled. */
+  report_open?: boolean
+}
 
 /** Why the producer cannot decide on the sample yet, or null. */
 export function whySampleNotDecidable(input: {
@@ -172,5 +177,6 @@ export function whySampleNotDecidable(input: {
   if (!input.stages.every((s) => s.job_state === "checked")) {
     return "Check the sample first: the full order can only follow a sample that passed"
   }
+  if (input.stages.some((s) => s.report_open)) return "You reported a problem with this sample. Decide once that is settled"
   return null
 }

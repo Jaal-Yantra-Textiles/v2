@@ -127,7 +127,9 @@ export async function decideSampleFault(
   const checkId: string | null = job.fault_check_id ?? null
   const check = (job.checks ?? []).find((c: any) => c.id === checkId)
   if (!checkId || !check) throw new MedusaError(MedusaError.Types.NOT_ALLOWED, NOT_WAITING)
-  if (job.fault_told_at && !job.fault_with_jyt_at) {
+  // On the clock: the hourly job only tells people that the two days are over.
+  const silent = !!job.fault_told_at && !job.fault_with_jyt_at
+  if (silent && faultAnswerBy(job.fault_told_at)!.getTime() > Date.now()) {
     throw new MedusaError(
       MedusaError.Types.NOT_ALLOWED,
       `The maker can still answer until ${faultAnswerBy(job.fault_told_at)!.toISOString()}. Decide after that, or once they disagree.`
@@ -136,13 +138,14 @@ export async function decideSampleFault(
   const won = await update(
     container,
     `update inventory_purchase_bill_job set ${SETTLED}, ${input.maker_at_fault ? "" : "quality_checked_at = now(), "}updated_at = now()
-      where id = ? and fault_check_id = ? and (fault_with_jyt_at is not null or fault_told_at is null)
+      where id = ? and fault_check_id = ? and (fault_with_jyt_at is not null or fault_told_at is null or fault_told_at <= ?)
         and quality_checked_at is null and status = 'sent' and deleted_at is null returning id`,
-    [job.id, checkId]
+    [job.id, checkId, new Date(Date.now() - FAULT_ANSWER_DAYS * 24 * 60 * 60 * 1000)]
   )
   if (!won) throw new MedusaError(MedusaError.Types.NOT_ALLOWED, NOT_WAITING)
   const decision = input.maker_at_fault ? ("maker" as const) : ("not_maker" as const)
   await writeAnswer(container, checkId, {
+    ...(silent ? { fault_answer: "no_answer" } : {}),
     fault_decision: decision,
     fault_decision_reason: reason,
     fault_decided_by: input.actor_id,

@@ -18,6 +18,7 @@ import {
   resolveMakerWarehouse,
   restoreDesignLink,
 } from "../../lib/jyt-materials"
+import { sampleMetres } from "../../lib/sample-price"
 import { undoMetresStated } from "../../lib/jyt-material-metres"
 import { PLAN_FEATURE_PRODUCER, partnerHasPlanFeature } from "../../lib/partner-plan-features"
 import { DESIGN_INQUIRY_MODULE } from "../../modules/design_inquiry"
@@ -99,7 +100,7 @@ type AttachPlan = {
 }
 
 /** The maker who gave this sample price, if it is a live one for this design under the sample rule. With a choice of fabrics, only the picked one is taken for it. */
-async function sampleMaker(container: any, input: AttachJytMaterialInput): Promise<{ maker_id: string; can_pick_another: boolean } | null> {
+async function sampleMaker(container: any, input: AttachJytMaterialInput): Promise<{ maker_id: string; can_pick_another: boolean; still_needs: number } | null> {
   if (!input.sample_response_id) return null
   const service: any = container.resolve(DESIGN_INQUIRY_MODULE)
   const [response] = await service.listDesignInquiryResponses({ id: input.sample_response_id }, { relations: ["inquiry"], take: 1 })
@@ -122,7 +123,17 @@ async function sampleMaker(container: any, input: AttachJytMaterialInput): Promi
       throw new MedusaError(MedusaError.Types.NOT_ALLOWED, `You picked ${picked.name} for this sample. Pick this fabric first to take it instead.`)
     }
   }
-  return { maker_id: response.partner_id, can_pick_another: !!inquiry.pick_one_fabric }
+  const answers: any[] = await service.listDesignInquiryResponses({ inquiry_id: inquiry.id }, { take: null })
+  const taken: any[] = await (container.resolve(ORDER_INVENTORY_MODULE) as any).listPurchaseBillMaterials(
+    { for_sample_response_id: answers.map((r) => r.id), inventory_item_id: input.inventory_item_id, status: ["awaiting_payment", "active"] },
+    { take: null }
+  )
+  const has = taken.filter((l) => !l.replaces_line_id).reduce((sum, l) => sum + Number(l.quantity), 0)
+  return {
+    maker_id: response.partner_id,
+    can_pick_another: !!inquiry.pick_one_fabric,
+    still_needs: q6(Math.max(0, (sampleMetres(inquiry, input.inventory_item_id) ?? 0) - has)),
+  }
 }
 
 const validateAttachStep = createStep(
@@ -154,6 +165,12 @@ const validateAttachStep = createStep(
       (runOut && runOut + another) ??
       (noMinimum ? null : minimumRefusal({ unit: offer.unit, available: offer.available_quantity, wanted: quantity }))
     if (short) throw new MedusaError(MedusaError.Types.NOT_ALLOWED, short)
+    if (sample && quantity < sample.still_needs) {
+      throw new MedusaError(
+        MedusaError.Types.NOT_ALLOWED,
+        `This sample needs ${sample.still_needs} ${String(offer.unit ?? "").toLowerCase()} of this fabric. Take at least that much.`.replace("  ", " ")
+      )
+    }
 
     // Where it goes. Fabric already at a maker's warehouse is for that maker.
     let makerId = input.maker_partner_id ?? null

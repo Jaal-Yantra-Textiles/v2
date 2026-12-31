@@ -28,6 +28,8 @@ export const LinkProductionEstimateRequestSchema = (PartnerCreateEstimateRequest
   // Samples are not on the link yet: a store there could not approve one. Refused, not dropped.
   purpose: z.literal("production").optional(),
   full_quantity: z.null().optional(),
+  pick_one_fabric: z.literal(false).nullable().optional(),
+  instead_of_response_id: z.null().optional(),
 })
 export type LinkProductionEstimateRequestBody = z.infer<typeof LinkProductionEstimateRequestSchema>
 

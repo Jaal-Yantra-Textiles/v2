@@ -212,6 +212,15 @@ export async function assertEstimateRequestAllowed(
       }
     }
 
+    // The 10% on the fabric and what is taken for it both come from these metres.
+    const noMetres =
+      purpose === "sample" && !input.after_inquiry_id && samplePriceRule()
+        ? (input.facets.materials ?? []).find((m) => m.source === "jyt" && !(Number(m.metres_per_piece) > 0))
+        : null
+    if (noMetres) {
+      throw new MedusaError(MedusaError.Types.INVALID_DATA, `Say how much ${noMetres.name} one piece needs, so the sample can be priced`)
+    }
+
     if (input.facets.full_sizes?.length && purpose !== "sample") {
       throw new MedusaError(MedusaError.Types.INVALID_DATA, "Only a sample has sizes for a full order apart")
     }

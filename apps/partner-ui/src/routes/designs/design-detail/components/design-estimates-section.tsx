@@ -147,7 +147,7 @@ export const useEstimateActions = (designId: string) => {
         })
         if (material) lineIds.push(material.id)
       }
-      const { bill } = await accept({
+      const { bill, fabric_waiting = [] } = await accept({
         request_id: taking.request.id,
         response_id: taking.estimate.response_id,
         ...choice,
@@ -155,6 +155,13 @@ export const useEstimateActions = (designId: string) => {
         ...stepsPayload(steps),
       })
       setOpen(null)
+      // Ran out while they were reading: said before any payment page opens. Pay stays on the estimate.
+      const known = taking.estimate.sample_price?.options?.find((o) => o.inventory_item_id === fabric) ?? taking.estimate.sample_price
+      const news = fabric_waiting.filter((w) => !known?.fabric_waiting?.some((k) => k.inventory_item_id === w.inventory_item_id))
+      if (news.length) {
+        toast.warning(t("partner.designs.samplePrice.acceptedWaiting", { names: news.map((w) => w.name).join(", ") }))
+        return
+      }
       toast.success("Estimate accepted. Pay to send the job to the maker.")
       openPayLink(bill.pay_link, bill.pay_link_reason)
     } catch (err: any) {

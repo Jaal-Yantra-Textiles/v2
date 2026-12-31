@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next"
 
 import type { EstimateRequest, MakerEstimate, SampleOption, SamplePrice } from "../../../../hooks/api/partner-estimate-requests"
 import { money } from "../../../../lib/payment-submission-money"
-import { optionRange, sampleLines } from "../../../../lib/sample-price"
+import { optionRange, sampleLines, withoutPrice } from "../../../../lib/sample-price"
 import { smallPhoto } from "../../../../lib/small-photo"
 
 /** Every line of a sample's price, then the total before the courier. */
@@ -13,6 +13,7 @@ export const SampleLines = ({ price, currency }: { price: Omit<SamplePrice, "opt
   const { t } = useTranslation()
   const m = (v: number) => money(v, currency)
   if (!price.job) return null
+  const unpriced = withoutPrice(price)
   return (
     <div className="flex flex-col gap-y-2">
       {sampleLines(price).map((l, i) => (
@@ -40,9 +41,21 @@ export const SampleLines = ({ price, currency }: { price: Omit<SamplePrice, "opt
           </Text>
         </div>
       ))}
-      {price.fabric_not_priced.length ? (
+      {(price.fabric_waiting ?? []).map((w) => (
+        <div key={w.inventory_item_id} data-testid={`fabric-waiting-${w.inventory_item_id}`}>
+          <Text size="small" className="break-words">
+            {t("partner.designs.samplePrice.waiting", { name: w.name, metres: w.metres_needed, price: m(w.price_per_metre) })}
+          </Text>
+          <Text size="xsmall" className="text-ui-fg-subtle">
+            {w.wait_days
+              ? t("partner.designs.samplePrice.waitingDays", { days: w.wait_days })
+              : t("partner.designs.samplePrice.waitingUnknown")}
+          </Text>
+        </div>
+      ))}
+      {unpriced.length ? (
         <Text size="small" className="text-ui-fg-subtle">
-          {t("partner.designs.samplePrice.notPriced", { names: price.fabric_not_priced.join(", ") })}
+          {t("partner.designs.samplePrice.notPriced", { names: unpriced.join(", ") })}
         </Text>
       ) : null}
       <div className="border-ui-border-base flex items-start justify-between gap-x-4 border-t pt-2">

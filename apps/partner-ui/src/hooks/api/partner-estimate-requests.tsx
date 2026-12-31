@@ -35,10 +35,23 @@ export type SampleFabricLine = {
   at_maker: boolean
 }
 
+/** Fabric JYT does not have now: paid for when it is here, so it is in no total. */
+export type SampleFabricWaiting = {
+  inventory_item_id: string
+  name: string
+  metres_needed: number
+  metres_ready: number
+  price_per_metre: number
+  cost: number
+  wait_days: number | null
+}
+
 export type SamplePrice = {
   rule: { maker_bps: number; jyt_bps: number; pattern_fee: number }
   fabric: SampleFabricLine[]
-  /** Names of JYT fabric with no price yet: in none of the sums. */
+  /** Absent on older servers. */
+  fabric_waiting?: SampleFabricWaiting[]
+  /** Names of JYT fabric that is in none of the sums: it waits, or has no price yet. */
   fabric_not_priced: string[]
   pattern_made_before: boolean
   job: {
@@ -284,6 +297,8 @@ export type AcceptEstimateResult = {
   accepted: { maker_id: string; total: number; currency_code: string; quantity: number }
   job_id: string
   bill: PurchaseBill
+  /** Fabric of the sample that is not in stock now. Absent on older servers. */
+  fabric_waiting?: SampleFabricWaiting[]
 }
 
 /**

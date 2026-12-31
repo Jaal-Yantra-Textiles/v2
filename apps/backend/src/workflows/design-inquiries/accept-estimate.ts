@@ -19,9 +19,9 @@ import {
 } from "../../lib/design-fabric"
 import { activatePaidBillMaterials, sendBillOrdersToSuppliers } from "../../lib/payments/purchase-bill-payu"
 import { assertMakerOpen } from "../../lib/maker-search"
-import { assertPickedFabricStands } from "../../lib/request-fabric"
+import { requirePickedFabric } from "../../lib/request-fabric"
 import { assertNotHeldBySample } from "../../lib/sample-first"
-import { readSamplePrices, samplePatternLockKey } from "../../lib/sample-price"
+import { type SampleFabricWaiting, fabricWithoutPrice, readSamplePrices, samplePatternLockKey } from "../../lib/sample-price"
 import { resolvePartnerTemplateSelection } from "../../lib/partner-task-templates"
 import { PLAN_FEATURE_PRODUCER, partnerHasPlanFeature } from "../../lib/partner-plan-features"
 import { DESIGN_INQUIRY_MODULE } from "../../modules/design_inquiry"
@@ -151,7 +151,7 @@ const validateAcceptEstimateStep = createStep(
       )
     }
 
-    const picked = await assertPickedFabricStands(container, inquiry)
+    const picked = requirePickedFabric(inquiry)
     const making = picked
       ? makingIn(response, picked.inventory_item_id)
       : { unit_price: Number(response.unit_price), total: Number(response.indicative_price) }
@@ -300,7 +300,7 @@ async function priceOfJob(
   container: any,
   a: AcceptedEstimate,
   input: { producer_partner_id: string; design_id: string }
-): Promise<{ total: number; job: Record<string, unknown> }> {
+): Promise<{ total: number; job: Record<string, unknown>; fabric_waiting?: SampleFabricWaiting[] }> {
   const service: any = container.resolve(DESIGN_INQUIRY_MODULE)
   const [inquiry] = await service.listDesignInquiries({ id: a.inquiry_id }, { relations: ["responses"], take: 1 })
   if (inquiry && ruleOnRequest(inquiry)) {
@@ -308,16 +308,19 @@ async function priceOfJob(
     const sample = (
       await readSamplePrices(container, { ...input, inquiries: [{ ...inquiry, responses: [response] }] })
     ).get(a.response_id)
-    if (inquiry.pick_one_fabric && sample?.fabric_not_priced.length) {
+    // Not in stock is fine. No price or no metres is not: the maker's 10% on it would be lost without a word.
+    const [noPrice] = sample ? fabricWithoutPrice(sample) : []
+    if (noPrice) {
       throw new MedusaError(
         MedusaError.Types.NOT_ALLOWED,
-        `There is no price for ${sample.fabric_not_priced[0]} now. Pick another fabric, or ask JYT for this one.`
+        `There is no price for ${noPrice} now. ${inquiry.pick_one_fabric ? "Pick another fabric, or ask JYT for this one." : "Ask JYT for it, then accept."}`
       )
     }
     const price = sample?.job
     if (!price) throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "This estimate has no price to pay")
     return {
       total: price.amount,
+      fabric_waiting: sample.fabric_waiting,
       job: {
         amount: price.amount,
         maker_amount: price.maker_amount,
@@ -390,9 +393,9 @@ const billEstimateJobStep = createStep(
         ...price.job,
         task_template_ids: input.task_template_ids?.length ? Array.from(new Set(input.task_template_ids)) : null,
       })
-      return { bill_id: bill.id as string, job_id: job.id as string }
+      return { bill_id: bill.id as string, job_id: job.id as string, fabric_waiting: price.fabric_waiting ?? [] }
     }
-    // One pattern for a design and maker, also when two samples are accepted at once.
+    // Takes turns with a payment for another sample here: its pattern is then seen as made (takeBackSecondPatterns).
     const made = await (container.resolve(Modules.LOCKING) as any).execute(
       [samplePatternLockKey(input.design_id, a.maker_id)],
       billIt,
@@ -509,6 +512,8 @@ export const acceptEstimateWorkflow = createWorkflow(
     return new WorkflowResponse({
       bill_id: billed.bill_id,
       job_id: billed.job_id,
+      /** Fabric of the sample that is not in stock, to say before the producer pays. */
+      fabric_waiting: billed.fabric_waiting,
       payment_id: transform({ payment }, ({ payment }) => (payment as any)?.payment_id ?? null),
       transit_loss_credit: transform({ credit }, ({ credit }) => credit.applied),
       accepted,

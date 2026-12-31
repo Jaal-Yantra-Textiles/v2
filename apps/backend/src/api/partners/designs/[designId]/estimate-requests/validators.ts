@@ -73,7 +73,12 @@ export const PartnerCreateEstimateRequestReq = z.object({
 export type PartnerCreateEstimateRequestReq = z.infer<typeof PartnerCreateEstimateRequestReq>
 
 /** Staff send for a producer, but never take back a price the producer accepted. */
-export const StaffCreateEstimateRequestReq = PartnerCreateEstimateRequestReq.omit({ instead_of_response_id: true })
+export const StaffCreateEstimateRequestReq = PartnerCreateEstimateRequestReq.extend({
+  /** Refused, never dropped: without it the sample would go out and the full order's price would not wait. */
+  instead_of_response_id: z
+    .null({ message: "Only the producer can put a sample before a price they already have. Leave instead_of_response_id out" })
+    .optional(),
+})
 
 /** #2947 — how many stages one send may carry. */
 export const MAX_STAGES_PER_BATCH = 6

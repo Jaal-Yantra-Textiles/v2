@@ -33,7 +33,7 @@ export const sampleLines = (p: Priced): SampleLine[] => {
       key: "fabric",
       amount: f.cost,
       values: { name: f.name, metres: f.metres_billed, price: f.price_per_metre },
-      ...(f.metres_billed > f.metres_used ? { metres_used: f.metres_used } : {}),
+      ...(f.metres_used > 0 && f.metres_billed > f.metres_used ? { metres_used: f.metres_used } : {}),
     })),
     { key: "stitching", amount: job.making_amount },
     { key: "maker_extra", amount: job.maker_extra_amount, values: { percent: p.rule.maker_bps / 100 } },
@@ -48,6 +48,10 @@ export const sampleLines = (p: Priced): SampleLine[] => {
   const rounding = r2(total - lines.reduce((s, l) => s + l.amount, 0))
   return rounding ? [...lines, { key: "rounding", amount: rounding }] : lines
 }
+
+/** JYT fabric nobody has a price for; what only waits for stock is said on its own. */
+export const withoutPrice = (p: Pick<Priced, "fabric_not_priced" | "fabric_waiting">): string[] =>
+  p.fabric_not_priced.filter((name) => !p.fabric_waiting?.some((w) => w.name === name))
 
 export const TAKE = "take:"
 

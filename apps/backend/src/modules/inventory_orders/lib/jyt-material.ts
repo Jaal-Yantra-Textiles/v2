@@ -1,3 +1,5 @@
+import { r2, shareOf } from "./paise"
+
 /**
  * #2990 — the rules for JYT's own material on a producer's bill. PURE, so the
  * route, the workflow, the gate and the maker's incoming check cannot disagree.
@@ -71,7 +73,6 @@ const num = (v: unknown) => {
   const x = Number(v)
   return Number.isFinite(x) ? x : 0
 }
-const r2 = (v: number) => Math.round(v * 100) / 100
 /** Quantities are decimal metres: six places, like the consumption planner. */
 export const q6 = (v: number) => Number(v.toFixed(6))
 
@@ -160,9 +161,9 @@ export function priceJytMaterial(input: {
   gst_bps: number
 }): JytMaterialPrice {
   const cost = r2(num(input.unit_cost) * num(input.quantity))
-  const fee = r2((cost * num(input.fee_bps)) / 10000)
-  const gst = r2(((cost + fee) * num(input.gst_bps)) / 10000)
-  return { cost_amount: cost, fee_amount: fee, gst_amount: gst, amount: Math.round(cost + fee + gst) }
+  const fee = shareOf(cost, num(input.fee_bps))
+  const gst = shareOf(cost + fee, num(input.gst_bps))
+  return { cost_amount: cost, fee_amount: fee, gst_amount: gst, amount: Math.round(r2(cost + fee + gst)) }
 }
 
 /**

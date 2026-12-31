@@ -23196,6 +23196,18 @@
                 "notPriced": {
                   "type": "string"
                 },
+                "waiting": {
+                  "type": "string"
+                },
+                "waitingDays": {
+                  "type": "string"
+                },
+                "waitingUnknown": {
+                  "type": "string"
+                },
+                "acceptedWaiting": {
+                  "type": "string"
+                },
                 "toPay": {
                   "type": "string"
                 },
@@ -23266,6 +23278,10 @@
                 "totalUnknown",
                 "courier",
                 "notPriced",
+                "waiting",
+                "waitingDays",
+                "waitingUnknown",
+                "acceptedWaiting",
                 "toPay",
                 "pick",
                 "pickHint",

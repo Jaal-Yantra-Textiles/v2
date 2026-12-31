@@ -111,6 +111,19 @@ describe("accepting a sample in one of several fabrics", () => {
     expect(html).not.toMatch(/partner\.designs\./)
   })
 
+  it("fabric that is not in stock can be accepted, and says how long it waits", () => {
+    const waits = (days: number | null) => ({
+      ...sample,
+      sample_price: { ...options[0], options: null, fabric: [], total: null, fabric_not_priced: ["Plain cloth"], fabric_waiting: [{ inventory_item_id: "i1", name: "Plain cloth", metres_needed: 2, metres_ready: 0, price_per_metre: 600, cost: 1800, wait_days: days }] },
+    })
+    const plain = { ...request(null), fabric_pick: null }
+    const html = show({ estimate: waits(25), request: plain })
+    for (const t of ["Plain cloth: 2 m at ₹600.00 a metre, not in stock", "Ready in about 25 days", "Not known yet"]) expect(html).toContain(t)
+    expect(html).not.toContain("No JYT price yet")
+    expect(html).toMatch(/<button(?![^>]*disabled="")[^>]*>Accept/)
+    expect(show({ estimate: waits(null), request: plain })).toContain("JYT will tell you when it is ready")
+  })
+
   it("already accepted: only another fabric can be sent", () => {
     expect(show({ estimate: { ...sample, state: "accepted" }, request: request("i1") })).toMatch(/<button[^>]*disabled=""[^>]*>Pick another fabric</)
   })

@@ -85,8 +85,11 @@ describe("estimate submission", () => {
     expect(ESTIMATE_FIRM_DAYS).toBe(14)
   })
 
-  it("the maker may change the quantity", () => {
-    expect(estimateFromSubmission({ verdict: "with_changes", unit_price: 100, quantity: 20 }, { quantity: 12 }, at).indicative_price).toBe(2000)
+  it("the maker may change the quantity, but not of a sample", () => {
+    const body = { verdict: "with_changes" as const, unit_price: 100, quantity: 20 }
+    expect(estimateFromSubmission(body, { quantity: 12 }, at).indicative_price).toBe(2000)
+    expect(() => estimateFromSubmission(body, { quantity: 2, quantity_fixed: true }, at)).toThrow(/asked for 2 pieces/)
+    expect(estimateFromSubmission({ ...body, quantity: 2 }, { quantity: 2, quantity_fixed: true }, at).indicative_price).toBe(200)
   })
 
   it("a price is required unless the maker declines", () => {

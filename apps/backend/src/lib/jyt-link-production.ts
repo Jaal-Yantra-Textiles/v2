@@ -281,7 +281,7 @@ export async function linkAcceptEstimate(
   container: any,
   caller: LinkCaller,
   inquiryId: string,
-  input: { response_id: string; payment_mode?: "deposit" | "full"; deposit_pct?: number; task_template_ids?: string[] }
+  input: { response_id: string; payment_mode?: "deposit" | "full"; deposit_pct?: number; task_template_ids?: string[]; expected_amount?: number | null }
 ) {
   const inquiry = await linkOwnedRequest(container, caller, inquiryId)
   const locking: any = container.resolve(Modules.LOCKING)
@@ -300,6 +300,9 @@ export async function linkAcceptEstimate(
         if (!sameMode || !samePct) {
           throw new LinkConflictError("This estimate is already accepted on other payment terms. Withdraw it first to change them.")
         }
+        if (input.expected_amount != null && Math.round(input.expected_amount) !== Math.round(Number(already.total))) {
+          throw new LinkConflictError("This estimate is already accepted for another amount than the one you named.")
+        }
         const bill = await readPurchaseBill(container, caller.partner_id, already.bill.id)
         return { accepted: true, job_id: already.bill.job_id, bill, replayed: true }
       }
@@ -312,6 +315,7 @@ export async function linkAcceptEstimate(
           payment_mode: input.payment_mode,
           deposit_pct: input.deposit_pct,
           task_template_ids: input.task_template_ids ?? null,
+          expected_amount: input.expected_amount ?? null,
         },
       })
       const bill = await readPurchaseBill(container, caller.partner_id, result.bill_id)

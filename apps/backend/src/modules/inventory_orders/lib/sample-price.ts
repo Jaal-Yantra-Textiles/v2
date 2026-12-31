@@ -1,7 +1,9 @@
+import { r2, shareOf } from "./paise"
+
 /**
  * What a producer pays for a SAMPLE (founder, 2026-12-31). PURE.
  *
- * - the fabric for the metres the sample uses;
+ * - the fabric, for the metres that are billed for the sample;
  * - the maker's own price;
  * - 20% of those two, half to the maker and half to JYT. JYT's half on its own
  *   fabric IS the fee already on that fabric line, so it is never added again;
@@ -28,8 +30,15 @@ export function ruleOnRequest(inquiry: RuleRow | null | undefined): SamplePriceR
   return { maker_bps: Number(inquiry.sample_maker_bps), jyt_bps: Number(inquiry.sample_jyt_bps), pattern_fee: Number(inquiry.sample_pattern_fee) }
 }
 
-const r2 = (v: number) => Math.round((v + Number.EPSILON) * 100) / 100
-const share = (amount: number, bps: number) => r2((amount * bps) / 10000)
+/**
+ * One half of the 20% on a sample's fabric, and the ONLY place it is worked
+ * out for the maker: on the metres BILLED, also when the smallest amount is
+ * more than the sample uses (founder, 2026-12-31). JYT's half is the fee on
+ * the same fabric line, so the two are always equal. One figure per line,
+ * each to the paisa, as the fee is.
+ */
+export const fabricShare = (billed: number | number[], bps: number): number =>
+  r2([billed].flat().reduce((sum, cost) => sum + shareOf(cost, bps), 0))
 
 export type SampleJobPrice = {
   making_amount: number
@@ -49,17 +58,17 @@ export type SampleJobPrice = {
 export function priceSampleJob(input: {
   rule: SamplePriceRule
   making: number
-  /** The cost of the fabric the sample uses, before any fee or tax. */
-  fabric_used: number
+  /** The cost of the sample's fabric as it is billed, before any fee or tax: one figure per line. */
+  fabric_used: number | number[]
   pattern: number
   gst_bps: number
 }): SampleJobPrice {
   const making_amount = r2(input.making)
-  const maker_extra_amount = share(r2(input.fabric_used) + making_amount, input.rule.maker_bps)
+  const maker_extra_amount = r2(fabricShare(input.fabric_used, input.rule.maker_bps) + shareOf(making_amount, input.rule.maker_bps))
   const pattern_amount = r2(input.pattern)
   const maker_amount = r2(making_amount + maker_extra_amount + pattern_amount)
-  const jyt_fee_amount = share(making_amount, input.rule.jyt_bps)
-  const jyt_fee_gst_amount = share(jyt_fee_amount, input.gst_bps)
+  const jyt_fee_amount = shareOf(making_amount, input.rule.jyt_bps)
+  const jyt_fee_gst_amount = shareOf(jyt_fee_amount, input.gst_bps)
   const exact = r2(maker_amount + jyt_fee_amount + jyt_fee_gst_amount)
   const amount = Math.round(exact)
   return {

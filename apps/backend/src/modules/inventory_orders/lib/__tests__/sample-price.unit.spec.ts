@@ -1,6 +1,7 @@
 import { ESTIMATE_RUN_SOURCE } from "../../../../workflows/design-inquiries/estimate-job-constants"
 import { estimatePieceShare, runPayableOffer } from "../../../../workflows/production-runs/lib/run-payable"
 import { makerOwedOnJob, makerPayoutHold } from "../purchase-bill-job"
+import { priceJytMaterial } from "../jyt-material"
 import {
   SAMPLE_PRICE_RULE as rule,
   jobPiecesAmount,
@@ -26,6 +27,23 @@ describe("what a sample costs", () => {
       rounding: 0,
       amount: 1602,
     })
+  })
+
+  it("works both halves out on the metres billed, so they are always equal", () => {
+    // 1.75 m used. JYT cuts at least 3 m; at the maker already it is 1.75 m.
+    for (const [metres, base, half, total] of [[3, 2570, 257, 4084], [1.75, 1707.5, 170.75, 3049]]) {
+      const cloth = priceJytMaterial({ unit_cost: 690, quantity: metres, fee_bps: rule.jyt_bps, gst_bps: 500 })
+      const p = price({ making: 500, fabric_used: [cloth.cost_amount] })
+      const jyt = cloth.fee_amount + p.jyt_fee_amount
+      expect([cloth.cost_amount + p.making_amount, p.maker_extra_amount, jyt]).toEqual([base, half, half])
+      expect(base + p.maker_extra_amount + jyt + p.pattern_amount).toBe(total)
+    }
+    // Also at odd amounts and with two fabrics: each half is rounded line by line, the same way.
+    for (let i = 1; i < 3000; i += 7) {
+      const cloths = [i / 100, (i * 13) / 100].map((unit_cost) => priceJytMaterial({ unit_cost, quantity: 1.75, fee_bps: 1000, gst_bps: 500 }))
+      const p = price({ making: (i * 3) / 100, fabric_used: cloths.map((c) => c.cost_amount) })
+      expect(p.maker_extra_amount).toBeCloseTo(cloths[0].fee_amount + cloths[1].fee_amount + p.jyt_fee_amount, 6)
+    }
   })
 
   it("rounds each half to the paisa, and the lines always add up to what is paid", () => {

@@ -16,11 +16,14 @@ import { emailProducerEstimateAnswered, estimateAnswerChanged } from "../../../.
 import { createPartnerNotification } from "../../../../../lib/notifications/create-partner-notification"
 import { formatMoney } from "../../../../../workflows/inventory_orders/lib/order-whatsapp-text"
 import { readSampleHolds } from "../../../../../lib/sample-first"
-import { estimateRequestLockKey, readFullOrderPrices, saveFullOrderPrice } from "../../../../../lib/sample-stage"
+import { agreedFullOrderPrice, estimateRequestLockKey, readFullOrderPrices, saveFullOrderPrice } from "../../../../../lib/sample-stage"
 import { patternFromMaker } from "../../../../../lib/sample-price"
 import { fullOrderPrice, raisesAgreedPrice } from "../../../../../modules/design_inquiry/lib/sample"
 import { getPartnerFromAuthContext } from "../../../helpers"
 import type { PartnerPostInquirySubmitReq } from "../../validators"
+
+/** What the maker reads before giving a price. */
+const askText = (i: any) => JSON.stringify([i?.facets ?? null, i?.brief_note ?? null, i?.reference_media_ids ?? null])
 
 /**
  * POST /partners/inquiries/:inquiryId/submit — the partner's verdict.
@@ -80,6 +83,7 @@ export const POST = async (
         body,
         {
           quantity: Number((inquiry as any).facets?.quantity ?? 1),
+          quantity_fixed: isSample,
           unit: (response as any).prefill?.unit ?? null,
         },
         new Date()
@@ -97,10 +101,12 @@ export const POST = async (
     }
   }
 
+  // Also what was agreed with the sample: saying no first empties their answer here, not that price.
+  const agreed = estimate?.unit_price != null ? await agreedFullOrderPrice(req.scope, inquiry as any, partner.id) : null
   if (
     (inquiry as any).sample_of_inquiry_id &&
     estimate?.unit_price != null &&
-    raisesAgreedPrice(response as any, estimate, new Date())
+    [response as any, agreed].some((a) => a && raisesAgreedPrice(a, estimate!, new Date()))
   ) {
     throw new MedusaError(
       MedusaError.Types.NOT_ALLOWED,
@@ -148,6 +154,10 @@ export const POST = async (
         const [now] = await service.listDesignInquiries({ id: inquiry.id } as any, { take: 1 })
         const late = inquiryWriteRefusal(now as any)
         if (late) throw new MedusaError(MedusaError.Types.NOT_ALLOWED, late)
+        // Changed since this answer was read: the price would be for another ask.
+        if (isEstimate && askText(now) !== askText(inquiry)) {
+          throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "The producer just changed this request. Look at it again, then send your price.")
+        }
         const hold = (await readSampleHolds(req.scope, [response.id])).get(response.id)
         if (hold) {
           throw new MedusaError(
