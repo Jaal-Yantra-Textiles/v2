@@ -76,6 +76,8 @@ export const auditDesignCostMetresJob: MaintenanceJob = {
         })
         continue
       }
+      // Kept since then: for one piece already, and nothing in it was guessed.
+      if (kept?.source === "sample_consumption" && kept.pieces && !kept.unsure) continue
       const own = logs.filter((l) => l.design_id === design.id)
       const planned: Record<string, number> = {}
       for (const l of links) {
