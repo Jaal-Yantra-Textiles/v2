@@ -4,6 +4,7 @@ import { FULLFILLED_ORDERS_MODULE } from "../../modules/fullfilled_orders"
 import { PARTNER_MODULE } from "../../modules/partner"
 import { PRODUCTION_RUNS_MODULE } from "../../modules/production_runs"
 import {
+  adminMaterialsUrl,
   adminProductionRunUrl,
   sendManualBookingAlert,
 } from "../../workflows/inventory_orders/lib/manual-booking-alert"
@@ -115,7 +116,7 @@ export async function tellStaff(container: any, booking: CourierBookingRow, more
       : null
     await sendManualBookingAlert(container, "requested", {
       orderId: booking.inventory_order_id ?? booking.production_run_id ?? booking.id,
-      ...(booking.inventory_order_id ? {} : { adminUrl: adminProductionRunUrl(booking.production_run_id ?? "") }),
+      ...(booking.inventory_order_id ? {} : { adminUrl: booking.production_run_id ? adminProductionRunUrl(booking.production_run_id) : adminMaterialsUrl() }),
       shipmentId: booking.inventory_shipment_id,
       carrier: booking.carrier,
       partnerId: booking.partner_id,

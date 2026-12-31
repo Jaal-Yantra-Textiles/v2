@@ -11,6 +11,8 @@ import { PARTNER_MODULE } from "../../modules/partner"
 
 import { materialHoldForJob } from "../../lib/jyt-materials"
 import { takeBackSecondPatterns } from "../../lib/sample-price"
+import { onlyWarehouse, requestsWithLaterStage } from "../../lib/producer-parcels"
+import { partnerOwnLocationIds } from "../../lib/producer-run-access"
 import { createPartnerNotification } from "../../lib/notifications/create-partner-notification"
 import { notifyMakersNotChosen } from "../../lib/estimate-not-chosen-notice"
 import { DESIGN_INQUIRY_MODULE } from "../../modules/design_inquiry"
@@ -229,6 +231,11 @@ const createMakerRunStep = createStep(
     const runs: ProductionRunService = container.resolve(PRODUCTION_RUNS_MODULE)
     const parent: any = await runs.retrieveProductionRun(input.parent_run_id)
     const a = input.job
+    // The pieces go to the producer's warehouse when they have just one, unless
+    // a later maker is waiting for them. Several or none: the producer says.
+    const home = (await requestsWithLaterStage(container, [a.inquiry_id])).size
+      ? null
+      : onlyWarehouse(await partnerOwnLocationIds(container, a.producer_partner_id))
     const child: any = await runs.createProductionRuns({
       parent_run_id: parent.id,
       role: ESTIMATE_RUN_ROLE,
@@ -247,6 +254,7 @@ const createMakerRunStep = createStep(
       cost_type: "total",
       fixed_pay: a.fixed_pay,
       cost_currency: a.currency_code,
+      ...(home ? { send_to_kind: "location", send_to_location_id: home, send_to_set_by: "default" } : {}),
       metadata: {
         source: ESTIMATE_RUN_SOURCE,
         producer_partner_id: a.producer_partner_id,
@@ -281,6 +289,32 @@ const createMakerRunStep = createStep(
     if (!childId) return
     const runs: ProductionRunService = container.resolve(PRODUCTION_RUNS_MODULE)
     await runs.deleteProductionRuns(childId)
+  }
+)
+
+/** This job comes after another: that one's pieces go to this maker now, not to the filled-in warehouse. */
+const clearEarlierDefaultPlaceStep = createStep(
+  "clear-earlier-stage-default-place",
+  async (input: { after_run_id: string | null }, { container }) => {
+    if (!input.after_run_id) return new StepResponse(null, null)
+    const pg: any = container.resolve(ContainerRegistrationKeys.PG_CONNECTION)
+    const { rows } = await pg.raw(
+      `with old as (select id, send_to_location_id from production_runs where id = ? and send_to_set_by = 'default' for update)
+       update production_runs r
+          set send_to_kind = null, send_to_location_id = null, send_to_set_by = null, updated_at = now()
+         from old where r.id = old.id
+       returning old.id, old.send_to_location_id`,
+      [input.after_run_id]
+    )
+    return new StepResponse(null, rows[0] ?? null)
+  },
+  async (old: { id: string; send_to_location_id: string } | null | undefined, { container }) => {
+    if (!old) return
+    await (container.resolve(ContainerRegistrationKeys.PG_CONNECTION) as any).raw(
+      `update production_runs set send_to_kind = 'location', send_to_location_id = ?, send_to_set_by = 'default', updated_at = now()
+        where id = ? and send_to_kind is null`,
+      [old.send_to_location_id, old.id]
+    )
   }
 )
 
@@ -501,6 +535,7 @@ export const startEstimateJobWorkflow = createWorkflow(
     const child = createMakerRunStep(
       transform({ parentId, job }, ({ parentId, job }) => ({ parent_run_id: parentId, job }))
     )
+    clearEarlierDefaultPlaceStep(transform({ job }, ({ job }) => ({ after_run_id: job.after_run_id ?? null })))
     const childId = transform({ child }, ({ child }) => String((child as any).id))
     // The maker's steps (founder 2026-12-28): the producer's pick, else JYT's
     // defaults for the technique. Same task creator as admin dispatch. A

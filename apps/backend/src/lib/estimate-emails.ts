@@ -254,6 +254,27 @@ export const MATERIAL_ANSWERED_TEMPLATE = {
   ),
 }
 
+export const PARCEL_NEWS_TEMPLATE_KEY = "partner-parcel-news"
+
+/** To whoever waits for a parcel, or pays for its courier: the same words as in the app. */
+export const PARCEL_NEWS_TEMPLATE = {
+  template_key: PARCEL_NEWS_TEMPLATE_KEY,
+  name: "Partner — News about a parcel",
+  template_type: "partner",
+  from: UPDATES_FROM_EMAIL,
+  is_active: true,
+  locale: "en",
+  subject: "{{{title}}}",
+  variables: {
+    greet_name: "The person's first name",
+    title: "What happened, one sentence",
+    rest: "What to do next",
+    open_url: "Portal page (signed-in)",
+    current_year: "Year",
+  },
+  html_content: wrap(p("Hello {{greet_name}},") + p("{{title}} {{rest}}") + button("{{open_url}}", "Open it")),
+}
+
 const day = (d: Date) =>
   d.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Kolkata" })
 
@@ -398,6 +419,7 @@ async function emailPartner(
       | typeof SAMPLE_FAULT_TEMPLATE
       | typeof SAMPLE_FAULT_DECIDED_TEMPLATE
       | typeof MATERIAL_ANSWERED_TEMPLATE
+      | typeof PARCEL_NEWS_TEMPLATE
     data: (greetName: string | null) => Record<string, any>
     trigger_type: string
     /** What the email is about: a request, unless `resource_type` says otherwise. */
@@ -630,4 +652,26 @@ export const emailPartnerMaterialAnswer = (
     inquiry_id: f.ask_id,
     resource_type: "material_ask",
     key: `material-ask-answered:${f.ask_id}:${f.answered_at.getTime()}`,
+  })
+
+/** The email twin of a bell about a parcel. Once per key. */
+export const emailPartnerParcelNews = (
+  container: any,
+  partnerId: string,
+  f: { title: string; rest: string; path: string; trigger_type: string; resource_type: string; resource_id: string; key: string }
+): Promise<string[]> =>
+  emailPartner(container, {
+    partner_id: partnerId,
+    template: PARCEL_NEWS_TEMPLATE,
+    data: (name) => ({
+      greet_name: oneLine(name) || "there",
+      title: oneLine(f.title),
+      rest: f.rest,
+      open_url: `${portal()}${f.path}`,
+      current_year: String(new Date().getFullYear()),
+    }),
+    trigger_type: f.trigger_type,
+    inquiry_id: f.resource_id,
+    resource_type: f.resource_type,
+    key: `${f.key}:email`,
   })

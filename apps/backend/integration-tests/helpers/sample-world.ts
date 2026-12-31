@@ -118,10 +118,13 @@ export const sampleWorld = (api: any, getContainer: () => any) => {
       await world.payBill(t.billId)
       return { ...t, runId: (await jobRow(t.jobId)).production_run_id as string }
     }
+    /** Handed over: a sample is checked only once the producer has it. */
+    const countIn = (runId: string) => caught(api.post(`/partners/production-runs/${runId}/count-in`, {}, producer.headers))
     /** ... made, and with the producer to check. */
     const made = async (body: any = {}) => {
       const t = await paid(body)
       await world.finishJob(tailors[0], t.runId, 1)
+      expect((await countIn(t.runId)).status).toBe(200)
       await checkable(t.jobId)
       return t
     }
@@ -134,7 +137,7 @@ export const sampleWorld = (api: any, getContainer: () => any) => {
     }
     return {
       admin, producer, maker: tailors[0], tailors, store, inventory, plain, designId, newDesign, cloth, material, askBody,
-      send, ask, price, list, read, act, accept, attach, accepted, paid, made, check, reply, rule, staffJob, base,
+      send, ask, price, list, read, act, accept, attach, accepted, paid, countIn, made, check, reply, rule, staffJob, base,
     }
   }
   return { ...world, setup, caught, bills, runs, inquiries, jobRow, until, checkable }

@@ -303,6 +303,7 @@ setupSharedTestSuite(() => {
       await w.payBill(took.data.bill.id)
       const { production_run_id: runId } = await w.jobRow(took.data.job_id)
       await w.finishJob(t.maker, runId, 1)
+      expect((await t.countIn(runId)).status).toBe(200)
       await w.checkable(took.data.job_id)
       await t.check(took.data.job_id, { result: "passed" })
       const [full] = (await t.act(request.id, "sample-decision", { decision: "approve" })).data.full_requests

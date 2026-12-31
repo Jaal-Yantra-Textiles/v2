@@ -3,6 +3,7 @@ import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/util
 import { z } from "@medusajs/framework/zod"
 
 import { actorEmail } from "../../../../../../../lib/actor-email"
+import { dropCourierCharge } from "../../../../../../../lib/courier-charge"
 import { cancelTransferBooking } from "../../../../../../../lib/courier-booking/settle"
 import { courierBookingsOf } from "../../../../../../../lib/courier-booking/store"
 import { FULLFILLED_ORDERS_MODULE } from "../../../../../../../modules/fullfilled_orders"
@@ -120,6 +121,7 @@ export const POST = async (
       carrier_cancellation_asserted: carrier_cancelled,
     },
   })
+  await dropCourierCharge(req.scope, transferId, actorId)
   const updated = await service.retrieveGoodsTransfer(transferId)
 
   // Timeline row, best-effort — the cancellation is already persisted.

@@ -255,6 +255,8 @@ export type PurchaseBill = {
   payment_mode: "full" | "deposit"
   deposit_pct: number | null
   paid: number
+  /** Part of `total`: what couriers really cost. */
+  courier_total?: number
   /** Steps JYT waived: on the bill, no money asked. */
   waived?: number
   /** #2732 S1c-b — taken off the bill by our quality check. */

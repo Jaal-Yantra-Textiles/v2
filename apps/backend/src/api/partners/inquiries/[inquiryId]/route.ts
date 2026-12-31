@@ -186,6 +186,8 @@ export const GET = async (req: AuthenticatedMedusaRequest, res: MedusaResponse) 
       full_prefill: response.full_prefill ?? null,
       /** On a sample: what they get on top of their own price, and the pattern. */
       pattern_fee: response.pattern_fee ?? null,
+      /** All the pieces, packed, as they weighed it. */
+      parcel: response.parcel ?? null,
       sample_price: samplePriceForMaker(samplePrice),
       /** #2791 — JYT's share of an accepted estimate, basis points (null when none applies). */
       commission_bps: samplePrice ? null : commissionBps,

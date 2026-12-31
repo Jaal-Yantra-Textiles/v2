@@ -5760,7 +5760,9 @@
         "payDepositText": "{{now}} now, {{balance}} after you check the work.",
         "payDepositFabricText": "{{now}} now: the fabric and half of the making. {{balance}} after you check the work.",
         "laterStage": "This stage has its own bill, for the work only.",
-        "moreStages": "This is for the first stage. Your later stages each have their own bill."
+        "moreStages": "This is for the first stage. Your later stages each have their own bill.",
+        "courier": "Courier",
+        "courierFabric": "JYT's fabric:"
       },
       "maker": {
         "see": "See their work and prices",
@@ -5884,7 +5886,15 @@
         "oneFabricHint": "Give one price below. If a fabric is harder or easier to sew, type its own price here.",
         "picked": "The producer picked {{name}}.",
         "ownPrice": "Own price per {{unit}} (optional)",
-        "heldHere": "{{metres}} m is already with you"
+        "heldHere": "{{metres}} m is already with you",
+        "parcelTitle_one": "The packed parcel, with {{count}} piece (optional)",
+        "parcelTitle_other": "The packed parcel, with all {{count}} pieces (optional)",
+        "parcelHint": "With this the producer sees about what the courier costs before accepting.",
+        "parcelMissing": "Fill in the weight and all three sizes of the parcel, or leave them all empty.",
+        "parcel_weight": "Weight (kg)",
+        "parcel_length": "Length (cm)",
+        "parcel_breadth": "Width (cm)",
+        "parcel_height": "Height (cm)"
       },
       "fabricBill": {
         "onBill": "On the design's bill. You pay for it together with the making.",
@@ -6534,7 +6544,9 @@
       "due": "Due now",
       "later": "After you check the work",
       "clubbedWaiting": "This bill is for your finished design. The fabric and the maker's job go out once your payment is confirmed.",
-      "clubbed": "This bill is for your finished design: fabric and making together."
+      "clubbed": "This bill is for your finished design: fabric and making together.",
+      "courier": "Courier",
+      "courierAbout": "At what it cost, with no JYT fee"
     },
     "purchaseCreate": {
       "design": "For a design (optional)",

@@ -21834,6 +21834,12 @@
             "acceptEstimate": {
               "type": "object",
               "properties": {
+                "courier": {
+                  "type": "string"
+                },
+                "courierFabric": {
+                  "type": "string"
+                },
                 "heading": {
                   "type": "string"
                 },
@@ -21938,6 +21944,8 @@
                 }
               },
               "required": [
+                "courier",
+                "courierFabric",
                 "heading",
                 "aMaker",
                 "text",
@@ -22324,6 +22332,30 @@
             "answer": {
               "type": "object",
               "properties": {
+                "parcelTitle_one": {
+                  "type": "string"
+                },
+                "parcelTitle_other": {
+                  "type": "string"
+                },
+                "parcelHint": {
+                  "type": "string"
+                },
+                "parcelMissing": {
+                  "type": "string"
+                },
+                "parcel_weight": {
+                  "type": "string"
+                },
+                "parcel_length": {
+                  "type": "string"
+                },
+                "parcel_breadth": {
+                  "type": "string"
+                },
+                "parcel_height": {
+                  "type": "string"
+                },
                 "words": {
                   "type": "string"
                 },
@@ -22434,6 +22466,14 @@
                 }
               },
               "required": [
+                "parcelTitle_one",
+                "parcelTitle_other",
+                "parcelHint",
+                "parcelMissing",
+                "parcel_weight",
+                "parcel_length",
+                "parcel_breadth",
+                "parcel_height",
                 "words",
                 "readAll",
                 "look",
@@ -24998,6 +25038,12 @@
         "purchaseBill": {
           "type": "object",
           "properties": {
+            "courier": {
+              "type": "string"
+            },
+            "courierAbout": {
+              "type": "string"
+            },
             "making_one": {
               "type": "string"
             },
@@ -25042,6 +25088,8 @@
             }
           },
           "required": [
+            "courier",
+            "courierAbout",
             "making_one",
             "making_other",
             "fabric",

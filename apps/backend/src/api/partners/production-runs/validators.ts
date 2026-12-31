@@ -14,3 +14,9 @@ export const listProductionRunsQuerySchema = z.object({
 })
 
 export type ListProductionRunsQuery = z.infer<typeof listProductionRunsQuerySchema>
+
+/** The producer counts a sample in without a parcel. No number: all of them. */
+export const countInSchema = z.object({
+  quantity: z.number().int().positive().optional(),
+  notes: z.string().trim().max(2000).nullish(),
+})

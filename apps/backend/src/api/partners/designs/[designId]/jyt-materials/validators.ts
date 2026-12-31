@@ -18,6 +18,8 @@ export const partnerAttachJytMaterialSchema = z.object({
   terms: z.enum(["prepaid", "on_account"]).optional(),
   /** The sample price this fabric is for: what is already at that maker then has no minimum. */
   sample_response_id: z.string().min(1).optional(),
+  /** Send true once `freight.text` (GET on this route) was shown: the producer then pays the whole freight. */
+  freight_terms_shown: z.boolean().optional(),
 })
 
 export type PartnerAttachJytMaterialReq = z.infer<typeof partnerAttachJytMaterialSchema>

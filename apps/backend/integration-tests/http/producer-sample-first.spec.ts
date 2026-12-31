@@ -129,8 +129,12 @@ setupSharedTestSuite(() => {
     )
     return { bill: took.data.bill, jobId: job.id as string, runId: job.production_run_id as string }
   }
-  const check = async (producer: Who, jobId: string) =>
+  /** The producer has the sample in hand (counted in, no courier), then passes it. */
+  const check = async (producer: Who, jobId: string) => {
+    const [job] = await bills().listPurchaseBillJobs({ id: jobId })
+    await caught(api.post(`/partners/production-runs/${job.production_run_id}/count-in`, {}, producer.headers))
     expect((await caught(api.post(`/partners/estimate-jobs/${jobId}/quality-check`, { result: "passed" }, producer.headers))).status).toBe(201)
+  }
 
   it("asks for both prices, and fills in only a rate that covers the quantity", async () => {
     const { producer, maker } = await people()

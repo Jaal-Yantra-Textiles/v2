@@ -112,7 +112,7 @@ export function sendToSetBy(
   const target = runSendToTarget(run)
   if (!target) return null
   if (run?.send_to_set_by === "jyt" || target.kind === "customer") return "jyt"
-  if (run?.send_to_set_by === "producer") return "producer"
+  if (run?.send_to_set_by === "producer" || run?.send_to_set_by === "default") return "producer"
   return producerLocationIds.includes(target.locationId) ? "producer" : "jyt"
 }
 

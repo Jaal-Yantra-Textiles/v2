@@ -156,6 +156,7 @@ export type InquiryResponse = {
   /** On a sample: the card's price for the full order, and what they sent for it. */
   full_prefill?: EstimatePrefill | null
   full_order?: FullOrderPrice | null
+  parcel?: PackedParcel | null
   /** #2791 — JYT's share of an accepted estimate, basis points (1500 = 15%). */
   commission_bps?: number | null
   /** On a sample: JYT's share of the full order only. */
@@ -354,6 +355,9 @@ export const useSavePartnerInquiryAnswers = (
   })
 }
 
+/** Grams and centimetres. */
+export type PackedParcel = { weight_grams: number; length: number; breadth: number; height: number }
+
 export const useSubmitPartnerInquiry = (
   inquiryId: string,
   options?: UseMutationOptions<
@@ -376,6 +380,8 @@ export const useSubmitPartnerInquiry = (
       pattern_fee?: number | null
       /** Fabrics of the choice sewn at another price. */
       fabric_prices?: Array<{ option: number; unit_price: number }>
+      /** All the pieces, packed. */
+      parcel?: PackedParcel | null
       answers?: IncomingAnswer[]
     }
   >

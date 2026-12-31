@@ -49,6 +49,9 @@ export const adminProductionRunUrl = (
   env: Record<string, string | undefined> = process.env
 ): string => `${adminBaseUrl(env)}/app/production-runs/${runId}`
 
+/** JYT's fabric on its way to makers. */
+export const adminMaterialsUrl = (env: Record<string, string | undefined> = process.env): string => `${adminBaseUrl(env)}/app/jyt-materials`
+
 const adminBaseUrl = (env: Record<string, string | undefined>): string =>
   (env.ADMIN_BASE_URL || env.MEDUSA_ADMIN_BACKEND_URL || env.BACKEND_URL || DEFAULT_ADMIN_BASE_URL).replace(/\/+$/, "")
 

@@ -36,6 +36,7 @@
 import { MedusaError } from "@medusajs/framework/utils"
 import type { MedusaContainer } from "@medusajs/framework/types"
 
+import { cancelCourierBookingOfShipment } from "../../lib/courier-booking/cancel"
 import { FULLFILLED_ORDERS_MODULE } from "../../modules/fullfilled_orders"
 import { PRODUCTION_RUNS_MODULE } from "../../modules/production_runs"
 import { syncRunMaterialReservationsSafely } from "../../lib/run-material-reservations"
@@ -330,6 +331,9 @@ export async function cancelMaterialTransfer(
       refusal
     )
   }
+
+  // Before the row: an India Post parcel waiting for approval must not be booked for goods nobody sends.
+  if (transfer.shipment_id) await cancelCourierBookingOfShipment(container, transfer.shipment_id)
 
   const reason = input.reason.trim()
   const updated = await service.updateGoodsTransfers({

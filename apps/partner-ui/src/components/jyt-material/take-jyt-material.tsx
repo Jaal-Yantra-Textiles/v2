@@ -12,6 +12,7 @@ import {
   howJytAttachIsPaid,
   previewJytPrice,
   useAttachJytMaterial,
+  useDesignJytMaterials,
 } from "../../hooks/api/partner-jyt-materials"
 import { neededFor, takeNow } from "../../lib/material-need"
 import { money } from "../../lib/payment-submission-money"
@@ -182,6 +183,8 @@ export const TakeJytMaterialForm = ({
       })
     : null
 
+  const { freight, isLoading: readingFreight } = useDesignJytMaterials(target, { enabled: !!target })
+
   const attach = async () => {
     const body: AttachJytMaterialPayload = {
       design_id: target,
@@ -196,6 +199,7 @@ export const TakeJytMaterialForm = ({
       // A trusted account whose attach does not fit on account pays now;
       // unsaid, the server would refuse it.
       ...(terms.on_account?.enabled && payment.terms === "prepaid" ? { terms: "prepaid" as const } : {}),
+      ...(freight?.producer_share === 1 ? { freight_terms_shown: true as const } : {}),
     }
     await mutateAsync(body, {
       onSuccess: ({ material }) => {
@@ -318,11 +322,16 @@ export const TakeJytMaterialForm = ({
           </Text>
         </div>
       ) : null}
+      {freight ? (
+        <Text size="xsmall" className="text-ui-fg-subtle">
+          {freight.text}
+        </Text>
+      ) : null}
       <div className="flex justify-end gap-x-2">
         <Button size="small" variant="secondary" onClick={onCancel}>
           {t("actions.cancel")}
         </Button>
-        <Button size="small" isLoading={isPending} disabled={!target || !(quantity > 0) || !!problem} onClick={attach}>
+        <Button size="small" isLoading={isPending} disabled={!target || readingFreight || !(quantity > 0) || !!problem} onClick={attach}>
           {tt(payment.terms === "on_account" ? "attachOnAccount" : "attachAndPay")}
         </Button>
       </div>

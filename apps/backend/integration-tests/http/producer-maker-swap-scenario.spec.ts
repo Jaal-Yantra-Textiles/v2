@@ -244,7 +244,7 @@ setupSharedTestSuite(() => {
     // cancelled parent, the producer is told to pick another maker and may do so at once.
     const run3Id = staff.data.swap.new_run_id as string
     // A place JYT set follows the job to the next maker, and stays JYT's to change.
-    expect((await runs.retrieveProductionRun(run3Id)).send_to_kind).toBeNull()
+    expect(await runs.retrieveProductionRun(run3Id)).toMatchObject({ send_to_location_id: home, send_to_set_by: "default" })
     expect((await fail(api.post(`/admin/production-runs/${run3Id}/send-to`, { kind: "location", location_id: home }, adminHeaders))).status).toBe(200)
     expect((await fail(api.post(`/partners/production-runs/${run3Id}/decline`, { reason: "other", notes: "My mother is ill" }, maker3.headers))).status).toBe(200)
     let told: any[] = []

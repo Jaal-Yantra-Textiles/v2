@@ -11,6 +11,7 @@
 import { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils"
 
+import { readTransferParcels } from "../../../lib/producer-parcels"
 import { ORDER_INVENTORY_MODULE } from "../../../modules/inventory_orders"
 import { getPartnerFromAuthContext } from "../helpers"
 
@@ -32,6 +33,7 @@ export const GET = async (req: AuthenticatedMedusaRequest, res: MedusaResponse) 
     const { data } = await query.graph({ entity: "design", fields: ["id", "name"], filters: { id: designIds } })
     for (const d of data ?? []) designNames.set(d.id, d.name)
   }
+  const parcels = await readTransferParcels(req.scope, lines.map((l) => l.transfer_id))
   const incoming = lines.map((l) => ({
     id: l.id,
     title: l.title ?? null,
@@ -40,6 +42,8 @@ export const GET = async (req: AuthenticatedMedusaRequest, res: MedusaResponse) 
     quantity: Number(l.quantity),
     design: { id: l.design_id, name: designNames.get(l.design_id) ?? null },
     transfer_id: l.transfer_id,
+    /** Which courier has it, its number, and how far it is. `not_sent`: JYT is preparing it. */
+    parcel: parcels.get(l.transfer_id) ?? null,
     received_at: l.received_at ?? null,
     accepted_quantity: l.accepted_quantity == null ? null : Number(l.accepted_quantity),
     created_at: l.created_at,

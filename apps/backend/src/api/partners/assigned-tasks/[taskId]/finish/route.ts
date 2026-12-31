@@ -69,6 +69,10 @@ export async function POST(
       message: "Task completed successfully",
     })
   } catch (error) {
+    // Refused for a reason the partner can act on (e.g. the sample has not arrived).
+    if ((error as any)?.type === MedusaError.Types.NOT_ALLOWED) {
+      return res.status(400).json({ type: "not_allowed", message: (error as Error).message })
+    }
     console.error("Error completing task:", error)
     res.status(500).json({
       message: "Failed to complete task",

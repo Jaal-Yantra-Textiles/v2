@@ -329,6 +329,31 @@ const refreshFabric = () => {
  * returns it with the PayU link; the maker gets the job once the deposit (or
  * full amount) is confirmed.
  */
+export type CourierTerms = {
+  who_pays: "producer" | "not_charged"
+  /** Null = not known yet. */
+  amount: number | null
+  days: number | null
+  /** What the producer reads before accepting, word for word. */
+  text: string
+  own_courier_text: string | null
+}
+
+/** Who pays the courier of the finished pieces, and about what. An older server has no answer: nothing is said and nothing is billed. */
+export const useCourierTerms = (designId: string, requestId: string, responseId: string) => {
+  const { data, ...rest } = useQuery({
+    queryKey: partnerEstimateRequestsQueryKeys.detail(requestId, { courier: responseId }),
+    queryFn: async () =>
+      sdk.client.fetch<{ courier: CourierTerms }>(`/partners/designs/${designId}/estimate-requests/${requestId}/courier-estimate`, {
+        method: "GET",
+        query: { response_id: responseId },
+      }),
+    retry: false,
+    staleTime: 0,
+  })
+  return { ...rest, courier: data?.courier ?? null }
+}
+
 export const useAcceptEstimate = (
   designId: string,
   options?: UseMutationOptions<
@@ -345,6 +370,8 @@ export const useAcceptEstimate = (
       expected_amount?: number
       /** The job's steps, in order. Left out: JYT's steps for the technique. */
       task_template_ids?: string[]
+      /** They read that they pay the courier. Never sent otherwise: it is what lets it be billed. */
+      courier_terms_shown?: true
     }
   >
 ) =>

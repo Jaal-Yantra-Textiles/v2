@@ -79,7 +79,7 @@ export const DesignJytMaterialsSection = ({ design }: Props) => {
               {line.replaces_line_id
                 ? "Free replacement for fabric that failed JYT's check."
                 : `${line.cut_settlement ? "As attached: material" : "Material"} ${money(line.cost_amount)} + JYT fee ${money(line.fee_amount)} + GST ${money(line.gst_amount)}${
-                    line.freight_amount ? ` + freight ${money(line.freight_amount)} (your half)` : ""
+                    line.freight_amount ? ` + freight ${money(line.freight_amount)} ${line.freight_producer_share == null ? "(your half)" : "to the maker"}` : ""
                   } = ${money(line.amount + Math.floor(Number(line.freight_amount ?? 0)))}`}
             </Text>
             {d.note ? <Text size="small" className="text-ui-fg-subtle">{d.note}</Text> : null}
