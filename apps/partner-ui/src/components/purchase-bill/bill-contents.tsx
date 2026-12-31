@@ -20,7 +20,7 @@ export const BillContents = ({ billId }: { billId: string }) => {
   const to = (name?: string | null) => (name ? t("partner.purchaseBill.sentTo", { name }) : null)
   const lines = [
     ...(bill.jobs ?? []).flatMap((j) => [
-      { key: j.id, title: t("partner.purchaseBill.making", { count: j.quantity }), about: j.maker.name, amount: j.amount },
+      { key: j.id, title: t("partner.purchaseBill.making", { count: j.quantity }), about: [j.maker.name, j.own_fabric ? t("partner.purchaseBill.ownFabric", { name: j.own_fabric.name, metres: j.own_fabric.metres }) : null].filter(Boolean).join(", "), amount: j.amount },
       // A free remake is inspected again for nothing more.
       ...(j.inspection && j.inspection.price.amount > 0
         ? [

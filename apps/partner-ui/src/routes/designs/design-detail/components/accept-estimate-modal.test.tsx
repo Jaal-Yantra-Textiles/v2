@@ -210,3 +210,33 @@ describe("what is on the bill", () => {
     for (const t of ["Making 40 pieces", "Mulmul", "from JYT, sent to Neemstitch", "from Loomhouse, sent to Neemstitch", "18,575", "14,575", "After you check the work", "4,000"]) expect(html).toContain(t)
   })
 })
+
+describe("a maker's own fabric", () => {
+  // Invented: 40 pieces, 1.7 m each at 250 a metre, 5% GST.
+  const own: any = {
+    offer_id: "o1", name: "Test twill", photo_urls: ["https://x.test/a.jpg"], price_per_metre: 250, metres_per_piece: 1.7, metres: 68,
+    metres_available: 90, instead_of: "Mulmul", cost: 17000, fee: 0, gst: 850, amount: 17850, job_amount: 25850, sample_price: null,
+    total: 25850, required: false, blocked: null, replaced_line_ids: ["m1"],
+  }
+  const withOwn = (over: any = {}) => show({ estimate: { ...estimate, maker_fabric: { ...own, ...over } } })
+
+  it("is a choice beside the fabric asked for, which stays the price until it is chosen", () => {
+    const html = withOwn()
+    for (const t of ["Test twill", "68 m at", "They have 90 m", "The fabric on your request", "25,850", "18,575"]) expect(html).toContain(t)
+    expect(html).not.toMatch(/partner\.designs\./)
+  })
+
+  it("after a sample made in it: no choice, its own total, and the fabric it replaced is off the bill", () => {
+    const html = withOwn({ required: true })
+    expect(html).not.toContain("The fabric on your request")
+    expect(html).not.toContain("Mulmul")
+    // 25,850 and the silk of 4,800 that is ticked.
+    for (const t of ["17,850", "8,000", "30,650"]) expect(html).toContain(t)
+  })
+
+  it("cannot be accepted when the maker has too little of it", () => {
+    const html = withOwn({ required: true, blocked: "The maker has 60 m of Test twill, and 68 m are needed" })
+    expect(html).toContain("60 m of Test twill")
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Accept</)
+  })
+})

@@ -26,11 +26,13 @@ import {
   AdminJytMaterialLine,
   AdminMaterialEarmark,
   useJytMaterialLines,
+  useMakerFabrics,
   useMaterialAsks,
   useMaterialEarmarks,
   useReleaseMaterialEarmark,
 } from "../../hooks/api/jyt-materials"
 import { MaterialAsks } from "./_components/asks"
+import { MakerFabrics } from "./_components/maker-fabrics"
 import { BadFabricDrawer } from "./_components/bad-fabric-drawer"
 import { FreightDrawer, LeftoverDrawer, ShortfallDrawer } from "./_components/line-action-drawers"
 import { LineStatusBadge, canClaimBadFabric, canSettleCut, day, inr, needsLookText, qty, whereLabel } from "./_components/line-labels"
@@ -39,10 +41,12 @@ import { SettleCutDrawer } from "./_components/settle-cut-drawer"
 /**
  * /jyt-materials (#2990) — JYT's own fabric attached to producers' designs.
  *
- * Four views of the same thing:
+ * Five views of the same thing:
  *  - Needs a look: lines waiting for a person (a finished run with no fabric
  *    use logged, cut fabric on cancelled work, a short count not settled yet);
  *  - Asked for: fabric producers need that we cannot give yet;
+ *  - Makers' own: fabric a maker offers from their own stock, to verify before
+ *    the producer sees it;
  *  - Bill lines: every line on a producer's bill, with cost, fee, GST and
  *    freight apart, and where the fabric is;
  *  - Holds at makers: JYT stock standing in a maker's warehouse and who it is
@@ -427,11 +431,12 @@ const Holds = () => {
 const JytMaterialsPage = () => {
   // The Pending work board and the emails open the questions with ?tab=asks.
   const [searchParams] = useSearchParams()
-  const [tab, setTab] = useState(searchParams.get("tab") === "asks" ? "asks" : "look")
+  const [tab, setTab] = useState(["asks", "makers"].find((x) => x === searchParams.get("tab")) ?? "look")
   const [action, setAction] = useState<Action | null>(null)
   // Its own query on mount: the count on the tab must not wait for the tab to be opened.
   const { count: waiting } = useJytMaterialLines({ needs_look: true })
   const { count: asked } = useMaterialAsks({ status: "open", limit: 1, offset: 0 })
+  const { count: offered } = useMakerFabrics({ status: "pending", limit: 1, offset: 0 })
   const close = () => setAction(null)
   const lineFor = (kind: Action["kind"]) => (action?.kind === kind ? action.line : null)
 
@@ -451,6 +456,7 @@ const JytMaterialsPage = () => {
                 Needs a look{waiting ? ` (${waiting})` : ""}
               </Tabs.Trigger>
               <Tabs.Trigger value="asks">Asked for{asked ? ` (${asked})` : ""}</Tabs.Trigger>
+              <Tabs.Trigger value="makers">Makers' own{offered ? ` (${offered})` : ""}</Tabs.Trigger>
               <Tabs.Trigger value="lines">Bill lines</Tabs.Trigger>
               <Tabs.Trigger value="holds">Holds at makers</Tabs.Trigger>
             </Tabs.List>
@@ -460,6 +466,9 @@ const JytMaterialsPage = () => {
           </Tabs.Content>
           <Tabs.Content value="asks">
             <MaterialAsks />
+          </Tabs.Content>
+          <Tabs.Content value="makers">
+            <MakerFabrics />
           </Tabs.Content>
           <Tabs.Content value="lines">
             <BillLines onAction={setAction} />

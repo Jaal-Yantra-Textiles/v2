@@ -21,6 +21,7 @@ import { activatePaidBillMaterials, sendBillOrdersToSuppliers } from "../../lib/
 import { estimateCourier, producerPaysCourier } from "../../lib/courier-terms"
 import { inspectionColumns, inspectionToBill } from "../../lib/jyt-inspection"
 import { assertMakerOpen } from "../../lib/maker-search"
+import { ownFabricFor, readFabricOffers, whyNotThisFabric } from "../../lib/maker-fabric-offer"
 import { requirePickedFabric } from "../../lib/request-fabric"
 import { assertNotHeldBySample } from "../../lib/sample-first"
 import { type SampleFabricWaiting, type SamplePrice, fabricWithoutPrice, readSamplePrices, samplePatternLockKey } from "../../lib/sample-price"
@@ -29,11 +30,14 @@ import { PLAN_FEATURE_PRODUCER, partnerHasPlanFeature } from "../../lib/partner-
 import { DESIGN_INQUIRY_MODULE } from "../../modules/design_inquiry"
 import { whyNotAcceptable } from "../../modules/design_inquiry/lib/estimate"
 import { NO_FABRIC_PICKED, makingIn, oneOfEach, picksOne } from "../../modules/design_inquiry/lib/fabric-options"
+import { replacedItems, withoutReplaced } from "../../modules/design_inquiry/lib/own-fabric-offer"
 import type { RequestMaterial } from "../../modules/design_inquiry/lib/sample"
 import type DesignInquiryService from "../../modules/design_inquiry/service"
 import { findEarlierStage, whyEarlierStageBlocksAccept } from "./earlier-stage"
 import { ORDER_INVENTORY_MODULE } from "../../modules/inventory_orders"
 import type { FabricPieces } from "../../modules/inventory_orders/lib/fabric-pieces"
+import type { OwnFabricOnJob } from "../../modules/inventory_orders/lib/own-fabric"
+import { r2 } from "../../modules/inventory_orders/lib/paise"
 import { fabricShare, ruleOnRequest } from "../../modules/inventory_orders/lib/sample-price"
 import { clubbedPrice, depositPct } from "../../modules/inventory_orders/lib/clubbed-bill"
 import type { BillMode } from "../../modules/inventory_orders/lib/purchase-bill"
@@ -86,6 +90,8 @@ export type AcceptEstimateInput = {
   purchase_ids?: string[] | null
   /** What the producer saw for the maker's work: refused when it has changed since. */
   expected_amount?: number | null
+  /** The maker's own fabric, verified by JYT, in place of the one on the request. */
+  maker_fabric_offer_id?: string | null
   /** The producer was shown who pays the courier and what it may cost. Without it the courier is never billed. */
   courier_terms_shown?: boolean
   /** What they saw for JYT's inspection, 0 for none: refused when it has changed since. */
@@ -106,6 +112,8 @@ export type AcceptedEstimate = {
   firm_until: string | null
   /** The fabric picked from the ones on the request; null when there was no choice. */
   picked_fabric_id: string | null
+  /** The maker's own fabric, priced for these pieces. */
+  own_fabric: OwnFabricOnJob | null
 }
 
 const hasFabric = (input: AcceptEstimateInput) =>
@@ -159,7 +167,14 @@ const validateAcceptEstimateStep = createStep(
       )
     }
 
-    const picked = requirePickedFabric(inquiry)
+    const offer = (await readFabricOffers(container, [response.id])).get(response.id)
+    // The approved sample was made in it: the full order is too, asked for or not.
+    const own = input.maker_fabric_offer_id || offer?.from_offer_id ? offer : null
+    if (input.maker_fabric_offer_id || own) {
+      const why = offer?.id === (input.maker_fabric_offer_id ?? offer?.id) ? whyNotThisFabric(offer, response, Number(response.quantity ?? inquiry.facets?.quantity ?? 1)) : PRICE_CHANGED
+      if (why) throw new MedusaError(MedusaError.Types.NOT_ALLOWED, why)
+    }
+    const picked = own ? null : requirePickedFabric(inquiry)
     const making = picked
       ? makingIn(response, picked.inventory_item_id)
       : { unit_price: Number(response.unit_price), total: Number(response.indicative_price) }
@@ -177,6 +192,7 @@ const validateAcceptEstimateStep = createStep(
       lead_time_days: response.lead_time_days ?? null,
       firm_until: response.firm_until ? new Date(response.firm_until).toISOString() : null,
       picked_fabric_id: picked?.inventory_item_id ?? null,
+      own_fabric: own ? ownFabricFor(own, Number(response.quantity ?? inquiry.facets?.quantity ?? 1)) : null,
     }
     // The producer's pick of steps: refused here, before anything is billed,
     // if it names a template that is not JYT's or theirs.
@@ -206,16 +222,19 @@ const planFabricStep = createStep(
     if (await findEarlierStage(container, accepted.inquiry_id)) {
       throw new MedusaError(MedusaError.Types.NOT_ALLOWED, FABRIC_FIRST_STAGE_ONLY)
     }
-    if (accepted.picked_fabric_id && request.jyt_material_line_ids?.length) {
+    if ((accepted.picked_fabric_id || accepted.own_fabric) && request.jyt_material_line_ids?.length) {
       const service: any = container.resolve(DESIGN_INQUIRY_MODULE)
       const [inquiry] = await service.listDesignInquiries({ id: accepted.inquiry_id }, { take: 1 })
-      const others = (inquiry?.facets?.materials ?? []).map((m: any) => m.inventory_item_id).filter((id: any) => id !== accepted.picked_fabric_id)
+      const own = accepted.own_fabric ? (await readFabricOffers(container, [accepted.response_id])).get(accepted.response_id) : null
+      const others = own
+        ? replacedItems(inquiry, own)
+        : (inquiry?.facets?.materials ?? []).map((m: any) => m.inventory_item_id).filter((id: any) => id !== accepted.picked_fabric_id)
       const lines: any[] = await (container.resolve(ORDER_INVENTORY_MODULE) as any).listPurchaseBillMaterials(
         { id: request.jyt_material_line_ids },
         { take: null }
       )
       if (lines.some((l) => others.includes(l.inventory_item_id))) {
-        throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "Only the fabric you picked goes on this bill")
+        throw new MedusaError(MedusaError.Types.NOT_ALLOWED, accepted.own_fabric ? "You chose the maker's own fabric, so JYT's does not go on this bill" : "Only the fabric you picked goes on this bill")
       }
     }
     const plan = await planClubbedFabric(container, {
@@ -267,7 +286,7 @@ export const ESTIMATE_REQUEST_CANCELLED = "This request was cancelled, so no pri
 
 const claimEstimateStep = createStep(
   "claim-estimate",
-  async (input: { response_id: string; inquiry_id: string; picked_fabric_id: string | null }, { container }) => {
+  async (input: { response_id: string; inquiry_id: string; picked_fabric_id: string | null; own_offer_id: string | null }, { container }) => {
     const pg: any = container.resolve(ContainerRegistrationKeys.PG_CONNECTION)
     await pg.transaction(async (trx: any) => {
       const row = await trx.raw(`select cancelled_at, fabric_mode, picked_fabric_id from design_inquiry where id = ? for update`, [input.inquiry_id])
@@ -275,7 +294,7 @@ const claimEstimateStep = createStep(
         throw new MedusaError(MedusaError.Types.NOT_ALLOWED, ESTIMATE_REQUEST_CANCELLED)
       }
       const now = (row?.rows ?? [])[0]
-      if (picksOne(now) && (!now.picked_fabric_id || now.picked_fabric_id !== input.picked_fabric_id)) {
+      if (!input.own_offer_id && picksOne(now) && (!now.picked_fabric_id || now.picked_fabric_id !== input.picked_fabric_id)) {
         throw new MedusaError(MedusaError.Types.NOT_ALLOWED, now.picked_fabric_id ? PRICE_CHANGED : NO_FABRIC_PICKED)
       }
       const taken = await trx.raw(
@@ -293,6 +312,15 @@ const claimEstimateStep = createStep(
           where id = ? and inquiry_id = ? and deleted_at is null`,
         [input.response_id, input.inquiry_id]
       )
+      // The maker's fabric, still the one that was priced: they change it under their answer's row, held here.
+      if (input.own_offer_id) {
+        const still = await trx.raw(
+          `select id from design_inquiry_fabric_offer
+            where id = ? and response_id = ? and status = 'verified' and deleted_at is null for update`,
+          [input.own_offer_id, input.response_id]
+        )
+        if (!(still?.rows ?? []).length) throw new MedusaError(MedusaError.Types.NOT_ALLOWED, PRICE_CHANGED)
+      }
     })
     return new StepResponse(true, input.response_id)
   },
@@ -325,8 +353,12 @@ async function priceOfJob(
   input: { producer_partner_id: string; design_id: string }
 ): Promise<{ total: number; job: Record<string, unknown>; inspection: number; fabric_waiting?: SampleFabricWaiting[] }> {
   const service: any = container.resolve(DESIGN_INQUIRY_MODULE)
-  const [inquiry] = await service.listDesignInquiries({ id: a.inquiry_id }, { relations: ["responses"], take: 1 })
-  const agreed = await inspectionToBill(container, { ...input, inquiry, response_id: a.response_id })
+  const [asked] = await service.listDesignInquiries({ id: a.inquiry_id }, { relations: ["responses"], take: 1 })
+  const own = a.own_fabric
+  const offer = own ? (await readFabricOffers(container, [a.response_id])).get(a.response_id) : null
+  // Without the fabric theirs stands in for; what is left is priced as always.
+  const inquiry = asked && offer ? withoutReplaced(asked, offer) : asked
+  const agreed = await inspectionToBill(container, { ...input, inquiry: asked, response_id: a.response_id, own_fabric: offer })
   const inspection = agreed?.price.amount ?? 0
   if (inquiry && ruleOnRequest(inquiry)) {
     const response = inquiry.responses.find((r: any) => r.id === a.response_id)
@@ -344,13 +376,14 @@ async function priceOfJob(
     const price = sample?.job
     if (!price) throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "This estimate has no price to pay")
     return {
-      total: price.amount,
+      total: price.amount + (own?.amount ?? 0),
       inspection,
       fabric_waiting: sample.fabric_waiting,
       job: {
         ...inspectionColumns(agreed),
-        amount: price.amount,
-        maker_amount: price.maker_amount,
+        amount: price.amount + (own?.amount ?? 0),
+        maker_amount: r2(price.maker_amount + (own?.maker ?? 0)),
+        own_fabric: own,
         maker_extra_amount: price.maker_extra_amount,
         pattern_amount: price.pattern_amount,
         jyt_fee_amount: price.jyt_fee_amount,
@@ -365,7 +398,8 @@ async function priceOfJob(
   // change of rate never moves a job already agreed. The maker's own
   // commission override wins over the platform default (15%).
   const { commission_bps } = await resolveRetailFeeRates(container, { partnerId: a.maker_id })
-  return { total: a.total, inspection, job: { amount: Math.round(a.total), commission_bps, ...inspectionColumns(agreed) } }
+  const total = Math.round(a.total) + (own?.amount ?? 0)
+  return { total: own ? total : a.total, inspection, job: { amount: total, commission_bps, own_fabric: own, ...inspectionColumns(agreed) } }
 }
 
 /** One bill for the job: the estimate's total, in full or as a deposit now and the balance later. */
@@ -521,7 +555,7 @@ export const acceptEstimateWorkflow = createWorkflow(
       acquireLockStep({ key: planned.lock_keys, ...BILL_LOCK }).config({ name: "accept-estimate-lock-fabric-step" })
     })
     settleFabricLinksStep({ plan: planned.plan })
-    claimEstimateStep({ response_id: input.response_id, inquiry_id: input.inquiry_id, picked_fabric_id: accepted.picked_fabric_id })
+    claimEstimateStep({ response_id: input.response_id, inquiry_id: input.inquiry_id, picked_fabric_id: accepted.picked_fabric_id, own_offer_id: transform({ accepted }, ({ accepted }) => accepted.own_fabric?.offer_id ?? null) })
     const billed = billEstimateJobStep(
       transform({ input, accepted, planned }, ({ input, accepted, planned }) => ({
         accepted,

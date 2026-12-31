@@ -7,7 +7,7 @@ import { type BoardQuotes, boardMoney, workName } from "../../../../../lib/desig
 import { FinishedLine, type useEstimateActions } from "../design-estimates-section"
 import { EstimateDrawer } from "../estimate-drawer"
 import { FullOrderLine, SampleFirst } from "../sample-actions"
-import { SampleTotalLine } from "../sample-price-lines"
+import { MakerFabricLine, SampleTotalLine } from "../sample-price-lines"
 
 export const quotesAnchorId = (requestId: string) => `quotes-${requestId}`
 
@@ -104,6 +104,7 @@ export const MakerQuotes = ({
                 ) : null}
                 <FullOrderLine estimate={e} />
                 <SampleTotalLine request={request} estimate={e} />
+                <MakerFabricLine estimate={e} />
                 <FinishedLine quote={actions.finishedOf(e)} currency={e.currency_code} />
               </div>
               <div className="flex flex-wrap items-center gap-2">

@@ -101,6 +101,24 @@ export type PartnerPostInquirySubmitReq = z.infer<
   typeof PartnerPostInquirySubmitReq
 >
 
+/** A fabric of the maker's own, for this request. JYT verifies it before the producer sees it. */
+export const PartnerOfferFabricReq = z
+  .object({
+    name: z.string().trim().min(2).max(120),
+    /** Their price for one metre, before tax. */
+    price_per_metre: z.number().positive().max(1_000_000),
+    metres_per_piece: z.number().min(0.01).max(1000),
+    metres_available: z.number().min(0.01).max(1_000_000),
+    photo_urls: z
+      .array(z.string().url().max(2000).refine((u) => /^https?:\/\//i.test(u), "Upload the photo first"))
+      .min(1, "Add a photo of the fabric")
+      .max(6),
+    /** Which of the request's materials it takes the place of, by its place in the list (0 is the first). */
+    replaces_option: z.number().int().min(0).max(50).optional().nullable(),
+  })
+  .strict()
+export type PartnerOfferFabricReq = z.infer<typeof PartnerOfferFabricReq>
+
 export const PartnerListInquiriesQuery = z.object({
   status: z.enum(["open", "closed"]).optional(),
   limit: z.coerce.number().int().positive().max(100).optional(),

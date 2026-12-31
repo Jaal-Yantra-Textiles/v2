@@ -21,7 +21,8 @@ export type RequestInspection = {
   blocked: string | null
   /** Where the maker sends the pieces. */
   sent_to: { name: string; city: string | null } | null
-  quotes: Array<InspectionQuote & { response_id: string }>
+  /** `own_fabric`: the same with the maker's own fabric, when they offer one. */
+  quotes: Array<InspectionQuote & { response_id: string; own_fabric?: InspectionQuote | null }>
 }
 
 export const useRequestInspection = (designId: string, requestId: string, enabled = true) => {

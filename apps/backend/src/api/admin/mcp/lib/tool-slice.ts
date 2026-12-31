@@ -139,6 +139,7 @@ const PREFIX_DOMAINS: ReadonlyArray<readonly [string, AdminToolDomain]> = [
   ["/admin/purchase-bill-materials", "inventory"],
   // #2753 QC — makers' estimate jobs: billed like purchases, made like runs.
   ["/admin/estimate-jobs", "production"],
+  ["/admin/maker-fabrics", "production"],
   ["/admin/dye-jobs", "production"],
   // The Inbox (#2377): a supplier's order email is turned into an inventory
   // order, so its tools ride the inventory slice.

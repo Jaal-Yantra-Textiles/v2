@@ -14,10 +14,13 @@ import type { FabricPrice } from "../../../../modules/design_inquiry/lib/fabric-
 import { picksOne } from "../../../../modules/design_inquiry/lib/fabric-options"
 import { facetsForMaker } from "../../../../modules/design_inquiry/lib/sample"
 import { readItemPhotos } from "../../../../lib/jyt-materials"
+import { mayOfferFabric, offerForMaker, readFabricOffers } from "../../../../lib/maker-fabric-offer"
 import { type FabricSupply, fabricForMaker, readRequestFabric } from "../../../../lib/request-fabric"
 import { readSampleHolds } from "../../../../lib/sample-first"
 import { readSamplePrices, samplePriceForMaker } from "../../../../lib/sample-price"
 import { readFullOrderPrices } from "../../../../lib/sample-stage"
+import { ORDER_INVENTORY_MODULE } from "../../../../modules/inventory_orders"
+import { ownFabricOnJob } from "../../../../modules/inventory_orders/lib/own-fabric"
 import { getPartnerFromAuthContext } from "../../helpers"
 import { resolveMediaFiles } from "../../media-urls"
 
@@ -82,7 +85,7 @@ export const GET = async (req: AuthenticatedMedusaRequest, res: MedusaResponse) 
   const query: any = req.scope.resolve(ContainerRegistrationKeys.QUERY)
 
   const choice = picksOne(inquiry)
-  const [questions, answers, referenceMedia, fullOrder, fabric, hold, samplePrice, photos] = await Promise.all([
+  const [questions, answers, referenceMedia, fullOrder, fabric, hold, samplePrice, photos, offer, job] = await Promise.all([
     listInquiryQuestions(req.scope, inquiry.id),
     listResponseAnswers(req.scope, response.id),
     /**
@@ -111,6 +114,12 @@ export const GET = async (req: AuthenticatedMedusaRequest, res: MedusaResponse) 
         }).then((m) => m.get(response.id))
       : undefined,
     readItemPhotos(req.scope, choice ? (inquiry.facets?.materials ?? []).map((m: any) => m.inventory_item_id) : []),
+    readFabricOffers(req.scope, [response.id]).then((m) => m.get(response.id)),
+    response.accepted_at
+      ? (req.scope.resolve(ORDER_INVENTORY_MODULE) as any)
+          .listPurchaseBillJobs({ design_inquiry_response_id: response.id, status: ["awaiting_payment", "sent"] }, { take: 1 })
+          .then((rows: any[]) => rows[0])
+      : null,
   ])
 
   let design: any = null
@@ -192,6 +201,9 @@ export const GET = async (req: AuthenticatedMedusaRequest, res: MedusaResponse) 
       /** All the pieces, packed, as they weighed it. */
       parcel: response.parcel ?? null,
       sample_price: samplePriceForMaker(samplePrice),
+      /** Their own fabric on this request, and whether JYT verified it. `chosen`: the producer took it. */
+      fabric_offer: offer ? { ...offerForMaker(offer), chosen: !!offer && ownFabricOnJob(job)?.offer_id === offer.id } : null,
+      can_offer_fabric: mayOfferFabric(inquiry, response),
       /** #2791 — JYT's share of an accepted estimate, basis points (null when none applies). */
       commission_bps: samplePrice ? null : commissionBps,
       /** On a sample: JYT's share of the FULL order's price. */

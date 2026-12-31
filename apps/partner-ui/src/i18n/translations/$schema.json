@@ -24140,6 +24140,182 @@
               ],
               "additionalProperties": false
             },
+            "ownFabric": {
+              "type": "object",
+              "properties": {
+                "title": {
+                  "type": "string"
+                },
+                "hint": {
+                  "type": "string"
+                },
+                "formHint": {
+                  "type": "string"
+                },
+                "facts": {
+                  "type": "string"
+                },
+                "pending": {
+                  "type": "string"
+                },
+                "verified": {
+                  "type": "string"
+                },
+                "rejected": {
+                  "type": "string"
+                },
+                "chosen": {
+                  "type": "string"
+                },
+                "fixed": {
+                  "type": "string"
+                },
+                "add": {
+                  "type": "string"
+                },
+                "change": {
+                  "type": "string"
+                },
+                "takeBack": {
+                  "type": "string"
+                },
+                "takeBackText": {
+                  "type": "string"
+                },
+                "insteadOf": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "price": {
+                  "type": "string"
+                },
+                "perPiece": {
+                  "type": "string"
+                },
+                "have": {
+                  "type": "string"
+                },
+                "photos": {
+                  "type": "string"
+                },
+                "addPhoto": {
+                  "type": "string"
+                },
+                "removePhoto": {
+                  "type": "string"
+                },
+                "uploading": {
+                  "type": "string"
+                },
+                "youGet": {
+                  "type": "string"
+                },
+                "send": {
+                  "type": "string"
+                },
+                "sent": {
+                  "type": "string"
+                },
+                "failed": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "title",
+                "hint",
+                "formHint",
+                "facts",
+                "pending",
+                "verified",
+                "rejected",
+                "chosen",
+                "fixed",
+                "add",
+                "change",
+                "takeBack",
+                "takeBackText",
+                "insteadOf",
+                "name",
+                "price",
+                "perPiece",
+                "have",
+                "photos",
+                "addPhoto",
+                "removePhoto",
+                "uploading",
+                "youGet",
+                "send",
+                "sent",
+                "failed"
+              ],
+              "additionalProperties": false
+            },
+            "makerFabric": {
+              "type": "object",
+              "properties": {
+                "title": {
+                  "type": "string"
+                },
+                "hint": {
+                  "type": "string"
+                },
+                "requiredHint": {
+                  "type": "string"
+                },
+                "about": {
+                  "type": "string"
+                },
+                "asked": {
+                  "type": "string"
+                },
+                "askedText": {
+                  "type": "string"
+                },
+                "own": {
+                  "type": "string"
+                },
+                "ownText": {
+                  "type": "string"
+                },
+                "gst": {
+                  "type": "string"
+                },
+                "fee": {
+                  "type": "string"
+                },
+                "withGst": {
+                  "type": "string"
+                },
+                "line": {
+                  "type": "string"
+                },
+                "lineRequired": {
+                  "type": "string"
+                },
+                "lineTotal": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "title",
+                "hint",
+                "requiredHint",
+                "about",
+                "asked",
+                "askedText",
+                "own",
+                "ownText",
+                "gst",
+                "fee",
+                "withGst",
+                "line",
+                "lineRequired",
+                "lineTotal"
+              ],
+              "additionalProperties": false
+            },
             "inspection": {
               "type": "object",
               "properties": {
@@ -24448,6 +24624,8 @@
             "askJyt",
             "costPlan",
             "sampleFirst",
+            "ownFabric",
+            "makerFabric",
             "samplePrice",
             "inspection"
           ],
@@ -26112,6 +26290,9 @@
             "from": {
               "type": "string"
             },
+            "ownFabric": {
+              "type": "string"
+            },
             "sentTo": {
               "type": "string"
             },
@@ -26150,6 +26331,7 @@
             "making_other",
             "fabric",
             "from",
+            "ownFabric",
             "sentTo",
             "jyt",
             "offBill",

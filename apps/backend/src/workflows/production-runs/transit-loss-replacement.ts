@@ -18,6 +18,7 @@ import {
 } from "../../lib/transit-loss-choice"
 import { FULLFILLED_ORDERS_MODULE } from "../../modules/fullfilled_orders"
 import { ORDER_INVENTORY_MODULE } from "../../modules/inventory_orders"
+import { type OwnFabricOnJob, ownFabricOnJob, partOfOwnFabric } from "../../modules/inventory_orders/lib/own-fabric"
 import { isSamplePriced, jobPattern } from "../../modules/inventory_orders/lib/sample-price"
 import { PRODUCTION_RUNS_MODULE } from "../../modules/production_runs"
 
@@ -58,6 +59,8 @@ type ReplacementPlan = {
   quantity: number
   amount: number
   commission_bps: number | null
+  /** The maker's own fabric for the pieces made again: no commission on it. */
+  own_fabric: OwnFabricOnJob | null
   currency_code: string
   /** The original job's picked steps (founder 2026-12-29); null = JYT's defaults. JYT's check is added last when the job starts. */
   task_template_ids: string[] | null
@@ -113,6 +116,7 @@ const validateReplacementStep = createStep(
       quantity,
       amount,
       commission_bps: job.commission_bps ?? null,
+      own_fabric: isSamplePriced(job) ? null : partOfOwnFabric(ownFabricOnJob(job), quantity / Math.max(1, num(job.quantity))),
       currency_code: String(job.bill?.currency_code || row.currency_code || "inr").toLowerCase(),
       task_template_ids: Array.isArray(job.task_template_ids) && job.task_template_ids.length ? job.task_template_ids : null,
       inspection_location_id: job.inspection_location_id ?? null,
@@ -157,6 +161,7 @@ const createReplacementBillStep = createStep(
         quantity: plan.quantity,
         amount: plan.amount,
         commission_bps: plan.commission_bps,
+        own_fabric: plan.own_fabric,
         task_template_ids: plan.task_template_ids,
         inspection_location_id: plan.inspection_location_id,
         replaces_transit_loss_id: plan.transit_loss_id,

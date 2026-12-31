@@ -1311,6 +1311,30 @@
       "value"
     ]
   },
+  "DesignInquiryFabricOffer (modules/design_inquiry/models/design-inquiry-fabric-offer.ts)": {
+    "file": "modules/design_inquiry/models/design-inquiry-fabric-offer.ts",
+    "fields": [
+      "created_at",
+      "decided_at",
+      "decided_by",
+      "deleted_at",
+      "from_offer_id",
+      "id",
+      "inquiry_id",
+      "metres_available",
+      "metres_per_piece",
+      "name",
+      "partner_id",
+      "photo_urls",
+      "price_per_metre",
+      "raw_price_per_metre",
+      "reason",
+      "replaces_option",
+      "response_id",
+      "status",
+      "updated_at"
+    ]
+  },
   "DesignInquiryPrice (modules/design_inquiry/models/design-inquiry-price.ts)": {
     "file": "modules/design_inquiry/models/design-inquiry-price.ts",
     "fields": [
@@ -2602,6 +2626,7 @@
       "maker_extra_amount",
       "maker_partner_id",
       "metadata",
+      "own_fabric",
       "pattern_amount",
       "pattern_kept_at",
       "production_run_id",

@@ -557,7 +557,8 @@ import { StoreBuyingRequestDeposit, StoreBuyingRequestFile, StoreCreateBuyingReq
 import { AdminB2bRequestSettingsReq } from "./admin/partners/[id]/b2b-request-settings/validators";
 import { PartnerB2bRequestSettings } from "./partners/b2b-request-settings/validators";
 import { PartnerAcceptEnquiryQuoteReq, PartnerUpdateEnquiryReq } from "./partners/enquiries/validators";
-import { PartnerPostInquiryAnswersReq, PartnerPostInquirySubmitReq, PartnerListInquiriesQuery, PartnerPostCapabilitySampleReq, PartnerListCapabilitySamplesQuery } from "./partners/inquiries/validators";
+import { adminDecideMakerFabricSchema, adminListMakerFabricsQuerySchema } from "./admin/maker-fabrics/validators";
+import { PartnerOfferFabricReq, PartnerPostInquiryAnswersReq, PartnerPostInquirySubmitReq, PartnerListInquiriesQuery, PartnerPostCapabilitySampleReq, PartnerListCapabilitySamplesQuery } from "./partners/inquiries/validators";
 import { PartnerCreateCapabilityRateReq, PartnerUpdateCapabilityRateReq, PartnerListCapabilityRatesQuery, PartnerUpdateCapabilitySampleReq, PartnerCapabilitySettingsReq } from "./partners/capabilities/validators";
 import { PartnerSearchMakersQuery } from "./partners/makers/validators";
 import { PartnerAcceptEstimateReq, PartnerAddDesignSizeReq, PartnerAmendEstimateRequestReq, PartnerCancelEstimateRequestReq, PartnerCreateEstimateRequestBatchReq, PartnerCreateEstimateRequestReq, PartnerDecideSampleReq, PartnerInspectionPriceReq,
@@ -8862,6 +8863,27 @@ export default defineMiddlewares({
         authenticate("partner", ["session", "bearer"]),
         validateAndTransformBody(wrapSchema(PartnerPostInquirySubmitReq)),
       ],
+    },
+    // Founder 2026-12-31 — a maker offers a fabric of their own; JYT verifies it first.
+    {
+      matcher: "/partners/inquiries/:inquiryId/fabric-offer",
+      method: "POST",
+      middlewares: [authenticate("partner", ["session", "bearer"]), validateAndTransformBody(wrapSchema(PartnerOfferFabricReq))],
+    },
+    {
+      matcher: "/partners/inquiries/:inquiryId/fabric-offer",
+      method: "DELETE",
+      middlewares: [authenticate("partner", ["session", "bearer"])],
+    },
+    {
+      matcher: "/admin/maker-fabrics",
+      method: "GET",
+      middlewares: [validateAndTransformQuery(wrapSchema(adminListMakerFabricsQuerySchema), {})],
+    },
+    {
+      matcher: "/admin/maker-fabrics/:id/decision",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(adminDecideMakerFabricSchema))],
     },
     // #2753 S2c — a producer asks makers to price their design.
     {

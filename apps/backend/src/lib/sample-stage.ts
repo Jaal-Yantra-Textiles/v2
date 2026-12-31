@@ -12,6 +12,7 @@ import { fullPriceHolds, fullPriceUntilOnceApproved, whySampleNotDecidable } fro
 import { DESIGN_MODULE } from "../modules/designs"
 import { ORDER_INVENTORY_MODULE } from "../modules/inventory_orders"
 import { openProducerReports } from "../workflows/payment_submissions/lib/failure-report-hold"
+import { ownFabricOnJob } from "../modules/inventory_orders/lib/own-fabric"
 import { fabricsOnJob } from "../modules/inventory_orders/lib/fabric-pieces"
 import { estimateJobState } from "../modules/inventory_orders/lib/purchase-bill-job"
 import { PARTNER_MODULE } from "../modules/partner"
@@ -152,6 +153,8 @@ export type SampleStage = {
   report_open: boolean
   /** A sample made in several fabrics: each one and how it stands. */
   fabrics: ReturnType<typeof fabricsOnJob>
+  /** The maker's own fabric it was made in. */
+  own_offer_id: string | null
 }
 
 export type SampleChain = {
@@ -211,6 +214,7 @@ export async function readSampleChain(container: any, inquiry: any): Promise<Sam
       job_state: job ? estimateJobState(job) : null,
       report_open: !!job && reports.has(job.production_run_id),
       fabrics: job ? fabricsOnJob(job, job.checks) : null,
+      own_offer_id: ownFabricOnJob(job)?.offer_id ?? null,
     }
   })
   const decision = decisions[0]

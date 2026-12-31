@@ -1,3 +1,4 @@
+import { ownFabricOnJob } from "./own-fabric"
 import { r2, shareOf } from "./paise"
 
 /**
@@ -121,11 +122,13 @@ export const isSamplePriced = (job: SampleJob | null | undefined): boolean => jo
 /** The one-time pattern on a job, 0 on every other job. */
 export const jobPattern = (job: SampleJob | null | undefined): number => (isSamplePriced(job) ? Number(job!.pattern_amount ?? 0) : 0)
 
-/** The parts of a sample's price as they were agreed, or null. */
+/** The parts of a sample's price as they were agreed, or null. The maker's own fabric is a line of its own (`ownFabricView`). */
 export function samplePriceOnJob(job: any): SampleJobPrice | null {
   if (!isSamplePriced(job)) return null
   const n = (v: unknown) => Number(v ?? 0)
-  const maker_amount = n(job.maker_amount)
+  const own = ownFabricOnJob(job)
+  const amount = r2(Number(job.amount) - (own?.amount ?? 0))
+  const maker_amount = r2(n(job.maker_amount) - (own?.maker ?? 0))
   const exact = r2(maker_amount + n(job.jyt_fee_amount) + n(job.jyt_fee_gst_amount))
   return {
     making_amount: r2(maker_amount - n(job.maker_extra_amount) - n(job.pattern_amount)),
@@ -134,8 +137,8 @@ export function samplePriceOnJob(job: any): SampleJobPrice | null {
     maker_amount,
     jyt_fee_amount: n(job.jyt_fee_amount),
     jyt_fee_gst_amount: n(job.jyt_fee_gst_amount),
-    rounding: r2(Number(job.amount) - exact),
-    amount: Number(job.amount),
+    rounding: r2(amount - exact),
+    amount,
   }
 }
 

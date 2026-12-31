@@ -8,9 +8,11 @@ import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/frame
 import productionRunsTasksLink from "../links/production-runs-tasks"
 import { DESIGN_INQUIRY_MODULE } from "../modules/design_inquiry"
 import { ORDER_INVENTORY_MODULE } from "../modules/inventory_orders"
+import type { FabricOffer } from "../modules/design_inquiry/lib/own-fabric-offer"
 import type { RequestMaterial } from "../modules/design_inquiry/lib/sample"
 import { INSPECTION_RULE, type InspectionPrice, JYT_INSPECTION_GST_BPS, isInspected } from "../modules/inventory_orders/lib/inspection-fee"
 import { type InspectionQuote, readInspectionQuotes } from "./inspection-price"
+import { readFabricOffers } from "./maker-fabric-offer"
 import { estimateRequestLockKey } from "./sample-stage"
 import { taskIsJyts } from "./task-done-by"
 
@@ -82,6 +84,18 @@ export async function readRequestInspection(
   const quotes = blocked
     ? new Map<string, InspectionQuote>()
     : await readInspectionQuotes(container, { producer_partner_id: input.producer_partner_id, design_id: input.design_id, inquiries: [inquiry] })
+  // With a maker's own fabric the order is worth something else, and so is the fee.
+  const own_fabrics = new Map(
+    [...(blocked ? [] : await readFabricOffers(container, (inquiry.responses ?? []).map((r: any) => r.id)))].filter(([, o]) => o.status === "verified")
+  )
+  const withOwn = own_fabrics.size
+    ? await readInspectionQuotes(container, {
+        producer_partner_id: input.producer_partner_id,
+        design_id: input.design_id,
+        inquiries: [{ ...inquiry, responses: inquiry.responses.filter((r: any) => own_fabrics.has(r.id)) }],
+        own_fabrics,
+      })
+    : new Map<string, InspectionQuote>()
   return {
     wanted: !!inquiry.jyt_inspection,
     can_change: !blocked,
@@ -91,7 +105,11 @@ export async function readRequestInspection(
     sent_to: place.to,
     quotes: (inquiry.responses ?? [])
       .filter((r: any) => quotes.has(r.id))
-      .map((r: any) => ({ response_id: r.id as string, ...quotes.get(r.id)! })),
+      .map((r: any) => ({ response_id: r.id as string,
+        ...quotes.get(r.id)!,
+        /** The same with the maker's own fabric; null when they offer none. */
+        own_fabric: withOwn.get(r.id) ?? null,
+      })),
   }
 }
 
@@ -135,12 +153,13 @@ export type AgreedInspection = { price: InspectionPrice; location_id: string }
  */
 export async function inspectionToBill(
   container: any,
-  input: { inquiry: any; response_id: string; producer_partner_id: string; design_id: string }
+  input: { inquiry: any; response_id: string; producer_partner_id: string; design_id: string; own_fabric?: FabricOffer | null }
 ): Promise<AgreedInspection | null> {
   if (!input.inquiry?.jyt_inspection) return null
   const location_id = await inspectionLocationId(container)
   const responses = (input.inquiry.responses ?? []).filter((r: any) => r.id === input.response_id)
-  const quote = (await readInspectionQuotes(container, { ...input, inquiries: [{ ...input.inquiry, responses }] })).get(input.response_id)
+  const own_fabrics = input.own_fabric ? new Map([[input.response_id, input.own_fabric]]) : undefined
+  const quote = (await readInspectionQuotes(container, { ...input, inquiries: [{ ...input.inquiry, responses }], own_fabrics })).get(input.response_id)
   if (!quote?.price) throw refuse(quote?.why ?? "The inspection cannot be priced now")
   return { price: quote.price, location_id }
 }
