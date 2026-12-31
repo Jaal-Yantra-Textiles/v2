@@ -163,7 +163,7 @@ export const toOrderShape = (wo: WorkOrderRow) => {
     }
   })
 
-  // Summed in BigNumber: 70.6 m × ₹690 lines must not drift to 48713.99999.
+  // Summed in BigNumber: 65.6 m × ₹410 must not drift to 26895.99999.
   const total = (wo.items ?? [])
     .reduce(
       (sum, item) => MathBN.add(sum, MathBN.mult(item.quantity as any, item.unit_price as any)),

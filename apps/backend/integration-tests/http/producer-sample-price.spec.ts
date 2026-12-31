@@ -182,7 +182,7 @@ setupSharedTestSuite(() => {
     await t.price(t.maker, request.id)
     const seen = (await t.seenBy(t.maker, request.id)).response.sample_price
     expect(seen).toMatchObject({ your_price: 400, your_extra: 220, pattern: 1000, you_receive: 1620 })
-    expect(JSON.stringify(seen)).not.toMatch(/jyt|gst|total|600/)
+    expect(JSON.stringify(seen)).not.toMatch(/jyt|gst|total|(?<![\dA-Z])600(?![\dA-Z])/)
 
     const [e] = (await t.read(request.id)).estimates
     // Cloth from JYT's store: 3 m is the least, and both halves of the 20% are on those 3 m.

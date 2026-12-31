@@ -14,6 +14,7 @@ import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 
 import { PARTNER_CAPABILITY_MODULE } from "../modules/partner_capability"
 import { getTechnique, TECHNIQUES } from "../modules/partner_capability/lib/techniques"
+import { ratesForProduct } from "./rates-for-product"
 
 const STALE_AFTER_DAYS = 180
 
@@ -25,6 +26,8 @@ export type CapabilitySearchInput = {
   /** Substring, case-insensitive ("cotton" matches "kala cotton"). */
   material?: string
   product_type?: string
+  /** Show the rates for this product, without leaving out who has no sample of it. */
+  rates_for_product?: string
   /** Free text over the samples' own words. */
   q?: string
   /** For picking the right quantity band on each rate. */
@@ -136,10 +139,11 @@ export const searchCapabilities = async (
 
   // Live rates. With a technique, partners who only have a rate also count.
   if (input.technique) {
-    const rates = await service.listPartnerCapabilityRates(
+    const rates: any[] = await service.listPartnerCapabilityRates(
       { technique: input.technique },
       { take: limit * 4, order: { observed_at: "DESC" } }
     )
+    const shown = await ratesForProduct(container, rates, input.rates_for_product ?? input.product_type)
     const missing = [...new Set<string>(rates.map((r: any) => r.partner_id))].filter(
       (id) => !byPartner.has(id)
     )
@@ -195,7 +199,7 @@ export const searchCapabilities = async (
         }
       }
     }
-    for (const r of rates) {
+    for (const r of shown) {
       const m = byPartner.get(r.partner_id)
       if (m) m.rates.push(toRateView(r, input.quantity))
     }

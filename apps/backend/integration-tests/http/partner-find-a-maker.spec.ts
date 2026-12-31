@@ -12,7 +12,9 @@
  * Run:
  *   pnpm test:integration:http:shared ./integration-tests/http/partner-find-a-maker
  */
+import { DESIGN_MODULE } from "../../src/modules/designs"
 import { PARTNER_MODULE } from "../../src/modules/partner"
+import { PARTNER_CAPABILITY_MODULE } from "../../src/modules/partner_capability"
 import { PARTNER_PLAN_MODULE } from "../../src/modules/partner-plan"
 import { createCapabilityRateWorkflow } from "../../src/workflows/partner/capability-rates"
 import { getSharedTestEnv, setupSharedTestSuite } from "./shared-test-setup"
@@ -123,6 +125,44 @@ setupSharedTestSuite(() => {
       params: { technique: "hand_embroidery", material: "Kala cotton, Cotton thread", quantity: 10 },
     })
     expect(data.makers.map((m: any) => m.partner.id)).toContain(stitcher)
+  })
+
+  it("shows a maker's rate for the product asked about, not every rate they have for the work", async () => {
+    const producer = await login("t")
+    await makeProducer(producer.id)
+    const tailor = await maker("Test Tailor", {})
+    const general = await maker("Any Garment Tailor", {})
+    const jackets = await maker("Jacket Only Tailor", {})
+    const capability: any = getContainer().resolve(PARTNER_CAPABILITY_MODULE)
+    const priced = async (id: string, product_type: string, price_low: number) => {
+      const sample = await capability.createPartnerCapabilitySamples({ partner_id: id, title: `A ${product_type}`, product_type, source: "admin", captured_at: new Date() })
+      await rate(id, { technique: "stitching", price_low, price_high: undefined, sample_id: sample.id })
+    }
+    await priced(tailor, "Shirt", 560)
+    await priced(tailor, "Jacket", 3900)
+    await priced(tailor, "Pants", 640)
+    await rate(general, { technique: "stitching", price_low: 500 })
+    await priced(jackets, "Jacket", 4000)
+
+    const search = async (params: any) => {
+      const { data } = await api.get("/partners/makers", { ...producer.headers, params: { technique: "stitching", quantity: 10, ...params } })
+      const of = (id: string) => data.makers.find((m: any) => m.partner.id === id)
+      return [tailor, general, jackets].map((id) => of(id) && { prices: of(id).rates.map((r: any) => r.price_low).sort((a: number, b: number) => a - b), ask: of(id).needs_rate })
+    }
+    expect(await search({ product_type: "shirt" })).toEqual([{ prices: [560], ask: false }, { prices: [500], ask: false }, { prices: [], ask: true }])
+    expect(await search({ product_type: "jacket" })).toEqual([{ prices: [3900], ask: false }, { prices: [500], ask: false }, { prices: [4000], ask: false }])
+    expect((await search({}))[0]).toEqual({ prices: [560, 640, 3900], ask: false })
+
+    // The price their form opens with is the same one.
+    const prefill = async (product_type: string | null) => {
+      const design = (await api.post("/partners/designs", { name: "Test garment", description: "x", design_type: "Original", priority: "High" }, producer.headers)).data.design.id
+      await getContainer().resolve(DESIGN_MODULE).updateDesigns({ id: design, product_type })
+      const asked = await api.post(`/partners/designs/${design}/estimate-requests`, { maker_ids: [tailor], facets: { technique: "stitching", quantity: 10 } }, producer.headers)
+      return asked.data.estimate_request.estimates[0].from_rate_card?.unit_price ?? null
+    }
+    expect(await prefill("shirt")).toBe(560)
+    expect(await prefill("jacket")).toBe(3900)
+    expect(await prefill("dress")).toBeNull()
   })
 
   it("gives a non-producer no makers and no cards", async () => {

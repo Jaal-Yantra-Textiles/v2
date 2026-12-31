@@ -485,8 +485,11 @@ const StageStep = ({
 }) => {
   const { t } = useTranslation()
   const qty = stageQuantity(stage)
+  const { design } = usePartnerDesign(designId)
   const { producer, makers, hasFilter, isFetching } = useSearchMakers({
     technique: stage.technique || undefined,
+    // Shows a maker's rate for this product, not every rate they have for the work.
+    product_type: (stage.technique && design?.product_type) || undefined,
     // Material only ranks makers for a kind of work; alone it would filter them out.
     material: (stage.technique && stage.material.trim()) || undefined,
     quantity: qty || undefined,

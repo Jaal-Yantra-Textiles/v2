@@ -6434,7 +6434,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
       },
       ["id"]
     ),
-    nextSteps: ["create_partner_capability", "delete_partner_capability"],
+    nextSteps: ["create_partner_capability", "update_partner_capability", "delete_partner_capability"],
   },
   {
     name: "create_partner_capability",
@@ -6471,6 +6471,37 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     ),
     sideEffects:
       "Adds a permanent sample to the partner's library, stamped source='admin'. Does NOT attach itself to anything; it is searchable by technique and material from then on.",
+    nextSteps: ["list_partner_capabilities"],
+  },
+  {
+    name: "update_partner_capability",
+    description:
+      "Correct one capability sample of a partner in place: title, technique, material, product_type, actions, notes, or when the photo was taken. Send only what changes; null clears a field. The id is kept, so rates, briefs and quotes that point at it still do. product_type decides which of the maker's rates a producer sees for a product: a rate linked to a 'shirt' sample is shown for shirts only. The photos cannot be changed here. Sensitive: requires confirm:true.",
+    method: "POST",
+    path: "/admin/partners/:id/capabilities/:sampleId",
+    pathParams: ["id", "sampleId"],
+    previewPath: "/admin/partners/:id/capabilities",
+    write: true,
+    sensitive: true,
+    bodyParams: ["title", "technique", "material", "product_type", "actions", "notes", "captured_at"],
+    inputSchema: obj(
+      {
+        id: STR("Partner id, e.g. 'partner_...'."),
+        sampleId: STR("Capability sample id, e.g. 'pcap_...'. Get it from list_partner_capabilities."),
+        title: STR("What this is, in the partner's own words."),
+        technique: STR("How it was made, e.g. 'kani twill'."),
+        material: STR("The material, e.g. 'pashmina'."),
+        product_type: STR("The kind of product, e.g. 'shirt', 'stole'."),
+        actions: {
+          type: "array",
+          items: { type: "string", enum: [...CAPABILITY_ACTIONS] },
+          description: "What the partner DOES for this item. Replaces the list.",
+        },
+        notes: STR("Free-form notes about this sample."),
+        captured_at: STR("ISO date the photograph was TAKEN."),
+      },
+      ["id", "sampleId"]
+    ),
     nextSteps: ["list_partner_capabilities"],
   },
   {
@@ -6626,7 +6657,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
       {
         technique: { type: "string", enum: [...TECHNIQUE_SLUGS], description: "Technique slug." },
         material: STR("Material substring, e.g. 'cotton', 'merino'."),
-        product_type: STR("Product type substring, e.g. 'tote', 'stole'."),
+        product_type: STR("Product type substring, e.g. 'tote', 'stole'. A rate linked to a sample of another product is left out."),
         q: STR("Free text over sample titles/words (2+ chars)."),
         quantity: INT("Order quantity — marks which rates fit."),
         limit: INT("Max partners (default 50, max 200)."),

@@ -98,7 +98,7 @@ setupSharedTestSuite(() => {
     // The maker sees neither the price nor the stock.
     const seen = (await api.get(`/partners/inquiries/${request.id}`, t.maker.headers)).data.response.sample_price
     expect(seen).toMatchObject({ your_extra: 220, fabric_extra_to_come: false })
-    expect(JSON.stringify(seen)).not.toMatch(/waiting|600|1800/)
+    expect(JSON.stringify(seen)).not.toMatch(/waiting|(?<![\dA-Z])(600|1800)(?![\dA-Z])/)
 
     const took = await t.accept(request)
     expect(took.status).toBe(201)

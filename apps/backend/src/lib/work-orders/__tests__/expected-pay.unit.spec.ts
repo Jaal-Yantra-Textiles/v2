@@ -59,6 +59,13 @@ describe("expected pay", () => {
     expect(pay({ run: open({ design_id: "d_blank" }), history: [1, 2, 3].map(() => done({ design_id: "d_blank2" })) })).toBeNull()
   })
 
+  it("a rate given for another garment is not this job's price", () => {
+    const rates = [rate({ price_low: 3900, sample_id: "s_jacket" }), rate({ price_low: 350, sample_id: "s_kurta" })]
+    const rate_products = new Map([["s_jacket", "Jacket"], ["s_kurta", "Kurta"]])
+    expect(pay({ rates, rate_products })).toMatchObject({ basis: "own_rate", amount: 7000 })
+    expect(pay({ rates: rates.slice(0, 1), rate_products })).toBeNull()
+  })
+
   it("falls back to the maker's own rate, as up to its top, only when it fits the job", () => {
     expect(pay({ rates: [rate({ price_high: 450, setup_fee: 500 })] })).toMatchObject({
       basis: "own_rate", amount: 9500, amount_max: null, amount_is_max: true,
