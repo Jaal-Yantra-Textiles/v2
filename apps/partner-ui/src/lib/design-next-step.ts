@@ -22,6 +22,8 @@ export type NextStepEstimate = {
   bill?: {
     id: string
     job_status?: string
+    /** `fault_asked` / `fault_with_jyt`: whose mistake a failed sample is, is being settled. */
+    job_state?: string
     due_now?: { kind: string; amount: number } | null
     balance_on_hold?: boolean
     quality_check_task_id?: string | null
@@ -84,6 +86,10 @@ export type NextStepKey =
   | "decide_sample"
   /** The check failed; the maker is reworking the pieces. */
   | "wait_for_rework"
+  /** The sample failed the check; its maker, then JYT, says whose mistake it is. */
+  | "wait_for_answer"
+  /** The price waits: a sample of the same work comes first. */
+  | "wait_for_sample"
   /** Money is due now (the balance, after the check). */
   | "pay_balance"
   /** JYT fabric set aside for this design is waiting for money. */
@@ -143,6 +149,11 @@ export const orderStages = <R extends NextStepRequest>(requests: R[]): StageEntr
   return out
 }
 
+/** Its price was given again with a sample: that newer order is the one in the plan. */
+const isReplaced = (r: NextStepRequest) =>
+  r.estimates.some((e) => e.state === "replaced") &&
+  !r.estimates.some((e) => ["awaiting", "firm", "accepted", "waiting_sample"].includes(e.state))
+
 /** When a stage was finished, checked and closed; null while it is not. */
 const closedAt = (r: NextStepRequest): string | null => {
   const e = r.estimates.find((x) => x.state === "accepted")
@@ -157,7 +168,7 @@ const closedAt = (r: NextStepRequest): string | null => {
  */
 export const orderRounds = <R extends NextStepRequest>(requests: R[]): R[][] => {
   const chains: R[][] = []
-  for (const { request, after } of orderStages(requests.filter((r) => !r.cancelled_at))) {
+  for (const { request, after } of orderStages(requests.filter((r) => !r.cancelled_at && !isReplaced(r)))) {
     if (after == null || !chains.length) chains.push([request])
     else chains[chains.length - 1].push(request)
   }
@@ -203,6 +214,7 @@ export const stageStep = (r: NextStepRequest, earlierIsJob = true): StageStep =>
       // Blocked behind the earlier stage: wait, do not offer a dead button.
       return earlierIsJob ? step("choose_estimate", "act", null, firm.length) : step("wait_for_estimates", "wait", null, 0)
     }
+    if (r.estimates.some((e) => e.state === "waiting_sample")) return step("wait_for_sample", "wait")
     if (awaiting.length) return step("wait_for_estimates", "wait", null, awaiting.length)
     return step("ask_again", "act")
   }
@@ -223,6 +235,7 @@ export const stageStep = (r: NextStepRequest, earlierIsJob = true): StageStep =>
 
   if (status === "completed") {
     if (bill && !bill.quality_checked_at) {
+      if (bill.job_state?.startsWith("fault_")) return step("wait_for_answer", "wait", accepted)
       if (bill.rework_task_id) return step("wait_for_rework", "wait", accepted)
       if (bill.quality_check_task_id) return step("check_work", "act", accepted)
       return step("wait_for_check", "wait", accepted)
@@ -360,6 +373,7 @@ export const nextStepActions = (step: NextStep, designId: string): StepActionSpe
     case "decide_sample":
       return step.requestId ? [{ type: "scroll", requestId: step.requestId, label: "action", primary: true }] : []
     case "wait_for_estimates":
+    case "wait_for_sample":
       return step.requestId ? [{ type: "scroll", requestId: step.requestId, label: "action", primary: false }] : []
     case "pay_deposit":
     case "pay_balance":
@@ -377,6 +391,7 @@ export const nextStepActions = (step: NextStep, designId: string): StepActionSpe
     case "in_production":
     case "wait_for_check":
     case "wait_for_rework":
+    case "wait_for_answer":
       return job ? [{ type: "link", to: `/production-runs/${job}`, label: "action", primary: false }] : []
     case "done":
       return step.requestId ? [{ type: "link", to: orderAgainPath(designId, step.requestId), label: "action", primary: false }] : []

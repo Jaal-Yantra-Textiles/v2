@@ -1,16 +1,16 @@
-import { Badge, Button, Drawer, Heading, Label, Text, Textarea, toast, usePrompt } from "@medusajs/ui"
+import { Badge, Button, Drawer, Heading, Label, RadioGroup, Text, Textarea, toast, usePrompt } from "@medusajs/ui"
 import { useState } from "react"
 import { useTranslation } from "react-i18next"
 import { Link } from "react-router-dom"
 
 import { partnerProductionRunsQueryKeys } from "../../hooks/api/partner-production-runs"
 import { useEstimateJobCheck } from "../../hooks/api/partner-estimate-requests"
-import { runQualityQueryKeys, useRunQuality, type RunQuality } from "../../hooks/api/partner-run-quality"
+import { runQualityQueryKeys, useFaultReply, useRunQuality, type RunQuality } from "../../hooks/api/partner-run-quality"
 import { extractErrorMessage } from "../../lib/extract-error-message"
 import { money } from "../../lib/payment-submission-money"
 import { queryClient } from "../../lib/query-client"
 import { lastDay, ReportFailedDrawer } from "./report-failed-drawer"
-import { openReworkTaskId, qualityRows, showQuality, type QualityRow } from "../../lib/run-quality"
+import { canAnswerFault, openReworkTaskId, qualityRows, showQuality, type QualityRow } from "../../lib/run-quality"
 
 /**
  * Pieces that did not pass. The producer checks the maker's work here and
@@ -22,6 +22,7 @@ export const RunQualitySection = ({ runId }: { runId: string }) => {
   const { data, isPending, isError, refetch } = useRunQuality(runId)
   const [checking, setChecking] = useState(false)
   const [reporting, setReporting] = useState(false)
+  const [answering, setAnswering] = useState(false)
 
   if (isPending) return null
   if (isError) {
@@ -42,6 +43,8 @@ export const RunQualitySection = ({ runId }: { runId: string }) => {
   const producer = data.viewer === "producer"
   const canCheck = producer && data.job?.state === "awaiting_check"
   const report = producer && data.report?.open ? data.report : null
+  const answer = canAnswerFault(data)
+  const fault = data.job?.state === "fault_asked" || data.job?.state === "fault_with_jyt" ? data.job.state : null
   const reworkTask = producer ? null : openReworkTaskId(data)
 
   return (
@@ -51,6 +54,10 @@ export const RunQualitySection = ({ runId }: { runId: string }) => {
         {canCheck ? (
           <Button size="small" onClick={() => setChecking(true)}>
             {t("partner.workOrders.quality.check")}
+          </Button>
+        ) : answer ? (
+          <Button size="small" onClick={() => setAnswering(true)}>
+            {t("partner.workOrders.quality.fault.answer")}
           </Button>
         ) : reworkTask ? (
           <Button size="small" asChild>
@@ -69,6 +76,13 @@ export const RunQualitySection = ({ runId }: { runId: string }) => {
             n: data.job.reworks_used,
             max: data.job.reworks_allowed,
           })}
+        </Text>
+      ) : fault ? (
+        <Text size="small" className="text-ui-fg-subtle" data-testid="fault-state">
+          {t(`partner.workOrders.quality.fault.${data.viewer}.${fault}`)}
+          {fault === "fault_asked" && data.job?.fault_answer_by
+            ? ` ${t(producer ? "partner.workOrders.quality.fault.producerUntil" : "partner.workOrders.quality.fault.makerUntil", { date: moment(data.job.fault_answer_by) })}`
+            : ""}
         </Text>
       ) : canCheck ? (
         <Text size="small" className="text-ui-fg-subtle">
@@ -96,6 +110,7 @@ export const RunQualitySection = ({ runId }: { runId: string }) => {
       ) : null}
 
       {checking && data.job ? <CheckDrawer job={data.job} runId={runId} onClose={() => setChecking(false)} /> : null}
+      {answering && answer && data.job ? <FaultDrawer job={data.job} runId={runId} rows={rows} onClose={() => setAnswering(false)} /> : null}
       {reporting && report ? (
         <ReportFailedDrawer runId={runId} report={report} onClose={() => setReporting(false)} />
       ) : null}
@@ -104,6 +119,10 @@ export const RunQualitySection = ({ runId }: { runId: string }) => {
 }
 
 const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short" })
+
+/** The hour matters: an answer after it is refused. */
+const moment = (iso: string) =>
+  new Date(iso).toLocaleString(undefined, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })
 
 const PayHold = ({ hold }: { hold: NonNullable<RunQuality["pay_hold"]> }) => {
   const { t } = useTranslation()
@@ -120,6 +139,24 @@ const PayHold = ({ hold }: { hold: NonNullable<RunQuality["pay_hold"]> }) => {
           date: hold.held_until ? day(hold.held_until) : "",
         })}
       </Text>
+    </div>
+  )
+}
+
+const Photos = ({ urls }: { urls: string[] }) => {
+  const { t } = useTranslation()
+  if (!urls.length) return null
+  return (
+    <div className="mt-1 flex flex-wrap gap-2">
+      {urls.map((url, i) => (
+        <a key={url} href={url} target="_blank" rel="noreferrer">
+          <img
+            src={url}
+            alt={t("partner.workOrders.quality.photo", { n: i + 1 })}
+            className="shadow-borders-base size-14 rounded-md object-cover"
+          />
+        </a>
+      ))}
     </div>
   )
 }
@@ -144,18 +181,18 @@ const QualityLine = ({ row }: { row: QualityRow }) => {
             {row.text}
           </Text>
         ) : null}
-        {row.photos.length ? (
-          <div className="flex flex-wrap gap-2">
-            {row.photos.map((url, i) => (
-              <a key={url} href={url} target="_blank" rel="noreferrer">
-                <img
-                  src={url}
-                  alt={t("partner.workOrders.quality.photo", { n: i + 1 })}
-                  className="shadow-borders-base size-14 rounded-md object-cover"
-                />
-              </a>
-            ))}
-          </div>
+        <Photos urls={row.photos} />
+        {row.fault?.answer ? (
+          <Text size="small" className="break-words">
+            {t(`partner.workOrders.quality.fault.said.${row.fault.answer}`)}
+            {row.fault.note ? <span className="text-ui-fg-subtle"> {row.fault.note}</span> : null}
+          </Text>
+        ) : null}
+        {row.fault?.decision ? (
+          <Text size="small" className="break-words">
+            {t(`partner.workOrders.quality.fault.decided.${row.fault.decision}`)}
+            {row.fault.reason ? <span className="text-ui-fg-subtle"> {row.fault.reason}</span> : null}
+          </Text>
         ) : null}
       </div>
       <Badge size="2xsmall" color={row.color} className="shrink-0">
@@ -165,12 +202,95 @@ const QualityLine = ({ row }: { row: QualityRow }) => {
   )
 }
 
+/** The maker's answer about a sample that did not pass. What each answer leads to is said before they send it. */
+const FaultDrawer = ({
+  job,
+  runId,
+  rows,
+  onClose,
+}: {
+  job: NonNullable<RunQuality["job"]>
+  runId: string
+  rows: QualityRow[]
+  onClose: () => void
+}) => {
+  const { t } = useTranslation()
+  const [mine, setMine] = useState<"yes" | "no" | "">("")
+  const [note, setNote] = useState("")
+  const { mutateAsync, isPending } = useFaultReply(job.id, runId)
+  // The server's rule: after the last try the work is not made again.
+  const last = job.reworks_used >= job.reworks_allowed
+  const failed = rows.find((r) => r.state === "asked_maker")
+
+  const send = async () => {
+    try {
+      await mutateAsync({ my_mistake: mine === "yes", ...(note.trim() ? { note: note.trim() } : {}) })
+      toast.success(t(mine === "yes" ? (last ? "partner.workOrders.quality.fault.sentLast" : "partner.workOrders.quality.fault.sentMine") : "partner.workOrders.quality.fault.sentNotMine"))
+      onClose()
+    } catch (e) {
+      toast.error(extractErrorMessage(e))
+    }
+  }
+
+  return (
+    <Drawer open onOpenChange={(open) => !open && !isPending && onClose()}>
+      <Drawer.Content>
+        <Drawer.Header>
+          <Drawer.Title>{t("partner.workOrders.quality.fault.title")}</Drawer.Title>
+          <Drawer.Description className="txt-small text-ui-fg-subtle">
+            {t("partner.workOrders.quality.fault.text")}
+          </Drawer.Description>
+        </Drawer.Header>
+        <Drawer.Body className="flex flex-col gap-y-6 overflow-y-auto">
+          {failed ? (
+            <div className="bg-ui-bg-subtle rounded-lg px-4 py-3">
+              <Text size="small" weight="plus">
+                {t("partner.workOrders.quality.fault.theySaid")}
+              </Text>
+              <Text size="small" className="text-ui-fg-subtle whitespace-pre-line break-words">
+                {failed.text}
+              </Text>
+              <Photos urls={failed.photos} />
+            </div>
+          ) : null}
+          <RadioGroup value={mine} onValueChange={(v) => setMine(v as "yes" | "no")} aria-label={t("partner.workOrders.quality.fault.title")}>
+            <RadioGroup.ChoiceBox
+              value="yes"
+              label={t("partner.workOrders.quality.fault.mine")}
+              description={t(last ? "partner.workOrders.quality.fault.mineLast" : "partner.workOrders.quality.fault.mineText")}
+            />
+            <RadioGroup.ChoiceBox
+              value="no"
+              label={t("partner.workOrders.quality.fault.notMine")}
+              description={t("partner.workOrders.quality.fault.notMineText")}
+            />
+          </RadioGroup>
+          <div className="flex flex-col gap-y-2">
+            <Label size="small" weight="plus" htmlFor="fault-note">
+              {t(mine === "no" ? "partner.workOrders.quality.fault.why" : "partner.workOrders.quality.fault.note")}
+            </Label>
+            <Textarea id="fault-note" rows={4} maxLength={2000} value={note} onChange={(e) => setNote(e.target.value)} />
+          </div>
+        </Drawer.Body>
+        <Drawer.Footer>
+          <Button size="small" variant="secondary" disabled={isPending} onClick={onClose}>
+            {t("actions.cancel")}
+          </Button>
+          <Button size="small" isLoading={isPending} disabled={!mine || (mine === "no" && !note.trim())} onClick={() => void send()}>
+            {t("partner.workOrders.quality.fault.send")}
+          </Button>
+        </Drawer.Footer>
+      </Drawer.Content>
+    </Drawer>
+  )
+}
+
 export const CheckDrawer = ({
   job,
   runId,
   onClose,
 }: {
-  job: Pick<NonNullable<RunQuality["job"]>, "id" | "reworks_used" | "reworks_allowed">
+  job: Pick<NonNullable<RunQuality["job"]>, "id" | "reworks_used" | "reworks_allowed" | "is_sample">
   runId: string
   onClose: () => void
 }) => {
@@ -180,7 +300,8 @@ export const CheckDrawer = ({
   const [sending, setSending] = useState<"passed" | "failed" | null>(null)
   const check = useEstimateJobCheck(job.id)
   // The server's rule: the failure after the last rework returns the money.
-  const last = job.reworks_used >= job.reworks_allowed
+  // A sample is asked about first, whatever the count.
+  const last = !job.is_sample && job.reworks_used >= job.reworks_allowed
 
   const send = async (result: "passed" | "failed") => {
     if (result === "failed" && last) {
@@ -199,7 +320,9 @@ export const CheckDrawer = ({
         t(
           result === "passed"
             ? "partner.workOrders.quality.passedToast"
-            : last
+            : job.is_sample
+              ? "partner.workOrders.quality.fault.askedToast"
+              : last
               ? "partner.workOrders.quality.closedToast"
               : "partner.workOrders.quality.reworkToast"
         )
@@ -234,7 +357,9 @@ export const CheckDrawer = ({
             onChange={(e) => setNotes(e.target.value)}
           />
           <Text size="small" className="text-ui-fg-subtle">
-            {last
+            {job.is_sample
+              ? t("partner.workOrders.quality.fault.checkHint")
+              : last
               ? t("partner.workOrders.quality.lastHint")
               : t("partner.workOrders.quality.reworkHint", { n: job.reworks_used + 1, max: job.reworks_allowed })}
           </Text>
@@ -247,7 +372,7 @@ export const CheckDrawer = ({
             isLoading={sending === "failed"}
             onClick={() => void send("failed")}
           >
-            {t(last ? "partner.workOrders.quality.closeConfirm" : "partner.workOrders.quality.askRework")}
+            {t(job.is_sample ? "partner.workOrders.quality.fault.notRight" : last ? "partner.workOrders.quality.closeConfirm" : "partner.workOrders.quality.askRework")}
           </Button>
           <Button size="small" disabled={!!sending} isLoading={sending === "passed"} onClick={() => void send("passed")}>
             {t("partner.workOrders.quality.pass")}

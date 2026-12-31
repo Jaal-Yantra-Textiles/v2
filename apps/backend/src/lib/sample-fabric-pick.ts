@@ -9,10 +9,12 @@
  */
 import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/framework/utils"
 
+import DesignInventoryLink from "../links/design-inventory-link"
 import { DESIGN_INQUIRY_MODULE } from "../modules/design_inquiry"
 import { pickedFabric } from "../modules/design_inquiry/lib/fabric-options"
 import { ORDER_INVENTORY_MODULE } from "../modules/inventory_orders"
 import { billHasAnyPayment } from "../modules/inventory_orders/lib/purchase-bill"
+import { updateDesignInventoryLinkWorkflow } from "../workflows/designs/inventory/link-inventory"
 import { withdrawEstimateAcceptanceWorkflow } from "../workflows/design-inquiries/withdraw-estimate-acceptance"
 import { withdrawMaterialLine } from "./jyt-materials"
 import { readRequestFabric } from "./request-fabric"
@@ -66,7 +68,26 @@ async function pick(container: any, input: Parameters<typeof pickSampleFabric>[1
     )
     if (!(won?.rows ?? []).length) throw refuse("This request was just changed. Reload and pick again.")
   })
+  await planWithPicked(container, inquiry, input.inventory_item_id)
   return { accept_again: !same && !!accepted }
+}
+
+/** The design's plan counts what was picked, so what one piece and the full order cost follow it. Picking again repeats this. */
+async function planWithPicked(container: any, inquiry: any, pickedId: string) {
+  const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
+  const options = (inquiry.facets?.materials ?? []).map((m: any) => m.inventory_item_id)
+  const { data } = await query.graph({
+    entity: DesignInventoryLink.entryPoint,
+    fields: ["inventory_item_id", "in_piece"],
+    filters: { design_id: inquiry.design_id, inventory_item_id: options },
+  })
+  for (const link of data ?? []) {
+    const in_piece = link.inventory_item_id === pickedId
+    if ((link.in_piece ?? null) === in_piece) continue
+    await updateDesignInventoryLinkWorkflow(container).run({
+      input: { design_id: inquiry.design_id, inventory_id: link.inventory_item_id, in_piece },
+    })
+  }
 }
 
 /** Nothing here once anything is paid: the pick then stands. */

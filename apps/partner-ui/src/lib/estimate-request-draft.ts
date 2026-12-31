@@ -228,6 +228,8 @@ export type BatchStagePayload = {
   full_quantity?: number | null
   note: string | null
   reference_media_ids: string[]
+  /** The full-order price this sample comes before. */
+  instead_of_response_id?: string | null
   /** 0-based index of the stage in THIS batch this one waits for. */
   after_stage?: number | null
   /** A request already on the design this stage waits for. */
@@ -243,7 +245,8 @@ export type BatchStagePayload = {
 export const toBatchPayload = (
   stages: StageDraft[],
   afterRequestId?: string | null,
-  order?: OrderDraft
+  order?: OrderDraft,
+  insteadOfResponseId?: string | null
 ): { stages: BatchStagePayload[] } => ({
   stages: stages.map((s, i) => ({
     maker_ids: s.makers.map((m) => m.id),
@@ -272,6 +275,7 @@ export const toBatchPayload = (
     ...(order?.purpose === "sample" ? { purpose: "sample" as const, full_quantity: whole(order.full) } : {}),
     note: s.note.trim() || null,
     reference_media_ids: s.photoIds.slice(0, MAX_PHOTOS_PER_STAGE),
+    ...(i === 0 && insteadOfResponseId ? { instead_of_response_id: insteadOfResponseId } : {}),
     ...(i === 0
       ? { after_request_id: afterRequestId || null }
       : { after_stage: s.waitsForPrevious ? i - 1 : null }),
@@ -357,6 +361,39 @@ export const orderFrom = (r: Pick<EarlierRequest, "facets" | "purpose" | "full_q
     full: r.full_quantity ? String(r.full_quantity) : "",
     // On the design, but not in that order: listed, not ticked.
     materials: materialRows(lines, asked).map((m) => (asked.length && !asked.some((a) => a.key === m.key) ? { ...m, on: false } : m)),
+  }
+}
+
+/**
+ * "Ask for a sample first": one piece now, the full order as the maker priced
+ * it, the same work, and only that maker. The size is left for the producer: a
+ * sample is one size, the order has all of them. Null when the price is gone.
+ */
+export const sampleFirstDraft = (
+  requests: Array<Pick<EarlierRequest, "facets" | "note" | "reference_media_ids"> & { estimates: Array<{ response_id: string; maker: { id: string; name: string | null } }> }>,
+  responseId: string,
+  lines: DesignMaterialLine[],
+  designPhotoIds: string[]
+): { order: OrderDraft; stage: StageDraft } | null => {
+  const r = requests.find((x) => x.estimates.some((e) => e.response_id === responseId))
+  const maker = r?.estimates.find((e) => e.response_id === responseId)?.maker
+  if (!r || !maker) return null
+  const own = new Set(designPhotoIds)
+  return {
+    order: { ...orderFrom(r, lines), purpose: "sample", pieces: "1", full: String(r.facets.quantity) },
+    stage: {
+      technique: r.facets.technique,
+      quantity: "1",
+      size: "",
+      material: r.facets.material ?? "",
+      complexity: r.facets.complexity ?? "",
+      finishes: (r.facets.finishes ?? []).join(", "),
+      style: r.facets.style_text ?? "",
+      note: r.note ?? "",
+      makers: [{ id: maker.id, name: maker.name ?? maker.id }],
+      photoIds: r.reference_media_ids.filter((id) => own.has(id)),
+      waitsForPrevious: false,
+    },
   }
 }
 

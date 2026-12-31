@@ -47,6 +47,7 @@ import {
   newOrder,
   newStage,
   orderFrom,
+  sampleFirstDraft,
   orderProblem,
   stageGaps,
   stageProblem,
@@ -125,9 +126,11 @@ const EstimateRequestForm = ({ designId }: { designId: string }) => {
   const afterId = searchParams.get("after")
   // "Order again" opens it with ?again=<the producer's run, or a request>.
   const againId = searchParams.get("again")
+  // "Ask for a sample first" opens it with ?sample_first=<the maker's full-order price>.
+  const firstId = searchParams.get("sample_first")
   const { estimate_requests: earlierRequests, isPending: earlierPending } = useDesignEstimateRequests(
     designId,
-    !!afterId || !!againId
+    !!afterId || !!againId || !!firstId
   )
   const earlier = afterId ? earlierRequests.find((r) => r.id === afterId) ?? null : null
 
@@ -176,9 +179,15 @@ const EstimateRequestForm = ({ designId }: { designId: string }) => {
   const [stages, setStages] = useState<StageDraft[] | null>(null)
   const [order, setOrder] = useState<OrderDraft>(newOrder())
   const ready =
-    !designPending && !bomPending && !offersPending && !jytPending && ((!againId && !afterId) || !earlierPending)
+    !designPending && !bomPending && !offersPending && !jytPending && ((!againId && !afterId && !firstId) || !earlierPending)
   useEffect(() => {
     if (!ready || stages) return
+    const sample = firstId ? sampleFirstDraft(earlierRequests, firstId, lines, photos.map((p) => p.id)) : null
+    if (sample) {
+      setOrder(sample.order)
+      setStages([sample.stage])
+      return
+    }
     const rounds = orderRounds(earlierRequests).map((r) => orderStages(r).map((x) => x.request))
     const again = againId ? againStages(rounds, againId, photos.map((p) => p.id)) : null
     // Carrying on from an earlier stage, or the same again: what that was for.
@@ -186,7 +195,7 @@ const EstimateRequestForm = ({ designId }: { designId: string }) => {
     const first = from ? orderFrom(from, lines) : newOrder(materialRows(lines))
     setOrder(first)
     setStages(again ?? [{ ...newStage(defaults), quantity: first.pieces }])
-  }, [ready, stages, defaults, againId, earlier, earlierRequests, photos, lines])
+  }, [ready, stages, defaults, againId, firstId, earlier, earlierRequests, photos, lines])
 
   // Fabric taken from JYT while the form is open joins the list.
   useEffect(() => {
@@ -221,6 +230,8 @@ const EstimateRequestForm = ({ designId }: { designId: string }) => {
   }
 
   const last = stages.length - 1
+  /** The sample stands before a price: what it is for, the work and the maker are settled. */
+  const sampleFirst = !!firstId && earlierRequests.some((r) => r.estimates.some((e) => e.response_id === firstId))
   /** Where a tab stands: the order, then the stages, then the review. */
   const place = (x: string) => (x === ORDER ? -1 : x === REVIEW ? stages.length : Number(x.replace("stage-", "")))
   const current = place(tab)
@@ -300,7 +311,7 @@ const EstimateRequestForm = ({ designId }: { designId: string }) => {
       })
       if (!ok) return
     }
-    await send.mutateAsync(toBatchPayload(stages, afterId, order), {
+    await send.mutateAsync(toBatchPayload(stages, afterId, order, sampleFirst ? firstId : null), {
       onSuccess: (out) => {
         const asked = out.estimate_requests.reduce((n, r) => n + r.estimates.length, 0)
         toast.success(t("partner.designs.askMakers.sent", { count: asked }))
@@ -350,7 +361,7 @@ const EstimateRequestForm = ({ designId }: { designId: string }) => {
       {/* The body does not scroll by itself: each step scrolls on its own. */}
       <RouteFocusModal.Body className="size-full overflow-hidden">
         <ProgressTabs.Content value={ORDER} className="size-full overflow-y-auto">
-          <OrderStep designId={designId} order={order} onChange={changeOrder} follows={!!afterId} />
+          <OrderStep designId={designId} order={order} onChange={changeOrder} follows={!!afterId} sampleFirst={sampleFirst} />
         </ProgressTabs.Content>
         {stages.map((s, i) => (
           <ProgressTabs.Content key={i} value={stageTab(i)} className="size-full overflow-y-auto">
@@ -363,10 +374,13 @@ const EstimateRequestForm = ({ designId }: { designId: string }) => {
               techniques={techniques}
               photos={photos}
               designId={designId}
-              copied={!!againId}
+              copied={!!againId || sampleFirst}
+              fixed={sampleFirst}
               materialHere={i > 0 || !!afterId}
               intro={
-                i === 0 && againId
+                sampleFirst
+                  ? t("partner.designs.sampleFirst.stage")
+                  : i === 0 && againId
                   ? t("partner.designs.askMakers.againText")
                   : i === 0 && afterId
                   ? t("partner.designs.askMakers.afterExisting", {
@@ -414,7 +428,7 @@ const EstimateRequestForm = ({ designId }: { designId: string }) => {
               {t("partner.designs.askMakers.actions.back")}
             </Button>
           )}
-          {current === last && stages.length < MAX_STAGES && (
+          {current === last && stages.length < MAX_STAGES && !sampleFirst && (
             <Button variant="secondary" size="small" onClick={addStage}>
               {t("partner.designs.askMakers.actions.addStage")}
             </Button>
@@ -449,6 +463,7 @@ const StageStep = ({
   heading,
   intro,
   copied,
+  fixed,
   materialHere,
 }: {
   index: number
@@ -463,6 +478,8 @@ const StageStep = ({
   intro: string | null
   /** Filled in from an earlier order, not from the design. */
   copied?: boolean
+  /** The work and the maker cannot be changed. */
+  fixed?: boolean
   /** The first stage's fabric is on the first step; a later one may name its own. */
   materialHere?: boolean
 }) => {
@@ -526,7 +543,7 @@ const StageStep = ({
 
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           <Field label={t("partner.designs.askMakers.fields.technique")}>
-            <Select value={stage.technique} onValueChange={(v) => onChange({ technique: v, makers: [] })}>
+            <Select value={stage.technique} disabled={fixed} onValueChange={(v) => onChange({ technique: v, makers: [] })}>
               <Select.Trigger>
                 <Select.Value placeholder={t("partner.designs.askMakers.fields.techniquePlaceholder")} />
               </Select.Trigger>
@@ -687,7 +704,7 @@ const StageStep = ({
                 key={m.id}
                 className="border-ui-border-interactive bg-ui-bg-highlight flex cursor-pointer items-center gap-x-3 rounded-lg border p-3"
               >
-                <Checkbox checked onCheckedChange={() => onChange({ makers: stage.makers.filter((x) => x.id !== m.id) })} />
+                <Checkbox checked disabled={fixed} onCheckedChange={() => onChange({ makers: stage.makers.filter((x) => x.id !== m.id) })} />
                 <Text size="small" weight="plus">
                   {m.name}
                 </Text>
@@ -700,7 +717,7 @@ const StageStep = ({
           {hasFilter && producer && !isFetching && makers.length === 0 && (
             <Hint>{t("partner.designs.askMakers.makers.nobody")}</Hint>
           )}
-          {makers.map((m) => {
+          {makers.filter((m) => !fixed || chosen.includes(m.partner.id)).map((m) => {
             const selected = chosen.includes(m.partner.id)
             const shots = m.evidence.flatMap((e) => e.media).slice(0, 3)
             const full = !selected && chosen.length >= MAX_MAKERS_PER_STAGE
@@ -715,7 +732,7 @@ const StageStep = ({
                   full && "cursor-not-allowed opacity-50"
                 )}
               >
-                <Checkbox checked={selected} disabled={full} onCheckedChange={() => toggleMaker(m)} className="mt-1" />
+                <Checkbox checked={selected} disabled={full || fixed} onCheckedChange={() => toggleMaker(m)} className="mt-1" />
                 <div className="flex shrink-0 gap-x-1">
                   {shots.length ? (
                     shots.map((p) => <img key={p.id} src={p.url} alt="" className="h-12 w-12 rounded object-cover" />)

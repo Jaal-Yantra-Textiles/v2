@@ -207,7 +207,8 @@ setupSharedTestSuite(() => {
     // 🔴 No full order before the sample is made and checked.
     expect((await decide(producer, designId, request.id, "approve")).data.message).toMatch(/not been made/)
     const job = await made(producer, maker, designId, request.id)
-    expect(Number(job.bill.total)).toBe(1200)
+    // 1200 for the work, 120 more for the maker, 120 for JYT with 6 GST, 1000 for the pattern.
+    expect(Number(job.bill.total)).toBe(2446)
     expect((await decide(producer, designId, request.id, "approve")).data.message).toMatch(/Check the sample/)
     expect((await decide(producer, designId, request.id, "stop")).status).toBe(400)
 

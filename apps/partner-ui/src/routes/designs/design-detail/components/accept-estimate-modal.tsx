@@ -6,22 +6,31 @@ import { InfoLayer } from "../../../../components/common/info-layer"
 import { ListSkeleton } from "../../../../components/common/skeleton"
 import { StackedModalProvider } from "../../../../components/modals/stacked-modal-provider"
 import { RunStepsPicker } from "../../../../components/work-orders/run-steps-picker"
-import { useFinishedDesignPrice, type MakerEstimate } from "../../../../hooks/api/partner-estimate-requests"
+import { useFinishedDesignPrice, type EstimateRequest, type MakerEstimate, type SampleFabricLine } from "../../../../hooks/api/partner-estimate-requests"
 import { usePartnerTaskTemplates } from "../../../../hooks/api/partner-task-templates"
 import { chosenPrice, fabricRows, startTicked, type FabricRow, type PayMode } from "../../../../lib/finished-price"
 import { money } from "../../../../lib/payment-submission-money"
 import { resolveRunSteps } from "../../../../lib/run-steps"
+import { priceFor, sampleRows, TAKE } from "../../../../lib/sample-price"
+import { FabricChoice, SampleLines } from "./sample-price-lines"
 
 export type AcceptChoice = {
   steps: string[] | null
   payment_mode: PayMode
   jyt_material_line_ids?: string[]
   purchase_ids?: string[]
+  /** On a sample: the fabric it is made from, when it is a choice. */
+  fabric?: string
+  /** JYT fabric to take for it first. */
+  take?: SampleFabricLine[]
+  /** The job's amount as shown. */
+  expected_amount?: number
 }
 
 /** Taking a maker's estimate: the fabric to pay for with it, what it costs, and the steps the maker works through. */
 export const AcceptEstimateModal = ({
   designId,
+  request,
   estimate,
   technique,
   laterStage,
@@ -32,6 +41,7 @@ export const AcceptEstimateModal = ({
   onClose,
 }: {
   designId: string
+  request: EstimateRequest
   estimate: MakerEstimate
   technique: string
   /** This stage follows another: its bill is for the work only. */
@@ -66,14 +76,20 @@ export const AcceptEstimateModal = ({
   const [picked, setPicked] = useState<string[] | null>(null)
   const [mode, setMode] = useState<PayMode>("deposit")
   const loading = !laterStage && reading
-  const rows = laterStage
+  // A sample: its own lines, and maybe a choice of fabrics. One must be picked.
+  const sample = estimate.sample_price ?? null
+  const [fabric, setFabric] = useState<string | null>(request.fabric_pick?.picked_id ?? null)
+  const chosen = sample ? priceFor(sample, fabric) : null
+  const changing = estimate.state === "accepted"
+  const known = laterStage
     ? []
     : fabricRows(
         price?.quotes.find((q) => q.response_id === estimate.response_id),
         price?.fabric ?? []
       )
+  const rows = sample ? sampleRows(known, sample, chosen) : known
   const ticked = picked ?? startTicked(rows)
-  const sum = chosenPrice({ making: estimate.total, pieces: estimate.quantity, rows, ticked })
+  const sum = chosenPrice({ making: sample ? chosen?.job?.amount ?? 0 : estimate.total, pieces: estimate.quantity, rows, ticked })
   const toggle = (key: string, on: boolean) => setPicked(on ? [...ticked, key] : ticked.filter((k) => k !== key))
 
   const cur = estimate.currency_code
@@ -89,14 +105,16 @@ export const AcceptEstimateModal = ({
           ] as [string, string],
         ]
       : []),
-    ...(sum.fabric > 0
+    ...(!sample && sum.fabric > 0
       ? ([
           [t("partner.designs.acceptEstimate.making"), m(sum.making)],
           [t("partner.designs.acceptEstimate.fabricTotal"), m(sum.fabric)],
         ] as Array<[string, string]>)
       : []),
-    [t("partner.designs.acceptEstimate.total"), m(sum.total)],
-    ...(sum.per_piece != null
+    ...(sample && !chosen
+      ? []
+      : ([[t(sample ? "partner.designs.samplePrice.toPay" : "partner.designs.acceptEstimate.total"), m(sum.total)]] as Array<[string, string]>)),
+    ...(!sample && sum.per_piece != null
       ? [
           [
             t(
@@ -110,6 +128,20 @@ export const AcceptEstimateModal = ({
       : []),
   ]
   const now = mode === "full" ? sum.total : sum.deposit_now
+  const waiting = !!sample && (!chosen?.job || (changing && fabric === request.fabric_pick?.picked_id))
+  const accept = () =>
+    onAccept({
+      steps,
+      payment_mode: mode,
+      ...sum.ids,
+      ...(sample && chosen?.job
+        ? {
+            ...(request.fabric_pick && fabric ? { fabric } : {}),
+            take: chosen.fabric.filter((f) => !f.taken && ticked.includes(`${TAKE}${f.inventory_item_id}`)),
+            expected_amount: chosen.job.amount,
+          }
+        : {}),
+    })
 
   return (
     <FocusModal open onOpenChange={(open) => !open && onClose()}>
@@ -120,11 +152,11 @@ export const AcceptEstimateModal = ({
             <div className="flex w-full max-w-[640px] flex-col gap-y-8 px-4 py-10 sm:py-16">
               <div className="flex flex-col gap-y-1">
                 <FocusModal.Title asChild>
-                  <Heading>{t("partner.designs.acceptEstimate.heading", { name })}</Heading>
+                  <Heading>{t(changing ? "partner.designs.samplePrice.change" : "partner.designs.acceptEstimate.heading", { name })}</Heading>
                 </FocusModal.Title>
                 <FocusModal.Description asChild>
                   <Text size="small" className="text-ui-fg-subtle">
-                    {t("partner.designs.acceptEstimate.text")}
+                    {t(changing ? "partner.designs.samplePrice.changeText" : "partner.designs.acceptEstimate.text")}
                   </Text>
                 </FocusModal.Description>
                 <InfoLayer
@@ -139,6 +171,23 @@ export const AcceptEstimateModal = ({
                   ))}
                 </InfoLayer>
               </div>
+
+              {sample?.options ? (
+                <FabricChoice
+                  request={request}
+                  options={sample.options}
+                  currency={cur}
+                  value={fabric}
+                  onChange={(id) => {
+                    setFabric(id)
+                    setPicked(null)
+                  }}
+                />
+              ) : sample ? (
+                <div className="shadow-borders-base rounded-lg p-4">
+                  <SampleLines price={sample} currency={cur} />
+                </div>
+              ) : null}
 
               {loading ? <ListSkeleton rows={2} /> : null}
               {!laterStage && (isError || price?.fabric_read === false) ? (
@@ -184,7 +233,7 @@ export const AcceptEstimateModal = ({
                       </div>
                     ))}
                   </div>
-                  <RadioGroup value={mode} onValueChange={(v) => setMode(v as PayMode)}>
+                  {waiting ? null : <RadioGroup value={mode} onValueChange={(v) => setMode(v as PayMode)}>
                     <RadioGroup.ChoiceBox
                       value="deposit"
                       label={t("partner.designs.acceptEstimate.payDeposit")}
@@ -200,7 +249,7 @@ export const AcceptEstimateModal = ({
                       label={t("partner.designs.acceptEstimate.payNow")}
                       description={t("partner.designs.acceptEstimate.payNowText", { amount: m(sum.total) })}
                     />
-                  </RadioGroup>
+                  </RadioGroup>}
                   {laterStage || moreStages ? (
                     <Text size="small" className="text-ui-fg-subtle">
                       {t(
@@ -230,10 +279,12 @@ export const AcceptEstimateModal = ({
             <Button
               size="small"
               isLoading={isPending}
-              disabled={loading}
-              onClick={() => onAccept({ steps, payment_mode: mode, ...sum.ids })}
+              disabled={loading || waiting}
+              onClick={accept}
             >
-              {loading
+              {waiting && sample?.options
+                ? t(changing ? "partner.designs.samplePrice.pickAnother" : "partner.designs.samplePrice.pickFirst")
+                : loading || waiting
                 ? t("partner.designs.plan.accept")
                 : t("partner.designs.acceptEstimate.confirm", { amount: m(now) })}
             </Button>

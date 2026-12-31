@@ -43,6 +43,11 @@ export type SampleFabricLine = {
   amount: number
   /** Already taken from JYT for this design, on a bill of its own. */
   taken: boolean
+  /** The taken line, to put it on the sample's bill. */
+  line_id: string | null
+  /** Where this price takes it from, for taking exactly this. */
+  location_id: string | null
+  earmark_id: string | null
   at_maker: boolean
 }
 
@@ -91,7 +96,13 @@ const patternMadeAt = (jobs: any[], makerId: string, responseId: string): Date |
  */
 export async function readSamplePrices(
   container: any,
-  input: { producer_partner_id: string; design_id: string; inquiries: any[] }
+  input: {
+    producer_partner_id: string
+    design_id: string
+    inquiries: any[]
+    /** Only to show: when the stock cannot be read the fabric is named as not priced. Never when a price is agreed. */
+    show_without_stock?: boolean
+  }
 ): Promise<Map<string, SamplePrice>> {
   const out = new Map<string, SamplePrice>()
   const asks = input.inquiries.filter((i) => ruleOnRequest(i))
@@ -101,7 +112,13 @@ export async function readSamplePrices(
   const jytOnly = (i: any, materials: RequestMaterial[]) => (i.after_inquiry_id ? [] : materials).filter((m) => m.source === "jyt" && m.inventory_item_id)
   const itemIds = Array.from(new Set(asks.flatMap((i) => jytOnly(i, i.facets?.materials ?? []).map((m) => m.inventory_item_id as string))))
   const [offers, lines, jobs] = await Promise.all([
-    itemIds.length ? listJytOffers(container, input.producer_partner_id, { design_id: input.design_id }) : ([] as JytOffer[]),
+    itemIds.length
+      ? listJytOffers(container, input.producer_partner_id, { design_id: input.design_id }).catch((e: any) => {
+          if (!input.show_without_stock) throw e
+          container.resolve(ContainerRegistrationKeys.LOGGER)?.warn?.(`[sample-price] stock not read: ${e?.message ?? e}`)
+          return [] as JytOffer[]
+        })
+      : ([] as JytOffer[]),
     itemIds.length
       ? container.resolve(ORDER_INVENTORY_MODULE).listPurchaseBillMaterials(
           {
@@ -145,6 +162,9 @@ export async function readSamplePrices(
           gst: Number(line.gst_amount),
           amount: Number(line.amount),
           taken: true,
+          line_id: line.id,
+          location_id: null,
+          earmark_id: null,
           at_maker: line.source === "earmark",
         })
         continue
@@ -162,6 +182,9 @@ export async function readSamplePrices(
         gst: p.gst_amount,
         amount: p.amount,
         taken: false,
+        line_id: null,
+        location_id: here ? null : offer!.location_id ?? null,
+        earmark_id: here?.earmark_id ?? null,
         at_maker: !!here,
       })
     }
@@ -175,12 +198,12 @@ export async function readSamplePrices(
       const madeAt = patternMadeAt(jobs, r.partner_id, r.id)
       const agreed = r.accepted_at ? jobs.find((j) => j.design_inquiry_response_id === r.id && j.status !== "cancelled") : null
       const answered = r.verdict && r.verdict !== "cannot_make" && Number(r.indicative_price) > 0
-      const priceIn = (materials: RequestMaterial[], itemId: string | null): SamplePrice => {
+      const priceIn = (materials: RequestMaterial[], itemId: string | null, isAgreed = !!agreed): SamplePrice => {
         const { fabric, unknown } = fabricLines(i, r, materials, pieces)
         const price: SamplePrice = { rule, fabric, fabric_not_priced: unknown, pattern_made_before: !!madeAt, job: null, total: null, options: null }
         if (!answered) return price
         // Once accepted it is what was agreed, whatever the fabric costs now.
-        price.job = samplePriceOnJob(agreed) ?? priceSampleJob({
+        price.job = (isAgreed ? samplePriceOnJob(agreed) : null) ?? priceSampleJob({
           rule,
           making: makingIn(r, itemId).total,
           fabric_used: fabricUsed(price),
@@ -199,11 +222,11 @@ export async function readSamplePrices(
       const price: SamplePrice = picked
         ? priceIn([picked], picked.inventory_item_id as string)
         : { rule, fabric: [], fabric_not_priced: [], pattern_made_before: !!madeAt, job: null, total: null, options: null }
-      // Alternatives, each with a price of its own; never added up. Once accepted only the picked one is left.
-      const options = agreed
+      // Alternatives, each with a price of its own; never added up. Once the maker has the job only the picked one is left.
+      const options = agreed && agreed.status !== "awaiting_payment"
         ? null
         : materials.map((m) => {
-            const { options: _none, ...own } = priceIn([m], m.inventory_item_id as string)
+            const { options: _none, ...own } = priceIn([m], m.inventory_item_id as string, !!agreed && m === picked)
             return { ...own, inventory_item_id: m.inventory_item_id as string, name: m.name, picked: m === picked }
           })
       out.set(r.id, { ...price, options })
@@ -213,7 +236,9 @@ export async function readSamplePrices(
 }
 
 /** For the MAKER: their own lines, never the fabric's price as such, JYT's half or the producer's total. */
-const makersLines = (p: Pick<SamplePrice, "fabric" | "rule" | "job">) => ({
+const makersLines = (p: Pick<SamplePrice, "fabric" | "rule" | "job" | "fabric_not_priced">) => ({
+  /** A fabric has no price yet: its part of the extra is in none of these. */
+  fabric_extra_to_come: p.fabric_not_priced.length > 0,
   /** The part of their extra that comes from the fabric; the rest is on their own price. */
   extra_on_fabric: Math.round((fabricUsed(p) * p.rule.maker_bps) / 100) / 100,
   your_price: p.job?.making_amount ?? null,

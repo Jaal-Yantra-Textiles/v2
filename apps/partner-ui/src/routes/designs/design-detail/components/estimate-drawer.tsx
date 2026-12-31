@@ -6,6 +6,7 @@ import { BillContents } from "../../../../components/purchase-bill/bill-contents
 import { WorkMessages } from "../../../../components/work-messages"
 import type { EstimateRequest, MakerEstimate } from "../../../../hooks/api/partner-estimate-requests"
 import { money } from "../../../../lib/payment-submission-money"
+import { SampleLines } from "./sample-price-lines"
 
 const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short" })
 
@@ -37,6 +38,9 @@ export const EstimateDrawer = ({
           t("partner.designs.sample.fullLabel", { count: e.full_order.quantity }),
           money(e.full_order.total, e.full_order.currency_code),
         ]
+      : null,
+    e.full_order?.holds && e.full_order.firm_until
+      ? [t("partner.designs.sample.fullUntil"), day(e.full_order.firm_until)]
       : null,
     e.lead_time_days
       ? [
@@ -75,6 +79,12 @@ export const EstimateDrawer = ({
                   </Text>
                 </div>
               ))}
+            </div>
+          ) : null}
+          {/* With a choice of fabrics, each one's price is in the accept window until one is picked. */}
+          {e.sample_price?.job ? (
+            <div className="shadow-borders-base rounded-lg p-4">
+              <SampleLines price={e.sample_price} currency={e.currency_code} />
             </div>
           ) : null}
           {e.state === "accepted" && e.bill ? (

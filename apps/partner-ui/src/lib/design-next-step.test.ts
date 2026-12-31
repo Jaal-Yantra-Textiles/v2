@@ -290,3 +290,25 @@ describe("a sample before the full order", () => {
     expect(designNextStep({ materials: 1, requests: [gone, req("r2", [est("awaiting")])] })).toMatchObject({ key: "wait_for_estimates", stages: 1 })
   })
 })
+
+describe("a sample before the full order", () => {
+  it("the full order waits for it, and the sample is the next step", () => {
+    const order = req("order", [est("waiting_sample", { total: 6000 })])
+    expect(stageStep(order)).toMatchObject({ key: "wait_for_sample", kind: "wait" })
+    const sample = req("sample", [est("firm")], { purpose: "sample" })
+    expect(designNextStep({ materials: 1, requests: [order, sample] })).toMatchObject({ key: "choose_estimate", requestId: "sample" })
+  })
+
+  it("an order whose price was given again leaves the plan", () => {
+    const old = req("old", [est("replaced"), est("declined")])
+    const now = req("now", [est("firm")])
+    expect(designNextStep({ materials: 1, requests: [old, now] })).toMatchObject({ stages: 1, requestId: "now" })
+  })
+
+  it("a failed sample waits for an answer, it is not checked again", () => {
+    for (const job_state of ["fault_asked", "fault_with_jyt"]) {
+      const e = est("accepted", { job: job("completed"), bill: bill({ job_state, quality_check_task_id: "task_1", balance_on_hold: true, due_now: { kind: "balance", amount: 10 } }) })
+      expect(stageStep(req("s", [e], { purpose: "sample" }))).toMatchObject({ key: "wait_for_answer", kind: "wait" })
+    }
+  })
+})

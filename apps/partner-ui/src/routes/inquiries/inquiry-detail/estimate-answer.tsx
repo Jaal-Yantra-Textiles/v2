@@ -1,16 +1,20 @@
 import { Badge, Button, Heading, Input, Label, Text, Textarea, clx, toast } from "@medusajs/ui"
 import { useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
+import { Link } from "react-router-dom"
 
 import { InfoLayer } from "../../../components/common/info-layer"
 import { PhotoStrip } from "../../../components/common/photo-strip"
 import { WorkMessages } from "../../../components/work-messages"
 import { RouteFocusModal } from "../../../components/modals"
 import {
+  EstimateMaterial,
   InquiryVerdict,
   PartnerInquiryDetail,
   useSubmitPartnerInquiry,
 } from "../../../hooks/api/partner-inquiries"
+import { makerSample } from "../../../lib/sample-price"
+import { FabricPhoto, FabricState } from "../../designs/design-detail/components/sample-price-lines"
 
 /**
  * #2753 S2c — a producer asked this maker to price their design.
@@ -49,6 +53,12 @@ export const EstimateAnswer = ({ detail }: { detail: PartnerInquiryDetail }) => 
   const [fullPrice, setFullPrice] = useState("")
   const [fullSetup, setFullSetup] = useState("")
   const [fullDays, setFullDays] = useState("")
+  // On a sample: the 10% extra and the pattern come on top of their own price.
+  const sample = response.sample_price ?? null
+  const [pattern, setPattern] = useState("")
+  // The producer picks one of these fabrics; each may be sewn at a price of its own.
+  const choice = f.pick_one_fabric ? f.materials ?? [] : []
+  const [ownPrices, setOwnPrices] = useState<Record<number, string>>({})
 
   // Open with what they sent last, else what their card says.
   useEffect(() => {
@@ -61,6 +71,8 @@ export const EstimateAnswer = ({ detail }: { detail: PartnerInquiryDetail }) => 
     setFullPrice(String(response.full_order?.unit_price ?? fullCard?.unit_price ?? ""))
     setFullSetup(String(response.full_order?.setup_fee ?? fullCard?.setup_fee ?? 0))
     setFullDays(String(response.full_order?.lead_time_days ?? fullCard?.lead_days ?? ""))
+    setPattern(String(response.pattern_fee ?? sample?.pattern_usual ?? ""))
+    setOwnPrices(Object.fromEntries(choice.filter((m) => m.your_unit_price != null).map((m) => [m.option!, String(m.your_unit_price)])))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [response.id, response.submitted_at])
 
@@ -71,6 +83,16 @@ export const EstimateAnswer = ({ detail }: { detail: PartnerInquiryDetail }) => 
   // #2791 — JYT keeps its share FROM the maker's price; say so before they send.
   const sharePct = response.commission_bps ? response.commission_bps / 100 : 0
   const takeHome = Math.round(total * (1 - sharePct / 100) * 100) / 100
+  const fullSharePct = (response.full_order_commission_bps ?? response.commission_bps ?? 0) / 100
+  /** What they get for the sample, with one fabric of the choice or without a choice. */
+  const forFabric = (option?: number) => {
+    const own = option == null ? 0 : Number(ownPrices[option])
+    return makerSample(sample!, {
+      making: own > 0 ? own * qty + (Number(setup) || 0) : total,
+      pattern: Number(pattern) || 0,
+      option: sample!.options?.find((o) => o.option === option),
+    })
+  }
   const fullTotal = Math.round(((Number(fullPrice) || 0) * fullQty + (Number(fullSetup) || 0)) * 100) / 100
   const unit = card?.unit ?? "piece"
 
@@ -86,6 +108,14 @@ export const EstimateAnswer = ({ detail }: { detail: PartnerInquiryDetail }) => 
         unit: declining ? null : unit,
         lead_time_days: days ? Math.floor(Number(days)) : null,
         notes: notes.trim() || null,
+        ...(sample && !declining && !sample.pattern_made_before ? { pattern_fee: pattern.trim() ? Math.round(Number(pattern) || 0) : null } : {}),
+        ...(choice.length && !declining
+          ? {
+              fabric_prices: choice
+                .filter((m) => Number(ownPrices[m.option!]) > 0)
+                .map((m) => ({ option: m.option!, unit_price: Number(ownPrices[m.option!]) })),
+            }
+          : {}),
         ...(fullQty && !declining
           ? {
               full_order: {
@@ -134,6 +164,15 @@ export const EstimateAnswer = ({ detail }: { detail: PartnerInquiryDetail }) => 
               {fullQty > 0 && <Badge size="2xsmall" color="purple">{t("partner.designs.answer.sample")}</Badge>}
               {closed && <Badge size="2xsmall" color="grey">{cancelled ? t("partner.designs.answer.cancelled") : "Closed"}</Badge>}
             </div>
+            {inquiry.sample_first_request_id ? (
+              <Text size="small">
+                {t("partner.designs.answer.sampleFirst")}{" "}
+                <Link to={`/inquiries/${inquiry.sample_first_request_id}`} className="text-ui-fg-interactive">
+                  {t("partner.designs.answer.openSample")}
+                </Link>
+              </Text>
+            ) : null}
+            {inquiry.before_earlier_price && !closed ? <Text size="small">{t("partner.designs.answer.beforeEarlier")}</Text> : null}
             {inquiry.after_sample && !closed ? (
               <Text size="small">{t("partner.designs.answer.afterSample")}</Text>
             ) : null}
@@ -161,7 +200,7 @@ export const EstimateAnswer = ({ detail }: { detail: PartnerInquiryDetail }) => 
                 <Text size="small">{v}</Text>
               </div>
             ))}
-            {f.materials?.length ? (
+            {f.materials?.length && !choice.length ? (
               <div className="col-span-2">
                 <Text size="xsmall" className="text-ui-fg-subtle">Material</Text>
                 {f.materials.map((m, i) => (
@@ -202,6 +241,10 @@ export const EstimateAnswer = ({ detail }: { detail: PartnerInquiryDetail }) => 
             ) : null}
           </div>
 
+          {choice.length ? (
+            <FabricList materials={choice} prices={ownPrices} onPrice={(o, v) => setOwnPrices((now) => ({ ...now, [o]: v }))} unit={unit} usual={unitPrice} disabled={closed || declining} picked={f.picked_fabric ?? null} />
+          ) : null}
+
           <WorkMessages
             about={{ about_type: "design_inquiry", about_id: inquiry.id }}
             className="shadow-borders-base rounded-lg p-4"
@@ -240,7 +283,47 @@ export const EstimateAnswer = ({ detail }: { detail: PartnerInquiryDetail }) => 
                 <Num label="Quantity" value={quantity} onChange={setQuantity} disabled={closed || !!fullQty} />
                 <Num label="Setup fee (once)" value={setup} onChange={setSetup} disabled={closed} />
                 <Num label="Days to make" value={days} onChange={setDays} disabled={closed} />
+                {sample && !sample.pattern_made_before ? (
+                  <Num label={t("partner.designs.answer.pattern")} value={pattern} onChange={setPattern} disabled={closed} />
+                ) : null}
               </div>
+              {sample ? (
+                <Text size="small" className="text-ui-fg-subtle">
+                  {sample.pattern_made_before
+                    ? t("partner.designs.answer.patternBefore")
+                    : t("partner.designs.answer.patternHint", { amount: money(sample.pattern_usual, ccy) })}
+                </Text>
+              ) : null}
+              {sample ? (
+                <div className="flex flex-col gap-y-4 rounded-lg bg-ui-bg-subtle p-4" data-testid="you-receive">
+                  {(choice.length ? choice : [null]).map((m) => {
+                    const s = forFabric(m?.option)
+                    return (
+                      <div key={m?.option ?? "one"} className="flex flex-col gap-y-1">
+                        {m ? (
+                          <Text size="small" weight="plus" className="break-words">
+                            {t("partner.designs.answer.withFabric", { name: m.name })}
+                          </Text>
+                        ) : null}
+                        <Sum label={t("partner.designs.answer.yourPrice")} value={money(s.making, ccy)} />
+                        <Sum label={t("partner.designs.answer.extra", { percent: sample.extra_percent })} value={money(s.extra, ccy)} />
+                        <Sum label={t("partner.designs.answer.pattern")} value={money(s.pattern, ccy)} />
+                        <Sum label={t("partner.designs.answer.youGet")} value={money(s.receive, ccy)} strong />
+                      </div>
+                    )
+                  })}
+                  {(sample.options ?? [sample]).some((o) => o.fabric_extra_to_come) ? (
+                    <Text size="small" className="text-ui-fg-subtle">
+                      {t("partner.designs.answer.fabricExtraLater", { percent: sample.extra_percent })}
+                    </Text>
+                  ) : null}
+                  {choice.length ? (
+                    <Text size="small" className="text-ui-fg-subtle">
+                      {t("partner.designs.answer.oneOfThese")}
+                    </Text>
+                  ) : null}
+                </div>
+              ) : (
               <div className="rounded-lg bg-ui-bg-subtle p-4">
                 <Text size="small" className="text-ui-fg-subtle">Your estimate</Text>
                 <Heading level="h2">{money(total, ccy)}</Heading>
@@ -253,6 +336,7 @@ export const EstimateAnswer = ({ detail }: { detail: PartnerInquiryDetail }) => 
                   </Text>
                 )}
               </div>
+              )}
             </div>
           )}
 
@@ -272,9 +356,14 @@ export const EstimateAnswer = ({ detail }: { detail: PartnerInquiryDetail }) => 
               {fullTotal > 0 && Number(fullPrice) > 0 ? (
                 <Text size="small" weight="plus">
                   {t("partner.designs.answer.fullTotal", { total: money(fullTotal, ccy), count: fullQty })}
-                  {sharePct > 0
-                    ? ` ${t("partner.designs.answer.youReceive", { amount: money(Math.round(fullTotal * (1 - sharePct / 100) * 100) / 100, ccy) })}`
+                  {fullSharePct > 0
+                    ? ` ${t("partner.designs.answer.youReceive", { amount: money(Math.round(fullTotal * (1 - fullSharePct / 100) * 100) / 100, ccy) })}`
                     : ""}
+                </Text>
+              ) : null}
+              {response.full_order?.firm_until ? (
+                <Text size="small" className="text-ui-fg-subtle">
+                  {t("partner.designs.sample.fullUntil")}: {new Date(response.full_order.firm_until).toLocaleDateString()}
                 </Text>
               ) : null}
             </div>
@@ -299,6 +388,88 @@ export const EstimateAnswer = ({ detail }: { detail: PartnerInquiryDetail }) => 
         </div>
       </RouteFocusModal.Footer>
     </RouteFocusModal>
+  )
+}
+
+const Sum = ({ label, value, strong }: { label: string; value: string; strong?: boolean }) => (
+  <div className="flex items-start justify-between gap-x-4">
+    <Text size="small" weight={strong ? "plus" : "regular"} className={strong ? undefined : "text-ui-fg-subtle"}>
+      {label}
+    </Text>
+    <Text size="small" weight={strong ? "plus" : "regular"} className="shrink-0 tabular-nums">
+      {value}
+    </Text>
+  </div>
+)
+
+/** The fabrics the producer picks one of: what each is, what is here, and a price of its own if it sews differently. */
+const FabricList = ({
+  materials,
+  prices,
+  onPrice,
+  unit,
+  usual,
+  picked,
+  disabled,
+}: {
+  materials: EstimateMaterial[]
+  prices: Record<number, string>
+  onPrice: (option: number, v: string) => void
+  unit: string
+  usual: string
+  picked: string | null
+  disabled: boolean
+}) => {
+  const { t } = useTranslation()
+  return (
+    <div className="flex flex-col gap-y-3">
+      <div>
+        <Heading level="h3">{t("partner.designs.answer.oneFabric")}</Heading>
+        <Text size="small" className="text-ui-fg-subtle">
+          {picked ? t("partner.designs.answer.picked", { name: picked }) : t("partner.designs.answer.oneFabricHint")}
+        </Text>
+      </div>
+      <div className="shadow-borders-base divide-y rounded-lg">
+        {materials.map((m) => (
+          <div key={m.option} className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-start sm:justify-between">
+            <div className="flex min-w-0 items-start gap-x-3">
+              <FabricPhoto url={m.photo ?? null} />
+              <div className="flex min-w-0 flex-col items-start gap-y-1">
+                <Text size="small" weight="plus" className="break-words">
+                  {m.name}
+                </Text>
+                {m.metres_per_piece ? (
+                  <Text size="small" className="text-ui-fg-subtle">
+                    {t("partner.designs.answer.metres", { per: m.metres_per_piece, total: m.metres })}
+                  </Text>
+                ) : null}
+                {(m.held_here ?? 0) > 0 ? (
+                  <Text size="small" className="text-ui-fg-subtle">
+                    {t("partner.designs.answer.heldHere", { metres: m.held_here })}
+                  </Text>
+                ) : null}
+                <FabricState state={m.fabric} />
+              </div>
+            </div>
+            <div className="flex w-full shrink-0 flex-col gap-y-1.5 sm:w-44">
+              <Label size="xsmall" htmlFor={`fabric-price-${m.option}`}>
+                {t("partner.designs.answer.ownPrice", { unit })}
+              </Label>
+              <Input
+                id={`fabric-price-${m.option}`}
+                size="small"
+                type="number"
+                min={0}
+                value={prices[m.option!] ?? ""}
+                placeholder={usual}
+                disabled={disabled}
+                onChange={(e) => onPrice(m.option!, e.target.value)}
+              />
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
   )
 }
 

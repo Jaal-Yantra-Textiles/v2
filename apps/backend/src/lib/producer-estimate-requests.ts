@@ -39,13 +39,13 @@ export async function listEstimateRequests(scope: any, designId: string, produce
   const inquiries = found.filter((i) => !i.waits_to_send_at)
   const [holds, samplePrices, fabric] = await Promise.all([
     readSampleHolds(scope, inquiries.filter((i) => i.purpose !== "sample").flatMap((i) => (i.responses ?? []).map((r: any) => r.id))),
-    // An accepted price is on its bill, as it was agreed.
+    // An accepted price is on its bill, as it was agreed. Another fabric can be picked until it is paid: those stay here.
     readSamplePrices(scope, {
       producer_partner_id: producerId,
       design_id: designId,
       inquiries: inquiries
         .filter((i) => i.purpose === "sample" && !i.cancelled_at)
-        .map((i) => ({ ...i, responses: (i.responses ?? []).filter((r: any) => !r.accepted_at) })),
+        .map((i) => ({ ...i, responses: (i.responses ?? []).filter((r: any) => !r.accepted_at || (i.pick_one_fabric && !r.production_run_id)) })),
     }).catch((e: any) => {
       // The makers' own prices stay on the screen; the sums come back with the stock.
       scope.resolve(ContainerRegistrationKeys.LOGGER)?.warn?.(`[estimate-requests] sample prices not read: ${e?.message ?? e}`)

@@ -135,6 +135,7 @@ setupSharedTestSuite(() => {
     const makers = await t.view(t.maker)
     expect(makers.job).toMatchObject({ state: "fault_asked", checks: [{ outcome: "asked_maker", notes: "The collar is crooked" }] })
     expect(makers.job.fault_answer_by).toBeTruthy()
+    expect(makers.job.is_sample).toBe(true)
     // Pressing it again is refused.
     expect((await t.check({ result: "failed", notes: "again" })).data.message).toMatch(/already reported/)
 
@@ -157,7 +158,8 @@ setupSharedTestSuite(() => {
     expect((await t.check({ result: "passed" })).status).toBe(201)
     const done = jobOf(await t.staffView())
     expect(done).toMatchObject({ state: "checked", reworks_used: 1, fault: null })
-    expect(done.maker_owed).toBeLessThanOrEqual(1200)
+    // Once for the work (1200), their 10% and the pattern (1000), not again for the second try.
+    expect(done.maker_owed).toBe(2320)
   })
 
   it("only the maker answers, a no needs a reason, and nobody answers a question that is not there", async () => {
@@ -276,7 +278,9 @@ setupSharedTestSuite(() => {
     }
     const row = await jobRow(u.jobId)
     expect(row).toMatchObject({ status: "cancelled", fault_check_id: null })
-    expect(row.bill.adjustments.map((a: any) => [a.kind, Number(a.amount)])).toEqual([["credit", 1200]])
+    expect(row.bill.adjustments.map((a: any) => [a.kind, Number(a.amount)])).toEqual([["credit", 1446]])
+    // The bill was 2446: the pattern was made, so its 1000 stays with the maker.
+    expect(Number(row.bill.total)).toBe(2446)
 
     const v = await setup({ sample: false })
     expect((await v.check({ result: "failed", notes: "Hem" })).data.check.outcome).toBe("rework")

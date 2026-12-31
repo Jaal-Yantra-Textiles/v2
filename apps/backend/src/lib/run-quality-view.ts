@@ -6,6 +6,7 @@ import { heldPayoutBlock } from "../workflows/payment_submissions/lib/run-retent
 import { listRunQualityFailures } from "../workflows/production-runs/lib/run-quality-failures"
 import { readFailureReport } from "./producer-failure-report"
 import { retrieveRunForMakerOrProducer } from "./producer-run-access"
+import { isSampleJob } from "./sample-fault-ask"
 
 /**
  * What a run's maker, or the producer who hired them, is shown about its
@@ -118,6 +119,8 @@ export async function readRunQuality(container: any, runId: string, partnerId: s
           reworks_used: job.reworks_used as number,
           reworks_allowed: job.reworks_allowed as number,
           rework_task_id: viewer === "maker" ? ((job.rework_task_id ?? null) as string | null) : null,
+          /** Failing a sample asks its maker first, it is not a rework at once. */
+          is_sample: await isSampleJob(container, { design_inquiry_id: run.metadata?.design_inquiry_id }),
           /** Until when the maker can answer about a failed sample; null once JYT decides. */
           fault_answer_by: job.fault?.answer_by ? new Date(job.fault.answer_by).toISOString() : null,
           checks: job.checks.map(viewJobCheck),

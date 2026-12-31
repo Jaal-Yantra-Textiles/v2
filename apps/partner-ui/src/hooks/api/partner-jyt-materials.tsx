@@ -26,6 +26,8 @@ const refreshLines = () => {
   queryClient.invalidateQueries({ queryKey: finishedPriceQueryKeys.all })
   // Taking a fabric also puts it on the design's own material list.
   queryClient.invalidateQueries({ queryKey: ["partner-design-inventory"] })
+  // A sample's price says whether its fabric is taken.
+  queryClient.invalidateQueries({ queryKey: ["partner-estimate-requests"] })
 }
 
 export type JytMaterial = {
@@ -134,6 +136,8 @@ export type AttachJytMaterialPayload = {
   earmark_id?: string
   /** Sent as `prepaid` when a trusted account's attach does not fit on account. */
   terms?: "prepaid" | "on_account"
+  /** For the sample one maker priced: the fabric goes on its bill. */
+  sample_response_id?: string
 }
 
 export const useAttachJytMaterial = (

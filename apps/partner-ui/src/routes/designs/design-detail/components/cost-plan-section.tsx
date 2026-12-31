@@ -4,14 +4,13 @@ import { useTranslation } from "react-i18next"
 import { Link } from "react-router-dom"
 
 import { Skeleton } from "../../../../components/common/skeleton"
-import { Thumbnail } from "../../../../components/common/thumbnail"
 import { shortUnit } from "../../../../components/jyt-material"
 import { useRecalculatePartnerDesignCost } from "../../../../hooks/api/partner-design-cost"
 import { CostPlan, CostPlanFabric, CostPlanMaker, useDesignCostPlan } from "../../../../hooks/api/partner-design-cost-plan"
 import { useUpdatePartnerDesignInventoryLink } from "../../../../hooks/api/partner-design-inventory"
 import { fabricLink, typedNumber } from "../../../../lib/cost-plan"
 import { money } from "../../../../lib/payment-submission-money"
-import { smallPhoto } from "../../../../lib/small-photo"
+import { FabricPhoto } from "./sample-price-lines"
 
 const short = (v: number) => String(Math.round(v * 1000) / 1000)
 const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short" })
@@ -259,7 +258,7 @@ const FabricRow = ({
             onCheckedChange={(v) => mutate({ inPiece: v === true })}
           />
         ) : null}
-        <Thumbnail src={f.photo ? smallPhoto(f.photo, 96) : null} alt="" />
+        <FabricPhoto url={f.photo} />
         <div className="min-w-0 flex-1">
           <Text size="small" weight="plus" className="break-words">
             {f.name}

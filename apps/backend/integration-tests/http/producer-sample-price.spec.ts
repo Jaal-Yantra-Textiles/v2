@@ -461,9 +461,22 @@ setupSharedTestSuite(() => {
       const [line] = await t.lines({ status: "awaiting_payment" })
       const first = await t.accept(t.request.id, t.responseId, { jyt_material_line_ids: [line.id], expected_amount: 1602 })
       expect(first.data.bill.total).toBe(1602 + 2079)
+      // Unpaid, so the others can still be compared; what was agreed stays on the picked one only.
+      expect((await t.estimate()).sample_price.options.map((o: any) => [o.name, o.picked, o.job.amount, o.fabric[0].line_id])).toEqual([
+        ["Plain cloth", true, 1602, line.id],
+        ["Slub", false, 1642, null],
+        ["Dyed", false, 1803, null],
+      ])
+      const planned = async () =>
+        (await api.get(`/partners/designs/${t.designId}/cost-plan?pieces=80`, t.producer.headers)).data.cost_plan.fabrics
+          .filter((f: any) => f.counted)
+          .map((f: any) => f.inventory_item_id)
+      // The plan for the full order counts the picked fabric and no other.
+      expect(await planned()).toEqual([t.cloth])
 
       const again = await t.pick(t.request.id, t.dyed)
       expect(again.data).toMatchObject({ accept_again: true, estimate_request: { fabric_pick: { picked_id: t.dyed, can_change: true } } })
+      expect(await planned()).toEqual([t.dyed])
       expect((await t.estimate()).accepted_at).toBeNull()
       expect((await bills().retrievePurchaseBill(first.data.bill.id)).status).toBe("cancelled")
       expect(await t.lines({ status: ["awaiting_payment", "active"] })).toHaveLength(0)

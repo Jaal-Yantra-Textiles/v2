@@ -392,6 +392,7 @@ setupSharedTestSuite(() => {
         inventory_item_id: linen, name: "Invented linen", ready: 12,
         asked: { metres: 1.75, state: "in_stock", missing: 0 },
         full: { metres: 105, state: "woven_to_order", missing: 93 },
+        held_at: { [w.neem.id]: 12 },
       },
     ])
     expect((await look(null))![0].asked).toEqual({ metres: null, state: "unknown", missing: 0 })
@@ -411,7 +412,7 @@ setupSharedTestSuite(() => {
     expect(seen.inquiry.facets.materials).toEqual([
       { name: "Invented linen", metres_per_piece: 1.75, metres: 1.75, full_metres: 105, you_supply: false, fabric: "in_stock", full_fabric: "woven_to_order" },
     ])
-    expect(JSON.stringify(seen)).not.toMatch(/"ready"|"missing"|inventory_item_id/)
+    expect(JSON.stringify(seen)).not.toMatch(/"ready"|"missing"|"held_at"|inventory_item_id/)
     // Nothing was ordered or taken by asking.
     expect(await w.level(linen, w.neem.home)).toEqual({ stocked: 12, reserved: 12 })
   })

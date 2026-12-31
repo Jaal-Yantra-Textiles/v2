@@ -106,6 +106,7 @@ export const GET = async (req: AuthenticatedMedusaRequest, res: MedusaResponse) 
           producer_partner_id: inquiry.requested_by_partner_id,
           design_id: inquiry.design_id,
           inquiries: [{ ...inquiry, responses: [response] }],
+          show_without_stock: true,
         }).then((m) => m.get(response.id))
       : undefined,
     readItemPhotos(req.scope, choice ? (inquiry.facets?.materials ?? []).map((m: any) => m.inventory_item_id) : []),

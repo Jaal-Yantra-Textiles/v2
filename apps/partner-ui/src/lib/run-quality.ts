@@ -1,4 +1,4 @@
-import type { RunQuality } from "../hooks/api/partner-run-quality"
+import type { RunJobCheck, RunQuality } from "../hooks/api/partner-run-quality"
 
 /** One line in the list of what did not pass, from a producer's check or a counted failure. */
 export type QualityRow = {
@@ -7,11 +7,13 @@ export type QualityRow = {
   quantity: number | null
   text: string
   photos: string[]
-  state: "open" | "rework" | "reworked" | "deducted" | "waived" | "not_maker" | "money_back" | "partial_credit"
+  state: "open" | "rework" | "reworked" | "deducted" | "waived" | "not_maker" | "money_back" | "partial_credit" | "asked_maker" | "with_jyt"
   color: "grey" | "green" | "orange" | "red"
   created_at: string
   /** Who counted them, when it was not the check itself. */
   by: "jyt" | "producer" | "maker" | null
+  /** A failed sample: what the maker answered and what JYT decided. */
+  fault?: { answer: RunJobCheck["fault_answer"]; note: string | null; decision: RunJobCheck["fault_decision"]; reason: string | null }
 }
 
 const COLOR: Record<QualityRow["state"], QualityRow["color"]> = {
@@ -23,6 +25,8 @@ const COLOR: Record<QualityRow["state"], QualityRow["color"]> = {
   not_maker: "grey",
   money_back: "red",
   partial_credit: "red",
+  asked_maker: "orange",
+  with_jyt: "orange",
 }
 
 const photosOf = (p: unknown): string[] => (Array.isArray(p) ? p.filter((x): x is string => typeof x === "string") : [])
@@ -30,10 +34,30 @@ const photosOf = (p: unknown): string[] => (Array.isArray(p) ? p.filter((x): x i
 /** Newest first. Only the latest rework can still be open: earlier ones came back. */
 export const qualityRows = (q: RunQuality): QualityRow[] => {
   const failed = (q.job?.checks ?? []).filter((c) => c.result === "failed")
-  const fromChecks = failed.map((c, i): QualityRow => {
+  // Settled as the maker's mistake, the same failure is written once more as the rework: one line for both.
+  const settled = (c: RunJobCheck) => c.outcome === "asked_maker" && (c.fault_answer === "agreed" || c.fault_decision === "maker")
+  const faultOf = (c: RunJobCheck | undefined) =>
+    c && (c.fault_answer || c.fault_decision)
+      ? { fault: { answer: c.fault_answer ?? null, note: c.fault_answer_note ?? null, decision: c.fault_decision ?? null, reason: c.fault_decision_reason ?? null } }
+      : {}
+  const fromChecks = failed.flatMap((c, i): QualityRow[] => {
+    const next = failed[i + 1]
+    if (settled(c) && next && next.outcome !== "asked_maker") return []
+    const asked = i > 0 && settled(failed[i - 1]) && c.outcome !== "asked_maker" ? failed[i - 1] : c
     const open = i === failed.length - 1 && q.job?.state === "rework"
-    const state = c.outcome === "rework" ? (open ? "rework" : "reworked") : c.outcome ?? "open"
-    return {
+    const state =
+      c.outcome === "rework"
+        ? open ? "rework" : "reworked"
+        : c.outcome === "asked_maker"
+          ? c.fault_decision === "not_maker"
+            ? "not_maker"
+            : settled(c)
+              ? "open"
+              : c.fault_answer === "disagreed" || c.fault_answer === "no_answer"
+              ? "with_jyt"
+              : "asked_maker"
+          : c.outcome ?? "open"
+    return [{
       id: c.id,
       quantity: null,
       text: c.notes ?? "",
@@ -42,7 +66,8 @@ export const qualityRows = (q: RunQuality): QualityRow[] => {
       color: COLOR[state],
       created_at: c.created_at,
       by: null,
-    }
+      ...faultOf(asked),
+    }]
   })
   const fromFailures = q.quality_failures.map((f): QualityRow => {
     const state = f.fault === "not_maker" ? "not_maker" : f.status
@@ -69,6 +94,9 @@ export const openReworkTaskId = (q: RunQuality): string | null => {
   // "claiming" is written while the task is being made.
   return id && id !== "claiming" ? id : null
 }
+
+/** The maker is asked now: was the failed sample their mistake? */
+export const canAnswerFault = (q: RunQuality): boolean => q.viewer === "maker" && q.job?.state === "fault_asked"
 
 /**
  * Nothing to say yet → no section. A maker's pay always waits for the check, so

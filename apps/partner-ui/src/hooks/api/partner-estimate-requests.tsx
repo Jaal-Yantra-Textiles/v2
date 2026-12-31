@@ -15,7 +15,48 @@ import { finishedPriceQueryKeys, invalidateBillAndPurchases, type PurchaseBill }
  */
 export const partnerEstimateRequestsQueryKeys = queryKeysFactory("partner-estimate-requests" as const)
 
-export type EstimateState = "awaiting" | "declined" | "firm" | "expired" | "accepted" | "turned_down"
+export type EstimateState = "awaiting" | "declined" | "firm" | "expired" | "accepted" | "turned_down" | "waiting_sample" | "replaced"
+
+/** Fabric on a sample's price. `metres_billed` is more than is used when a smallest amount applies. */
+export type SampleFabricLine = {
+  inventory_item_id: string
+  name: string
+  metres_used: number
+  metres_billed: number
+  price_per_metre: number
+  cost: number
+  fee: number
+  gst: number
+  amount: number
+  taken: boolean
+  line_id: string | null
+  location_id: string | null
+  earmark_id: string | null
+  at_maker: boolean
+}
+
+export type SamplePrice = {
+  rule: { maker_bps: number; jyt_bps: number; pattern_fee: number }
+  fabric: SampleFabricLine[]
+  /** Names of JYT fabric with no price yet: in none of the sums. */
+  fabric_not_priced: string[]
+  pattern_made_before: boolean
+  job: {
+    making_amount: number
+    maker_extra_amount: number
+    pattern_amount: number
+    maker_amount: number
+    jyt_fee_amount: number
+    jyt_fee_gst_amount: number
+    rounding: number
+    /** What the job puts on the bill. */
+    amount: number
+  } | null
+  /** With the fabric, before the courier. */
+  total: number | null
+  options: SampleOption[] | null
+}
+export type SampleOption = Omit<SamplePrice, "options"> & { inventory_item_id: string; name: string; picked: boolean }
 
 export type MakerEstimate = {
   response_id: string
@@ -45,13 +86,17 @@ export type MakerEstimate = {
   bill: EstimateBill | null
   /** On a sample: this maker's price for the full order. Absent on older servers. */
   full_order?: FullOrderPrice | null
+  /** On a sample: every line of its price. Absent on older servers. */
+  sample_price?: SamplePrice | null
+  /** The sample that comes before this price. */
+  sample_request_id?: string | null
 }
 
 export type EstimateBill = {
   id: string
   status: "awaiting_payment" | "deposit_paid" | "paid" | "cancelled"
   job_status: "awaiting_payment" | "sent" | "cancelled"
-  job_state: "awaiting_payment" | "with_maker" | "awaiting_check" | "rework" | "checked" | "cancelled"
+  job_state: "awaiting_payment" | "with_maker" | "awaiting_check" | "fault_asked" | "fault_with_jyt" | "rework" | "checked" | "cancelled"
   total: number
   /** The total less what came off the bill: owed in all now. */
   owed_total?: number
@@ -102,6 +147,14 @@ export type EstimateRequest = {
   sent_by?: "partner" | "staff"
   cancelled_at?: string | null
   cancel_reason?: string | null
+  /** JYT's fabric for it, worked out as it is read. */
+  fabric?: Array<{ inventory_item_id: string; asked: { state: "in_stock" | "woven_to_order" | "unknown" } }>
+  /** The fabrics are a choice; the producer picks one before accepting. */
+  fabric_pick?: {
+    picked_id: string | null
+    can_change: boolean
+    options: Array<{ inventory_item_id: string; name: string; photo: string | null; metres_per_piece: number | null }>
+  } | null
 }
 
 export type CreateEstimateRequestPayload = {
@@ -113,6 +166,8 @@ export type CreateEstimateRequestPayload = {
   after_request_id?: string | null
   purpose?: "production" | "sample"
   full_quantity?: number | null
+  /** The maker's full-order price this sample comes before. */
+  instead_of_response_id?: string | null
 }
 
 export const useDesignEstimateRequests = (designId: string, enabled = true) => {
@@ -198,6 +253,22 @@ export const useCancelEstimateRequest = (designId: string) =>
     onSettled: () => queryClient.invalidateQueries({ queryKey: partnerEstimateRequestsQueryKeys.lists() }),
   })
 
+/** Which of the fabrics the sample is made from. Picking another takes an unpaid acceptance back. */
+export const usePickSampleFabric = (designId: string) =>
+  useMutation<{ estimate_request: EstimateRequest; accept_again: boolean }, FetchError, { request_id: string; inventory_item_id: string }>({
+    mutationFn: async ({ request_id, inventory_item_id }) =>
+      await sdk.client.fetch(`/partners/designs/${designId}/estimate-requests/${request_id}/fabric`, {
+        method: "POST",
+        body: { inventory_item_id },
+      }),
+    onSettled: () => {
+      void queryClient.invalidateQueries({ queryKey: partnerEstimateRequestsQueryKeys.lists() })
+      // What one piece costs follows the pick.
+      void queryClient.invalidateQueries({ queryKey: ["partner-design-inventory"] })
+      refreshFabric()
+    },
+  })
+
 /** After the checked sample: go on with the full order, or stop. Once only. */
 export const useDecideSample = (designId: string) =>
   useMutation<unknown, FetchError, { request_id: string; decision: "approve" | "stop"; notes?: string | null }>({
@@ -255,6 +326,8 @@ export const useAcceptEstimate = (
       /** Fabric to pay for on the same bill. */
       jyt_material_line_ids?: string[]
       purchase_ids?: string[]
+      /** On a sample: the amount shown, so a changed price is refused. */
+      expected_amount?: number
       /** The job's steps, in order. Left out: JYT's steps for the technique. */
       task_template_ids?: string[]
     }

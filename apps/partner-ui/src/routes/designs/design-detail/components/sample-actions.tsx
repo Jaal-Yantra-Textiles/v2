@@ -1,7 +1,7 @@
-import { Badge, Button, Label, Prompt, Text, Textarea, toast } from "@medusajs/ui"
+import { Badge, Button, Label, Prompt, Text, Textarea, toast, usePrompt } from "@medusajs/ui"
 import { useId, useState } from "react"
 import { useTranslation } from "react-i18next"
-import { Link } from "react-router-dom"
+import { Link, useNavigate } from "react-router-dom"
 
 import {
   EstimateRequest,
@@ -10,6 +10,7 @@ import {
   useDecideSample,
 } from "../../../../hooks/api/partner-estimate-requests"
 import { money } from "../../../../lib/payment-submission-money"
+import { sampleFirst, sampleFirstPath } from "../../../../lib/sample-first"
 
 /** Ask once more, with room for a few words the maker will read. */
 const NotePrompt = ({
@@ -88,8 +89,55 @@ export const FullOrderLine = ({ estimate: e }: { estimate: MakerEstimate }) => {
         total: money(f.total, f.currency_code),
         each: money(f.unit_price, f.currency_code),
       })}
-      {f.holds ? "" : ` ${t("partner.designs.sample.priceEnded")}`}
+      {!f.holds
+        ? ` ${t("partner.designs.sample.priceEnded")}`
+        : f.firm_until
+          ? ` ${t("partner.designs.sample.priceUntil", { date: new Date(f.firm_until).toLocaleDateString(undefined, { day: "numeric", month: "short" }) })}`
+          : ""}
     </Text>
+  )
+}
+
+/** Ask this maker for a sample before their full order. It only opens the form; nothing is sent here. */
+export const SampleFirst = ({
+  request,
+  estimate,
+  all,
+  designId,
+}: {
+  request: EstimateRequest
+  estimate: MakerEstimate
+  all: EstimateRequest[]
+  designId: string
+}) => {
+  const { t } = useTranslation()
+  const navigate = useNavigate()
+  const prompt = usePrompt()
+  const can = sampleFirst(request, estimate, all)
+  if (can === "paid") {
+    return (
+      <Text size="small" className="text-ui-fg-subtle">
+        {t("partner.designs.sampleFirst.paid")}
+      </Text>
+    )
+  }
+  if (can !== "ask") return null
+  const go = async () => {
+    const ok =
+      estimate.state !== "accepted" ||
+      (await prompt({
+        title: t("partner.designs.sampleFirst.confirmTitle"),
+        description: t("partner.designs.sampleFirst.confirmText"),
+        confirmText: t("partner.designs.sampleFirst.confirm"),
+        cancelText: t("actions.cancel"),
+        variant: "confirmation",
+      }))
+    if (ok) navigate(sampleFirstPath(designId, estimate.response_id))
+  }
+  return (
+    <Button size="small" variant="secondary" className="shrink-0" onClick={() => void go()}>
+      {t("partner.designs.sampleFirst.ask")}
+    </Button>
   )
 }
 

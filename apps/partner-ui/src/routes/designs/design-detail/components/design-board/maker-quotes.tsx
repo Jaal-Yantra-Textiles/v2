@@ -6,7 +6,8 @@ import type { EstimateRequest, MakerEstimate } from "../../../../../hooks/api/pa
 import { type BoardQuotes, boardMoney, workName } from "../../../../../lib/design-board"
 import { FinishedLine, type useEstimateActions } from "../design-estimates-section"
 import { EstimateDrawer } from "../estimate-drawer"
-import { FullOrderLine } from "../sample-actions"
+import { FullOrderLine, SampleFirst } from "../sample-actions"
+import { SampleTotalLine } from "../sample-price-lines"
 
 export const quotesAnchorId = (requestId: string) => `quotes-${requestId}`
 
@@ -16,10 +17,12 @@ type Stage = { request: EstimateRequest; stage: number; after: number | null; bl
 export const MakerQuotes = ({
   quotes: { stage: s, quotes, lowest, waiting, fabric },
   actions,
+  designId,
   showStage,
 }: {
   quotes: BoardQuotes<Stage, MakerEstimate>
   actions: ReturnType<typeof useEstimateActions>
+  designId: string
   /** More than one stage: say which one these prices are for. */
   showStage: boolean
 }) => {
@@ -94,12 +97,13 @@ export const MakerQuotes = ({
                     {line}
                   </Text>
                 ))}
-                {fabric ? (
+                {fabric && !e.sample_price ? (
                   <Text size="small" className="text-ui-fg-subtle">
                     {t(`partner.designs.board.quotes.${fabric === "included" ? "fabricIncluded" : "fabricNotIncluded"}`)}
                   </Text>
                 ) : null}
                 <FullOrderLine estimate={e} />
+                <SampleTotalLine request={request} estimate={e} />
                 <FinishedLine quote={actions.finishedOf(e)} currency={e.currency_code} />
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -112,6 +116,7 @@ export const MakerQuotes = ({
                     {t("partner.designs.board.work.accept")}
                   </Button>
                 )}
+                <SampleFirst request={request} estimate={e} all={actions.all} designId={designId} />
                 <Button
                   size="small"
                   variant="transparent"
