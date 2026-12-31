@@ -30,6 +30,11 @@ export const SampleLines = ({ price, currency }: { price: Omit<SamplePrice, "opt
                   ? t("partner.designs.samplePrice.patternBefore")
                   : t(`partner.designs.samplePrice.${l.key}`, { percent: l.values?.percent })}
             </Text>
+            {l.key === "jyt_extra" ? (
+              <Text size="xsmall" className="text-ui-fg-subtle">
+                {t("partner.designs.samplePrice.jytExtraHelp")}
+              </Text>
+            ) : null}
             {l.metres_used != null ? (
               <Text size="xsmall" className="text-ui-fg-subtle">
                 {t("partner.designs.samplePrice.usesLess", { metres: l.metres_used })}

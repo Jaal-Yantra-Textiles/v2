@@ -14,10 +14,18 @@ import { readSamplePrices, type SamplePrice } from "./sample-price"
 import { type RunDelivery, readRunDeliveries } from "./producer-parcels"
 import { readFullOrderPrices, readSampleChain } from "./sample-stage"
 import { estimateState } from "../modules/design_inquiry/lib/estimate"
+import { daysIfApproved } from "../modules/design_inquiry/lib/sample"
 import { ORDER_INVENTORY_MODULE } from "../modules/inventory_orders"
 import { samplePriceOnJob } from "../modules/inventory_orders/lib/sample-price"
 import { billEffectiveTotal, billPaidSoFar, billWaivedSoFar, nextBillStep } from "../modules/inventory_orders/lib/purchase-bill"
 import { MAX_REWORK_TRIES, balanceHeldForQualityCheck, estimateJobState, reworkCount } from "../modules/inventory_orders/lib/purchase-bill-job"
+
+/** The full order's price, with the days an approval today still gives it: said only while this maker's sample is undecided. */
+function fullOrderOf(price: any, inquiry: any, response: any, decided: boolean) {
+  if (!price) return null
+  const open = !decided && !inquiry.cancelled_at && !(inquiry.responses ?? []).some((r: any) => r.accepted_at && r.id !== response.id)
+  return { ...price, days_if_approved: open ? daysIfApproved(price.firm_until, new Date()) : null }
+}
 
 const n = (v: unknown) => (v === null || v === undefined ? null : Number(v))
 
@@ -237,7 +245,7 @@ export async function listEstimateRequests(scope: any, designId: string, produce
       /** What the maker's card said; differs from the estimate when they edited it. */
       from_rate_card: r.prefill ?? null,
       /** On a sample: this maker's price for the full order. */
-      full_order: fullOrders.get(r.id) ?? null,
+      full_order: fullOrderOf(fullOrders.get(r.id), i, r, !!sampleState.get(i.id)?.decision),
       /** On a sample: every line of what it costs, before the courier. Once accepted, see `bill.sample_price`. */
       sample_price: samplePrices.get(r.id) ?? null,
       /** Fabrics of the choice this maker sews at another price. */

@@ -83,18 +83,25 @@ export const FullOrderLine = ({ estimate: e }: { estimate: MakerEstimate }) => {
   const f = e.full_order
   if (!f) return null
   return (
-    <Text size="small" className="text-ui-fg-subtle mt-1">
-      {t("partner.designs.sample.fullPrice", {
-        count: f.quantity,
-        total: money(f.total, f.currency_code),
-        each: money(f.unit_price, f.currency_code),
-      })}
-      {!f.holds
-        ? ` ${t("partner.designs.sample.priceEnded")}`
-        : f.firm_until
-          ? ` ${t("partner.designs.sample.priceUntil", { date: new Date(f.firm_until).toLocaleDateString(undefined, { day: "numeric", month: "short" }) })}`
-          : ""}
-    </Text>
+    <>
+      <Text size="small" className="text-ui-fg-subtle mt-1">
+        {t("partner.designs.sample.fullPrice", {
+          count: f.quantity,
+          total: money(f.total, f.currency_code),
+          each: money(f.unit_price, f.currency_code),
+        })}
+        {!f.holds
+          ? ` ${t("partner.designs.sample.priceEnded")}`
+          : f.firm_until
+            ? ` ${t("partner.designs.sample.priceUntil", { date: new Date(f.firm_until).toLocaleDateString(undefined, { day: "numeric", month: "short" }) })}`
+            : ""}
+      </Text>
+      {f.holds && f.days_if_approved ? (
+        <Text size="small" className="text-ui-fg-subtle">
+          {t("partner.designs.sample.priceAfterApproval", { days: f.days_if_approved })}
+        </Text>
+      ) : null}
+    </>
   )
 }
 

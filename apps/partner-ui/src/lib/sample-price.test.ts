@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest"
 import type { SampleFabricLine, SamplePrice } from "../hooks/api/partner-estimate-requests"
 import type { MakerSamplePrice } from "../hooks/api/partner-inquiries"
 import { chosenPrice, startTicked, type FabricRow } from "./finished-price"
-import { makerSample, optionRange, priceFor, sampleLines, sampleRows, withoutPrice } from "./sample-price"
+import { fabricGoesWithSample, makerSample, optionRange, priceFor, sampleLines, sampleRows, withoutPrice } from "./sample-price"
 
 const rule = { maker_bps: 1000, jyt_bps: 1000, pattern_fee: 1000 }
 const cloth = (over: Partial<SampleFabricLine> = {}): SampleFabricLine => ({
@@ -77,5 +77,28 @@ describe("a sample's price", () => {
     expect(makerSample(p, { making: 400, pattern: 1000 })).toEqual({ making: 400, extra: 160, pattern: 1000, receive: 1560 })
     expect(makerSample({ ...p, pattern_made_before: true }, { making: 400, pattern: 1000 })).toMatchObject({ pattern: 0, receive: 560 })
     expect(makerSample(p, { making: 400, pattern: 0, option: { ...p, extra_on_fabric: 140 } })).toMatchObject({ extra: 180 })
+  })
+})
+
+describe("JYT fabric taken now, paid with the sample", () => {
+  const ask = (over: any = {}, estimate: any = {}): any => ({
+    purpose: "sample", cancelled_at: null, after_request_id: null,
+    facets: { materials: [{ name: "Plain cloth", source: "jyt", inventory_item_id: "i1" }] },
+    estimates: [{ state: "firm", accepted_at: null, sample_price: one, ...estimate }],
+    ...over,
+  })
+
+  it("while a sample of that fabric has a price to accept", () => {
+    expect(fabricGoesWithSample([ask()], "i1")).toBe(true)
+    expect(fabricGoesWithSample([ask({ fabric_pick: { picked_id: "i1" } })], "i1")).toBe(true)
+  })
+
+  it("not otherwise: then it has a bill of its own", () => {
+    expect(fabricGoesWithSample([], "i1")).toBe(false)
+    expect(fabricGoesWithSample([ask()], "i2")).toBe(false)
+    for (const over of [{ purpose: "production" }, { cancelled_at: "2031-01-01" }, { after_request_id: "q0" }, { fabric_pick: { picked_id: "i2" } }]) {
+      expect(fabricGoesWithSample([ask(over)], "i1")).toBe(false)
+    }
+    for (const e of [{ state: "awaiting" }, { state: "accepted", accepted_at: "2031-01-01" }]) expect(fabricGoesWithSample([ask({}, e)], "i1")).toBe(false)
   })
 })

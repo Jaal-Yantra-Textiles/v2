@@ -4,9 +4,11 @@ import { useState } from "react"
 import { useTranslation } from "react-i18next"
 
 import { JytMaterialFace, TakeJytMaterialForm } from "../../../../components/jyt-material"
+import { useDesignEstimateRequests } from "../../../../hooks/api/partner-estimate-requests"
 import { usePartnerDesignInventory } from "../../../../hooks/api/partner-design-inventory"
 import { JytAskMaterial, JytMaterialLine, JytMaterialsResponse } from "../../../../hooks/api/partner-jyt-materials"
 import { useMaterialAsks } from "../../../../hooks/api/partner-material-asks"
+import { fabricGoesWithSample } from "../../../../lib/sample-price"
 import { AskJytForm, AskJytSection } from "./ask-jyt"
 
 /** Pick a JYT fabric, say how many metres, take it. `item` opens one straight away. */
@@ -49,6 +51,8 @@ export const TakeFromJyt = ({
   const { inventory_items } = usePartnerDesignInventory(designId)
   const keyOf = (m: (typeof data.materials)[number]) => `${m.id}:${m.jyt.earmark_id ?? m.jyt.location_id}`
   const chosen = data.materials.find((m) => keyOf(m) === picked || m.id === picked)
+
+  const { estimate_requests } = useDesignEstimateRequests(designId, !!chosen)
 
   if (taken) {
     const link = taken.line?.pay_link
@@ -105,6 +109,7 @@ export const TakeFromJyt = ({
           defaultPerPiece={Number(perPiece) || line?.planned_quantity}
           defaultPieces={Number(pieces) || null}
           defaultQuantity={chosen.id === item?.split(":")[0] ? Number(quantity) || null : null}
+          withSample={!chosen.jyt.earmark_id && fabricGoesWithSample(estimate_requests, chosen.id)}
           onTaken={(l) => setTaken({ line: l })}
           onCancel={() => setPicked(null)}
         />

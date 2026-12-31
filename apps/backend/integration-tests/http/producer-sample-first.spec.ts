@@ -187,7 +187,7 @@ setupSharedTestSuite(() => {
     expect(answer).toMatchObject({
       state: "firm",
       total: 1200,
-      full_order: { quantity: 80, unit_price: 450, setup_fee: 500, total: 36500, holds: true },
+      full_order: { quantity: 80, unit_price: 450, setup_fee: 500, total: 36500, holds: true, days_if_approved: 14 },
     })
     // Changing the answer replaces the price; it never leaves two.
     expect((await price(maker, request.id, { full_order: { unit_price: 440 } })).status).toBe(200)

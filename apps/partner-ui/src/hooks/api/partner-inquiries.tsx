@@ -124,6 +124,8 @@ export type FullOrderPrice = {
   holds: boolean
   /** Until when. Absent on older servers. */
   firm_until?: string | null
+  /** Days it holds from the approval, while the sample is undecided. Null when fewer are left. Absent on older servers. */
+  days_if_approved?: number | null
 }
 
 /** What the maker's own rate card said when the request arrived. */

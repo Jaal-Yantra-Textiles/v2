@@ -22595,6 +22595,9 @@
                 "totalNow": {
                   "type": "string"
                 },
+                "totalWithSample": {
+                  "type": "string"
+                },
                 "totalOnAccount": {
                   "type": "string"
                 },
@@ -22617,6 +22620,9 @@
                   "type": "string"
                 },
                 "attachAndPay": {
+                  "type": "string"
+                },
+                "attachWithSample": {
                   "type": "string"
                 },
                 "setAside": {
@@ -22688,6 +22694,7 @@
                 "fee",
                 "gst",
                 "totalNow",
+                "totalWithSample",
                 "totalOnAccount",
                 "owed",
                 "owedOfLimit",
@@ -22696,6 +22703,7 @@
                 "hold",
                 "attachOnAccount",
                 "attachAndPay",
+                "attachWithSample",
                 "setAside",
                 "onAccountDone",
                 "payNow",
@@ -22795,6 +22803,9 @@
                 "priceUntil": {
                   "type": "string"
                 },
+                "priceAfterApproval": {
+                  "type": "string"
+                },
                 "fullUntil": {
                   "type": "string"
                 }
@@ -22826,6 +22837,7 @@
                 "cancelled",
                 "cancelledLine",
                 "priceUntil",
+                "priceAfterApproval",
                 "fullUntil"
               ],
               "additionalProperties": false
@@ -23212,6 +23224,9 @@
                 "jyt_extra": {
                   "type": "string"
                 },
+                "jytExtraHelp": {
+                  "type": "string"
+                },
                 "pattern": {
                   "type": "string"
                 },
@@ -23310,6 +23325,7 @@
                 "stitching",
                 "maker_extra",
                 "jyt_extra",
+                "jytExtraHelp",
                 "pattern",
                 "patternBefore",
                 "gst",

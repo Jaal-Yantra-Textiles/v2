@@ -117,6 +117,10 @@ export const fullPriceUntil = (givenAt: Date): Date => new Date(givenAt.getTime(
 export const fullPriceUntilOnceApproved = (until: Date | string, approvedAt: Date): Date =>
   new Date(Math.min(new Date(until).getTime(), approvedAt.getTime() + FULL_PRICE_DAYS_AFTER_APPROVAL * DAY_MS))
 
+/** Days the full price holds from an approval today; null when it ends sooner than that, so none are promised. */
+export const daysIfApproved = (until: Date | string | null | undefined, now: Date): number | null =>
+  until && new Date(until).getTime() >= now.getTime() + FULL_PRICE_DAYS_AFTER_APPROVAL * DAY_MS ? FULL_PRICE_DAYS_AFTER_APPROVAL : null
+
 /** The maker's price for the full order, worked out from its parts. Throws in words. */
 export function fullOrderPrice(answer: FullOrderAnswer | null | undefined, fullQuantity: number, submittedAt: Date) {
   if (!answer || !(Number(answer.unit_price) > 0)) {

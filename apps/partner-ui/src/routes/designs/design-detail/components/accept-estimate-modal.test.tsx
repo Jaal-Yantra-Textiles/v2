@@ -68,6 +68,7 @@ describe("accepting an estimate with the design's fabric", () => {
     const html = show()
     expect(html).not.toContain("Fabric to include")
     expect(html).toContain("8,000")
+    expect(html).not.toContain("half of everything else")
     expect(html).not.toContain("18,575")
   })
 
@@ -123,6 +124,8 @@ describe("accepting a sample in one of several fabrics", () => {
   it("with a pick: that fabric and the work, half of the work later", () => {
     const html = show({ estimate: sample, request: request("i1") })
     expect(html).toContain("Accept and pay ₹2,121.00")
+    expect(html).toContain("now: the fabric and half of everything else.")
+    expect(html).toContain("For the fabric, handling the money, and help if something goes wrong.")
     expect(html).not.toMatch(/partner\.designs\./)
   })
 
