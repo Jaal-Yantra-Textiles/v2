@@ -31,9 +31,9 @@ describe("what a sample costs", () => {
 
   it("works both halves out on the metres billed, so they are always equal", () => {
     // 1.75 m used. JYT cuts at least 3 m; at the maker already it is 1.75 m.
-    for (const [metres, base, half, total] of [[3, 2570, 257, 4084], [1.75, 1707.5, 170.75, 3049]]) {
-      const cloth = priceJytMaterial({ unit_cost: 690, quantity: metres, fee_bps: rule.jyt_bps, gst_bps: 500 })
-      const p = price({ making: 500, fabric_used: [cloth.cost_amount] })
+    for (const [metres, base, half, total] of [[3, 1610, 161, 2932], [1.75, 1085, 108.5, 2302]]) {
+      const cloth = priceJytMaterial({ unit_cost: 420, quantity: metres, fee_bps: rule.jyt_bps, gst_bps: 500 })
+      const p = price({ making: 350, fabric_used: [cloth.cost_amount] })
       const jyt = cloth.fee_amount + p.jyt_fee_amount
       expect([cloth.cost_amount + p.making_amount, p.maker_extra_amount, jyt]).toEqual([base, half, half])
       expect(base + p.maker_extra_amount + jyt + p.pattern_amount).toBe(total)

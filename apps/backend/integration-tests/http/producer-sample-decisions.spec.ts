@@ -38,20 +38,20 @@ setupSharedTestSuite(() => {
     return answer
   }
 
-  it("1.75 m of a 690 cloth and a price of 500: both halves are on the 3 m billed, or on the 1.75 m at the maker", async () => {
-    for (const [held, base, half, total] of [[0, 2570, 257, 4084], [11.8, 1707.5, 170.75, 3049]]) {
-      const t = await w.setup({ cost: 690, metres: 1.75, held })
+  it("1.75 m of a 420 cloth and a price of 350: both halves are on the 3 m billed, or on the 1.75 m at the maker", async () => {
+    for (const [held, base, half, total] of [[0, 1610, 161, 2932], [11.8, 1085, 108.5, 2302]]) {
+      const t = await w.setup({ cost: 420, metres: 1.75, held })
       const request = await t.ask()
-      await t.price(request.id, { unit_price: 500 })
+      await t.price(request.id, { unit_price: 350 })
       const p = (await t.read(request.id)).estimates[0].sample_price
       const [cloth] = p.fabric
       expect([cloth.cost + p.job.making_amount, p.job.maker_extra_amount, cloth.fee + p.job.jyt_fee_amount]).toEqual([base, half, half])
       expect(base + 2 * half + p.job.pattern_amount).toBe(total)
       // What the maker is told is what they get.
       const seen = (await api.get(`/partners/inquiries/${request.id}`, t.maker.headers)).data.response.sample_price
-      expect(seen).toMatchObject({ your_extra: half, you_receive: 1500 + half })
+      expect(seen).toMatchObject({ your_extra: half, you_receive: 1350 + half })
       const took = await t.accept(request, { expected_amount: p.job.amount })
-      expect(await w.jobRow(took.data.job_id)).toMatchObject({ maker_extra_amount: half, maker_amount: 1500 + half })
+      expect(await w.jobRow(took.data.job_id)).toMatchObject({ maker_extra_amount: half, maker_amount: 1350 + half })
     }
   })
 
