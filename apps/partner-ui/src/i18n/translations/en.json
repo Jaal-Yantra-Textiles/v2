@@ -5331,6 +5331,186 @@
           "replaced": "The maker gave a new price after the sample."
         }
       },
+      "activity": {
+        "heading": "Activities",
+        "partners": "Partners on this order",
+        "time": "Time",
+        "open": "Open {{step}}",
+        "piece_one": "piece",
+        "piece_other": "pieces",
+        "phase": {
+          "design": "Design",
+          "sample": "Sample",
+          "sample_count_one": "Sample, {{count}} piece",
+          "sample_count_other": "Sample, {{count}} pieces",
+          "full": "Full order",
+          "full_count_one": "Full order, {{count}} piece",
+          "full_count_other": "Full order, {{count}} pieces"
+        },
+        "step": {
+          "design": "Photos, sizes and notes",
+          "fabric_choose": "Choose the fabric",
+          "fabric_order": "Order the fabric",
+          "fabric_weave": "Weave the fabric",
+          "fabric_courier": "Send the fabric to the maker",
+          "fabric_count_in": "Count the fabric in",
+          "sample_make": "Make the sample",
+          "sample_courier": "Send the sample to you",
+          "sample_check": "Check the sample",
+          "stage_make": "Make this stage",
+          "stage_courier": "Send the pieces to the next maker",
+          "make": "Make the pieces",
+          "make_count_one": "Make {{count}} piece",
+          "make_count_other": "Make {{count}} pieces",
+          "courier": "Deliver to you",
+          "check": "Check the pieces"
+        },
+        "about": {
+          "design": "What makers read before they give a price.",
+          "fabric_choose": "Pick from the fabrics on this design. The steps and times change with it.",
+          "fabric_order": "The fabric is ordered from the one who makes it.",
+          "fabric_weave": "The fabric is woven for this order.",
+          "fabric_courier": "The fabric travels to the maker.",
+          "fabric_count_in": "The maker measures what arrived. Making starts after this.",
+          "sample_make": "One made first, so you can see it before the full order.",
+          "sample_courier": "The sample travels to you.",
+          "sample_check": "Look at the sample, then go on with the full order or stop.",
+          "stage_make": "The maker does this part of the work.",
+          "stage_courier": "The pieces travel to the maker of the next stage.",
+          "make": "The maker makes the full order once all the fabric is in.",
+          "courier": "The finished pieces travel to you.",
+          "check": "Look at the pieces when they reach you."
+        },
+        "state": {
+          "done": "Done",
+          "your_turn": "Your turn",
+          "in_progress": "In progress",
+          "waiting": "Waiting",
+          "later": "Later",
+          "problem": "Problem"
+        },
+        "who": {
+          "you": "You",
+          "maker": "Maker not chosen yet",
+          "fabric_maker": "Fabric maker not known yet",
+          "jyt": "JYT",
+          "courier": "Courier"
+        },
+        "partnerState": {
+          "sample_fabric_ready": "Fabric for the sample ready",
+          "to_be_ordered": "Fabric to be ordered",
+          "weaving": "Weaving",
+          "fabric_sent": "Fabric sent",
+          "fabric_at_maker": "Fabric at the maker",
+          "price_in": "Price in",
+          "price_accepted": "Price accepted",
+          "job_given": "Has the job",
+          "making": "Making",
+          "made": "Made",
+          "sent": "Sent",
+          "done": "Done"
+        },
+        "role": {
+          "fabric": "Makes the fabric",
+          "stitching": "Makes the pieces",
+          "other": "Works on this order",
+          "jyt": "Takes the payments and books the couriers"
+        },
+        "days": {
+          "exact_one": "{{count}} day",
+          "exact_other": "{{count}} days",
+          "range": "{{min}} to {{max}} days",
+          "unknown": "Days not known yet",
+          "total": "{{days}} to go",
+          "totalUnknown": "Total time not known yet"
+        },
+        "source": {
+          "maker_price": "From the maker's price",
+          "jyt_set": "Set by JYT",
+          "carrier": "From the courier"
+        },
+        "fabric": {
+          "needs": "Needs {{amount}}",
+          "needsUnknown": "How much fabric it needs is not known yet",
+          "atMaker": "{{amount}} at the maker",
+          "atMaker_named": "{{amount}} at {{name}}",
+          "atJyt": "{{amount}} at JYT",
+          "atWeaver": "{{amount}} ready at the weaver",
+          "atWeaver_named": "{{amount}} ready at {{name}}",
+          "toWeave": "{{amount}} to weave",
+          "used": "{{amount}} used"
+        },
+        "pieces": {
+          "enough": "The fabric for all of it is at the maker.",
+          "now_one": "{{count}} can be made now.",
+          "now_other": "{{count}} can be made now.",
+          "waitWeavingDays_one": "{{count}} waits for weaving, {{days}}.",
+          "waitWeavingDays_other": "{{count}} wait for weaving, {{days}}.",
+          "waitWeaving_one": "{{count}} waits for weaving. The time is not known yet.",
+          "waitWeaving_other": "{{count}} wait for weaving. The time is not known yet.",
+          "waitFabric_one": "{{count}} waits for more fabric.",
+          "waitFabric_other": "{{count}} wait for more fabric."
+        },
+        "option": {
+          "heading": "Fabric for this order",
+          "held": "{{amount}} at the maker.",
+          "heldEnough": "{{amount}} at the maker, enough for {{pieces}}.",
+          "none": "None at the maker yet.",
+          "atJyt": "{{amount}} at JYT.",
+          "addMetres": "Add metres per piece to see how many this makes.",
+          "chosen": "Chosen"
+        },
+        "missing": "Not known yet: {{list}}.",
+        "missingSome": "Some of the times are not known yet.",
+        "needs": {
+          "choose_fabric": "which fabric",
+          "metres_per_piece": "metres per piece",
+          "quantity": "how many pieces"
+        },
+        "timeOf": {
+          "design": "time for the design",
+          "fabric_choose": "time to choose the fabric",
+          "fabric_order": "time to order the fabric",
+          "fabric_weave": "weaving time",
+          "fabric_courier": "courier time for the fabric",
+          "fabric_count_in": "time to count the fabric in",
+          "sample_make": "time to make the sample",
+          "sample_courier": "courier time for the sample",
+          "sample_check": "time to check the sample",
+          "stage_make": "time to make the stage",
+          "stage_courier": "courier time between makers",
+          "make": "making time",
+          "courier": "courier time to you",
+          "check": "time to check the pieces"
+        },
+        "drawer": {
+          "who": "Who",
+          "time": "Time",
+          "started": "Started",
+          "finished": "Finished",
+          "parcel": "Parcel",
+          "tracking": "Tracking"
+        },
+        "parcel": {
+          "noTracking": "Tracking not available yet",
+          "not_sent": "Not sent yet",
+          "sent": "Sent",
+          "on_the_way": "On the way",
+          "out_for_delivery": "Out for delivery",
+          "delivered_not_counted": "Delivered, not counted in yet",
+          "received": "Received",
+          "lost": "Lost on the way"
+        },
+        "action": {
+          "choose_fabric": "Choose the fabric",
+          "ask_sample": "Ask for a sample",
+          "accept_price": "See the prices",
+          "pay": "Pay",
+          "count_in": "Count it in",
+          "check_work": "Check the work",
+          "decide_sample": "Decide on the sample"
+        }
+      },
       "nextStep": {
         "badge": {
           "act": "Next step",

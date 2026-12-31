@@ -46,13 +46,15 @@ export type BoardColour = { name: string; value: string }
 export type MaterialStock = { state: "in_stock"; amount: string } | { state: "no_stock" } | { state: "no_price" }
 
 export type BoardTile = { key: string } & (
-  | { kind: "photo"; url: string; index: number; hero: boolean }
-  | { kind: "more_photos"; count: number }
+  | { kind: "photo"; mediaId: string | null; url: string; index: number; hero: boolean }
+  | { kind: "more_photos"; count: number; mediaIds: string[] }
   | { kind: "add_photo" }
   | {
       kind: "material"
       /** The stock item, to match a material with what else is known about it. */
       itemId: string
+      /** Every id this material goes by: its line, its stock item, the fabric itself. */
+      ids: string[]
       name: string
       /** What ONE piece takes, "2.5 m". Null when the producer has not said. */
       quantity: string | null
@@ -70,7 +72,7 @@ export type BoardTile = { key: string } & (
   | { kind: "moodboard"; started: boolean; frames: number; elements: number }
 )
 
-type BoardRawMaterial = { name?: string | null; unit_of_measure?: string | null; media?: unknown }
+type BoardRawMaterial = { id?: string | null; name?: string | null; unit_of_measure?: string | null; media?: unknown }
 
 export type BoardMaterialLine = {
   id: string
@@ -210,16 +212,22 @@ export const boardTiles = (input: BoardInput): BoardTile[] => {
   const photos = (input.photos ?? []).filter((p): p is { id?: string | null; url: string } => !!p?.url)
   const shown = photos.slice(0, MAX_PHOTO_TILES)
   if (shown.length) {
-    tiles.push({ kind: "photo", key: `photo-${shown[0].id ?? 0}`, url: shown[0].url, index: 0, hero: true })
+    tiles.push({ kind: "photo", key: `photo-${shown[0].id ?? 0}`, mediaId: shown[0].id ?? null, url: shown[0].url, index: 0, hero: true })
   } else {
     tiles.push({ kind: "add_photo", key: "add-photo" })
   }
 
   shown.slice(1).forEach((p, i) =>
-    tiles.push({ kind: "photo", key: `photo-${p.id ?? i + 1}`, url: p.url, index: i + 1, hero: false })
+    tiles.push({ kind: "photo", key: `photo-${p.id ?? i + 1}`, mediaId: p.id ?? null, url: p.url, index: i + 1, hero: false })
   )
   if (photos.length > shown.length) {
-    tiles.push({ kind: "more_photos", key: "more-photos", count: photos.length - shown.length })
+    const rest = photos.slice(shown.length)
+    tiles.push({
+      kind: "more_photos",
+      key: "more-photos",
+      count: rest.length,
+      mediaIds: rest.flatMap((p) => (p.id ? [p.id] : [])),
+    })
   }
 
   const liveJyt = new Set(
@@ -241,6 +249,7 @@ export const boardTiles = (input: BoardInput): BoardTile[] => {
       kind: "material",
       key: `material-${line.id}`,
       itemId,
+      ids: [line.id, itemId, raw?.id].filter((id): id is string => !!id),
       name,
       quantity: formatMaterialQuantity(line.planned_quantity, raw?.unit_of_measure),
       fromJyt: liveJyt.has(norm(title)) || liveJyt.has(norm(raw?.name)),

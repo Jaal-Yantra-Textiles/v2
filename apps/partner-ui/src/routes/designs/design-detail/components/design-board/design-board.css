@@ -159,6 +159,116 @@
   }
 }
 
+/* ── the activities beside the board ────────────────────────────────────── */
+
+.jyt-plan {
+  display: grid;
+  grid-template-columns: minmax(300px, 360px) minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+}
+
+.jyt-plan > * {
+  min-width: 0;
+}
+
+.jyt-board {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* Beside the list the pictures are smaller, and any number of them fills its rows. */
+.jyt-board > .jyt-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-auto-rows: 170px;
+}
+
+.jyt-board > .jyt-grid > .jyt-tile--hero {
+  grid-row: span 1;
+}
+
+.jyt-board > .jyt-grid:has(> :nth-child(4)) > .jyt-tile--hero {
+  grid-row: span 2;
+}
+
+/* One, two and four pictures: the first two take what would be left empty. */
+.jyt-board > .jyt-grid > :only-child {
+  grid-column: 1 / -1;
+}
+
+.jyt-board > .jyt-grid > .jyt-tile--hero + :last-child,
+.jyt-board > .jyt-grid > .jyt-tile--hero + :nth-last-child(3) {
+  grid-column: span 2;
+}
+
+.jyt-board .jyt-materials {
+  grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr));
+  grid-auto-rows: 216px;
+}
+
+.jyt-board .jyt-material {
+  flex-direction: row;
+  gap: 0;
+}
+
+.jyt-board .jyt-material > :first-child {
+  flex: 0 0 38%;
+  height: 100%;
+}
+
+.jyt-board .jyt-material > .jyt-material-words {
+  flex: 1 1 0;
+  padding: 12px;
+}
+
+.jyt-board > .jyt-facts {
+  grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));
+}
+
+.jyt-step-open {
+  width: 32px;
+}
+
+@container (max-width: 860px) {
+  .jyt-plan {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@container (max-width: 720px) {
+  .jyt-board > .jyt-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .jyt-board > .jyt-grid:has(> :nth-child(4)) > .jyt-tile--hero {
+    grid-row: span 1;
+  }
+  .jyt-step-open {
+    width: 44px;
+  }
+}
+
+/* Pointing at an activity: opacity and outline only, so nothing ever moves. */
+.jyt-wrap .jyt-tile,
+.jyt-wrap .jyt-partner,
+.jyt-wrap .jyt-step {
+  outline: 2px solid transparent;
+  /* Outside the box: a photo inside would cover it. */
+  outline-offset: 0;
+}
+
+.jyt-wrap .jyt-tile {
+  transition: opacity 180ms ease-out, outline-color 180ms ease-out;
+}
+
+.jyt-wrap [data-dim] .jyt-tile:not([data-lit]) {
+  opacity: 0.3;
+}
+
+.jyt-wrap [data-lit] {
+  outline-color: var(--border-interactive);
+}
+
 /* ── the few things utilities cannot say ────────────────────────────────── */
 
 /* The stage that needs the partner. */

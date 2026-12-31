@@ -20321,6 +20321,724 @@
               ],
               "additionalProperties": false
             },
+            "activity": {
+              "type": "object",
+              "properties": {
+                "heading": {
+                  "type": "string"
+                },
+                "partners": {
+                  "type": "string"
+                },
+                "time": {
+                  "type": "string"
+                },
+                "open": {
+                  "type": "string"
+                },
+                "piece_one": {
+                  "type": "string"
+                },
+                "piece_other": {
+                  "type": "string"
+                },
+                "phase": {
+                  "type": "object",
+                  "properties": {
+                    "design": {
+                      "type": "string"
+                    },
+                    "sample": {
+                      "type": "string"
+                    },
+                    "sample_count_one": {
+                      "type": "string"
+                    },
+                    "sample_count_other": {
+                      "type": "string"
+                    },
+                    "full": {
+                      "type": "string"
+                    },
+                    "full_count_one": {
+                      "type": "string"
+                    },
+                    "full_count_other": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "design",
+                    "sample",
+                    "sample_count_one",
+                    "sample_count_other",
+                    "full",
+                    "full_count_one",
+                    "full_count_other"
+                  ],
+                  "additionalProperties": false
+                },
+                "step": {
+                  "type": "object",
+                  "properties": {
+                    "design": {
+                      "type": "string"
+                    },
+                    "fabric_choose": {
+                      "type": "string"
+                    },
+                    "fabric_order": {
+                      "type": "string"
+                    },
+                    "fabric_weave": {
+                      "type": "string"
+                    },
+                    "fabric_courier": {
+                      "type": "string"
+                    },
+                    "fabric_count_in": {
+                      "type": "string"
+                    },
+                    "sample_make": {
+                      "type": "string"
+                    },
+                    "sample_courier": {
+                      "type": "string"
+                    },
+                    "sample_check": {
+                      "type": "string"
+                    },
+                    "stage_make": {
+                      "type": "string"
+                    },
+                    "stage_courier": {
+                      "type": "string"
+                    },
+                    "make": {
+                      "type": "string"
+                    },
+                    "make_count_one": {
+                      "type": "string"
+                    },
+                    "make_count_other": {
+                      "type": "string"
+                    },
+                    "courier": {
+                      "type": "string"
+                    },
+                    "check": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "design",
+                    "fabric_choose",
+                    "fabric_order",
+                    "fabric_weave",
+                    "fabric_courier",
+                    "fabric_count_in",
+                    "sample_make",
+                    "sample_courier",
+                    "sample_check",
+                    "stage_make",
+                    "stage_courier",
+                    "make",
+                    "make_count_one",
+                    "make_count_other",
+                    "courier",
+                    "check"
+                  ],
+                  "additionalProperties": false
+                },
+                "about": {
+                  "type": "object",
+                  "properties": {
+                    "design": {
+                      "type": "string"
+                    },
+                    "fabric_choose": {
+                      "type": "string"
+                    },
+                    "fabric_order": {
+                      "type": "string"
+                    },
+                    "fabric_weave": {
+                      "type": "string"
+                    },
+                    "fabric_courier": {
+                      "type": "string"
+                    },
+                    "fabric_count_in": {
+                      "type": "string"
+                    },
+                    "sample_make": {
+                      "type": "string"
+                    },
+                    "sample_courier": {
+                      "type": "string"
+                    },
+                    "sample_check": {
+                      "type": "string"
+                    },
+                    "stage_make": {
+                      "type": "string"
+                    },
+                    "stage_courier": {
+                      "type": "string"
+                    },
+                    "make": {
+                      "type": "string"
+                    },
+                    "courier": {
+                      "type": "string"
+                    },
+                    "check": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "design",
+                    "fabric_choose",
+                    "fabric_order",
+                    "fabric_weave",
+                    "fabric_courier",
+                    "fabric_count_in",
+                    "sample_make",
+                    "sample_courier",
+                    "sample_check",
+                    "stage_make",
+                    "stage_courier",
+                    "make",
+                    "courier",
+                    "check"
+                  ],
+                  "additionalProperties": false
+                },
+                "state": {
+                  "type": "object",
+                  "properties": {
+                    "done": {
+                      "type": "string"
+                    },
+                    "your_turn": {
+                      "type": "string"
+                    },
+                    "in_progress": {
+                      "type": "string"
+                    },
+                    "waiting": {
+                      "type": "string"
+                    },
+                    "later": {
+                      "type": "string"
+                    },
+                    "problem": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "done",
+                    "your_turn",
+                    "in_progress",
+                    "waiting",
+                    "later",
+                    "problem"
+                  ],
+                  "additionalProperties": false
+                },
+                "who": {
+                  "type": "object",
+                  "properties": {
+                    "you": {
+                      "type": "string"
+                    },
+                    "maker": {
+                      "type": "string"
+                    },
+                    "fabric_maker": {
+                      "type": "string"
+                    },
+                    "jyt": {
+                      "type": "string"
+                    },
+                    "courier": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["you", "maker", "fabric_maker", "jyt", "courier"],
+                  "additionalProperties": false
+                },
+                "partnerState": {
+                  "type": "object",
+                  "properties": {
+                    "sample_fabric_ready": {
+                      "type": "string"
+                    },
+                    "to_be_ordered": {
+                      "type": "string"
+                    },
+                    "weaving": {
+                      "type": "string"
+                    },
+                    "fabric_sent": {
+                      "type": "string"
+                    },
+                    "fabric_at_maker": {
+                      "type": "string"
+                    },
+                    "price_in": {
+                      "type": "string"
+                    },
+                    "price_accepted": {
+                      "type": "string"
+                    },
+                    "job_given": {
+                      "type": "string"
+                    },
+                    "making": {
+                      "type": "string"
+                    },
+                    "made": {
+                      "type": "string"
+                    },
+                    "sent": {
+                      "type": "string"
+                    },
+                    "done": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "sample_fabric_ready",
+                    "to_be_ordered",
+                    "weaving",
+                    "fabric_sent",
+                    "fabric_at_maker",
+                    "price_in",
+                    "price_accepted",
+                    "job_given",
+                    "making",
+                    "made",
+                    "sent",
+                    "done"
+                  ],
+                  "additionalProperties": false
+                },
+                "role": {
+                  "type": "object",
+                  "properties": {
+                    "fabric": {
+                      "type": "string"
+                    },
+                    "stitching": {
+                      "type": "string"
+                    },
+                    "other": {
+                      "type": "string"
+                    },
+                    "jyt": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["fabric", "stitching", "other", "jyt"],
+                  "additionalProperties": false
+                },
+                "days": {
+                  "type": "object",
+                  "properties": {
+                    "exact_one": {
+                      "type": "string"
+                    },
+                    "exact_other": {
+                      "type": "string"
+                    },
+                    "range": {
+                      "type": "string"
+                    },
+                    "unknown": {
+                      "type": "string"
+                    },
+                    "total": {
+                      "type": "string"
+                    },
+                    "totalUnknown": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "exact_one",
+                    "exact_other",
+                    "range",
+                    "unknown",
+                    "total",
+                    "totalUnknown"
+                  ],
+                  "additionalProperties": false
+                },
+                "source": {
+                  "type": "object",
+                  "properties": {
+                    "maker_price": {
+                      "type": "string"
+                    },
+                    "jyt_set": {
+                      "type": "string"
+                    },
+                    "carrier": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["maker_price", "jyt_set", "carrier"],
+                  "additionalProperties": false
+                },
+                "fabric": {
+                  "type": "object",
+                  "properties": {
+                    "needs": {
+                      "type": "string"
+                    },
+                    "needsUnknown": {
+                      "type": "string"
+                    },
+                    "atMaker": {
+                      "type": "string"
+                    },
+                    "atMaker_named": {
+                      "type": "string"
+                    },
+                    "atJyt": {
+                      "type": "string"
+                    },
+                    "atWeaver": {
+                      "type": "string"
+                    },
+                    "atWeaver_named": {
+                      "type": "string"
+                    },
+                    "toWeave": {
+                      "type": "string"
+                    },
+                    "used": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "needs",
+                    "needsUnknown",
+                    "atMaker",
+                    "atMaker_named",
+                    "atJyt",
+                    "atWeaver",
+                    "atWeaver_named",
+                    "toWeave",
+                    "used"
+                  ],
+                  "additionalProperties": false
+                },
+                "pieces": {
+                  "type": "object",
+                  "properties": {
+                    "enough": {
+                      "type": "string"
+                    },
+                    "now_one": {
+                      "type": "string"
+                    },
+                    "now_other": {
+                      "type": "string"
+                    },
+                    "waitWeavingDays_one": {
+                      "type": "string"
+                    },
+                    "waitWeavingDays_other": {
+                      "type": "string"
+                    },
+                    "waitWeaving_one": {
+                      "type": "string"
+                    },
+                    "waitWeaving_other": {
+                      "type": "string"
+                    },
+                    "waitFabric_one": {
+                      "type": "string"
+                    },
+                    "waitFabric_other": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "enough",
+                    "now_one",
+                    "now_other",
+                    "waitWeavingDays_one",
+                    "waitWeavingDays_other",
+                    "waitWeaving_one",
+                    "waitWeaving_other",
+                    "waitFabric_one",
+                    "waitFabric_other"
+                  ],
+                  "additionalProperties": false
+                },
+                "option": {
+                  "type": "object",
+                  "properties": {
+                    "heading": {
+                      "type": "string"
+                    },
+                    "held": {
+                      "type": "string"
+                    },
+                    "heldEnough": {
+                      "type": "string"
+                    },
+                    "none": {
+                      "type": "string"
+                    },
+                    "atJyt": {
+                      "type": "string"
+                    },
+                    "addMetres": {
+                      "type": "string"
+                    },
+                    "chosen": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "heading",
+                    "held",
+                    "heldEnough",
+                    "none",
+                    "atJyt",
+                    "addMetres",
+                    "chosen"
+                  ],
+                  "additionalProperties": false
+                },
+                "missing": {
+                  "type": "string"
+                },
+                "missingSome": {
+                  "type": "string"
+                },
+                "needs": {
+                  "type": "object",
+                  "properties": {
+                    "choose_fabric": {
+                      "type": "string"
+                    },
+                    "metres_per_piece": {
+                      "type": "string"
+                    },
+                    "quantity": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["choose_fabric", "metres_per_piece", "quantity"],
+                  "additionalProperties": false
+                },
+                "timeOf": {
+                  "type": "object",
+                  "properties": {
+                    "design": {
+                      "type": "string"
+                    },
+                    "fabric_choose": {
+                      "type": "string"
+                    },
+                    "fabric_order": {
+                      "type": "string"
+                    },
+                    "fabric_weave": {
+                      "type": "string"
+                    },
+                    "fabric_courier": {
+                      "type": "string"
+                    },
+                    "fabric_count_in": {
+                      "type": "string"
+                    },
+                    "sample_make": {
+                      "type": "string"
+                    },
+                    "sample_courier": {
+                      "type": "string"
+                    },
+                    "sample_check": {
+                      "type": "string"
+                    },
+                    "stage_make": {
+                      "type": "string"
+                    },
+                    "stage_courier": {
+                      "type": "string"
+                    },
+                    "make": {
+                      "type": "string"
+                    },
+                    "courier": {
+                      "type": "string"
+                    },
+                    "check": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "design",
+                    "fabric_choose",
+                    "fabric_order",
+                    "fabric_weave",
+                    "fabric_courier",
+                    "fabric_count_in",
+                    "sample_make",
+                    "sample_courier",
+                    "sample_check",
+                    "stage_make",
+                    "stage_courier",
+                    "make",
+                    "courier",
+                    "check"
+                  ],
+                  "additionalProperties": false
+                },
+                "drawer": {
+                  "type": "object",
+                  "properties": {
+                    "who": {
+                      "type": "string"
+                    },
+                    "time": {
+                      "type": "string"
+                    },
+                    "started": {
+                      "type": "string"
+                    },
+                    "finished": {
+                      "type": "string"
+                    },
+                    "parcel": {
+                      "type": "string"
+                    },
+                    "tracking": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "who",
+                    "time",
+                    "started",
+                    "finished",
+                    "parcel",
+                    "tracking"
+                  ],
+                  "additionalProperties": false
+                },
+                "parcel": {
+                  "type": "object",
+                  "properties": {
+                    "noTracking": {
+                      "type": "string"
+                    },
+                    "not_sent": {
+                      "type": "string"
+                    },
+                    "sent": {
+                      "type": "string"
+                    },
+                    "on_the_way": {
+                      "type": "string"
+                    },
+                    "out_for_delivery": {
+                      "type": "string"
+                    },
+                    "delivered_not_counted": {
+                      "type": "string"
+                    },
+                    "received": {
+                      "type": "string"
+                    },
+                    "lost": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "noTracking",
+                    "not_sent",
+                    "sent",
+                    "on_the_way",
+                    "out_for_delivery",
+                    "delivered_not_counted",
+                    "received",
+                    "lost"
+                  ],
+                  "additionalProperties": false
+                },
+                "action": {
+                  "type": "object",
+                  "properties": {
+                    "choose_fabric": {
+                      "type": "string"
+                    },
+                    "ask_sample": {
+                      "type": "string"
+                    },
+                    "accept_price": {
+                      "type": "string"
+                    },
+                    "pay": {
+                      "type": "string"
+                    },
+                    "count_in": {
+                      "type": "string"
+                    },
+                    "check_work": {
+                      "type": "string"
+                    },
+                    "decide_sample": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "choose_fabric",
+                    "ask_sample",
+                    "accept_price",
+                    "pay",
+                    "count_in",
+                    "check_work",
+                    "decide_sample"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "heading",
+                "partners",
+                "time",
+                "open",
+                "piece_one",
+                "piece_other",
+                "phase",
+                "step",
+                "about",
+                "state",
+                "who",
+                "partnerState",
+                "role",
+                "days",
+                "source",
+                "fabric",
+                "pieces",
+                "option",
+                "missing",
+                "missingSome",
+                "needs",
+                "timeOf",
+                "drawer",
+                "parcel",
+                "action"
+              ],
+              "additionalProperties": false
+            },
             "nextStep": {
               "type": "object",
               "properties": {
@@ -23384,6 +24102,7 @@
             "layers",
             "construction",
             "board",
+            "activity",
             "nextStep",
             "moreDetails",
             "askMakers",

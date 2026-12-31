@@ -7,13 +7,14 @@ import {
   StatusBadge,
   clx,
 } from "@medusajs/ui"
-import { ButtonHTMLAttributes, ReactNode, forwardRef, useMemo, useRef, useState } from "react"
+import { ButtonHTMLAttributes, ReactNode, forwardRef, useEffect, useMemo, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { Link } from "react-router-dom"
 
 import { LoadingRegion, Skeleton } from "../../../../../components/common/skeleton"
 import { CheckDrawer } from "../../../../../components/work-orders/run-quality-section"
 import { RunStagePanel } from "../../../../../components/work-orders/run-stage-panel"
+import { usePartnerDesignPlan } from "../../../../../hooks/api/partner-design-plan"
 import { PartnerDesign } from "../../../../../hooks/api/partner-designs"
 import { useJytMaterials } from "../../../../../hooks/api/partner-jyt-materials"
 import {
@@ -29,6 +30,18 @@ import {
   paidPercent,
   workName,
 } from "../../../../../lib/design-board"
+import {
+  type DesignPlan,
+  type PlanStep,
+  type Say,
+  phaseTime,
+  partnerTileKey,
+  planActionTarget,
+  planSteps,
+  readPlanFabric,
+  TIME_TILE,
+  writePlanFabric,
+} from "../../../../../lib/design-plan"
 import { stageSteps } from "../../../../../lib/design-next-step"
 import { canChangeAsk } from "../../../../../lib/estimate-request-draft"
 import { deriveDesignSizes, normalizeColorPalette } from "../../../../../lib/design-spec"
@@ -38,9 +51,13 @@ import { DesignVersionsDrawer } from "../design-versions-drawer"
 import { EstimateDrawer } from "../estimate-drawer"
 import { CancelRequest, FullOrderLine, SampleBadge, SampleDecision, SampleFirst } from "../sample-actions"
 import { scrollToStage, useDesignNextStep } from "../design-next-step-section"
+import { ActivityDrawer } from "./activity-drawer"
+import { ActivityList, ActivityListSkeleton } from "./activity-list"
 import { BoardPhoto, PhotoViewer } from "./board-photo"
 import { MakerQuotes, quotesAnchorId } from "./maker-quotes"
 import { MaterialsSection } from "./materials-section"
+import { PlanPartners, partnerWork } from "./plan-partners"
+import { usePlanHighlight } from "./use-plan-highlight"
 
 import "./design-board.css"
 
@@ -51,6 +68,9 @@ import "./design-board.css"
  *
  * It is drawn once, when everything on it has been read: until then the places
  * are held by skeletons. After that a refetch changes words, never places.
+ *
+ * When the server can say how the design gets made, its steps stand beside the
+ * photos and materials, and pointing at one keeps the tiles it is about bright.
  *
  * Everything on it is the design's real data; `lib/design-board.ts` decides
  * which tiles exist. The next step is the same rule the list view shows.
@@ -180,33 +200,62 @@ export const DesignBoardView = ({ design, onShowList }: Props) => {
     enabled: !!design.is_owner && materialCount > 0,
   })
   const actions = useEstimateActions(design.id)
+  const [fabric, setFabric] = useState(() => readPlanFabric(design.id))
+  const planQuery = usePartnerDesignPlan(design.id, fabric)
+  const plan = planQuery.plan
+  // The steps follow the materials and the requests: when those change, ask again.
+  const changed = next.isPending
+    ? null
+    : JSON.stringify([
+        next.requests.map((r) => [r.id, r.estimates.map((e) => [e.state, e.bill?.job_state, e.bill?.paid])]),
+        next.materials.map((m) => [m.id, m.planned_quantity]),
+        next.jytLines.map((l) => [l.id, l.status]),
+      ])
+  const seen = useRef<string | null>(null)
+  const { refetch: readPlanAgain, isError: planFailed } = planQuery
+  useEffect(() => {
+    if (changed && seen.current && seen.current !== changed) void readPlanAgain()
+    if (changed) seen.current = changed
+  }, [changed, readPlanAgain])
+  const chooseFabric = (id: string | null) => {
+    setFabric(id)
+    writePlanFabric(design.id, id)
+  }
+  // A fabric taken off the design since: ask without it.
+  useEffect(() => {
+    if (planFailed && fabric) chooseFabric(null)
+  }, [planFailed, fabric])
   // Once drawn it stays drawn: a later read never puts the skeletons back.
   const drawn = useRef(false)
-  if (!next.isPending && !next.linesLoading && !offersLoading && !actions.priceLoading) drawn.current = true
+  if (!next.isPending && !next.linesLoading && !offersLoading && !actions.priceLoading && !planQuery.isPending) drawn.current = true
   const ready = drawn.current
 
   const sizes = useMemo(
     () => deriveDesignSizes((design as any)?.size_sets, (design as any)?.custom_sizes),
     [design]
   )
-  const regions = useMemo(
+  const tiles = useMemo(
     () =>
-      boardRegions(
-        boardTiles({
-          photos: ((design as any)?.media_files ?? []) as Array<{ id?: string; url?: string }>,
-          materials: next.materials,
-          jytLines: next.jytLines,
-          jytOffers,
-          jytAsk: jyt?.ask,
-          colours: normalizeColorPalette((design as any)?.color_palette),
-          sizes,
-          description: (design as any)?.description,
-          notes: (design as any)?.designer_notes || (design as any)?.metadata?.notes,
-          moodboard: summarizeMoodboardScene((design as any)?.moodboard),
-        })
-      ),
+      boardTiles({
+        photos: ((design as any)?.media_files ?? []) as Array<{ id?: string; url?: string }>,
+        materials: next.materials,
+        jytLines: next.jytLines,
+        jytOffers,
+        jytAsk: jyt?.ask,
+        colours: normalizeColorPalette((design as any)?.color_palette),
+        sizes,
+        description: (design as any)?.description,
+        notes: (design as any)?.designer_notes || (design as any)?.metadata?.notes,
+        moodboard: summarizeMoodboardScene((design as any)?.moodboard),
+      }),
     [design, sizes, next.materials, next.jytLines, jytOffers, jyt?.ask]
   )
+  const regions = useMemo(() => boardRegions(tiles), [tiles])
+  const highlight = usePlanHighlight(plan, tiles)
+  const [openStep, setOpenStep] = useState<PlanStep | null>(null)
+  // The step as the server says it now; its id may change with the fabric.
+  const open = openStep && plan ? planSteps(plan).find((s) => s.id === openStep.id) ?? planSteps(plan).find((s) => s.key === openStep.key) : null
+  const openPhase = open && plan ? plan.phases.find((p) => p.steps.includes(open)) : null
   const stages = useMemo(() => stageSteps(next.requests), [next.requests])
   const quotes = useMemo(() => boardQuotes(stages), [stages])
   const quoted = new Set(quotes.map((q) => q.stage.request.id))
@@ -279,12 +328,17 @@ export const DesignBoardView = ({ design, onShowList }: Props) => {
           <LoadingRegion>
             <div className="flex flex-col gap-y-3" data-testid="design-board-loading">
               <Skeleton className="h-[120px] w-full rounded-lg" />
-              <div className="jyt-grid">
-                {regions.pictures.map((p) => (
-                  <Skeleton key={p.key} className={clx("h-full w-full rounded-lg", p.kind === "photo" && p.hero && "jyt-tile--hero")} />
-                ))}
+              <div className="jyt-plan">
+                <ActivityListSkeleton />
+                <div className="jyt-board">
+                  <div className="jyt-grid">
+                    {regions.pictures.map((p) => (
+                      <Skeleton key={p.key} className={clx("h-full w-full rounded-lg", p.kind === "photo" && p.hero && "jyt-tile--hero")} />
+                    ))}
+                  </div>
+                  <MaterialsSection designId={design.id} loading={materialCount} />
+                </div>
               </div>
-              <MaterialsSection designId={design.id} loading={materialCount} />
             </div>
           </LoadingRegion>
         ) : (
@@ -338,16 +392,19 @@ export const DesignBoardView = ({ design, onShowList }: Props) => {
                     })}
                   </div>
                 )}
-                <ol className={look.chips}>
-                  {next.milestones.map((m) => {
-                    const name = t(`partner.designs.nextStep.milestones.${m.key}`)
-                    return (
-                      <Chip key={m.key} done={m.done} current={m.current}>
-                        {m.done ? t("partner.designs.board.chipDone", { step: name }) : name}
-                      </Chip>
-                    )
-                  })}
-                </ol>
+                {/* The activities say this, and more. */}
+                {plan ? null : (
+                  <ol className={look.chips}>
+                    {next.milestones.map((m) => {
+                      const name = t(`partner.designs.nextStep.milestones.${m.key}`)
+                      return (
+                        <Chip key={m.key} done={m.done} current={m.current}>
+                          {m.done ? t("partner.designs.board.chipDone", { step: name }) : name}
+                        </Chip>
+                      )
+                    })}
+                  </ol>
+                )}
               </div>
             </Container>
 
@@ -355,21 +412,35 @@ export const DesignBoardView = ({ design, onShowList }: Props) => {
               <MakerQuotes key={q.stage.request.id} quotes={q} actions={actions} designId={design.id} showStage={stages.length > 1} />
             ))}
 
-            <div className="jyt-grid">
-              {regions.pictures.map((tile) => (
-                <Tile key={tile.key} tile={tile} base={base} />
-              ))}
-            </div>
-            <MaterialsSection designId={design.id} materials={regions.materials} onView={setViewing} />
-            <div className="jyt-facts">
-              {regions.facts.map((tile) => (
-                <Tile key={tile.key} tile={tile} base={base} />
-              ))}
-              {sizes.length ? null : (
-                <Link to={`${base}/sizes`} className={look.tileDashed}>
-                  {t("partner.designs.sizesForm.add")}
-                </Link>
-              )}
+            <div className="flex flex-col gap-y-3" {...highlight.area}>
+              <div className={plan ? "jyt-plan" : undefined}>
+                {plan ? <ActivityList plan={plan} highlight={highlight} onOpen={setOpenStep} /> : null}
+                <div className={plan ? "jyt-board" : "flex flex-col gap-y-3"}>
+                  <div className="jyt-grid">
+                    {regions.pictures.map((tile) => (
+                      <Tile key={tile.key} tile={tile} base={base} marks={highlight.tile(tile.key)} />
+                    ))}
+                  </div>
+                  <MaterialsSection
+                    designId={design.id}
+                    materials={regions.materials}
+                    onView={setViewing}
+                    marks={(m) => highlight.tile(m.key)}
+                  />
+                  <div className="jyt-facts">
+                    {plan ? <PlanTiles plan={plan} marks={highlight.tile} /> : null}
+                    {regions.facts.map((tile) => (
+                      <Tile key={tile.key} tile={tile} base={base} marks={highlight.tile(tile.key)} />
+                    ))}
+                    {sizes.length ? null : (
+                      <Link to={`${base}/sizes`} className={look.tileDashed} {...highlight.tile("sizes")}>
+                        {t("partner.designs.sizesForm.add")}
+                      </Link>
+                    )}
+                  </div>
+                </div>
+              </div>
+              {plan ? <PlanPartners plan={plan} highlight={highlight} /> : null}
             </div>
 
             <div className={look.workHead}>
@@ -407,6 +478,24 @@ export const DesignBoardView = ({ design, onShowList }: Props) => {
       </div>
 
       {viewing ? <PhotoViewer photo={viewing} onClose={() => setViewing(null)} /> : null}
+      {plan && open && openPhase ? (
+        <ActivityDrawer
+          designId={design.id}
+          productType={(design as any)?.product_type}
+          plan={plan}
+          phase={openPhase}
+          step={open}
+          target={planActionTarget(open, design.id, next.requests, next.jytLines)}
+          requests={next.requests}
+          choosing={planQuery.isPlaceholderData}
+          onChooseFabric={chooseFabric}
+          onSeePrices={(requestId) => {
+            setOpenStep(null)
+            document.getElementById(quotesAnchorId(requestId))?.scrollIntoView({ block: "center" })
+          }}
+          onClose={() => setOpenStep(null)}
+        />
+      ) : null}
       {actions.acceptModal}
       {versions ? <DesignVersionsDrawer design={design} onClose={() => setVersions(false)} /> : null}
 
@@ -436,9 +525,12 @@ const MenuLink = ({ to, children }: { to: string; children: ReactNode }) => (
 const Tile = ({
   tile,
   base,
+  marks,
 }: {
   tile: BoardTile
   base: string
+  /** What ties the tile to its activity. */
+  marks?: Record<string, string | undefined>
 }) => {
   const { t } = useTranslation()
 
@@ -447,6 +539,7 @@ const Tile = ({
       const alt = t("partner.designs.board.tiles.photoAlt", { n: tile.index + 1 })
       return (
         <Link
+          {...marks}
           to={`${base}/media-preview`}
           state={{ curr: tile.index }}
           className={clx(look.tile, look.tileLink, tile.hero && "jyt-tile--hero")}
@@ -458,20 +551,20 @@ const Tile = ({
     }
     case "more_photos":
       return (
-        <Link to={`${base}/media`} className={look.tileDashed}>
+        <Link {...marks} to={`${base}/media`} className={look.tileDashed}>
           {t("partner.designs.board.tiles.morePhotos", { count: tile.count })}
         </Link>
       )
     case "add_photo":
       return (
-        <Link to={`${base}/media`} className={look.tileDashed}>
+        <Link {...marks} to={`${base}/media`} className={look.tileDashed}>
           <span>{t("partner.designs.board.tiles.addPhoto")}</span>
           <span className={clx(look.small, "font-normal")}>{t("partner.designs.board.tiles.addPhotoHint")}</span>
         </Link>
       )
     case "colours":
       return (
-        <div className={look.tilePad}>
+        <div className={look.tilePad} {...marks}>
           <div className={look.label}>{t("partner.designs.board.tiles.colours")}</div>
           <ul className="m-0 flex list-none flex-col gap-2 p-0">
             {tile.colours.map((c, i) => (
@@ -487,7 +580,7 @@ const Tile = ({
       )
     case "sizes":
       return (
-        <div className={look.tileSizes}>
+        <div className={look.tileSizes} {...marks}>
           <div className={look.label}>{t("partner.designs.board.tiles.sizes")}</div>
           <div className={look.sizesBig}>{tile.sizes.map((s) => s.label).join(" + ")}</div>
           {tile.sizes.some((s) => s.measurements) && (
@@ -508,14 +601,14 @@ const Tile = ({
       )
     case "notes":
       return (
-        <div className={look.tilePad}>
+        <div className={look.tilePad} {...marks}>
           <div className={look.label}>{t("partner.designs.board.tiles.notes")}</div>
           <div className={look.note}>{tile.text}</div>
         </div>
       )
     case "moodboard":
       return (
-        <div className={look.tilePad}>
+        <div className={look.tilePad} {...marks}>
           <div className={look.label}>{t("partner.designs.board.tiles.moodboard")}</div>
           <div className={look.small}>
             {tile.started
@@ -530,6 +623,39 @@ const Tile = ({
         </div>
       )
   }
+}
+
+/** The people and the time, as tiles beside the photos and fabrics. */
+const PlanTiles = ({
+  plan,
+  marks,
+}: {
+  plan: DesignPlan
+  marks: (key: string) => Record<string, string | undefined>
+}) => {
+  const { t } = useTranslation()
+  const say = t as unknown as Say
+  const times = plan.phases.filter((p) => p.key !== "design" && p.steps.length)
+  return (
+    <>
+      {plan.partners.map((p) => (
+        <div key={p.id} className={look.tilePad} {...marks(partnerTileKey(p.id))}>
+          <div className={look.label}>{p.name}</div>
+          <div className={look.small}>{partnerWork(p, say)}</div>
+        </div>
+      ))}
+      {times.length ? (
+        <div className={look.tilePad} {...marks(TIME_TILE)}>
+          <div className={look.label}>{t("partner.designs.activity.time")}</div>
+          {times.map((p) => (
+            <div key={p.key} className={look.small}>
+              {say(`partner.designs.activity.phase.${p.key}`)}: {phaseTime(p, say) ?? t("partner.designs.activity.days.unknown")}
+            </div>
+          ))}
+        </div>
+      ) : null}
+    </>
+  )
 }
 
 type StageCardProps = {
