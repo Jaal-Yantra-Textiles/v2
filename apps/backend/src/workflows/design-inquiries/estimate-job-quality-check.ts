@@ -4,6 +4,7 @@ import { createStep, createWorkflow, StepResponse, transform, WorkflowResponse }
 import { createPartnerNotification } from "../../lib/notifications/create-partner-notification"
 import { alertAdmin } from "../../lib/payments/purchase-bill-payu"
 import { askMakerAboutFault, isSampleJob } from "../../lib/sample-fault-ask"
+import { readSampleReceipt } from "../../lib/producer-parcels"
 import { ORDER_INVENTORY_MODULE } from "../../modules/inventory_orders"
 import { jobPattern } from "../../modules/inventory_orders/lib/sample-price"
 import { billRefundDue, nextBillStatus } from "../../modules/inventory_orders/lib/purchase-bill"
@@ -281,10 +282,13 @@ async function openQualityCheckForJob(container: any, job: any, run: any, round:
     throw e
   }
 
+  const waits = !!(await whyNotCheckable(container, { ...job, production_run_id: run.id }, true))
   await notify(container, {
     partner_id: producerId,
-    title: round > 1 ? "The maker has reworked your job — check it again" : "The maker has finished — check the work",
-    description: `${designName}: check the pieces, then mark the quality check done to pay the balance.`,
+    title: waits ? "The maker has finished your sample" : round > 1 ? "The maker has reworked your job — check it again" : "The maker has finished — check the work",
+    description: waits
+      ? `${designName}: count the pieces in when they reach you, then check them.`
+      : `${designName}: check the pieces, then mark the quality check done to pay the balance.`,
     url: `/tasks/${taskId}`,
     resource_type: "task",
     resource_id: taskId,
@@ -318,7 +322,27 @@ export async function openEstimateJobQualityCheck(container: any, makerRunId: st
 
 export type RecordQualityCheckOutcome =
   | { recorded: true; job_id: string; bill_id: string | null }
-  | { recorded: false; reason: "not_a_quality_check" | "not_completed" | "already_recorded" }
+  | { recorded: false; reason: "not_a_quality_check" | "not_completed" | "already_recorded" | "not_received" }
+
+/**
+ * A sample can only be passed once it was counted in, or was lost and taken as
+ * credit (there is nothing to look at, and the maker is paid what they handed
+ * over). Null = go ahead. Full orders are never held here.
+ */
+async function whyNotCheckable(container: any, job: any, passing: boolean): Promise<string | null> {
+  const receipt = await readSampleReceipt(container, job?.production_run_id, job?.bill?.buyer_partner_id)
+  return passing && receipt.code === "lost_credited" ? null : receipt.why
+}
+
+/** Before a partner's task is finished: refuse, instead of finishing a check that cannot count. */
+export async function assertCheckTaskFinishable(container: any, taskId: string): Promise<void> {
+  const task: any = await (container.resolve(TASKS_MODULE) as any).retrieveTask(taskId).catch(() => null)
+  if (task?.metadata?.purpose !== QUALITY_CHECK_TASK_PURPOSE || !task.metadata.purchase_bill_job_id) return
+  const job = await loadJob(container, task.metadata.purchase_bill_job_id)
+  if (!job || job.quality_checked_at || job.quality_check_task_id !== taskId) return
+  const why = await whyNotCheckable(container, job, true)
+  if (why) throw new MedusaError(MedusaError.Types.NOT_ALLOWED, why)
+}
 
 /**
  * The producer finished their quality-check task: PASSED. The job is checked
@@ -331,6 +355,13 @@ export async function recordEstimateJobQualityChecked(container: any, taskId: st
   if (task.status !== "completed") return { recorded: false, reason: "not_completed" }
   const jobId: string | undefined = task.metadata?.purchase_bill_job_id
   if (!jobId) return { recorded: false, reason: "not_a_quality_check" }
+
+  const waiting = await loadJob(container, jobId)
+  if (waiting && !waiting.quality_checked_at && waiting.quality_check_task_id === taskId && (await whyNotCheckable(container, waiting, true))) {
+    // Finished some other way than the portal: back to open, so it can be finished when the sample is there.
+    await tasks.updateTasks({ id: taskId, status: "pending", completed_at: null })
+    return { recorded: false, reason: "not_received" }
+  }
 
   const pg: any = container.resolve(ContainerRegistrationKeys.PG_CONNECTION)
   // The task must be the job's CURRENT check — a closed or copied task cannot release the balance.
@@ -445,6 +476,11 @@ export async function decideEstimateJobCheck(container: any, input: DecideJobChe
   }
   if (input.result === "failed" && input.outcome !== "partial_credit" && !String(input.notes ?? "").trim()) {
     throw new MedusaError(MedusaError.Types.INVALID_DATA, "Say what is wrong — the maker reads it to rework the pieces")
+  }
+  const unseen = await whyNotCheckable(container, job, input.result === "passed")
+  if (unseen && input.decided_by_type !== "admin") throw new MedusaError(MedusaError.Types.NOT_ALLOWED, unseen)
+  if (unseen && !String(input.notes ?? "").trim()) {
+    throw new MedusaError(MedusaError.Types.INVALID_DATA, `${unseen}. JYT can still decide: say why in the notes`)
   }
 
   const pg: any = container.resolve(ContainerRegistrationKeys.PG_CONNECTION)

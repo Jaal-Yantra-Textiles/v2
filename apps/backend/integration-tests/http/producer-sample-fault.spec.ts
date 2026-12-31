@@ -87,6 +87,7 @@ setupSharedTestSuite(() => {
     await world.payBill(took.data.bill.id)
     const [job] = await bills().listPurchaseBillJobs({ bill_id: took.data.bill.id })
     await world.finishJob(maker, job.production_run_id, 1)
+    if (sample) await api.post(`/partners/production-runs/${job.production_run_id}/count-in`, {}, producer.headers)
     const checkable = () =>
       until(() => jobRow(job.id), (j: any) => !!j.quality_check_task_id && j.quality_check_task_id !== "claiming" && !j.rework_task_id)
     await checkable()

@@ -12,6 +12,7 @@
 import { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 
 import { attachJytMaterialWorkflow } from "../../../../../workflows/inventory_orders/attach-jyt-material"
+import { fabricFreightTerms, producerPaysCourier } from "../../../../../lib/courier-terms"
 import { assertPartnerOwnsDesign } from "../../helpers"
 import { readDesignJytMaterials } from "./lib"
 import type { PartnerAttachJytMaterialReq } from "./validators"
@@ -19,7 +20,7 @@ import type { PartnerAttachJytMaterialReq } from "./validators"
 export const GET = async (req: AuthenticatedMedusaRequest, res: MedusaResponse) => {
   const { partner } = await assertPartnerOwnsDesign(req, req.params.designId)
   const materials = await readDesignJytMaterials(req.scope, partner.id, req.params.designId)
-  res.json({ materials, count: materials.length })
+  res.json({ materials, count: materials.length, freight: fabricFreightTerms(producerPaysCourier()) })
 }
 
 export const POST = async (req: AuthenticatedMedusaRequest<PartnerAttachJytMaterialReq>, res: MedusaResponse) => {
@@ -37,6 +38,7 @@ export const POST = async (req: AuthenticatedMedusaRequest<PartnerAttachJytMater
       maker_partner_id: body.maker_partner_id ?? null,
       terms: body.terms,
       sample_response_id: body.sample_response_id ?? null,
+      freight_terms_shown: body.freight_terms_shown,
     },
   })
   const materials = await readDesignJytMaterials(req.scope, partner.id, req.params.designId)

@@ -10,6 +10,8 @@ import {
   Modules,
 } from "@medusajs/framework/utils"
 import type { MedusaContainer } from "@medusajs/framework/types"
+import { type OwnCourier, saveOwnCourier } from "../../lib/own-courier"
+import { tellParcelMoved } from "../../lib/parcel-bells"
 import {
   assertPartnerMaySendFrom,
   openCourierBooking,
@@ -98,6 +100,8 @@ export type CreateProductionRunTransferInput = {
    * booking (a self-driven hop), which is a legitimate movement, not an error.
    */
   carrier?: string
+  /** The sender's own courier: its name and number are kept, nothing is booked. Not with `carrier`. */
+  ownCourier?: OwnCourier
   weightGrams?: number
   dimensionsCm?: Dimensions & { breadth?: number }
   preferredCourierId?: string | number
@@ -417,6 +421,31 @@ export function transferInsurance(input: {
 
 const isIndiaPost = (carrier?: string) => String(carrier || "").trim().toLowerCase() === "india_post"
 
+/** Two boxes alike are real, but not a moment apart: that is one press too many, and India Post can't cancel. */
+const SAME_PRESS_MS = 2 * 60_000
+
+async function refuseSecondPress(container: MedusaContainer, run: any, input: CreateProductionRunTransferInput) {
+  const goods: any = container.resolve(FULLFILLED_ORDERS_MODULE)
+  const recent: any[] = await goods.listGoodsTransfers(
+    {
+      production_run_id: run.id,
+      status: ["draft", "in_transit"],
+      to_location_id: input.toLocationId ?? null,
+      created_at: { $gt: new Date(Date.now() - SAME_PRESS_MS) },
+    },
+    { take: null }
+  )
+  const same = recent.filter((t) => t.shipment_id && Number(t.quantity) === transferQuantity(run, input.quantity)).map((t) => t.shipment_id)
+  if (!same.length) return
+  const booked = await goods.listInventoryShipments({ id: same, carrier: "india_post" }, { take: 1 })
+  if (booked.length) {
+    throw new MedusaError(
+      MedusaError.Types.NOT_ALLOWED,
+      "You just sent a parcel like this by India Post. If this is a second box, wait two minutes and send it again."
+    )
+  }
+}
+
 /** Everything that can refuse an India Post parcel, before anything is saved. */
 async function prepareIndiaPost(
   container: MedusaContainer,
@@ -442,6 +471,7 @@ async function prepareIndiaPost(
       usual: await resolveRunGoodsLocation(container, run),
     })
   }
+  await refuseSecondPress(container, run, input)
   const parcel = readParcel(input)
   const ends = transferParcelEnds(container, { fromLocationId, toLocationId: input.toLocationId, toOrderId: input.toOrderId })
   return {
@@ -534,6 +564,9 @@ async function createTransfer(
     )
   }
 
+  if (input.ownCourier && input.carrier) {
+    throw new MedusaError(MedusaError.Types.INVALID_DATA, "Give your own courier, or a courier we book. Not both.")
+  }
   const fromLocationId =
     input.fromLocationId || (await resolveRunGoodsLocation(container, run))
   if (!fromLocationId) {
@@ -676,12 +709,26 @@ async function createTransfer(
 
   // No carrier asked for → a self-driven hop. The transfer stands on its own.
   if (!input.carrier) {
+    if (input.ownCourier) {
+      try {
+        await saveOwnCourier(container, transfer.id, input.ownCourier)
+      } catch (e: any) {
+        await cancelUnbookedDraft(transferService, transfer.id, e, logger)
+        throw e
+      }
+      Object.assign(base, {
+        status: "in_transit",
+        carrier: input.ownCourier.carrier_name,
+        awb: input.ownCourier.tracking_number,
+      })
+    }
     await recordTransferActivity(container, run, base, {
       reason: input.reason || defaultReason,
       notes: input.notes ?? null,
       replacesTransferId: replaced?.id ?? null,
       toOrderLabel,
     })
+    await tellParcelMoved(container, transfer.id, "sent")
     return base
   }
 
@@ -903,6 +950,7 @@ async function createTransfer(
     replacesTransferId: replaced?.id ?? null,
     toOrderLabel,
   })
+  await tellParcelMoved(container, transfer.id, "sent")
 
   return shipped
 }

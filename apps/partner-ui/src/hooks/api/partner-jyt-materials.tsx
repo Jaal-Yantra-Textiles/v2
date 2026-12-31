@@ -102,6 +102,8 @@ export type JytMaterialLine = {
   fee_amount: number
   gst_amount: number
   freight_amount: number | null
+  /** 1 = all of it is theirs; null = the usual half. */
+  freight_producer_share?: number | null
   amount: number
   expires_at: string | null
   where: "at_jyt" | "on_the_way" | "at_maker"
@@ -138,7 +140,12 @@ export type AttachJytMaterialPayload = {
   terms?: "prepaid" | "on_account"
   /** For the sample one maker priced: the fabric goes on its bill. */
   sample_response_id?: string
+  /** They read that the whole courier to the maker is theirs. */
+  freight_terms_shown?: true
 }
+
+/** What the producer pays of the courier to the maker, in words. */
+export type FreightTerms = { producer_share: number; text: string }
 
 export const useAttachJytMaterial = (
   options?: UseMutationOptions<{ material: JytMaterialLine | null; materials: JytMaterialLine[] }, FetchError, AttachJytMaterialPayload>
@@ -201,10 +208,10 @@ export const useDesignJytMaterials = (designId: string, options?: { enabled?: bo
   const { data, ...rest } = useQuery({
     queryKey: jytMaterialsQueryKeys.list({ design: designId }),
     queryFn: async () =>
-      sdk.client.fetch<{ materials: JytMaterialLine[] }>(`/partners/designs/${designId}/jyt-materials`, { method: "GET" }),
+      sdk.client.fetch<{ materials: JytMaterialLine[]; freight?: FreightTerms }>(`/partners/designs/${designId}/jyt-materials`, { method: "GET" }),
     ...options,
   })
-  return { ...rest, materials: data?.materials ?? [] }
+  return { ...rest, materials: data?.materials ?? [], freight: data?.freight ?? null }
 }
 
 // ───────────────────────── the maker's side ─────────────────────────

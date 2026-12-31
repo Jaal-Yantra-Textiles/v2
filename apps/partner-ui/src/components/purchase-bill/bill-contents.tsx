@@ -43,6 +43,10 @@ export const BillContents = ({ billId }: { billId: string }) => {
           : [from(o.supplier?.name), to(o.deliver_to?.name)].filter(Boolean).join(", "),
       amount: Math.round(o.total_price),
     })),
+    // One line for all of it: added when a parcel is booked, at what it cost.
+    ...(Number(bill.courier_total) > 0
+      ? [{ key: "courier", title: t("partner.purchaseBill.courier"), about: t("partner.purchaseBill.courierAbout"), amount: bill.courier_total! }]
+      : []),
   ]
   const later = bill.due_now?.kind === "deposit" ? bill.owed_total - bill.paid - (bill.waived ?? 0) - bill.due_now.amount : 0
   const sums: Array<[string, number]> = [

@@ -331,6 +331,7 @@ setupSharedTestSuite(() => {
     const t = await setup()
     const p = await t.paid(t.maker)
     await world.finishJob(t.maker, p.runId, 1)
+    await api.post(`/partners/production-runs/${p.runId}/count-in`, {}, t.producer.headers)
     await until(() => jobRow(p.jobId), (j: any) => !!j.quality_check_task_id && j.quality_check_task_id !== "claiming")
     const credit = (credit_amount: number) =>
       caught(api.post(`/admin/estimate-jobs/${p.jobId}/quality-check`, { result: "failed", outcome: "partial_credit", credit_amount, notes: "Loose seam" }, admin))
@@ -343,6 +344,7 @@ setupSharedTestSuite(() => {
     const t = await setup()
     const p = await t.paid(t.maker)
     await world.finishJob(t.maker, p.runId, 1)
+    await api.post(`/partners/production-runs/${p.runId}/count-in`, {}, t.producer.headers)
     await until(() => jobRow(p.jobId), (j: any) => !!j.quality_check_task_id && j.quality_check_task_id !== "claiming")
     await api.post(`/partners/estimate-jobs/${p.jobId}/quality-check`, { result: "passed" }, t.producer.headers)
     await api.post(`/partners/designs/${t.designId}/estimate-requests/${p.requestId}/sample-decision`, { decision: "approve" }, t.producer.headers)
@@ -505,6 +507,7 @@ setupSharedTestSuite(() => {
 
       // The full order is made from what the sample was made from.
       await world.finishJob(t.maker, job.production_run_id, 1)
+      await api.post(`/partners/production-runs/${job.production_run_id}/count-in`, {}, t.producer.headers)
       await until(() => jobRow(job.id), (j: any) => !!j.quality_check_task_id && j.quality_check_task_id !== "claiming")
       await api.post(`/partners/estimate-jobs/${job.id}/quality-check`, { result: "passed" }, t.producer.headers)
       await api.post(`/partners/designs/${t.designId}/estimate-requests/${t.request.id}/sample-decision`, { decision: "approve" }, t.producer.headers)

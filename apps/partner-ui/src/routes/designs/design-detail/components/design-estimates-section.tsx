@@ -123,7 +123,7 @@ export const useEstimateActions = (designId: string) => {
       }
     : null
 
-  const confirmAccept = async ({ steps, fabric, take = [], ...choice }: AcceptChoice) => {
+  const confirmAccept = async ({ steps, fabric, take = [], freight_terms_shown, ...choice }: AcceptChoice) => {
     if (!taking) return
     try {
       const stateOf = (r: EstimateRequest) => r.fabric?.find((f) => f.inventory_item_id === fabric)?.asked.state
@@ -143,6 +143,7 @@ export const useEstimateActions = (designId: string) => {
           quantity: f.metres_billed,
           terms: "prepaid",
           sample_response_id: taking.estimate.response_id,
+          ...(freight_terms_shown ? { freight_terms_shown } : {}),
           ...(f.earmark_id ? { earmark_id: f.earmark_id } : f.location_id ? { location_id: f.location_id } : {}),
         })
         if (material) lineIds.push(material.id)

@@ -1368,6 +1368,7 @@
       "lead_time_days",
       "metadata",
       "notes",
+      "parcel",
       "partner_id",
       "pattern_fee",
       "pattern_fee_given_at",
@@ -2486,6 +2487,7 @@
     "fields": [
       "adjustments",
       "buyer_partner_id",
+      "courier_rupees",
       "created_at",
       "currency_code",
       "deleted_at",
@@ -2530,6 +2532,23 @@
       "updated_at"
     ]
   },
+  "InventoryPurchaseBillCourier (modules/inventory_orders/models/purchase-bill-courier.ts)": {
+    "file": "modules/inventory_orders/models/purchase-bill-courier.ts",
+    "fields": [
+      "actual_paise",
+      "bill_id",
+      "billed_rupees",
+      "created_at",
+      "created_by",
+      "deleted_at",
+      "goods_transfer_id",
+      "id",
+      "notes",
+      "purchase_bill_job_id",
+      "shipment_id",
+      "updated_at"
+    ]
+  },
   "InventoryPurchaseBillJob (modules/inventory_orders/models/purchase-bill-job.ts)": {
     "file": "modules/inventory_orders/models/purchase-bill-job.ts",
     "fields": [
@@ -2537,6 +2556,8 @@
       "bill",
       "checks",
       "commission_bps",
+      "courier_estimate_paise",
+      "courier_payer",
       "created_at",
       "deleted_at",
       "design_id",
@@ -2618,6 +2639,7 @@
       "for_sample_response_id",
       "freight_actual_amount",
       "freight_amount",
+      "freight_producer_share",
       "gst_amount",
       "gst_bps",
       "id",
@@ -2694,10 +2716,13 @@
       "carrier",
       "created_at",
       "deleted_at",
+      "delivered_at",
       "dimensions_cm",
+      "expected_delivery_at",
       "id",
       "label_url",
       "metadata",
+      "own_courier",
       "pickup_location_name",
       "pickup_scheduled_date",
       "pickup_stock_location_id",
@@ -3396,6 +3421,20 @@
       "name",
       "properties",
       "updated_at"
+    ]
+  },
+  "MaterialWeaving (modules/raw_material/models/material_weaving.ts)": {
+    "file": "modules/raw_material/models/material_weaving.ts",
+    "fields": [
+      "created_at",
+      "days_max",
+      "days_min",
+      "deleted_at",
+      "id",
+      "raw_material_id",
+      "ready_quantity",
+      "updated_at",
+      "updated_by"
     ]
   },
   "McpAccessScope (modules/mcp_access/models/mcp-access-scope.ts)": {

@@ -33,6 +33,7 @@ export const POST = async (
       jyt_material_line_ids: body.jyt_material_line_ids ?? null,
       purchase_ids: body.purchase_ids ?? null,
       expected_amount: body.expected_amount ?? null,
+      courier_terms_shown: body.courier_terms_shown,
     },
   })
 

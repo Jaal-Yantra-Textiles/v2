@@ -13,6 +13,8 @@ import {
   PartnerInquiryDetail,
   useSubmitPartnerInquiry,
 } from "../../../hooks/api/partner-inquiries"
+import { EMPTY_PARCEL, parcelFields, readParcel } from "../../../lib/packed-parcel"
+import { money } from "../../../lib/payment-submission-money"
 import { makerSample } from "../../../lib/sample-price"
 import { FabricPhoto, FabricState } from "../../designs/design-detail/components/sample-price-lines"
 
@@ -24,7 +26,6 @@ import { FabricPhoto, FabricState } from "../../designs/design-detail/components
  * worked out by the server from the same parts, and the price holds 14 days.
  */
 
-const money = (v: number, ccy = "inr") => `${ccy.toUpperCase()} ${Number(v).toLocaleString()}`
 const VERDICTS: { value: InquiryVerdict; label: string }[] = [
   { value: "can_make", label: "I can make it" },
   { value: "with_changes", label: "With changes" },
@@ -53,6 +54,8 @@ export const EstimateAnswer = ({ detail }: { detail: PartnerInquiryDetail }) => 
   const [fullPrice, setFullPrice] = useState("")
   const [fullSetup, setFullSetup] = useState("")
   const [fullDays, setFullDays] = useState("")
+  // All the pieces, packed: what the courier will cost is worked out from it.
+  const [parcel, setParcel] = useState(EMPTY_PARCEL)
   // On a sample: the 10% extra and the pattern come on top of their own price.
   const sample = response.sample_price ?? null
   const [pattern, setPattern] = useState("")
@@ -71,6 +74,7 @@ export const EstimateAnswer = ({ detail }: { detail: PartnerInquiryDetail }) => 
     setFullPrice(String(response.full_order?.unit_price ?? fullCard?.unit_price ?? ""))
     setFullSetup(String(response.full_order?.setup_fee ?? fullCard?.setup_fee ?? 0))
     setFullDays(String(response.full_order?.lead_time_days ?? fullCard?.lead_days ?? ""))
+    setParcel(parcelFields(response.parcel))
     setPattern(String(response.pattern_fee ?? sample?.pattern_usual ?? ""))
     setOwnPrices(Object.fromEntries(choice.filter((m) => m.your_unit_price != null).map((m) => [m.option!, String(m.your_unit_price)])))
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -97,6 +101,8 @@ export const EstimateAnswer = ({ detail }: { detail: PartnerInquiryDetail }) => 
   const unit = card?.unit ?? "piece"
 
   const send = async () => {
+    const packed = readParcel(parcel)
+    if (!declining && packed === "partial") return toast.error(t("partner.designs.answer.parcelMissing"))
     if (!declining && (!unitPrice || !qty)) return toast.error("Enter a price per piece and the quantity")
     if (!declining && fullQty && !(Number(fullPrice) > 0)) return toast.error(t("partner.designs.answer.fullMissing", { count: fullQty }))
     try {
@@ -108,6 +114,7 @@ export const EstimateAnswer = ({ detail }: { detail: PartnerInquiryDetail }) => 
         unit: declining ? null : unit,
         lead_time_days: days ? Math.floor(Number(days)) : null,
         notes: notes.trim() || null,
+        ...(declining || packed === "partial" ? {} : { parcel: packed }),
         ...(sample && !declining && !sample.pattern_made_before ? { pattern_fee: pattern.trim() ? Math.round(Number(pattern) || 0) : null } : {}),
         ...(choice.length && !declining
           ? {
@@ -369,6 +376,28 @@ export const EstimateAnswer = ({ detail }: { detail: PartnerInquiryDetail }) => 
             </div>
           ) : null}
 
+          {!declining ? (
+            <div className="flex flex-col gap-y-4">
+              <div className="flex flex-col gap-y-1">
+                <Heading level="h3">{t("partner.designs.answer.parcelTitle", { count: qty || f.quantity })}</Heading>
+                <Text size="small" className="text-ui-fg-subtle">
+                  {t("partner.designs.answer.parcelHint")}
+                </Text>
+              </div>
+              <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+                {(["weight", "length", "breadth", "height"] as const).map((k) => (
+                  <Num
+                    key={k}
+                    label={t(`partner.designs.answer.parcel_${k}`)}
+                    value={parcel[k]}
+                    onChange={(v) => setParcel((now) => ({ ...now, [k]: v }))}
+                    disabled={closed}
+                  />
+                ))}
+              </div>
+            </div>
+          ) : null}
+
           <div className="flex flex-col gap-y-1.5">
             <Label size="xsmall" weight="plus">{declining ? "Why (optional)" : "Anything to add (optional)"}</Label>
             <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} disabled={closed} />
@@ -460,6 +489,7 @@ const FabricList = ({
                 size="small"
                 type="number"
                 min={0}
+                step="any"
                 value={prices[m.option!] ?? ""}
                 placeholder={usual}
                 disabled={disabled}
@@ -476,6 +506,6 @@ const FabricList = ({
 const Num = ({ label, value, onChange, disabled }: { label: string; value: string; onChange: (v: string) => void; disabled?: boolean }) => (
   <div className="flex flex-col gap-y-1.5">
     <Label size="xsmall" weight="plus">{label}</Label>
-    <Input type="number" min={0} value={value} onChange={(e) => onChange(e.target.value)} disabled={disabled} />
+    <Input type="number" min={0} step="any" value={value} onChange={(e) => onChange(e.target.value)} disabled={disabled} />
   </div>
 )

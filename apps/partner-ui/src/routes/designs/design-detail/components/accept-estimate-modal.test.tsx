@@ -7,7 +7,9 @@ import en from "../../../../i18n/translations/en.json"
 
 const price = vi.fn()
 const bill = vi.fn()
-vi.mock("../../../../hooks/api/partner-estimate-requests", () => ({ useFinishedDesignPrice: () => price() }))
+const courier = vi.fn()
+vi.mock("../../../../hooks/api/partner-estimate-requests", () => ({ useFinishedDesignPrice: () => price(), useCourierTerms: () => courier() }))
+vi.mock("../../../../hooks/api/partner-jyt-materials", () => ({ useDesignJytMaterials: () => ({ freight: { producer_share: 1, text: "You pay the courier to the maker." }, isLoading: false }) }))
 vi.mock("../../../../hooks/api/partner-purchases", () => ({ usePurchaseBill: () => bill() }))
 vi.mock("../../../../hooks/api/partner-task-templates", () => ({ usePartnerTaskTemplates: () => ({ data: undefined }) }))
 vi.mock("../../../../components/work-orders/run-steps-picker", () => ({ RunStepsPicker: () => null }))
@@ -46,7 +48,10 @@ const show = (over: any = {}) =>
 beforeAll(async () => {
   await i18next.use(initReactI18next).init({ lng: "en", resources: { en: { translation: en } }, interpolation: { escapeValue: false } })
 })
-beforeEach(() => void price.mockReturnValue(read()))
+beforeEach(() => {
+  price.mockReturnValue(read())
+  courier.mockReturnValue({ courier: null, isPending: false })
+})
 
 describe("accepting an estimate with the design's fabric", () => {
   it("lists the fabric, ticks what can be added, and says one price, per piece, now and later", () => {
@@ -63,6 +68,7 @@ describe("accepting an estimate with the design's fabric", () => {
     const html = show()
     expect(html).not.toContain("Fabric to include")
     expect(html).toContain("8,000")
+    expect(html).not.toContain("half of everything else")
     expect(html).not.toContain("18,575")
   })
 
@@ -72,6 +78,16 @@ describe("accepting an estimate with the design's fabric", () => {
     expect(show({ moreStages: true })).toContain("Your later stages each have their own bill.")
     price.mockReturnValue(read({ fabric_read: false, fabric: [], quotes: [] }))
     expect(show()).toContain("You can still accept the making alone")
+  })
+
+  it("the courier: who pays and about what, on the screen before it can be accepted", () => {
+    courier.mockReturnValue({ courier: null, isPending: true })
+    expect(show()).toMatch(/<button[^>]*disabled=""[^>]*>Accept</)
+    courier.mockReturnValue({ isPending: false, courier: { who_pays: "producer", amount: 178, days: null, text: "Courier about ₹178. You pay what it really costs.", own_courier_text: "You settle that between you." } })
+    const html = show()
+    for (const t of ["Courier about ₹178.", "You settle that between you.", "Accept and pay"]) expect(html).toContain(t)
+    // Not in the sum: it is not known until the parcel is booked.
+    expect(html).toContain("18,575")
   })
 
   it("while the price is read nothing can be accepted", () => {
@@ -108,6 +124,8 @@ describe("accepting a sample in one of several fabrics", () => {
   it("with a pick: that fabric and the work, half of the work later", () => {
     const html = show({ estimate: sample, request: request("i1") })
     expect(html).toContain("Accept and pay ₹2,121.00")
+    expect(html).toContain("now: the fabric and half of everything else.")
+    expect(html).toContain("For the fabric, handling the money, and help if something goes wrong.")
     expect(html).not.toMatch(/partner\.designs\./)
   })
 
@@ -130,6 +148,17 @@ describe("accepting a sample in one of several fabrics", () => {
 })
 
 describe("what is on the bill", () => {
+  it("the courier is one line, and only when there is one", () => {
+    const base = { id: "b", currency_code: "inr", total: 4920, owed_total: 4920, paid: 0, credits: 0, due_now: null, jobs: [{ id: "j", quantity: 6, amount: 4800, maker: { id: "mk", name: "Neemstitch" } }], materials: [], orders: [] }
+    const html = (courier_total?: number) => {
+      bill.mockReturnValue({ isPending: false, bill: { ...base, courier_total } })
+      return renderToStaticMarkup(<BillContents billId="b" />)
+    }
+    expect(html(120).match(/At what it cost, with no JYT fee/g)).toHaveLength(1)
+    expect(html(120)).toContain("₹120")
+    for (const none of [0, undefined]) expect(html(none)).not.toContain("Courier")
+  })
+
   it("making, JYT fabric and bought fabric, with where each goes, then now and later", () => {
     bill.mockReturnValue({
       isPending: false,

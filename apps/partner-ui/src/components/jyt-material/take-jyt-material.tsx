@@ -12,6 +12,7 @@ import {
   howJytAttachIsPaid,
   previewJytPrice,
   useAttachJytMaterial,
+  useDesignJytMaterials,
 } from "../../hooks/api/partner-jyt-materials"
 import { neededFor, takeNow } from "../../lib/material-need"
 import { money } from "../../lib/payment-submission-money"
@@ -133,6 +134,7 @@ export const TakeJytMaterialForm = ({
   defaultPerPiece,
   defaultPieces,
   defaultQuantity,
+  withSample,
   onTaken,
   onCancel,
 }: {
@@ -145,6 +147,8 @@ export const TakeJytMaterialForm = ({
   defaultPieces?: number | null
   /** The amount to take when it is not the whole sum: some is already taken, or whole packs. */
   defaultQuantity?: number | null
+  /** A sample of this fabric waits to be accepted: the fabric can go on its bill. */
+  withSample?: boolean
   onTaken: (line: JytMaterialLine | null) => void
   onCancel: () => void
 }) => {
@@ -171,6 +175,7 @@ export const TakeJytMaterialForm = ({
   const pack = m.jyt.pack
   // Said before confirming: on account, or paid now.
   const payment = howJytAttachIsPaid(terms.on_account, price.total)
+  const paidWithSample = !!withSample && payment.terms === "prepaid"
   const target = !designs ? fixedDesignId ?? "" : designs.some((d) => d.id === designId) ? designId : ""
 
   const problem = tooMuch
@@ -181,6 +186,8 @@ export const TakeJytMaterialForm = ({
         unit,
       })
     : null
+
+  const { freight, isLoading: readingFreight } = useDesignJytMaterials(target, { enabled: !!target })
 
   const attach = async () => {
     const body: AttachJytMaterialPayload = {
@@ -196,6 +203,7 @@ export const TakeJytMaterialForm = ({
       // A trusted account whose attach does not fit on account pays now;
       // unsaid, the server would refuse it.
       ...(terms.on_account?.enabled && payment.terms === "prepaid" ? { terms: "prepaid" as const } : {}),
+      ...(freight?.producer_share === 1 ? { freight_terms_shown: true as const } : {}),
     }
     await mutateAsync(body, {
       onSuccess: ({ material }) => {
@@ -295,8 +303,14 @@ export const TakeJytMaterialForm = ({
             </div>
           ))}
           <div className="flex justify-between gap-x-2 text-sm font-medium">
-            <span>{tt(payment.terms === "on_account" ? "totalOnAccount" : "totalNow")}</span>
-            <span>{money(price.total, "inr")}</span>
+            {paidWithSample ? (
+              <span>{tt("totalWithSample", { amount: money(price.total, "inr") })}</span>
+            ) : (
+              <>
+                <span>{tt(payment.terms === "on_account" ? "totalOnAccount" : "totalNow")}</span>
+                <span>{money(price.total, "inr")}</span>
+              </>
+            )}
           </div>
           <Text size="xsmall" className="text-ui-fg-subtle">
             {payment.terms === "on_account"
@@ -318,12 +332,17 @@ export const TakeJytMaterialForm = ({
           </Text>
         </div>
       ) : null}
+      {freight ? (
+        <Text size="xsmall" className="text-ui-fg-subtle">
+          {freight.text}
+        </Text>
+      ) : null}
       <div className="flex justify-end gap-x-2">
         <Button size="small" variant="secondary" onClick={onCancel}>
           {t("actions.cancel")}
         </Button>
-        <Button size="small" isLoading={isPending} disabled={!target || !(quantity > 0) || !!problem} onClick={attach}>
-          {tt(payment.terms === "on_account" ? "attachOnAccount" : "attachAndPay")}
+        <Button size="small" isLoading={isPending} disabled={!target || readingFreight || !(quantity > 0) || !!problem} onClick={attach}>
+          {tt(payment.terms === "on_account" ? "attachOnAccount" : paidWithSample ? "attachWithSample" : "attachAndPay")}
         </Button>
       </div>
     </div>

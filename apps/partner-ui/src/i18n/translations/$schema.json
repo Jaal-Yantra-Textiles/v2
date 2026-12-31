@@ -21834,6 +21834,12 @@
             "acceptEstimate": {
               "type": "object",
               "properties": {
+                "courier": {
+                  "type": "string"
+                },
+                "courierFabric": {
+                  "type": "string"
+                },
                 "heading": {
                   "type": "string"
                 },
@@ -21938,6 +21944,8 @@
                 }
               },
               "required": [
+                "courier",
+                "courierFabric",
                 "heading",
                 "aMaker",
                 "text",
@@ -22324,6 +22332,30 @@
             "answer": {
               "type": "object",
               "properties": {
+                "parcelTitle_one": {
+                  "type": "string"
+                },
+                "parcelTitle_other": {
+                  "type": "string"
+                },
+                "parcelHint": {
+                  "type": "string"
+                },
+                "parcelMissing": {
+                  "type": "string"
+                },
+                "parcel_weight": {
+                  "type": "string"
+                },
+                "parcel_length": {
+                  "type": "string"
+                },
+                "parcel_breadth": {
+                  "type": "string"
+                },
+                "parcel_height": {
+                  "type": "string"
+                },
                 "words": {
                   "type": "string"
                 },
@@ -22434,6 +22466,14 @@
                 }
               },
               "required": [
+                "parcelTitle_one",
+                "parcelTitle_other",
+                "parcelHint",
+                "parcelMissing",
+                "parcel_weight",
+                "parcel_length",
+                "parcel_breadth",
+                "parcel_height",
                 "words",
                 "readAll",
                 "look",
@@ -22555,6 +22595,9 @@
                 "totalNow": {
                   "type": "string"
                 },
+                "totalWithSample": {
+                  "type": "string"
+                },
                 "totalOnAccount": {
                   "type": "string"
                 },
@@ -22577,6 +22620,9 @@
                   "type": "string"
                 },
                 "attachAndPay": {
+                  "type": "string"
+                },
+                "attachWithSample": {
                   "type": "string"
                 },
                 "setAside": {
@@ -22648,6 +22694,7 @@
                 "fee",
                 "gst",
                 "totalNow",
+                "totalWithSample",
                 "totalOnAccount",
                 "owed",
                 "owedOfLimit",
@@ -22656,6 +22703,7 @@
                 "hold",
                 "attachOnAccount",
                 "attachAndPay",
+                "attachWithSample",
                 "setAside",
                 "onAccountDone",
                 "payNow",
@@ -22755,6 +22803,9 @@
                 "priceUntil": {
                   "type": "string"
                 },
+                "priceAfterApproval": {
+                  "type": "string"
+                },
                 "fullUntil": {
                   "type": "string"
                 }
@@ -22786,6 +22837,7 @@
                 "cancelled",
                 "cancelledLine",
                 "priceUntil",
+                "priceAfterApproval",
                 "fullUntil"
               ],
               "additionalProperties": false
@@ -23172,6 +23224,9 @@
                 "jyt_extra": {
                   "type": "string"
                 },
+                "jytExtraHelp": {
+                  "type": "string"
+                },
                 "pattern": {
                   "type": "string"
                 },
@@ -23270,6 +23325,7 @@
                 "stitching",
                 "maker_extra",
                 "jyt_extra",
+                "jytExtraHelp",
                 "pattern",
                 "patternBefore",
                 "gst",
@@ -24998,6 +25054,12 @@
         "purchaseBill": {
           "type": "object",
           "properties": {
+            "courier": {
+              "type": "string"
+            },
+            "courierAbout": {
+              "type": "string"
+            },
             "making_one": {
               "type": "string"
             },
@@ -25042,6 +25104,8 @@
             }
           },
           "required": [
+            "courier",
+            "courierAbout",
             "making_one",
             "making_other",
             "fabric",

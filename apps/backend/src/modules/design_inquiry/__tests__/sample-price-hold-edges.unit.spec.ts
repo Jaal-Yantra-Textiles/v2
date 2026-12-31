@@ -1,5 +1,5 @@
 import { estimateState, whyNotAcceptable } from "../lib/estimate"
-import { fullPriceHolds, fullPriceUntil, fullPriceUntilOnceApproved } from "../lib/sample"
+import { daysIfApproved, fullPriceHolds, fullPriceUntil, fullPriceUntilOnceApproved } from "../lib/sample"
 
 const at = (s: string) => new Date(s)
 
@@ -29,5 +29,8 @@ describe("the last moment of a price", () => {
     expect(fullPriceUntilOnceApproved(until, day(76, 1))).toEqual(until)
     expect(fullPriceUntilOnceApproved(until, day(76, -1))).toEqual(day(90, -1))
     expect(fullPriceUntilOnceApproved(until, day(90))).toEqual(until)
+    // The days are promised only while an approval really gives them.
+    expect([day(0), day(76), day(76, 1), day(91)].map((now) => daysIfApproved(until, now))).toEqual([14, 14, null, null])
+    expect(daysIfApproved(null, day(0))).toBeNull()
   })
 })

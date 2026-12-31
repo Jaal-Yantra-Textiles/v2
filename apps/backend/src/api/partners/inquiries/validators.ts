@@ -83,6 +83,17 @@ export const PartnerPostInquirySubmitReq = z.object({
     })
     .optional()
     .nullable(),
+  /** How the pieces of THIS request travel, packed. Left out: as it was. Null: not known. */
+  parcel: z
+    .object({
+      weight_grams: z.number().positive().max(1_000_000),
+      length: z.number().positive().max(500),
+      breadth: z.number().positive().max(500),
+      height: z.number().positive().max(500),
+    })
+    .strict()
+    .optional()
+    .nullable(),
   /** A last batch of answers, so "save and submit" is one round trip. */
   answers: z.array(PartnerInquiryAnswer).optional(),
 })

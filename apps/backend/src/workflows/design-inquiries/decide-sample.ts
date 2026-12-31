@@ -5,6 +5,7 @@ import { emailMakerSampleDecided } from "../../lib/estimate-emails"
 import { createPartnerNotification } from "../../lib/notifications/create-partner-notification"
 import {
   type FullOrderPrice,
+  type SampleChain,
   createStageAfter,
   estimateRequestLockKey,
   ownEstimateRequest,
@@ -50,10 +51,15 @@ type StagePlan = {
 
 const uniqueHit = (e: any) => e?.code === "23505" || /already exists|duplicate key|unique/i.test(String(e?.message ?? ""))
 
+/** Stopping needs no parcel; going on needs the sample in the producer's hands. */
+const whyNotDecision = (chain: SampleChain, decision: "approve" | "stop") =>
+  chain.blocked ?? (decision === "approve" ? chain.approve_blocked : null)
+
 const planDecisionStep = createStep("decide-sample-plan", async (input: DecideSampleInput, { container }) => {
   const inquiry = await ownEstimateRequest(container, input)
   const chain = await readSampleChain(container, inquiry)
-  if (chain.blocked) throw new MedusaError(MedusaError.Types.NOT_ALLOWED, chain.blocked)
+  const blocked = whyNotDecision(chain, input.decision)
+  if (blocked) throw new MedusaError(MedusaError.Types.NOT_ALLOWED, blocked)
   const prices = await readFullOrderPrices(container, chain.stages.map((s) => s.accepted.id))
   const stages: StagePlan[] = chain.stages.map((s) => {
     // The job moved to another maker: the price was never theirs, and must not reach them.
@@ -77,7 +83,7 @@ const recordDecisionStep = createStep(
         [estimateRequestLockKey(input.inquiry_id)],
         async () => {
           // Looked at again: a stage may have been added since the plan was made.
-          const { blocked } = await readSampleChain(container, await ownEstimateRequest(container, input))
+          const blocked = whyNotDecision(await readSampleChain(container, await ownEstimateRequest(container, input)), input.decision)
           if (blocked) throw new MedusaError(MedusaError.Types.NOT_ALLOWED, blocked)
           return service.createDesignSampleDecisions({
             inquiry_id: input.inquiry_id,

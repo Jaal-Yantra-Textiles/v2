@@ -13,6 +13,7 @@ import { z } from "@medusajs/framework/zod"
 
 import { createProductionRunTransfer } from "../../../../../../workflows/production-runs/create-production-run-transfer"
 import { transferQuantity } from "../../../../../../workflows/production-runs/lib/goods-transfer-shipment"
+import { ownCourierSchema } from "../../../../../../lib/own-courier"
 import { assertWithinSendable, piecesAlreadySent } from "../../../../../../lib/producer-run-sends"
 import { HANDOVER_TO_RUN_KEY } from "../../../../../../workflows/production-runs/lib/estimate-stage"
 import { resolvePartnerLocation } from "../../../../../../workflows/production-runs/lib/partner-location"
@@ -22,6 +23,8 @@ const HandoverSchema = z.object({
   /** Which later stage, when there is more than one. */
   to_run_id: z.string().min(1).optional(),
   /** Omit to record a hand-delivery with no courier. */
+  /** The sender's own courier instead: we keep its name and number and book nothing. */
+  own_courier: ownCourierSchema.optional(),
   carrier: z.string().min(1).optional(),
   /** Insure in transit (Delhivery B2B only). Omitted → the job's own choice, off by default. */
   insurance: z.boolean().optional(),
@@ -101,6 +104,7 @@ export const POST = async (req: AuthenticatedMedusaRequest & { params: { id: str
     reason: "finishing",
     quantity: body.quantity,
     carrier: body.carrier,
+    ownCourier: body.own_courier,
     insurance: body.insurance,
     weightGrams: body.weight_grams,
     dimensionsCm: body.dimensions_cm as any,

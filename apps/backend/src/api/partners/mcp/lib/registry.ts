@@ -5768,6 +5768,7 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
       "unit",
       "pattern_fee",
       "fabric_prices",
+      "parcel",
       "full_order",
     ],
     previewPath: "/partners/inquiries/:inquiryId",
@@ -5806,6 +5807,13 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
             required: ["option", "unit_price"],
             additionalProperties: false,
           },
+        },
+        parcel: {
+          type: "object",
+          description: "How all the pieces of this request travel, packed: weigh and measure, never guess. The producer then sees what the courier costs. Leave out when not known.",
+          properties: { weight_grams: NUM("Grams, packed."), length: NUM("cm"), breadth: NUM("cm"), height: NUM("cm") },
+          required: ["weight_grams", "length", "breadth", "height"],
+          additionalProperties: false,
         },
         full_order: {
           type: "object",
@@ -6167,17 +6175,36 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
     nextSteps: ["accept_estimate"],
   },
   {
+    name: "get_courier_estimate",
+    description:
+      "Before accepting a maker's estimate: who pays the courier of the finished pieces, and about what it costs. The amount needs the packed weight and size the maker gave with their price; without them it is not known yet. Tell the producer `courier.text` word for word. Read.",
+    method: "GET",
+    path: "/partners/designs/:designId/estimate-requests/:requestId/courier-estimate",
+    pathParams: ["designId", "requestId"],
+    queryParams: ["response_id"],
+    inputSchema: obj(
+      {
+        designId: STR("Your design id."),
+        requestId: STR("The estimate request id."),
+        response_id: STR("The maker's estimate on it."),
+      },
+      ["designId", "requestId", "response_id"]
+    ),
+    nextSteps: ["accept_estimate"],
+  },
+  {
     name: "accept_estimate",
     description:
       "Take one maker's estimate on a request. This opens a bill you pay JYT (a deposit, default 50%, or in full); the maker gets the job once the money is in. To pay for the design's unpaid fabric on the SAME bill, pass its ids from get_finished_design_price: with a deposit, all of the fabric is due now plus the deposit share of the making. Fabric bought from another partner is then sent straight to this maker. A SAMPLE costs more than the maker's own price: read `sample_price` from list_estimate_requests and tell every line first (fabric, the maker's work, the 20%, the one-time pattern, GST). Sensitive: it commits you to that maker's price.",
     method: "POST",
     path: "/partners/designs/:designId/estimate-requests/:requestId/accept",
     pathParams: ["designId", "requestId"],
-    bodyParams: ["response_id", "payment_mode", "deposit_pct", "task_template_ids", "jyt_material_line_ids", "purchase_ids", "expected_amount"],
+    bodyParams: ["response_id", "payment_mode", "deposit_pct", "task_template_ids", "jyt_material_line_ids", "purchase_ids", "expected_amount", "courier_terms_shown"],
     write: true,
     sensitive: true,
     inputSchema: obj(
       {
+        courier_terms_shown: { type: "boolean", description: "true once you read the courier terms (get_courier_estimate) to the producer and they agreed. Left out: the courier is not billed to them." },
         designId: STR("Your design id."),
         requestId: STR("The estimate request id."),
         response_id: STR("The maker's estimate to take (from list_estimate_requests)."),
@@ -6454,7 +6481,7 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
     method: "POST",
     path: "/partners/designs/:designId/jyt-materials",
     pathParams: ["designId"],
-    bodyParams: ["inventory_item_id", "quantity", "per_piece_quantity", "location_id", "earmark_id", "maker_partner_id", "terms", "sample_response_id"],
+    bodyParams: ["inventory_item_id", "quantity", "per_piece_quantity", "location_id", "earmark_id", "maker_partner_id", "terms", "sample_response_id", "freight_terms_shown"],
     write: true,
     sensitive: true,
     inputSchema: obj(
@@ -6468,6 +6495,7 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
         maker_partner_id: STR("The maker the fabric should go to, if already known."),
         terms: { type: "string", enum: ["prepaid", "on_account"], description: "Leave out for your account's default." },
         sample_response_id: STR("The maker's sample price this fabric is for (response_id): fabric already held at that maker then has no minimum."),
+        freight_terms_shown: { type: "boolean", description: "true once you read `freight.text` (list_design_jyt_materials) to the producer and they agreed. Left out: they pay half the courier to the maker." },
       },
       ["designId", "inventory_item_id", "quantity"]
     ),

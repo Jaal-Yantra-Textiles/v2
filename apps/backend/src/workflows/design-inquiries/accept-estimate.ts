@@ -18,6 +18,7 @@ import {
   settleOpenFabricLinks,
 } from "../../lib/design-fabric"
 import { activatePaidBillMaterials, sendBillOrdersToSuppliers } from "../../lib/payments/purchase-bill-payu"
+import { estimateCourier, producerPaysCourier } from "../../lib/courier-terms"
 import { assertMakerOpen } from "../../lib/maker-search"
 import { requirePickedFabric } from "../../lib/request-fabric"
 import { assertNotHeldBySample } from "../../lib/sample-first"
@@ -82,6 +83,8 @@ export type AcceptEstimateInput = {
   purchase_ids?: string[] | null
   /** What the producer saw for the maker's work: refused when it has changed since. */
   expected_amount?: number | null
+  /** The producer was shown who pays the courier and what it may cost. Without it the courier is never billed. */
+  courier_terms_shown?: boolean
 }
 
 export type AcceptedEstimate = {
@@ -353,6 +356,7 @@ const billEstimateJobStep = createStep(
       task_template_ids?: string[] | null
       plan: ClubPlan
       expected_amount?: number | null
+      courier_terms_shown?: boolean
     },
     { container }
   ) => {
@@ -383,6 +387,14 @@ const billEstimateJobStep = createStep(
         first_payment_amount: clubbed?.due_now ?? null,
         metadata: { source: "estimate_job" },
       })
+      const courier = !!input.courier_terms_shown && producerPaysCourier()
+      const estimate = courier
+        ? await estimateCourier(container, {
+            producer_partner_id: input.producer_partner_id,
+            inquiry_id: a.inquiry_id,
+            response_id: a.response_id,
+          })
+        : null
       const job = await svc.createPurchaseBillJobs({
         bill_id: bill.id,
         design_id: input.design_id,
@@ -392,6 +404,8 @@ const billEstimateJobStep = createStep(
         quantity: a.quantity,
         ...price.job,
         task_template_ids: input.task_template_ids?.length ? Array.from(new Set(input.task_template_ids)) : null,
+        courier_payer: courier ? "producer" : null,
+        courier_estimate_paise: estimate ? Math.round(estimate.amount * 100) : null,
       })
       return { bill_id: bill.id as string, job_id: job.id as string, fabric_waiting: price.fabric_waiting ?? [] }
     }
@@ -487,6 +501,7 @@ export const acceptEstimateWorkflow = createWorkflow(
         deposit_pct: input.deposit_pct,
         task_template_ids: input.task_template_ids ?? null,
         expected_amount: input.expected_amount ?? null,
+        courier_terms_shown: input.courier_terms_shown,
       }))
     )
     moveFabricStep(transform({ billed, planned }, ({ billed, planned }) => ({ bill_id: billed.bill_id, plan: planned.plan })))

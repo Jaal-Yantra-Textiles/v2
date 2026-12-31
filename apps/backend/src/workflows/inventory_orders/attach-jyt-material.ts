@@ -19,6 +19,7 @@ import {
   restoreDesignLink,
 } from "../../lib/jyt-materials"
 import { sampleMetres } from "../../lib/sample-price"
+import { producerPaysCourier } from "../../lib/courier-terms"
 import { undoMetresStated } from "../../lib/jyt-material-metres"
 import { PLAN_FEATURE_PRODUCER, partnerHasPlanFeature } from "../../lib/partner-plan-features"
 import { DESIGN_INQUIRY_MODULE } from "../../modules/design_inquiry"
@@ -36,6 +37,7 @@ import {
   priceJytMaterial,
   producerCurrency,
   q6,
+  sampleNeedRefusal,
   unitCostFor,
 } from "../../modules/inventory_orders/lib/jyt-material"
 import { PARTNER_MODULE } from "../../modules/partner"
@@ -68,6 +70,8 @@ export type AttachJytMaterialInput = {
   terms?: "prepaid" | "on_account"
   /** The maker's sample price this fabric is for: cloth already at that maker then has no minimum. */
   sample_response_id?: string | null
+  /** The producer was shown that they pay the whole freight. */
+  freight_terms_shown?: boolean
 }
 
 type AttachPlan = {
@@ -95,6 +99,7 @@ type AttachPlan = {
   gst_amount: number
   amount: number
   terms: "prepaid" | "on_account"
+  freight_producer_share: number | null
   expires_at: string | null
   for_sample_response_id: string | null
 }
@@ -166,10 +171,7 @@ const validateAttachStep = createStep(
       (noMinimum ? null : minimumRefusal({ unit: offer.unit, available: offer.available_quantity, wanted: quantity }))
     if (short) throw new MedusaError(MedusaError.Types.NOT_ALLOWED, short)
     if (sample && quantity < sample.still_needs) {
-      throw new MedusaError(
-        MedusaError.Types.NOT_ALLOWED,
-        `This sample needs ${sample.still_needs} ${String(offer.unit ?? "").toLowerCase()} of this fabric. Take at least that much.`.replace("  ", " ")
-      )
+      throw new MedusaError(MedusaError.Types.NOT_ALLOWED, sampleNeedRefusal({ needs: sample.still_needs, unit: offer.unit }))
     }
 
     // Where it goes. Fabric already at a maker's warehouse is for that maker.
@@ -235,6 +237,7 @@ const validateAttachStep = createStep(
       gst_bps: cfg.gst_bps,
       ...price,
       terms,
+      freight_producer_share: input.freight_terms_shown && producerPaysCourier() ? 1 : null,
       expires_at: terms === "prepaid" ? new Date(Date.now() + cfg.hold_days * 86400000).toISOString() : null,
       // Held for the producer at ANOTHER maker: not cloth for this sample.
       for_sample_response_id: forMaker && (noMinimum || offer.source !== "earmark") ? input.sample_response_id! : null,
@@ -270,6 +273,7 @@ const billMaterialStep = createStep(
       maker_partner_id: plan.maker_partner_id,
       quantity: plan.quantity,
       planned_total_added: false,
+      freight_producer_share: plan.freight_producer_share,
       unit_cost: plan.unit_cost,
       list_unit_cost: plan.list_unit_cost,
       pack_size: plan.pack_size,

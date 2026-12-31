@@ -16,6 +16,7 @@ import QualityCheck from "./models/quality-check";
 import PurchaseBillAdjustment from "./models/purchase-bill-adjustment";
 import PurchaseBillJob from "./models/purchase-bill-job";
 import PurchaseBillJobCheck from "./models/purchase-bill-job-check";
+import PurchaseBillCourier from "./models/purchase-bill-courier";
 import PurchaseBillMaterial from "./models/purchase-bill-material";
 import MaterialEarmark from "./models/material-earmark";
 import MaterialAsk from "./models/material-ask";
@@ -72,6 +73,7 @@ class InventoryOrderService extends MedusaService({
   PurchaseBillAdjustment,
   PurchaseBillJob,
   PurchaseBillJobCheck,
+  PurchaseBillCourier,
   PurchaseBillMaterial,
   MaterialEarmark,
   MaterialAsk,

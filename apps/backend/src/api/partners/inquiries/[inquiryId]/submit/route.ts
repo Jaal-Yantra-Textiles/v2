@@ -201,6 +201,7 @@ export const POST = async (
       : {}),
     ...pattern,
     notes: body.notes ?? null,
+    ...(body.parcel === undefined ? {} : { parcel: body.parcel }),
     channel: "wizard",
     submitted_at: submittedAt,
   })

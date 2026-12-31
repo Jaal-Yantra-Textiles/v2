@@ -11,12 +11,21 @@ import { readItemPhotos } from "./jyt-materials"
 import { readRequestFabric } from "./request-fabric"
 import { readSampleHolds } from "./sample-first"
 import { readSamplePrices, type SamplePrice } from "./sample-price"
+import { type RunDelivery, readRunDeliveries } from "./producer-parcels"
 import { readFullOrderPrices, readSampleChain } from "./sample-stage"
 import { estimateState } from "../modules/design_inquiry/lib/estimate"
+import { daysIfApproved } from "../modules/design_inquiry/lib/sample"
 import { ORDER_INVENTORY_MODULE } from "../modules/inventory_orders"
 import { samplePriceOnJob } from "../modules/inventory_orders/lib/sample-price"
 import { billEffectiveTotal, billPaidSoFar, billWaivedSoFar, nextBillStep } from "../modules/inventory_orders/lib/purchase-bill"
 import { MAX_REWORK_TRIES, balanceHeldForQualityCheck, estimateJobState, reworkCount } from "../modules/inventory_orders/lib/purchase-bill-job"
+
+/** The full order's price, with the days an approval today still gives it: said only while this maker's sample is undecided. */
+function fullOrderOf(price: any, inquiry: any, response: any, decided: boolean) {
+  if (!price) return null
+  const open = !decided && !inquiry.cancelled_at && !(inquiry.responses ?? []).some((r: any) => r.accepted_at && r.id !== response.id)
+  return { ...price, days_if_approved: open ? daysIfApproved(price.firm_until, new Date()) : null }
+}
 
 const n = (v: unknown) => (v === null || v === undefined ? null : Number(v))
 
@@ -69,16 +78,38 @@ export async function listEstimateRequests(scope: any, designId: string, produce
   // S2d — where each accepted estimate's job stands: the maker's run (child)
   // and the producer's own run above it, which is what the producer opens.
   const runIds = inquiries.flatMap((i) => (i.responses ?? []).map((r: any) => r.production_run_id).filter(Boolean))
-  const jobs = new Map<string, { maker_run_id: string; maker_run_status: string; producer_run_id: string | null }>()
+  const jobs = new Map<
+    string,
+    {
+      maker_run_id: string
+      maker_run_status: string
+      producer_run_id: string | null
+      started_at: Date | string | null
+      completed_at: Date | string | null
+      delivery: RunDelivery | null
+    }
+  >()
   if (runIds.length) {
     const query = scope.resolve(ContainerRegistrationKeys.QUERY)
     const { data } = await query.graph({
       entity: "production_runs",
-      fields: ["id", "status", "parent_run_id"],
+      fields: [
+        "id", "status", "parent_run_id", "run_type", "metadata", "started_at", "completed_at",
+        "send_to_kind", "send_to_location_id", "send_to_order_id", "send_to_set_by",
+      ],
       filters: { id: runIds },
     })
+    const deliveries = await readRunDeliveries(scope, data as any[], producerId)
     for (const run of data as any[]) {
-      jobs.set(run.id, { maker_run_id: run.id, maker_run_status: run.status, producer_run_id: run.parent_run_id ?? null })
+      jobs.set(run.id, {
+        maker_run_id: run.id,
+        maker_run_status: run.status,
+        producer_run_id: run.parent_run_id ?? null,
+        started_at: run.started_at ?? null,
+        completed_at: run.completed_at ?? null,
+        /** Where the pieces are: courier, number, how far, and whether to count them in. */
+        delivery: deliveries.get(run.id) ?? null,
+      })
     }
   }
   // S2e — the bill each accepted estimate is paid through. The maker gets the
@@ -139,8 +170,10 @@ export async function listEstimateRequests(scope: any, designId: string, produce
       const chain = await readSampleChain(scope, i)
       sampleState.set(i.id, {
         /** The producer may approve or stop now; otherwise why not, in words. */
-        can_decide: !chain.blocked,
-        blocked: chain.blocked,
+        can_decide: !chain.blocked && !chain.approve_blocked,
+        /** They may stop without having the sample; going on needs it counted in. */
+        can_stop: !chain.blocked,
+        blocked: chain.blocked ?? chain.approve_blocked,
         decision: chain.decision,
         full_request_id: became.find((f) => f.sample_of_inquiry_id === i.id)?.id ?? null,
       })
@@ -212,7 +245,7 @@ export async function listEstimateRequests(scope: any, designId: string, produce
       /** What the maker's card said; differs from the estimate when they edited it. */
       from_rate_card: r.prefill ?? null,
       /** On a sample: this maker's price for the full order. */
-      full_order: fullOrders.get(r.id) ?? null,
+      full_order: fullOrderOf(fullOrders.get(r.id), i, r, !!sampleState.get(i.id)?.decision),
       /** On a sample: every line of what it costs, before the courier. Once accepted, see `bill.sample_price`. */
       sample_price: samplePrices.get(r.id) ?? null,
       /** Fabrics of the choice this maker sews at another price. */

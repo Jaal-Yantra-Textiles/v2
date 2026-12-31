@@ -6,7 +6,8 @@ import { InfoLayer } from "../../../../components/common/info-layer"
 import { ListSkeleton } from "../../../../components/common/skeleton"
 import { StackedModalProvider } from "../../../../components/modals/stacked-modal-provider"
 import { RunStepsPicker } from "../../../../components/work-orders/run-steps-picker"
-import { useFinishedDesignPrice, type EstimateRequest, type MakerEstimate, type SampleFabricLine } from "../../../../hooks/api/partner-estimate-requests"
+import { useCourierTerms, useFinishedDesignPrice, type EstimateRequest, type MakerEstimate, type SampleFabricLine } from "../../../../hooks/api/partner-estimate-requests"
+import { useDesignJytMaterials } from "../../../../hooks/api/partner-jyt-materials"
 import { usePartnerTaskTemplates } from "../../../../hooks/api/partner-task-templates"
 import { chosenPrice, fabricRows, startTicked, type FabricRow, type PayMode } from "../../../../lib/finished-price"
 import { money } from "../../../../lib/payment-submission-money"
@@ -25,6 +26,9 @@ export type AcceptChoice = {
   take?: SampleFabricLine[]
   /** The job's amount as shown. */
   expected_amount?: number
+  /** They read here that the courier is theirs: of the finished pieces, and of JYT's fabric. */
+  courier_terms_shown?: true
+  freight_terms_shown?: true
 }
 
 /** Taking a maker's estimate: the fabric to pay for with it, what it costs, and the steps the maker works through. */
@@ -75,7 +79,10 @@ export const AcceptEstimateModal = ({
   // Null until she changes a tick: this design's own fabric is ticked for her.
   const [picked, setPicked] = useState<string[] | null>(null)
   const [mode, setMode] = useState<PayMode>("deposit")
-  const loading = !laterStage && reading
+  const { courier, isPending: readingCourier } = useCourierTerms(designId, request.id, estimate.response_id)
+  const { freight, isLoading: readingFreight } = useDesignJytMaterials(designId, { enabled: !!estimate.sample_price })
+  // Never accepted before the courier terms are on the screen.
+  const loading = (!laterStage && reading) || readingCourier || readingFreight
   // A sample: its own lines, and maybe a choice of fabrics. One must be picked.
   const sample = estimate.sample_price ?? null
   const [fabric, setFabric] = useState<string | null>(request.fabric_pick?.picked_id ?? null)
@@ -129,15 +136,18 @@ export const AcceptEstimateModal = ({
   ]
   const now = mode === "full" ? sum.total : sum.deposit_now
   const waiting = !!sample && (!chosen?.job || (changing && fabric === request.fabric_pick?.picked_id))
+  const take = sample && chosen?.job ? chosen.fabric.filter((f) => !f.taken && ticked.includes(`${TAKE}${f.inventory_item_id}`)) : []
   const accept = () =>
     onAccept({
       steps,
       payment_mode: mode,
       ...sum.ids,
+      ...(courier?.who_pays === "producer" ? { courier_terms_shown: true } : {}),
+      ...(take.length && freight?.producer_share === 1 ? { freight_terms_shown: true } : {}),
       ...(sample && chosen?.job
         ? {
             ...(request.fabric_pick && fabric ? { fabric } : {}),
-            take: chosen.fabric.filter((f) => !f.taken && ticked.includes(`${TAKE}${f.inventory_item_id}`)),
+            take,
             expected_amount: chosen.job.amount,
           }
         : {}),
@@ -252,6 +262,26 @@ export const AcceptEstimateModal = ({
                       />
                     </RadioGroup>
                   )}
+                  {courier ? (
+                    <div className="flex flex-col gap-y-1" data-testid="courier-terms">
+                      <Text size="small" leading="compact" weight="plus">
+                        {t("partner.designs.acceptEstimate.courier")}
+                      </Text>
+                      <Text size="small" className="text-ui-fg-subtle">
+                        {courier.text}
+                      </Text>
+                      {courier.own_courier_text ? (
+                        <Text size="small" className="text-ui-fg-subtle">
+                          {courier.own_courier_text}
+                        </Text>
+                      ) : null}
+                      {take.length && freight ? (
+                        <Text size="small" className="text-ui-fg-subtle">
+                          {t("partner.designs.acceptEstimate.courierFabric")} {freight.text}
+                        </Text>
+                      ) : null}
+                    </div>
+                  ) : null}
                   {laterStage || moreStages ? (
                     <Text size="small" className="text-ui-fg-subtle">
                       {t(

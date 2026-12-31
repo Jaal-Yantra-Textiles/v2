@@ -1,4 +1,4 @@
-import type { MakerEstimate, SampleOption, SamplePrice } from "../hooks/api/partner-estimate-requests"
+import type { EstimateRequest, MakerEstimate, SampleOption, SamplePrice } from "../hooks/api/partner-estimate-requests"
 import type { MakerSampleLines, MakerSamplePrice } from "../hooks/api/partner-inquiries"
 import type { FabricRow } from "./finished-price"
 
@@ -99,3 +99,19 @@ export const optionRange = (e: Pick<MakerEstimate, "sample_price">): [number, nu
   const totals = (e.sample_price?.options ?? []).map((o) => o.total).filter((v): v is number => v != null)
   return totals.length ? [Math.min(...totals), Math.max(...totals)] : null
 }
+
+/**
+ * Can this JYT fabric, taken now, be paid on a sample's bill? Only while a
+ * maker's price for a first-stage sample of it can still be accepted.
+ */
+export const fabricGoesWithSample = (requests: EstimateRequest[], itemId: string): boolean =>
+  requests.some(
+    (r) =>
+      r.purpose === "sample" &&
+      !r.cancelled_at &&
+      !r.after_request_id &&
+      !r.estimates.some((e) => e.accepted_at) &&
+      r.estimates.some((e) => e.state === "firm" && !!e.sample_price) &&
+      (!r.fabric_pick?.picked_id || r.fabric_pick.picked_id === itemId) &&
+      (r.facets.materials ?? []).some((m) => m.source === "jyt" && m.inventory_item_id === itemId)
+  )

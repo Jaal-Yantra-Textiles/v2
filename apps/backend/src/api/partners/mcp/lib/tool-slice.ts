@@ -456,10 +456,12 @@ const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
 /** Domains whose trigger words appear in the given text. */
 export function matchDomains(text: string): PartnerToolDomain[] {
   const haystack = text.toLowerCase()
+  // "Order more stock" is buying, not a customer's order: no fulfilment tools for it.
+  const sales = haystack.replace(/\border (more |some )?stock\b/g, " stock ")
   const hits: PartnerToolDomain[] = []
   for (const [domain, keywords] of Object.entries(DOMAIN_KEYWORDS)) {
     const hit = keywords.some((kw) =>
-      new RegExp(`\\b${escapeRe(kw)}\\b`).test(haystack)
+      new RegExp(`\\b${escapeRe(kw)}\\b`).test(domain === "orders" ? sales : haystack)
     )
     if (hit) hits.push(domain as PartnerToolDomain)
   }

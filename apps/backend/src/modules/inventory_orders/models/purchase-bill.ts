@@ -63,6 +63,8 @@ const PurchaseBill = model.define("inventory_purchase_bill", {
    * withdrawn and money is owed again.
    */
   paid_by_credit_at: model.dateTime().nullable(),
+  /** Whole rupees of `total` that are courier cost. The maker's pay never waits for these. */
+  courier_rupees: model.number().nullable(),
   metadata: model.json().nullable(),
 });
 

@@ -30,6 +30,8 @@ const view = (run: any, locations: PartnerOwnLocation[]) => ({
   send_to_location_id: (run.send_to_location_id ?? null) as string | null,
   /** "jyt": the producer cannot change it, they ask JYT. */
   set_by: sendToSetBy(run, locations.map((l) => l.id)),
+  /** Their only warehouse, filled in when the job started. They may change it. */
+  by_default: run.send_to_set_by === "default",
   your_location_ids: locations.map((l) => l.id),
   // The names, so a screen can offer them without a second read (a dedicated
   // store's own location list has different ids).

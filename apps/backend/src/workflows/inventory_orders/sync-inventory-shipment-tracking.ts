@@ -53,6 +53,32 @@ export type SyncInventoryShipmentTrackingResult = {
 }
 
 /**
+ * Move the status only from what it still is: two pushes at once (or a push
+ * beside a cancel) must not put a delivered parcel back on the road, and only
+ * the one that moved it announces it.
+ */
+async function moveShipmentStatus(container: MedusaContainer, shipment: any, mapped: any, expected: Date | null) {
+  const pg: any = container.resolve(ContainerRegistrationKeys.PG_CONNECTION)
+  let previousStatus = String(shipment.status || "created")
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const advance = shouldAdvanceShipmentStatus(previousStatus, mapped)
+    const nextStatus: string = advance ? (mapped as InventoryShipmentStatus) : previousStatus
+    const { rows } = await pg.raw(
+      `update inventory_shipment
+          set status = ?::text, updated_at = now(),
+              delivered_at = case when ?::boolean then coalesce(delivered_at, now()) else delivered_at end,
+              expected_delivery_at = coalesce(?::timestamptz, expected_delivery_at)
+        where id = ? and status = ?::text returning id`,
+      [nextStatus, advance && nextStatus === "delivered", expected, shipment.id, previousStatus]
+    )
+    if (rows.length) return { previousStatus, nextStatus, advance }
+    const now = await pg.raw(`select status from inventory_shipment where id = ?`, [shipment.id])
+    previousStatus = String(now.rows[0]?.status ?? previousStatus)
+  }
+  return { previousStatus, nextStatus: previousStatus, advance: false }
+}
+
+/**
  * Apply one carrier tracking push to the matching `inventory_shipment` row and
  * — when the goods actually moved — to its inventory order (#888, Default
  * behavior: status automation only; stock receipt stays manual).
@@ -85,10 +111,14 @@ export async function syncInventoryShipmentTracking(
     return { matched: false }
   }
 
-  const previousStatus = String(shipment.status || "created")
   const mapped = shipmentStatusFromTracking(tracking)
-  const advance = shouldAdvanceShipmentStatus(previousStatus, mapped)
-  const nextStatus: string = advance ? (mapped as InventoryShipmentStatus) : previousStatus
+  const expected = tracking.estimated_delivery ? new Date(tracking.estimated_delivery) : null
+  const { previousStatus, nextStatus, advance } = await moveShipmentStatus(
+    container,
+    shipment,
+    mapped,
+    expected && !Number.isNaN(expected.getTime()) ? expected : null
+  )
 
   const metadata = appendTrackingEvent(
     shipment.metadata,
@@ -103,7 +133,6 @@ export async function syncInventoryShipmentTracking(
 
   await fulfilledOrders.updateInventoryShipments({
     id: shipment.id,
-    status: nextStatus,
     metadata,
   })
 
