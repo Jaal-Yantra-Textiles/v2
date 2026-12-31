@@ -14,8 +14,8 @@ const ID = "audit-design-cost-metres"
 const paramsSchema = z.object({ design_id: z.string().trim().min(1).optional() })
 
 const LOOK: Record<PerPieceDoubt, string> = {
-  below_planned: "the run comes to less for one piece than was planned, so the plan is used",
-  basis_unknown: "a log does not say what it measures",
+  below_planned: "the run comes to less for one piece than was planned, so nothing is changed",
+  basis_unknown: "a log does not say what it measures, or for how many pieces, so nothing is changed",
   no_plan: "no planned amount to compare with",
 }
 
@@ -100,8 +100,9 @@ export const auditDesignCostMetresJob: MaintenanceJob = {
               return `${l.id}: ${Number(l.quantity)} ${l.quantity_basis ?? "basis not said"}, ${on}`
             })
             .join("; ")
-          const look = piece.doubt ? ` LOOK: ${LOOK[piece.doubt]}${piece.logged ? ` (logged ${piece.logged})` : ""}.` : ""
-          return `${itemId}: ${before.get(itemId)} → ${piece.quantity} for one piece (${detail}).${look}`
+          const look = piece.doubt ? ` LOOK: ${LOOK[piece.doubt]}${piece.divided ? ` (${piece.divided} for one piece, planned ${planned[itemId]})` : ""}.${planned[itemId] === 1 ? " The plan of 1 may be a default." : ""}` : ""
+          const kept = Math.abs(piece.quantity - before.get(itemId)!) < 1e-6
+          return `${itemId}: ${kept ? `stays ${piece.quantity}` : `${before.get(itemId)} → ${piece.quantity}`} for one piece (${detail}).${look}`
         })
         .join(" ")
       const { result, errors } = await estimateDesignCostWorkflow(container as any).run({

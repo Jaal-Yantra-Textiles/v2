@@ -30,20 +30,26 @@ describe("what one piece used", () => {
     expect(cloth([log(12, "total", "ten"), log(8, "total", "ten"), log(3, "per_piece", "one")], 1)?.quantity).toBeCloseTo(23 / 11, 5)
   })
 
-  it("does not guess what a log without a basis or a run says", () => {
+  it("in doubt keeps the figure used today: the plain sum of the logs, not the plan", () => {
     for (const l of [log(6, null, "ten"), log(6, "total", null), log(6, "total", "gone"), log(6, "total", "stopped")]) {
-      expect(cloth([l], 2)).toEqual({ quantity: 2, exact: false, doubt: "basis_unknown", logged: 6 })
-      expect(cloth([l])).toEqual({ quantity: 6, exact: false, doubt: "basis_unknown" })
+      for (const plan of [2, 8, undefined]) expect(cloth([l], plan)).toEqual({ quantity: 6, exact: false, doubt: "basis_unknown" })
     }
     // On a run of one piece both readings are the same.
     expect(cloth([log(2.5, null, "one")], 2)).toEqual({ quantity: 2.5, exact: true })
-    // An unclear log beside a clear one: the clear one counts, but it is not exact.
-    expect(cloth([log(15, "total", "ten"), log(2, null, "ten")], 1.5)).toEqual({ quantity: 1.5, exact: false, doubt: "basis_unknown" })
+    // One unclear log beside a clear one: the whole figure is in doubt.
+    expect(cloth([log(15, "total", "ten"), log(2, null, "ten")], 1.5)).toEqual({ quantity: 17, exact: false, doubt: "basis_unknown" })
+    expect(cloth([log(2, "per_piece", null), log(3, "per_piece", null)])).toEqual({ quantity: 5, exact: false, doubt: "basis_unknown" })
   })
 
-  it("never makes a piece cheaper than planned because of a total", () => {
+  it("does not take a plan of 1, which may be a default, for what was logged", () => {
+    expect(cloth([log(2.5, null, "four")], 1)).toEqual({ quantity: 2.5, exact: false, doubt: "basis_unknown" })
+  })
+
+  it("keeps the figure used today when a total comes to less than was planned", () => {
     // 2 m "total" on a run of 4 shirts is one shirt's cloth, not half a metre each.
-    expect(cloth([log(2, "total", "four")], 2)).toEqual({ quantity: 2, exact: false, doubt: "below_planned", logged: 0.5 })
+    expect(cloth([log(2, "total", "four")], 2)).toEqual({ quantity: 2, exact: false, doubt: "below_planned", divided: 0.5 })
+    // Nor does a high plan make it dearer.
+    expect(cloth([log(5, "total", "four")], 6)).toEqual({ quantity: 5, exact: false, doubt: "below_planned", divided: 1.25 })
     expect(cloth([log(2, "total", "four")])).toEqual({ quantity: 0.5, exact: false, doubt: "no_plan" })
     // Measured for one piece and less than planned is simply what it took.
     expect(cloth([log(1.8, "per_piece", "four")], 2)).toEqual({ quantity: 1.8, exact: true })

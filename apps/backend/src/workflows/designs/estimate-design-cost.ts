@@ -77,8 +77,8 @@ export type MaterialCostItem = {
    */
   quantity_given?: boolean;
   /**
-   * True: the logs do not clearly say what one piece used, so `quantity` is the
-   * planned amount, or the logged one as it is. Never "exact" either.
+   * The metres come from logs that are in doubt (they do not say what they
+   * measure, or do not fit the plan), so they are used as logged. Never "exact".
    */
   quantity_unsure?: boolean;
   /** Per-material commission (line cost × platform_fee_percent). Set when a fee applies. */

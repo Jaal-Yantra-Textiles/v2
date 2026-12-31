@@ -6,9 +6,10 @@
  * by the pieces of that run, and several runs give total used ÷ total pieces:
  * never a plain sum of logs.
  *
- * What a log does not say is not guessed. Without a basis, or without a run,
- * the design's planned amount stands; only when there is none is the logged
- * figure used as it is. Either way it is not exact.
+ * In doubt nothing changes: the figure moves only when every log says what it
+ * measured, on a run whose pieces are known, and the result is not below the
+ * plan. Otherwise it stays the plain sum of the logs, as it always was, and is
+ * marked. The plan never replaces it: it is often just a 1 nobody measured.
  */
 export type UsedLog = {
   id?: string
@@ -22,9 +23,9 @@ export type RunPieces = { status?: string | null; quantity?: number | null; prod
 
 /** Why a person should look at a figure. */
 export type PerPieceDoubt =
-  /** The logs do not say what they measure. */
+  /** A log does not say what it measures, or for how many pieces. */
   | "basis_unknown"
-  /** A run's total comes to less than was planned for one piece: often one piece's figure logged as a total. The plan is kept, so a price never drops because of it. */
+  /** A run's total, divided, is less than was planned for one piece: often one piece's figure logged as a total. */
   | "below_planned"
   /** A run's total was divided, and there is no planned amount to compare it with. */
   | "no_plan"
@@ -34,8 +35,8 @@ export type PerPiece = {
   /** False: the cost built on it is never "exact". */
   exact: boolean
   doubt?: PerPieceDoubt
-  /** What the logs came to, when that is not what is used. */
-  logged?: number
+  /** `below_planned`: what one piece would come to if the total is right. Not used. */
+  divided?: number
 }
 
 const num = (v: unknown) => {
@@ -66,37 +67,22 @@ export function usedPerPiece(
 }
 
 function onePiece(rows: UsedLog[], runs: Map<string, RunPieces>, plan: number): PerPiece {
-  /** Run → used on it, and its pieces. */
-  const onRun = new Map<string, { used: number; pieces: number }>()
-  const perPiece: number[] = []
-  let divided = false
-  let unclear = false
-  for (const row of rows) {
-    const q = num(row.quantity)
-    const runId = row.production_run_id
-    const pieces = runId ? piecesOfRun(runs.get(runId)) : 0
-    const add = (used: number) => onRun.set(runId!, { used: (onRun.get(runId!)?.used ?? 0) + used, pieces })
-    if (row.quantity_basis === "per_piece") {
-      if (pieces) add(q * pieces)
-      else perPiece.push(q)
-    } else if (pieces === 1 || (pieces && row.quantity_basis === "total")) {
-      // On a run of one piece the total IS the figure for a piece.
-      add(q)
-      if (pieces > 1) divided = true
-    } else {
-      unclear = true
-    }
-  }
-
-  if (onRun.size) {
-    const all = [...onRun.values()]
-    const each = round(sum(all.map((r) => r.used)) / sum(all.map((r) => r.pieces)))
-    if (divided && plan > each) return { quantity: plan, exact: false, doubt: "below_planned", logged: each }
-    if (unclear) return { quantity: each, exact: false, doubt: "basis_unknown" }
-    return divided && !plan ? { quantity: each, exact: false, doubt: "no_plan" } : { quantity: each, exact: true }
-  }
-  // Figures for one piece with no run to weigh them by: their average.
-  if (perPiece.length) return { quantity: round(sum(perPiece) / perPiece.length), exact: perPiece.length === 1 && !unclear }
   const logged = round(sum(rows.map((r) => num(r.quantity))))
-  return plan ? { quantity: plan, exact: false, doubt: "basis_unknown", logged } : { quantity: logged, exact: false, doubt: "basis_unknown" }
+  // One figure for one piece needs no run to weigh it by.
+  if (rows.length === 1 && rows[0].quantity_basis === "per_piece") return { quantity: logged, exact: true }
+
+  const piecesOn = new Map<string, number>()
+  let used = 0
+  let divided = false
+  for (const row of rows) {
+    const pieces = row.production_run_id ? piecesOfRun(runs.get(row.production_run_id)) : 0
+    // On a run of one piece the total IS the figure for a piece.
+    if (!pieces || (pieces > 1 && !row.quantity_basis)) return { quantity: logged, exact: false, doubt: "basis_unknown" }
+    piecesOn.set(row.production_run_id!, pieces)
+    used += num(row.quantity) * (row.quantity_basis === "per_piece" ? pieces : 1)
+    if (pieces > 1 && row.quantity_basis === "total") divided = true
+  }
+  const each = round(used / sum([...piecesOn.values()]))
+  if (divided && plan > each) return { quantity: logged, exact: false, doubt: "below_planned", divided: each }
+  return divided && !plan ? { quantity: each, exact: false, doubt: "no_plan" } : { quantity: each, exact: true }
 }

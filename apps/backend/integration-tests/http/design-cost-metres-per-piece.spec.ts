@@ -83,11 +83,11 @@ setupSharedTestSuite(() => {
     expect(out.breakdown.materials[0].quantity).toBe(1.5)
   })
 
-  it("keeps the planned metres when a log cannot be read, and never calls that exact", async () => {
+  it("keeps the metres used today when a log is in doubt, and never calls that exact", async () => {
     const id = await design(2)
     await log(id, 9, null, null)
     let out = await estimate(id)
-    expect(out.breakdown.materials[0]).toMatchObject({ quantity: 2, quantity_unsure: true })
+    expect(out.breakdown.materials[0]).toMatchObject({ quantity: 9, quantity_unsure: true })
     expect(out.confidence).not.toBe("exact")
     // 2 m "in total" for four shirts: never half a metre each without a word.
     const low = await design(2)
@@ -148,7 +148,7 @@ setupSharedTestSuite(() => {
       const id = await design(2)
       const runId = await sample(id, { partner_cost_estimate: 800, cost_type: "total" })
       await log(id, 4, null, runId)
-      expect(Number((await complete(id, runId)).material_cost)).toBe(200)
+      expect(Number((await complete(id, runId)).material_cost)).toBe(400)
       expect((await estimate(id)).confidence).toBe("estimated")
     })
 
@@ -168,6 +168,17 @@ setupSharedTestSuite(() => {
       expect(change).toMatchObject({ id, field: "estimated_cost", before: 520, after: null })
       expect(change.note).toMatch(/sample run of 2 pieces/)
     })
+  })
+
+  it("does not price on a plan of 1 instead of what was logged, and lists it to look at", async () => {
+    const id = await design(1)
+    await log(id, 2.5, null, await run(id, 2))
+    const out = await estimate(id)
+    expect(out.breakdown.materials[0]).toMatchObject({ quantity: 2.5, quantity_unsure: true })
+    const report = await audit(id)
+    const [change] = report.result?.changes ?? report.changes
+    expect(change.before).toBe(change.after)
+    expect(change.note).toMatch(/stays 2.5 .*does not say what it measures.*The plan of 1 may be a default/)
   })
 
   it("reports the price before and now, and changes nothing", async () => {
