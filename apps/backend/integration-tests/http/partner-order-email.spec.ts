@@ -436,6 +436,7 @@ setupSharedTestSuite(() => {
 
     // ── Too often: five tries in ten minutes, then the door is shut whatever is sent ──
     linkShipLimiter.reset()
+    linkShipIpLimiter.reset()
     for (let i = 0; i < 5; i++) expect((await w.act(d.token, "ship", {})).status).toBe(400)
     const sixth = await w.act(d.token, "ship", SHIP)
     expect(sixth.status).toBe(429)
