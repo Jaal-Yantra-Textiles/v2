@@ -462,6 +462,10 @@ describe("admin-mcp registry + dispatch", () => {
           "get_order_fulfillment_label",
           "/admin/orders/:id/fulfillments/:fulfillmentId/label",
         ],
+        [
+          "get_order_fulfillment_tracking",
+          "/admin/orders/:id/fulfillments/:fulfillmentId/tracking",
+        ],
       ] as const
       for (const [name, path] of reads) {
         const def = ADMIN_MCP_TOOLS.find((t) => t.name === name)
