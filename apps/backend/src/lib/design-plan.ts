@@ -105,6 +105,8 @@ export type PhaseFacts = {
   fabric: FabricFacts | null
   /** Several fabrics and none chosen. */
   choose_fabric: boolean
+  /** A sample made once in each of several fabrics: no single one to follow, so its way to the maker is named, not shown. */
+  several_fabrics?: boolean
   /** The step that names the fabric is shown once, in the first phase. */
   show_choose: boolean
   /** Earlier makers first; at least one. */
@@ -452,6 +454,7 @@ export function planPhase(p: PhaseFacts, now: Date, opts: { blocked?: boolean } 
   const days = totalDays(steps)
   const missing = [...days.missing]
   if (p.choose_fabric) missing.unshift("choose_fabric")
+  if (p.several_fabrics && !jobStarted(p.stages[0])) missing.unshift("fabric_courier")
   if (p.fabric && !p.fabric.per_piece) missing.unshift("metres_per_piece")
   if (p.fabric && !p.pieces) missing.unshift("quantity")
   // Without the metres nobody knows whether there is weaving in between.

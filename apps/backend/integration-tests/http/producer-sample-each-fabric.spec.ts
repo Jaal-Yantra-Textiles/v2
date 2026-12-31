@@ -160,6 +160,12 @@ setupSharedTestSuite(() => {
   it("all pass: the full order still needs one fabric chosen, and a stop chooses none", async () => {
     const t = await setup()
     const { request, jobId } = await t.made()
+    const plan = async () => (await api.get(`/partners/designs/${t.designId}/plan`, t.producer.headers)).data.plan
+    // The activity page names no single fabric, and does not ask for one that is not to be chosen yet.
+    const before = await plan()
+    expect(before.needs).toEqual([])
+    expect(before.phases.find((p: any) => p.key === "sample")).toMatchObject({ pieces: 3, fabric: null })
+    expect(before.fabric_options.filter((o: any) => o.chosen)).toEqual([])
     expect((await t.check(jobId, { result: "passed", failed_fabric_ids: [t.cotton] })).data.message).toMatch(/no failed fabric/)
     expect((await t.check(jobId, { result: "passed" })).status).toBe(201)
     expect((await t.decide(request.id, "approve")).data.message).toMatch(/which fabric the full order/)
@@ -167,5 +173,6 @@ setupSharedTestSuite(() => {
     expect((await t.decide(request.id, "approve", t.cotton)).status).toBe(201)
     const [full] = (await t.list()).filter((r) => r.sample_of_request_id === request.id)
     expect(full.facets.materials.map((m: any) => m.inventory_item_id)).toEqual([t.cotton])
+    expect((await plan()).fabric_options.filter((o: any) => o.chosen).map((o: any) => o.material_id)).toEqual([t.cotton])
   })
 })
