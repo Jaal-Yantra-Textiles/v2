@@ -259,7 +259,7 @@ setupSharedTestSuite(() => {
       expect(report.status).toBe(201)
       expect((await t.staffJob(s.jobId)).payout_hold).toMatchObject({ reason: "failure_report_open" })
       const settle = await w.caught(
-        api.post(`/admin/production-runs/${s.runId}/quality-failures/${report.data.quality_failure.id}/resolve`, { action: "waive", notes: "Fine" }, t.admin)
+        api.post(`/admin/production-runs/${s.runId}/quality-failures/${report.data.quality_failure.id}/resolve`, { action: "waive" }, t.admin)
       )
       expect(settle.status).toBeLessThan(300)
       expect(await t.staffJob(s.jobId)).toMatchObject({ payout_hold: null, maker_owed: 1560 })
