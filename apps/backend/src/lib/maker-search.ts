@@ -4,6 +4,7 @@ import { PARTNER_CAPABILITY_MODULE } from "../modules/partner_capability"
 import { attachCapabilityMedia } from "../workflows/partner/capability-media"
 import { CapabilitySearchInput, PartnerMatch, searchCapabilities } from "./capability-search"
 import { acceptsPartnerWork } from "./partner-work-optin"
+import { ratesForProduct, sameProduct } from "./rates-for-product"
 
 /**
  * #2753 S2b — a producer looking for someone to make their design.
@@ -65,7 +66,13 @@ export const searchMakers = async (
   // the cloth, so a maker whose samples never named "Kala cotton" can still
   // stitch it. As a filter, any free text hid every maker.
   const materialRanksOnly = !!(input.technique && input.material)
-  const searchInput = materialRanksOnly ? { ...input, material: undefined } : input
+  // The product too: it decides which of a maker's rates is shown, not who can do the work.
+  const productRanksOnly = !!(input.technique && input.product_type)
+  const searchInput = {
+    ...input,
+    ...(materialRanksOnly ? { material: undefined } : {}),
+    ...(productRanksOnly ? { product_type: undefined, rates_for_product: input.product_type } : {}),
+  }
   const found = (await searchCapabilities(container, { ...searchInput, limit: 200 })).filter(
     (m) => m.partner.id !== callerPartnerId
   )
@@ -76,9 +83,9 @@ export const searchMakers = async (
       const has = (e.material ?? "").toLowerCase()
       return !!has && needles.some((n) => has.includes(n) || n.includes(has))
     })
-  const matches = materialRanksOnly
-    ? [...found.filter(worksWithMaterial), ...found.filter((m) => !worksWithMaterial(m))]
-    : found
+  const showsProduct = (m: PartnerMatch) => m.evidence.some((e) => sameProduct(e.product_type, input.product_type))
+  const fits = (m: PartnerMatch) => Number(materialRanksOnly && worksWithMaterial(m)) + Number(productRanksOnly && showsProduct(m))
+  const matches = [...found].sort((a, b) => fits(b) - fits(a))
   const open = await openMakers(container, matches.map((m) => m.partner.id))
   const kept = matches.filter((m) => open.has(m.partner.id)).slice(0, limit)
   if (!kept.length) return []
@@ -92,8 +99,9 @@ export const searchMakers = async (
       { partner_id: kept.map((m) => m.partner.id) },
       { take: kept.length * 50, order: { observed_at: "DESC" } }
     )
+    const shown = await ratesForProduct(container, all as any[], input.product_type)
     for (const m of kept) {
-      m.rates = (all as any[])
+      m.rates = shown
         .filter((r) => r.partner_id === m.partner.id)
         .map((r) => ({
           id: r.id,

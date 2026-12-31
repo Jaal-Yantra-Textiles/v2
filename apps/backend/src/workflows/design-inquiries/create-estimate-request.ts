@@ -27,6 +27,7 @@ import {
   sampleFirstLockKey,
 } from "../../lib/sample-first"
 import { readDesignSizes } from "../../lib/design-sizes"
+import { ratesForProduct } from "../../lib/rates-for-product"
 import { assertStageCanFollow, createStageAfter } from "../../lib/sample-stage"
 import { DESIGN_INQUIRY_MODULE } from "../../modules/design_inquiry"
 import {
@@ -328,14 +329,18 @@ const validateEstimateRequestStep = createStep(
 const prefillEstimatesStep = createStep(
   "prefill-estimates-from-rate-cards",
   async (
-    input: { maker_ids: string[]; facets: EstimateFacets; full_quantity: number | null; earlier: EarlierPrice | null },
+    input: { design_id: string; maker_ids: string[]; facets: EstimateFacets; full_quantity: number | null; earlier: EarlierPrice | null },
     { container }
   ) => {
     const service: any = container.resolve(PARTNER_CAPABILITY_MODULE)
-    const rates = await service.listPartnerCapabilityRates(
+    const all = await service.listPartnerCapabilityRates(
       { partner_id: input.maker_ids, technique: input.facets.technique, status: "confirmed" },
       { take: input.maker_ids.length * 50, order: { observed_at: "DESC" } }
     )
+    const { data: designs } = await container
+      .resolve(ContainerRegistrationKeys.QUERY)
+      .graph({ entity: "design", fields: ["id", "product_type"], filters: { id: input.design_id } })
+    const rates = await ratesForProduct(container, all, designs[0]?.product_type)
     const byMaker: Record<string, { price: EstimatePrefill | null; full: EstimatePrefill | null }> = {}
     for (const id of input.maker_ids) {
       const own = (rates as any[]).filter((r) => r.partner_id === id)
@@ -570,6 +575,7 @@ export const createEstimateRequestWorkflow = createWorkflow(
     const input = transform({ request, facets }, ({ request, facets }) => ({ ...request, facets }))
     const prefillInput = transform({ input, maker_ids, earlier }, ({ input, maker_ids, earlier }) => ({
       earlier,
+      design_id: input.design_id,
       maker_ids,
       facets: input.facets,
       full_quantity: input.full_quantity ?? null,

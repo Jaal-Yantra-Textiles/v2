@@ -8,6 +8,7 @@ import {
   runPayableAmount,
   runUnitCost,
 } from "../../workflows/production-runs/lib/run-payable"
+import { pickRatesForProduct, productOfSamples } from "../rates-for-product"
 import { runIdsOf } from "./own-currency"
 import { isSampleJob, loadPaidJobs, platformRange, techniqueOf, type PaidJob } from "./platform-pay"
 
@@ -124,7 +125,9 @@ export function expectedPayForRun(input: {
   /** The partner's completed runs. Anyone else's are ignored. */
   history: PayRun[]
   /** The partner's own rate card. */
-  rates: Array<RateLike & { partner_id?: string | null }>
+  rates: Array<RateLike & { partner_id?: string | null; sample_id?: string | null }>
+  /** The product each rate's sample shows; a shirt is not priced by a jacket's rate. */
+  rate_products?: Map<string, string | null>
   /** What finished jobs paid, across makers. Only a rounded range leaves this function. */
   paid?: PaidJob[]
   designs: Map<string, PayDesign>
@@ -257,7 +260,7 @@ export function expectedPayForRun(input: {
 
   if (!technique || isSampleJob(run)) return null
   const rate = pickRate(
-    input.rates.filter(
+    (kind ? pickRatesForProduct(input.rates, kind, input.rate_products ?? new Map()) : input.rates).filter(
       (r) =>
         r.partner_id === partnerId &&
         r.unit === "piece" &&
@@ -376,6 +379,7 @@ export async function loadExpectedPay(
             .catch(() => []),
         ])
       : [[], []]
+    const rate_products = await productOfSamples(container, rates).catch(() => new Map<string, string | null>())
     const known = [...runs, ...history]
     const [designRows, children] = await Promise.all([
       read("design", ["id", "product_type", "cost_currency", "revised_from_id"], {
@@ -388,7 +392,7 @@ export async function loadExpectedPay(
     const now = new Date()
     const answer = (paid: PaidJob[]) => {
       for (const run of runs) {
-        const pay = expectedPayForRun({ run, partnerId, history, rates, designs, rollups, paid, now })
+        const pay = expectedPayForRun({ run, partnerId, history, rates, rate_products, designs, rollups, paid, now })
         out.set(run.id, pay)
         if (!pay && isPaidJob(run, partnerId, rollups)) unset.add(run.id)
         else unset.delete(run.id)
