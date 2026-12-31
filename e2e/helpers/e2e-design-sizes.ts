@@ -26,6 +26,11 @@ export async function seedDesignSizes(container: any) {
   // Sizes the old way: a map, with a measurement no form knows and one in words.
   const olderId = await design("Older sizes shirt", { custom_sizes: { M: { chest: 96, "collar band": 4, length: "38 in" } } })
   const emptyId = await design("No sizes shirt")
-  await link.create({ design: { design_id: olderId }, partner: { partner_id: maker.id } })
+  // Making a design links it to its owner too; without that link the owner cannot open it.
+  await link.create([
+    { design: { design_id: olderId }, partner: { partner_id: producer.id } },
+    { design: { design_id: emptyId }, partner: { partner_id: producer.id } },
+    { design: { design_id: olderId }, partner: { partner_id: maker.id } },
+  ])
   return { producer, maker, olderId, emptyId }
 }

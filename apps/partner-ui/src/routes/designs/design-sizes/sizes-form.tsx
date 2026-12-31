@@ -2,7 +2,7 @@ import { Plus, Trash } from "@medusajs/icons"
 import { Alert, Button, Container, DropdownMenu, Heading, IconButton, Input, Label, Text, toast } from "@medusajs/ui"
 import type { TFunction } from "i18next"
 import { type ComponentPropsWithoutRef, forwardRef, useId, useRef, useState } from "react"
-import { useFieldArray, useForm, useWatch } from "react-hook-form"
+import { useFieldArray, useForm } from "react-hook-form"
 import { useTranslation } from "react-i18next"
 
 import { RouteFocusModal, useRouteModal } from "../../../components/modals"
@@ -47,7 +47,9 @@ export const SizesForm = ({ design }: { design: PartnerDesign }) => {
   const [tried, setTried] = useState(false)
   const form = useForm<Values>({ defaultValues: start.form })
   const { fields, append, remove } = useFieldArray({ control: form.control, name: "sizes" })
-  const now = useWatch({ control: form.control }) as Values
+  // Read as it is at this render. `useWatch` runs one render behind the rows, so for a
+  // moment after a removal "Remove L" stood on the row of XL.
+  const now = form.watch()
   const wrong = problems(now, start.form)
   // Old text is said at once; an empty name only when saving was tried.
   const problemAt = (size: number, value?: number) =>

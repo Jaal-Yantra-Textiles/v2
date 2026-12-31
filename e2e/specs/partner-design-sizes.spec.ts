@@ -1,4 +1,4 @@
-import { expect, Page, test } from "@playwright/test"
+import { APIResponse, expect, Page, test } from "@playwright/test"
 import * as fs from "fs"
 import * as path from "path"
 
@@ -12,7 +12,6 @@ import * as path from "path"
 const SEED_FILE = path.resolve(__dirname, "../../apps/backend/.e2e-seed.json")
 const PARTNER_UI = process.env.PARTNER_UI_URL || "http://localhost:5173"
 const BACKEND = process.env.E2E_BACKEND_URL || "http://localhost:9000"
-const SHOTS = path.resolve(__dirname, "../../apps/backend/test-results/design-sizes")
 
 type Login = { id: string; email: string; password: string }
 type Seed = { producer: Login; maker: Login; olderId: string; emptyId: string }
@@ -28,11 +27,17 @@ const signIn = async (page: Page, who: Login) => {
 
 /** The server itself, as this partner. */
 const server = async (page: Page, who: Login) => {
-  const login = await page.request.post(`${BACKEND}/auth/partner/emailpass`, { data: { email: who.email, password: who.password } })
-  const headers = { Authorization: `Bearer ${(await login.json()).token}` }
+  const read = async (res: APIResponse) => {
+    if (!res.ok()) throw new Error(`${res.url()}: ${res.status()} ${await res.text()}`)
+    return res.json()
+  }
+  const { token } = await read(
+    await page.request.post(`${BACKEND}/auth/partner/emailpass`, { data: { email: who.email, password: who.password } })
+  )
+  const headers = { Authorization: `Bearer ${token}` }
   return {
     sizes: async (id: string) => {
-      const { design } = await (await page.request.get(`${BACKEND}/partners/designs/${id}`, { headers })).json()
+      const { design } = await read(await page.request.get(`${BACKEND}/partners/designs/${id}`, { headers }))
       const sets = Object.fromEntries((design.size_sets ?? []).map((s: any) => [s.size_label, s.measurements]))
       return Object.keys(sets).length ? sets : design.custom_sizes ?? {}
     },
@@ -92,9 +97,8 @@ test.describe("A producer changes a design's sizes @partnerui", () => {
     await form.getByRole("textbox", { name: "Add a measurement" }).fill("Cuff.left")
     await page.keyboard.press("Enter")
     await l.getByLabel("Cuff.left").fill("9")
-    fs.mkdirSync(SHOTS, { recursive: true })
     await page.setViewportSize({ width: 1280, height: 900 })
-    await page.screenshot({ path: `${SHOTS}/sizes-1280.png` })
+    await page.screenshot({ path: test.info().outputPath("sizes-1280.png") })
     await save(page)
     await saved(page)
 
@@ -104,7 +108,11 @@ test.describe("A producer changes a design's sizes @partnerui", () => {
     }
     expect(await api.sizes(seed.olderId)).toEqual(want)
     await page.reload()
-    await expect(page.getByTestId("design-board")).toContainText("L: chest 102", { timeout: 60_000 })
+    // The database keeps measurements in its own order, so only what is there is checked.
+    const board = page.getByTestId("design-board")
+    for (const words of [/M: .*chest 96.*L: /, /L: .*chest 102/, /L: .*hip 108/, /L: .*Cuff\.left 9/]) {
+      await expect(board).toContainText(words, { timeout: 60_000 })
+    }
   })
 
   test("a phone: a card for each size, nothing wider than the screen", async ({ page }) => {
@@ -117,7 +125,7 @@ test.describe("A producer changes a design's sizes @partnerui", () => {
       els.filter((e) => { const b = e.getBoundingClientRect(); return b.width && (b.left < 0 || b.right > innerWidth + 0.5) }).map((e) => e.outerHTML.slice(0, 120))
     )
     expect(out).toEqual([])
-    await page.screenshot({ path: `${SHOTS}/sizes-390.png` })
+    await page.screenshot({ path: test.info().outputPath("sizes-390.png") })
   })
 
   test("rename and remove, with work already sent; empty and double names are refused", async ({ page }) => {
