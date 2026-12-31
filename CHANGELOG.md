@@ -1,3 +1,16 @@
+# [13.209.0](https://github.com/Jaal-Yantra-Textiles/v2/compare/v13.208.1...v13.209.0) (2026-12-31)
+
+
+### Bug Fixes
+
+* **partner-ui:** the design board keeps still, and makers' prices come first ([#3202](https://github.com/Jaal-Yantra-Textiles/v2/issues/3202)) ([2e80e99](https://github.com/Jaal-Yantra-Textiles/v2/commit/2e80e99f5eddbda14c3f1da531945d92c14fa576))
+* **partner-plans:** the monthly plan is ₹2,000 wherever it is written ([#3208](https://github.com/Jaal-Yantra-Textiles/v2/issues/3208)) ([793db64](https://github.com/Jaal-Yantra-Textiles/v2/commit/793db64200d9c9f7f986061f77a6a1b1f81b1b4d))
+
+
+### Features
+
+* **partner-ui:** materials have their own part on the design board ([#2947](https://github.com/Jaal-Yantra-Textiles/v2/issues/2947)) ([#3203](https://github.com/Jaal-Yantra-Textiles/v2/issues/3203)) ([6d9075a](https://github.com/Jaal-Yantra-Textiles/v2/commit/6d9075a031adad25461415dc6fe0952a6a123214))
+
 ## [13.208.1](https://github.com/Jaal-Yantra-Textiles/v2/compare/v13.208.0...v13.208.1) (2026-12-30)
 
 
