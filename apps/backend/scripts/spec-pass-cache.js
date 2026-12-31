@@ -38,7 +38,8 @@
  *   record [--summary <file>] <spec...>        add passes to the ledger
  *   merge <ledger...>                          fold other ledgers into --ledger
  * Options: --ledger <file> (default <repo>/.spec-pass-cache/ledger.json),
- *          --plan <file>   (fingerprints taken BEFORE the tests ran).
+ *          --plan <file>   (fingerprints taken BEFORE the tests ran),
+ *          --specs-file <file> (more specs, one per line).
  * Off switches: SPEC_PASS_CACHE=off, a PR label `all-tests`, or `[all-tests]`
  * in the head commit message. Off means "skip nothing"; passes are still kept.
  */
@@ -431,6 +432,11 @@ function parseArgs(argv) {
     else if (arg === '--plan') options.plan = argv[(i += 1)];
     else if (arg === '--summary') options.summary = argv[(i += 1)];
     else if (arg === '--always') options.always.push(argv[(i += 1)]);
+    else if (arg === '--specs-file') {
+      // One spec per line: the whole unit suite is too long for a shell variable.
+      const lines = fs.readFileSync(argv[(i += 1)], 'utf8').split('\n');
+      options.specs.push(...lines.map((l) => l.trim()).filter(Boolean));
+    }
     else options.specs.push(arg);
   }
   return options;
@@ -465,14 +471,16 @@ function main(argv) {
       always: options.always.map((s) => toRepoPath(s, root)),
       off,
     });
+    if (skipped.length > 20) console.error(`::group::${skipped.length} spec file(s) skipped, each passed before`);
     for (const { spec, entry } of skipped) {
       console.error(`${spec}: skipped, passed before on ${String(entry.sha).slice(0, 9)} run ${entry.run}`);
     }
+    if (skipped.length > 20) console.error('::endgroup::');
     if (off) {
       console.error(`::notice title=Spec pass ledger::Off for this run (${off}): running all ${repoSpecs.length} spec file(s).`);
     } else if (skipped.length) {
       const names = skipped.map((s) => `${path.posix.basename(s.spec)} (run ${s.entry.run})`);
-      const shown = names.slice(0, 40).join(', ') + (names.length > 40 ? `, and ${names.length - 40} more` : '');
+      const shown = names.slice(0, 15).join(', ') + (names.length > 15 ? `, and ${names.length - 15} more (all listed in the log)` : '');
       console.error(
         `::notice title=Spec pass ledger::Skipped ${skipped.length} of ${repoSpecs.length} spec file(s): each already passed ` +
           `with the same spec, code and test setup. ${shown}. To run everything: add the "${OFF_LABEL}" label, ` +
@@ -492,7 +500,8 @@ function main(argv) {
       specs: options.specs,
       root,
     });
-    console.error(`spec pass ledger: recorded ${added} pass(es)${added ? `: ${specs.join(' ')}` : ''}`);
+    const list = specs.length > 20 ? '' : `: ${specs.join(' ')}`;
+    console.error(`spec pass ledger: recorded ${added} pass(es)${added ? list : ''}`);
     return 0;
   }
 
