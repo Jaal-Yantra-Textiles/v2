@@ -195,7 +195,7 @@ export const AcceptEstimateModal = ({
                   {t("partner.designs.acceptEstimate.fabricUnread")}
                 </Text>
               ) : null}
-              {rows.length ? (
+              {rows.length && !waiting ? (
                 <div className="flex flex-col gap-y-3">
                   <div>
                     <Text size="small" leading="compact" weight="plus">
@@ -233,23 +233,25 @@ export const AcceptEstimateModal = ({
                       </div>
                     ))}
                   </div>
-                  {waiting ? null : <RadioGroup value={mode} onValueChange={(v) => setMode(v as PayMode)}>
-                    <RadioGroup.ChoiceBox
-                      value="deposit"
-                      label={t("partner.designs.acceptEstimate.payDeposit")}
-                      description={t(
-                        sum.fabric > 0
-                          ? "partner.designs.acceptEstimate.payDepositFabricText"
-                          : "partner.designs.acceptEstimate.payDepositText",
-                        { now: m(sum.deposit_now), balance: m(sum.balance) }
-                      )}
-                    />
-                    <RadioGroup.ChoiceBox
-                      value="full"
-                      label={t("partner.designs.acceptEstimate.payNow")}
-                      description={t("partner.designs.acceptEstimate.payNowText", { amount: m(sum.total) })}
-                    />
-                  </RadioGroup>}
+                  {waiting ? null : (
+                    <RadioGroup value={mode} onValueChange={(v) => setMode(v as PayMode)}>
+                      <RadioGroup.ChoiceBox
+                        value="deposit"
+                        label={t("partner.designs.acceptEstimate.payDeposit")}
+                        description={t(
+                          sum.fabric > 0
+                            ? "partner.designs.acceptEstimate.payDepositFabricText"
+                            : "partner.designs.acceptEstimate.payDepositText",
+                          { now: m(sum.deposit_now), balance: m(sum.balance) }
+                        )}
+                      />
+                      <RadioGroup.ChoiceBox
+                        value="full"
+                        label={t("partner.designs.acceptEstimate.payNow")}
+                        description={t("partner.designs.acceptEstimate.payNowText", { amount: m(sum.total) })}
+                      />
+                    </RadioGroup>
+                  )}
                   {laterStage || moreStages ? (
                     <Text size="small" className="text-ui-fg-subtle">
                       {t(

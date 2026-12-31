@@ -271,13 +271,10 @@ const FabricRow = ({
               f.made_by ? tt("madeBy", { name: f.made_by }) : tt("makerNotKnown"),
             ].join(" · ")}
           </Text>
+          {!f.counted && compare ? <Text size="small">{compare}</Text> : null}
         </div>
         {f.counted ? (
           <Amount>{f.amount_per_piece == null ? tt("notGiven") : money(f.amount_per_piece, f.currency_code)}</Amount>
-        ) : compare ? (
-          <Text size="small" className="text-ui-fg-subtle shrink-0 max-w-[40%] text-right">
-            {compare}
-          </Text>
         ) : null}
       </div>
 

@@ -294,7 +294,7 @@ export const EstimateAnswer = ({ detail }: { detail: PartnerInquiryDetail }) => 
                     : t("partner.designs.answer.patternHint", { amount: money(sample.pattern_usual, ccy) })}
                 </Text>
               ) : null}
-              {sample ? (
+              {sample && Number(unitPrice) > 0 ? (
                 <div className="flex flex-col gap-y-4 rounded-lg bg-ui-bg-subtle p-4" data-testid="you-receive">
                   {(choice.length ? choice : [null]).map((m) => {
                     const s = forFabric(m?.option)
