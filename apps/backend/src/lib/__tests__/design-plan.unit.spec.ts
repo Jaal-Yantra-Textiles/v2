@@ -16,7 +16,7 @@ const phase = (over: Partial<PhaseFacts> = {}): PhaseFacts => ({
 })
 const box = (state: string, over: any = {}): any => ({
   transfer_id: "t", state, to: "you", quantity: 10, received_quantity: null, by_hand: false, carrier_name: "Courier", tracking_number: "1",
-  tracking_link: null, sent_at: "2029-12-30T00:00:00.000Z", delivered_at: null, received_at: null, expected_at: null, can_count_in: true, problem: null, ...over,
+  tracking_link: null, tracking_available: true, sent_at: "2029-12-30T00:00:00.000Z", delivered_at: null, received_at: null, expected_at: null, can_count_in: true, problem: null, ...over,
 })
 const plan = (over: Partial<PhaseFacts> = {}, opts = {}) => planPhase(phase(over), NOW, opts)
 const keys = (p: ReturnType<typeof plan>) => p.steps.map((s) => s.key)

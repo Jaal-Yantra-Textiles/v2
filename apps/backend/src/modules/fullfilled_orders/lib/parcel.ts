@@ -34,6 +34,12 @@ export type Parcel = {
   carrier_name: string | null
   tracking_number: string | null
   tracking_link: string | null
+  /**
+   * False: "Tracking not available yet". This courier has told us nothing about
+   * the box, so show the number and the link, not a state from the courier. It
+   * turns true by itself with the first scan that reaches us.
+   */
+  tracking_available: boolean
   sent_at: string | null
   /** The courier's own word. */
   delivered_at: string | null
@@ -146,6 +152,8 @@ export function readParcel(
     carrier_name: s?.carrier ? (own ? s.carrier : opts.carrierName(s.carrier)) : null,
     tracking_number: s?.awb ?? s?.tracking_number ?? null,
     tracking_link: safeTrackingLink(s?.tracking_url),
+    // India Post has not switched tracking on for our account; other couriers report from the start.
+    tracking_available: !!s && !own && !waiting && (s.carrier !== "india_post" || !["created", "pickup_scheduled"].includes(String(s.status))),
     sent_at: state === "not_sent" ? null : iso(t.shipped_at) ?? iso(t.created_at),
     delivered_at: iso(s?.delivered_at),
     received_at: iso(t.received_at),
