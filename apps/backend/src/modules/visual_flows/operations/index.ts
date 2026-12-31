@@ -39,6 +39,8 @@ export { commissionProjectionOperation } from "./commission-projection"
 export { metricSectionsOperation } from "./metric-sections"
 export { adsEfficiencyOperation } from "./ads-efficiency"
 export { runMaintenanceJobOperation } from "./run-maintenance-job"
+export { producerRemindersOperation } from "./producer-reminders"
+export { partnerOrderEmailOperation } from "./partner-order-email"
 
 // Import all operations and register them
 import { operationRegistry } from "./types"
@@ -78,6 +80,8 @@ import { commissionProjectionOperation } from "./commission-projection"
 import { metricSectionsOperation } from "./metric-sections"
 import { adsEfficiencyOperation } from "./ads-efficiency"
 import { runMaintenanceJobOperation } from "./run-maintenance-job"
+import { producerRemindersOperation } from "./producer-reminders"
+import { partnerOrderEmailOperation } from "./partner-order-email"
 
 // Register all built-in operations
 export function registerBuiltInOperations(): void {
@@ -100,6 +104,8 @@ export function registerBuiltInOperations(): void {
   operationRegistry.register(sendWhatsAppOperation)
   operationRegistry.register(notificationOperation)
   operationRegistry.register(marketingDailyIdeasEmailOperation)
+  operationRegistry.register(producerRemindersOperation)
+  operationRegistry.register(partnerOrderEmailOperation)
   
   // Integration operations
   operationRegistry.register(httpRequestOperation)

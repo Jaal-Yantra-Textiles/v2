@@ -11,7 +11,7 @@ export const VisualFlowOperation = model.define("visual_flow_operation", {
   operation_key: model.text(),
   
   // Operation type — keep in sync with the DB CHECK constraint
-  // (see migrations/Migration20260531000000.ts for the latest authoritative list).
+  // (see migrations/Migration20270101091000.ts for the latest authoritative list).
   operation_type: model.enum([
     "condition",
     "create_data",
@@ -39,6 +39,8 @@ export const VisualFlowOperation = model.define("visual_flow_operation", {
     "aggregate_product_analytics",
     "generate_partner_deeplink",
     "run_maintenance_job",
+    "producer_reminders",
+    "partner_order_email",
   ]),
   
   // Display name

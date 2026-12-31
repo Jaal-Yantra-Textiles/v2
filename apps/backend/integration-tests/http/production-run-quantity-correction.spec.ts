@@ -213,6 +213,10 @@ setupSharedTestSuite(() => {
     it("cascades to the Draft payout instead of leaving it at the old number", async () => {
       const { adminHeaders, unique } = await setupTestData()
       const { partnerId, partnerHeaders } = await createPartner(unique)
+      // Since #3100 a payout holds 15% back for 14 days by default. This test is
+      // about the quantity reaching the Draft, so the hold is switched off.
+      const hold = await api.put(`/admin/partners/${partnerId}`, { payout_retention_bps: 0 }, adminHeaders)
+      expect(hold.status).toBe(200)
       const templateName = await createTemplate(adminHeaders, unique)
       const designId = await createDesign(adminHeaders, unique)
 

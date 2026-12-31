@@ -31,6 +31,11 @@ export type AttachInventoryOrderExternalAwbInput = {
   notes?: string
   /** Admin email recorded on the attachment, when known. */
   actingEmail?: string
+  /**
+   * The partner who typed it in on their no-sign-in order link. Left out: an
+   * admin did it (as before).
+   */
+  byPartnerId?: string
 }
 
 export type AttachedInventoryShipment = {
@@ -79,7 +84,7 @@ export async function attachInventoryOrderExternalAwb(
 
   const attachment = {
     source: "external_awb",
-    attached_by: input.actingEmail ?? null,
+    attached_by: input.actingEmail ?? (input.byPartnerId ? `partner:${input.byPartnerId}` : null),
     attached_at: new Date().toISOString(),
     notes: input.notes ?? null,
   }
@@ -132,8 +137,9 @@ export async function attachInventoryOrderExternalAwb(
     inventory_order_id: order.id,
     activity_type: "lifecycle_event",
     kind: "shipment_attached",
-    actor_type: "admin",
-    actor_id: input.actingEmail ?? null,
+    actor_type: input.byPartnerId ? "partner" : "admin",
+    actor_id: input.byPartnerId ?? input.actingEmail ?? null,
+    partner_id: input.byPartnerId ?? null,
     summary:
       `${carrier.toUpperCase()} AWB ${awb} attached (booked outside the system)` +
       (input.notes ? `: ${input.notes}` : ""),

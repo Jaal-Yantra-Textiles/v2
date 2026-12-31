@@ -66,15 +66,22 @@ const formatQty = (q: number): string => {
   return Number.isInteger(n) ? String(n) : String(Math.round(n * 100) / 100)
 }
 
-const formatLine = (line: OrderMessageLine, index: number, facts: OrderMessageFacts): string => {
+/** "40 m @ ₹120/m": the quantity, and the unit price unless it is a sample. Shared with the order email. */
+export const formatLineAmount = (
+  line: OrderMessageLine,
+  facts: Pick<OrderMessageFacts, "is_sample" | "currency_code">
+): string => {
   const unit = unitFor(line.unit)
   const qty = `${formatQty(line.quantity)}${unit ? ` ${unit}` : ""}`
   const price = Number(line.price) || 0
   const priced = !facts.is_sample && price > 0
     ? ` @ ${formatMoney(price, facts.currency_code)}${unit ? `/${unit}` : ""}`
     : ""
-  return `${index + 1}. ${line.title} — ${qty}${priced}`
+  return `${qty}${priced}`
 }
+
+const formatLine = (line: OrderMessageLine, index: number, facts: OrderMessageFacts): string =>
+  `${index + 1}. ${line.title} — ${formatLineAmount(line, facts)}`
 
 /** Sum of quantities when every line shares one unit (else null). */
 const sharedTotalQuantity = (lines: OrderMessageLine[]): string | null => {

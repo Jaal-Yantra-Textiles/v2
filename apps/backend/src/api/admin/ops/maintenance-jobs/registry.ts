@@ -114,6 +114,7 @@ import { auditMoodboardBackfillJob } from "./audit-moodboard-backfill-job"
 import { patchCartRecoveryCancelledGateJob } from "./patch-cart-recovery-cancelled-gate-job"
 import { patchCartRecoverySkipDesignOrdersJob } from "./patch-cart-recovery-skip-design-orders-job"
 import { designOrderFollowupJob, installDesignOrderFollowupFlowJob } from "./design-order-followup-job"
+import { installPartnerMessageFlowsJob } from "./install-partner-message-flows-job"
 import { setDesignOrderCountryJob } from "./set-design-order-country-job"
 import { refreshDesignOrderCartTaxJob } from "./refresh-design-order-cart-tax-job"
 import { addMissingDesignOrderTaxJob } from "./add-missing-design-order-tax-job"
@@ -6746,6 +6747,7 @@ export const MAINTENANCE_JOBS: MaintenanceJob[] = [
   recheckInGstSlabJob,
   fillProductCustomsFactsJob,
   installProductCustomsFlowsJob,
+  installPartnerMessageFlowsJob,
   reinstateBalanceFromCreditLineJob,
   setOrderCountryJob,
   purgeAbandonedCartsJob,

@@ -20,6 +20,7 @@ import PurchaseBillCourier from "./models/purchase-bill-courier";
 import PurchaseBillMaterial from "./models/purchase-bill-material";
 import MaterialEarmark from "./models/material-earmark";
 import MaterialAsk from "./models/material-ask";
+import PartnerOrderLink from "./models/partner-order-link";
 import type { InventoryOrderInputStatus } from "./constants";
 
 import { InferTypeOf, Context } from "@medusajs/framework/types"
@@ -77,6 +78,7 @@ class InventoryOrderService extends MedusaService({
   PurchaseBillMaterial,
   MaterialEarmark,
   MaterialAsk,
+  PartnerOrderLink,
 }) {
   constructor() {
     super(...arguments)

@@ -63,3 +63,23 @@ export const buildUpdateSummary = (
   const detail = (extracted.summary || "").toString().trim() || subject
   return `${line} (${detail})`.slice(0, 500)
 }
+
+/**
+ * OUR order number in a partner's reply to the order email we sent them
+ * (lib/partner-order-link.ts). Two places carry it: the subject, which a reply
+ * keeps ("Re: New order from Jaal Yantra Textiles: AB12CD"), and, when a
+ * reply address with the number is set up, the address it was sent to
+ * ("orders+ab12cd@…"). Null when neither does.
+ */
+export const partnerOrderRefInReply = (
+  email: { subject?: string | null; to_addresses?: unknown }
+): string | null => {
+  const inSubject = /New order from Jaal Yantra Textiles:\s*([A-Za-z0-9]{6})(?![A-Za-z0-9])/i.exec(String(email.subject ?? ""))
+  if (inSubject) return inSubject[1].toUpperCase()
+  const to = Array.isArray(email.to_addresses) ? email.to_addresses : []
+  for (const address of to) {
+    const m = /\+([A-Za-z0-9]{6})@/.exec(String(address ?? ""))
+    if (m) return m[1].toUpperCase()
+  }
+  return null
+}
