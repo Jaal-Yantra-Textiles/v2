@@ -24,6 +24,8 @@ data class PartnerTask(
      *  The partner view drops the maker — a photographer sees which piece
      *  the shoot is for, not which other partner makes it. */
     @SerialName("production_run") val productionRun: TaskProductionRun? = null,
+    /** What the task's cost is in, once someone said. */
+    @SerialName("cost_currency") val costCurrency: String? = null,
 ) {
     /** Metadata-driven comment thread (the comments route reads/writes the
      *  same array through metadata.comments). */
@@ -84,7 +86,7 @@ data class TaskCommentsResponse(
 data class AddTaskCommentBody(val comment: String)
 
 /** The finish route's optional cost — same fields the partner-ui's finish
- *  drawer sends (actual_cost + inr currency; cost_type stays null = total). */
+ *  drawer sends (actual_cost + its currency; cost_type stays null = total). */
 @Serializable
 data class FinishTaskBody(
     @SerialName("actual_cost") val actualCost: Double? = null,

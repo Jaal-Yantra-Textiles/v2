@@ -5,7 +5,7 @@ import { model } from "@medusajs/framework/utils"
  * for one calendar month.
  *
  * - `plan_amount`: the plan fee when the plan renews in this period
- *   (₹1,000 monthly; ₹10,000 in a yearly plan's renewal month only).
+ *   (₹2,000 monthly; ₹10,000 in a yearly plan's renewal month only).
  * - `fees_amount`: the 15% commission on sales the partner collected on
  *   their OWN payment account (JYT-collected sales already net their fee
  *   inside the payout, so they never appear here).

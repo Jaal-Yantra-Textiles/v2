@@ -148,15 +148,8 @@ enum PlanBilling {
   static let changePlanURL = URL(string: "https://partner.jaalyantra.com/settings/plan")!
 
   /// "₹1,23,456" for INR (en-IN grouping); fractions only when present.
-  static func money(_ amount: Double, _ currency: String? = "inr") -> String {
-    let f = NumberFormatter()
-    f.numberStyle = .currency
-    f.locale = Locale(identifier: "en_IN")
-    f.currencyCode = (currency ?? "inr").uppercased()
-    let whole = amount.rounded() == amount
-    f.minimumFractionDigits = whole ? 0 : 2
-    f.maximumFractionDigits = whole ? 0 : 2
-    return f.string(from: NSNumber(value: amount)) ?? "\(amount)"
+  static func money(_ amount: Double, _ currency: String?) -> String {
+    recordMoney(amount, currency)
   }
 
   /// "Free", or "₹999/month" / "₹10,000/year".
@@ -171,7 +164,8 @@ enum PlanBilling {
     value.rounded() == value ? String(Int(value)) : String(value)
   }
 
-  static func offerText(_ o: PartnerBillingOffer) -> String {
+  /// An offer names no currency; it comes off a bill, so it is in the bill's.
+  static func offerText(_ o: PartnerBillingOffer, currency: String?) -> String {
     switch o.kind {
     case "free_plan_months":
       let left = o.remaining ?? o.value
@@ -185,7 +179,7 @@ enum PlanBilling {
       }
       return text
     default:
-      return "\(money(o.value)) off \(o.status == "active" ? "your next bill" : "a bill")"
+      return "\(money(o.value, currency)) off \(o.status == "active" ? "your next bill" : "a bill")"
     }
   }
 

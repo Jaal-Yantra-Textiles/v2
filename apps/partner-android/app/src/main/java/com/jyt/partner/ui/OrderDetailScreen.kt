@@ -57,6 +57,7 @@ import com.jyt.partner.models.UploadFile
 import com.jyt.partner.models.RunMaterials
 import com.jyt.partner.models.ApiDate
 import com.jyt.partner.models.formatDate
+import com.jyt.partner.models.moneyLine
 import com.jyt.partner.models.DesignDetail
 import com.jyt.partner.models.PartnerOrder
 import com.jyt.partner.models.ProductionRun
@@ -395,7 +396,7 @@ fun OrderDetailScreen(
                     SectionCard("Summary") {
                         StatRow("Order #", "#${current.displayId}")
                         StatRow("Created", formatDate(ApiDate.parse(current.createdAt)))
-                        StatRow("Total", formatCurrency(current.total, current.currencyCode))
+                        current.moneyLine.let { PayRow(it.longLabel, it.value, it.note) }
                         current.workStatus?.let { status ->
                             Row(
                                 modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
@@ -487,7 +488,7 @@ fun OrderDetailScreen(
                                     Column {
                                         Text(itemRow.title ?: "Item", fontWeight = FontWeight.Medium)
                                         Text(
-                                            "Qty ${itemRow.quantity} · ${formatCurrency(itemRow.total, current.currencyCode)}",
+                                            "Qty ${itemRow.quantity}" + if (itemRow.total > 0) " · ${formatCurrency(itemRow.total, current.currencyCode)}" else "",
                                             fontSize = 12.sp,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )

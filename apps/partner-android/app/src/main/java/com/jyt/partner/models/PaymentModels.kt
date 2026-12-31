@@ -81,6 +81,8 @@ data class PayableRun(
     @SerialName("unit_amount") val unitAmount: Double = 0.0,
     @SerialName("unit_is_derived") val unitIsDerived: Boolean = false,
     val amount: Double = 0.0,
+    /** What the run is paid in. Absent on older servers. */
+    @SerialName("currency_code") val currencyCode: String? = null,
     /** clear | partly_billed | unknown | billed */
     @SerialName("billing_status") val billingStatus: String? = null,
     @SerialName("design_has_open_submission") val designHasOpenSubmission: Boolean = false,
@@ -134,6 +136,10 @@ data class SubmitPaymentBody(val notes: String? = null)
  * partner type a rate or quantity, so every "hasTypedRate" there is false here.
  */
 object PaymentClaim {
+    /** One request is one sum of money, so its runs share a currency. */
+    fun sameCurrency(run: PayableRun, chosen: List<PayableRun>): Boolean =
+        chosen.all { currencyCode(it.currencyCode) == currencyCode(run.currencyCode) }
+
     private fun cents(v: Double) = round(v * 100) / 100
 
     /** Why a run can't be picked, or null. `partly_billed` is NOT a block (#1596). */

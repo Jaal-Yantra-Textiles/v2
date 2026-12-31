@@ -9,27 +9,8 @@ extension Notification.Name {
 
 /// Money + quantity formatting shared by the payment screens.
 enum PaymentFormat {
-  /// The default INR formatter is reused: a list of rows would otherwise
-  /// build one formatter per row. Other currencies are rare — a throwaway
-  /// formatter for those is fine.
-  private static let inrFormat: NumberFormatter = {
-    let formatter = NumberFormatter()
-    formatter.numberStyle = .currency
-    formatter.currencyCode = "INR"
-    return formatter
-  }()
-
-  static func currency(_ amount: Double?, _ code: String? = nil) -> String {
-    let resolved = (code ?? "INR").uppercased()
-    let formatter: NumberFormatter
-    if resolved == "INR" {
-      formatter = inrFormat
-    } else {
-      formatter = NumberFormatter()
-      formatter.numberStyle = .currency
-      formatter.currencyCode = resolved
-    }
-    return formatter.string(from: NSNumber(value: amount ?? 0)) ?? "—"
+  static func currency(_ amount: Double?, _ code: String?) -> String {
+    recordMoney(amount ?? 0, code)
   }
 
   static let dayFormat: DateFormatter = {
@@ -596,7 +577,7 @@ struct RequestPaymentView: View {
       .background(.bar)
     }
     .task { await load() }
-    .alert("Request \(PaymentFormat.currency(total))?", isPresented: $confirm) {
+    .alert("Request \(PaymentFormat.currency(total, chosen.first?.currency_code))?", isPresented: $confirm) {
       Button("Request") { request() }
       Button("Cancel", role: .cancel) {}
     } message: {
@@ -615,7 +596,7 @@ struct RequestPaymentView: View {
   private var buttonTitle: String {
     if sending { return "Sending…" }
     if chosen.isEmpty { return "Pick the work to be paid for" }
-    return "Request \(PaymentFormat.currency(total))"
+    return "Request \(PaymentFormat.currency(total, chosen.first?.currency_code))"
   }
 
   private var designNames: String {
@@ -623,7 +604,8 @@ struct RequestPaymentView: View {
   }
 
   private func runPicker(_ run: PayableRun) -> some View {
-    Button {
+    let joins = PaymentClaim.sameCurrency(run, as: chosen)
+    return Button {
       if selected.contains(run.run_id) {
         selected.remove(run.run_id)
       } else {
@@ -644,13 +626,20 @@ struct RequestPaymentView: View {
           Text(lineDescription(run))
             .font(.caption)
             .foregroundStyle(.secondary)
+          if !joins {
+            Text("In another currency. Request it on its own.")
+              .font(.caption)
+              .foregroundStyle(.secondary)
+          }
         }
         Spacer(minLength: 8)
-        Text(PaymentFormat.currency(PaymentClaim.lineAmount(run)))
+        Text(PaymentFormat.currency(PaymentClaim.lineAmount(run), run.currency_code))
           .font(.subheadline.weight(.semibold))
       }
+      .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
+    .disabled(!joins)
   }
 
   // MARK: - Rules
@@ -687,7 +676,7 @@ struct RequestPaymentView: View {
     let pieces = "\(PaymentFormat.quantity(run.quantity)) pcs"
     let how = run.derived
       ? "agreed total"
-      : "× \(PaymentFormat.currency(run.rate))"
+      : "× \(PaymentFormat.currency(run.rate, run.currency_code))"
     let done = run.completed_at.map {
       " · completed \(PaymentFormat.date($0))"
     } ?? ""

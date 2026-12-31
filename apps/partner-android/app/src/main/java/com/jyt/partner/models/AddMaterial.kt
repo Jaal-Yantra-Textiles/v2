@@ -139,6 +139,8 @@ data class LocalMaterialDraft(
     /** Free key/value rows; a row with a blank key or value is skipped. */
     val specifications: List<Pair<String, String>> = emptyList(),
     val pricePerUnit: String = "",
+    /** The currency the form showed beside the price. */
+    val currency: String? = null,
     val quantityOnHand: String = "",
     val photos: List<String> = emptyList(),
 )
@@ -202,6 +204,8 @@ object AddMaterialForm {
             grade = blankToNull(draft.grade),
             specifications = specs,
             pricePerUnit = price,
+            // A currency only matters next to a price.
+            currency = price?.let { currencyCode(draft.currency)?.lowercase() },
             quantityOnHand = onHand,
             photos = draft.photos.map { it.trim() }.filter { it.isNotEmpty() }.ifEmpty { null },
         )

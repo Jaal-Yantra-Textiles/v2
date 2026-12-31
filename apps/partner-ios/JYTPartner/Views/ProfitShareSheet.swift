@@ -29,7 +29,7 @@ struct ProfitShareSheet: View {
   }
 
   private var summary: ProfitShareSummary { share.summary }
-  private var currency: String { summary.currency_code ?? "inr" }
+  private var currency: String? { summary.currency_code }
   private var mismatch: Bool { summary.currency_mismatch == true }
 
   var body: some View {
@@ -138,7 +138,7 @@ struct ProfitShareSheet: View {
     Section {
       TextField("Pieces sold", text: $quantityText)
         .keyboardType(.decimalPad)
-      TextField("Price per piece (\(currency.uppercased()))", text: $unitPriceText)
+      TextField(currencyCode(currency).map { "Price per piece (\($0))" } ?? "Price per piece", text: $unitPriceText)
         .keyboardType(.decimalPad)
       DatePicker("Sold on", selection: $soldOn, in: ...Date(), displayedComponents: .date)
       TextField("Note (optional)", text: $note, axis: .vertical)
@@ -227,7 +227,7 @@ struct ProfitShareSheet: View {
 
   private func money(_ amount: Double?) -> String {
     guard let amount else { return "N/A" }
-    return Self.currency.string(amount, code: currency)
+    return recordMoney(amount, currency)
   }
 
   static func positive(_ text: String) -> Double? {
@@ -251,13 +251,6 @@ struct ProfitShareSheet: View {
     return f
   }()
 
-  static let currency: NumberFormatter = {
-    let f = NumberFormatter()
-    f.numberStyle = .currency
-    f.currencyCode = "INR"
-    return f
-  }()
-
   static let quantityFormatter: NumberFormatter = {
     let f = NumberFormatter()
     f.numberStyle = .decimal
@@ -277,9 +270,9 @@ struct ProfitShareSheet: View {
 
 private struct SaleRow: View {
   let sale: ProfitShareSale
-  let fallbackCurrency: String
+  let fallbackCurrency: String?
 
-  private var code: String { sale.currency_code ?? fallbackCurrency }
+  private var code: String? { sale.currency_code ?? fallbackCurrency }
 
   var body: some View {
     VStack(alignment: .leading, spacing: 4) {
@@ -287,7 +280,7 @@ private struct SaleRow: View {
         Text(sale.sold_at.map { ProfitShareSheet.day.string(from: $0) } ?? "Undated")
           .font(.body.weight(.medium))
         Spacer()
-        Text(sale.lineTotal.map { ProfitShareSheet.currency.string($0, code: code) } ?? "N/A")
+        Text(sale.lineTotal.map { recordMoney($0, code) } ?? "N/A")
           .font(.body.weight(.medium))
       }
       HStack {
@@ -310,7 +303,7 @@ private struct SaleRow: View {
 
   private var detail: String {
     let qty = ProfitShareSheet.quantity(sale.quantity?.value ?? 0)
-    let price = sale.unit_price?.value.map { ProfitShareSheet.currency.string($0, code: code) } ?? "N/A"
+    let price = sale.unit_price?.value.map { recordMoney($0, code) } ?? "N/A"
     return "\(qty) × \(price)"
   }
 
@@ -325,7 +318,7 @@ private struct SaleRow: View {
 
 private struct SettlementRow: View {
   let settlement: ProfitShareSettlement
-  let fallbackCurrency: String
+  let fallbackCurrency: String?
 
   var body: some View {
     VStack(alignment: .leading, spacing: 4) {
@@ -335,7 +328,7 @@ private struct SettlementRow: View {
         Spacer()
         Text(
           settlement.amount?.value.map {
-            ProfitShareSheet.currency.string($0, code: settlement.currency_code ?? fallbackCurrency)
+            recordMoney($0, settlement.currency_code ?? fallbackCurrency)
           } ?? "N/A"
         )
         .font(.body.weight(.medium))

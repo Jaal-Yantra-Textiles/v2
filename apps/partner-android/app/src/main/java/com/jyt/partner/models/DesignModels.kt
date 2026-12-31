@@ -213,8 +213,12 @@ data class ProductionRun(
     @SerialName("partner_cost_estimate") val partnerCostEstimate: Double? = null,
     /** "per_unit" | "total". */
     @SerialName("cost_type") val costType: String? = null,
-    /** What the cost is denominated in (#1979); null → INR in the UI. */
+    /** What the cost was stated in (#1979). */
     @SerialName("cost_currency") val costCurrency: String? = null,
+    /** What the job's money is in, as the server resolves it. Absent on older servers. */
+    @SerialName("currency_code") val currencyCode: String? = null,
+    /** What an open job should pay. Read by [ExpectedPay.from]. */
+    @SerialName("expected_pay") val expectedPay: JsonElement? = null,
     @SerialName("design_id") val designId: String? = null,
     @SerialName("accepted_at") val acceptedAt: String? = null,
     @SerialName("started_at") val startedAt: String? = null,

@@ -11,7 +11,7 @@ import { UPDATES_FROM_EMAIL } from "./email-senders"
  *
  * Before this, `check-subscription-expiry` moved a paid plan to past_due on
  * the day it ran out and to expired 7 days later, and told nobody. A producer
- * (whose tools sit behind the ₹1,000 growth plan) simply lost them.
+ * (whose tools sit behind the ₹2,000 growth plan) simply lost them.
  *
  * Stages, each sent ONCE per billing period (recorded on the subscription's
  * `metadata.renewal_reminders`, keyed by period end + stage):

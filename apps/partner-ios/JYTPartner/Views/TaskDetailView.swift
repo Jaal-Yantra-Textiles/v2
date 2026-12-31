@@ -15,6 +15,8 @@ struct TaskDetailView: View {
   @State private var acting = false
   @State private var showFinish = false
   @State private var finishCost = ""
+  /// What a cost typed here is in: the task's own currency, else the store's.
+  @State private var costCurrency = "INR"
   @State private var newComment = ""
 
   private static let date: DateFormatter = {
@@ -54,12 +56,12 @@ struct TaskDetailView: View {
     }
     .task { await load() }
     .alert("Finish task", isPresented: $showFinish) {
-      TextField("Actual cost (optional)", text: $finishCost)
+      TextField("Actual cost in \(costCurrency) (optional)", text: $finishCost)
         .keyboardType(.decimalPad)
       Button("Finish") { finish() }
       Button("Cancel", role: .cancel) { finishCost = "" }
     } message: {
-      Text("This will mark the task as finished. The cost is INR — recorded and used when you submit it for payment.")
+      Text("This will mark the task as finished. The cost is in \(costCurrency) and is used when you submit it for payment.")
     }
     .alert("Couldn't do that", isPresented: Binding(
       get: { actionError != nil },
@@ -267,6 +269,11 @@ struct TaskDetailView: View {
         comments = task?.metadataComments ?? []
       }
       errorText = nil
+      if let own = currencyCode(task?.cost_currency) {
+        costCurrency = own
+      } else {
+        costCurrency = await api.newAmountCurrency()
+      }
     } catch {
       if task == nil { errorText = error.localizedDescription }
     }
@@ -291,7 +298,7 @@ struct TaskDetailView: View {
     let value = Double(finishCost.replacingOccurrences(of: ",", with: "."))
     let cost = (value ?? 0) > 0 ? value : nil
     finishCost = ""
-    act { _ = try await PartnerAPI.shared.finishTask(taskId: taskID, actualCost: cost) }
+    act { _ = try await PartnerAPI.shared.finishTask(taskId: taskID, actualCost: cost, currency: costCurrency) }
   }
 
   private func sendComment() {

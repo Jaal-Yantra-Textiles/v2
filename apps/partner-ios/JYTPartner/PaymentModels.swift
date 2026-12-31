@@ -79,6 +79,8 @@ struct PayableRun: Codable, Identifiable, Hashable {
   var unit_amount: Double?
   var unit_is_derived: Bool?
   var amount: Double?
+  /// What the run is paid in. Absent on older servers.
+  var currency_code: String?
   /// clear | partly_billed | unknown | billed
   var billing_status: String?
   var design_has_open_submission: Bool?
@@ -167,6 +169,11 @@ enum PaymentClaim {
   /// Selectable in the app: not blocked, and bills something without a typed price.
   static func canClaim(_ run: PayableRun) -> Bool {
     blockedReason(run) == nil && lineAmount(run) > 0 && run.quantity > 0
+  }
+
+  /// One request is one sum of money, so its runs share a currency.
+  static func sameCurrency(_ run: PayableRun, as chosen: [PayableRun]) -> Bool {
+    chosen.allSatisfy { currencyCode($0.currency_code) == currencyCode(run.currency_code) }
   }
 
   /// Merges equal rates, sorted by rate; nil under two distinct rates.

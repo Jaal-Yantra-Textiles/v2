@@ -66,6 +66,11 @@ struct AddMaterialSheet: View {
           }
         }
       }
+      .task {
+        // A new amount starts in the store's currency; what they typed stays.
+        let currency = await PartnerAPI.shared.newAmountCurrency()
+        if draft.currency.isEmpty { draft.currency = currency }
+      }
       .navigationTitle("Add material")
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {
@@ -214,7 +219,7 @@ struct AddMaterialSheet: View {
           .keyboardType(.decimalPad)
           .multilineTextAlignment(.trailing)
           .frame(maxWidth: 110)
-        TextField("INR", text: $draft.currency)
+        TextField("Currency", text: $draft.currency)
           .textInputAutocapitalization(.characters)
           .autocorrectionDisabled()
           .frame(width: 44)

@@ -40,6 +40,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.jyt.partner.api.PartnerApi
+import com.jyt.partner.models.currencyCode
 import com.jyt.partner.models.ApiDate
 import com.jyt.partner.models.PartnerTask
 import com.jyt.partner.models.TaskComment
@@ -64,6 +65,8 @@ fun TaskDetailScreen(taskId: String, onBack: () -> Unit) {
     var acting by remember { mutableStateOf(false) }
     var showFinish by remember { mutableStateOf(false) }
     var newComment by remember { mutableStateOf("") }
+    // What a cost typed here is in: the task's own currency, else the store's.
+    var costCurrency by remember { mutableStateOf("INR") }
 
     suspend fun load() {
         loading = task == null
@@ -75,6 +78,7 @@ fun TaskDetailScreen(taskId: String, onBack: () -> Unit) {
             comments = runCatching { api.taskComments(taskId).comments }.getOrNull()
                 ?: task?.metadataComments.orEmpty()
             errorText = null
+            costCurrency = currencyCode(task?.costCurrency) ?: api.newAmountCurrency()
         } catch (e: Exception) {
             if (task == null) errorText = e.message ?: "Something went wrong."
         }
@@ -307,14 +311,15 @@ fun TaskDetailScreen(taskId: String, onBack: () -> Unit) {
     }
 
     // Finish drawer: optional actual cost, same as the partner-ui's finish
-    // form (INR, used when the task is submitted for payment).
+    // form (used when the task is submitted for payment).
     if (showFinish) {
         FinishTaskDialog(
             enabled = !acting,
+            currency = costCurrency,
             onDismiss = { showFinish = false },
             onConfirm = { cost ->
                 showFinish = false
-                act { PartnerApi.get(context).finishTask(taskId, cost) }
+                act { PartnerApi.get(context).finishTask(taskId, cost, costCurrency) }
             },
         )
     }
@@ -378,6 +383,7 @@ private val ACTIONABLE_SUBTASK_STATUSES = setOf("pending", "assigned", "in_progr
 @Composable
 private fun FinishTaskDialog(
     enabled: Boolean,
+    currency: String,
     onDismiss: () -> Unit,
     onConfirm: (Double?) -> Unit,
 ) {
@@ -391,8 +397,8 @@ private fun FinishTaskDialog(
                 JytTextField(
                     value = cost,
                     onValueChange = { cost = it.filter { c -> c.isDigit() || c == '.' } },
-                    label = { Text("Actual cost (optional)") },
-                    supportingText = { Text("INR — recorded and used when you submit it for payment.") },
+                    label = { Text("Actual cost in $currency (optional)") },
+                    supportingText = { Text("Used when you submit it for payment.") },
                     singleLine = true,
                 )
             }
