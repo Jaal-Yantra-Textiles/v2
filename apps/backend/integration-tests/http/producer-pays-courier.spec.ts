@@ -272,10 +272,12 @@ setupSharedTestSuite(() => {
     const s = await job(producer, maker, SHOWN)
     const first = await box(maker, s.makerRunId, 3)
     await checkReady(s.jobId)
-    const failed = await caught(
-      api.post(`/admin/estimate-jobs/${s.jobId}/quality-check`, { result: "failed", outcome: "rework", notes: "Crooked seam" }, admin)
-    )
-    expect(failed.status).toBeLessThan(300)
+    const failed = await post(producer, `/partners/estimate-jobs/${s.jobId}/quality-check`, {
+      result: "failed",
+      notes: "Crooked seam",
+      photos: ["https://example.com/seam.jpg"],
+    })
+    expect(failed.data.check).toMatchObject({ outcome: "rework" })
     const second = await box(maker, s.makerRunId, 3)
     // The one sent before the check is still theirs to pay.
     expect((await cost(s.makerRunId, first, 70)).status).toBe(200)
