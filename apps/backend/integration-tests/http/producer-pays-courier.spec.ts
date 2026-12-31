@@ -13,6 +13,7 @@ import { forgetIndiaPostQuotes } from "../../src/lib/india-post/quote"
 import { FULLFILLED_ORDERS_MODULE } from "../../src/modules/fullfilled_orders"
 import { ORDER_INVENTORY_MODULE } from "../../src/modules/inventory_orders"
 import { makerPayoutHold } from "../../src/modules/inventory_orders/lib/purchase-bill-job"
+import { syncInventoryShipmentTracking } from "../../src/workflows/inventory_orders/sync-inventory-shipment-tracking"
 import { createAdminUser, getAuthHeaders } from "../helpers/create-admin-user"
 import { ensureHouseStoreRegion } from "../helpers/ensure-house-store-region"
 import { startFakeIndiaPostRelay } from "../helpers/fake-india-post-relay"
@@ -392,6 +393,12 @@ setupSharedTestSuite(() => {
     expect(line.transfer_id).toBeTruthy()
     const book = () =>
       caught(api.post(`/admin/inventory-transfers/${line.transfer_id}/book-courier`, { carrier: "india_post", weight_grams, dimensions_cm }, admin))
+    // Cancelled while it waits for approval: the fabric still goes, by another booking.
+    const gone = (await book()).data.shipment_id
+    const goneId = (await courierBookingsOf(getContainer(), [gone])).get(gone)!.id
+    const cancelIt = () => caught(api.post(`/admin/courier-bookings/${goneId}/cancel`, {}, admin))
+    expect((await cancelIt()).status).toBe(200)
+    expect((await caught(api.post(`/admin/courier-bookings/${goneId}/approve`, {}, admin))).status).toBe(400)
     const pressed = await Promise.all([book(), book()])
     expect(pressed.map((p) => p.status).sort()).toEqual([200, 400])
     const shipmentId = pressed.find((p) => p.status === 200)!.data.shipment_id
@@ -402,5 +409,30 @@ setupSharedTestSuite(() => {
     await until(() => bill(producer, line.bill_id), (b) => b.courier_total > 0)
     expect(await bill(producer, line.bill_id)).toMatchObject({ total: Number(line.amount) + 178, courier_total: 178 })
     expect(relay.count("process-articles")).toBe(1)
+    // The old booking cancelled again touches neither the new one nor its cost.
+    await cancelIt()
+    expect((await bill(producer, line.bill_id)).courier_total).toBe(178)
+
+    // The maker sees who carries it, without a price, and is told truthfully.
+    const incoming = async () =>
+      (await api.get("/partners/incoming-materials", maker.headers)).data.incoming_materials.find((m: any) => m.id === line.id)
+    const awb = (await booking()).article_number!
+    expect((await incoming()).parcel).toMatchObject({ state: "sent", carrier_name: "India Post", tracking_number: awb, tracking_available: false, can_count_in: true })
+    expect(JSON.stringify(await incoming())).not.toMatch(/178|amount|label/)
+    const bells = async (trigger_type: string) =>
+      (
+        (await (getContainer().resolve(Modules.NOTIFICATION) as any).listNotifications(
+          { receiver_id: maker.id, channel: "feed", trigger_type },
+          { take: 50 }
+        )) as any[]
+      ).filter((b) => b.resource_id === line.id)
+    expect((await bells("jyt_material_incoming"))[0].data.title).toBe("JYT is preparing fabric for you")
+    const sent = await until(() => bells("jyt_material_sent"), (b) => b.length > 0)
+    expect(sent).toHaveLength(1)
+    expect(sent[0].data.description).toContain(awb)
+    // The day India Post opens tracking, the same page follows it by itself.
+    await syncInventoryShipmentTracking(getContainer(), { tracking: { carrier: "india_post", awb, current_status: "out_for_delivery" } as any })
+    expect((await incoming()).parcel).toMatchObject({ state: "out_for_delivery", tracking_available: true })
+    await until(() => bells("jyt_material_out_for_delivery"), (b) => b.length === 1)
   })
 })

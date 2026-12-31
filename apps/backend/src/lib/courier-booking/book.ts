@@ -226,6 +226,7 @@ async function readParcelOf(container: any, booking: CourierBookingRow): Promise
     return { shipment, ...(await orderParcelEnds(container, booking.inventory_order_id!, originId)) }
   }
   const transfer = await goods.retrieveGoodsTransfer(booking.goods_transfer_id)
+  if (transfer.status === "cancelled" || transfer.shipment_id !== shipment.id) throw new Error("this parcel was cancelled")
   const hop = { fromLocationId: originId, toLocationId: transfer.to_location_id, toOrderId: transfer.to_order_id }
   return { shipment, ...(await transferParcelEnds(container, hop)) }
 }

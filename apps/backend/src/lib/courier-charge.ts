@@ -151,7 +151,7 @@ export async function chargeBookedCourier(container: any, transferId: string, pr
   const line = await fabricLineOf(container, transferId)
   if (line) {
     // A repeat, or a freight staff already stated, stands.
-    if (line.freight_actual_amount == null) await setMaterialFreight(container, { line_id: line.id, amount, by })
+    if (!(Number(line.freight_actual_amount) > 0)) await setMaterialFreight(container, { line_id: line.id, amount, by })
     return
   }
   if (!whyNotBilled(await readFacts(container, transferId))) await setCourierCost(container, { transfer_id: transferId, amount, by })
