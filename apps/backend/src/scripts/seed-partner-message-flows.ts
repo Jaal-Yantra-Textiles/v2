@@ -110,16 +110,17 @@ export const PARTNER_MESSAGE_FLOW_DEFS = [PRODUCER_REMINDERS_FLOW_DEF, PARTNER_O
 /** PURE. The reminders flow with a start date and a time of night put in. Left out: as defined (no date, 21:00 India). */
 export function remindersFlowWith(set: { start_date?: string | null; cron?: string | null }) {
   const def = JSON.parse(JSON.stringify(PRODUCER_REMINDERS_FLOW_DEF)) as typeof PRODUCER_REMINDERS_FLOW_DEF
+  const [triggerNode, sendNode] = def.canvas_state.nodes.map((n) => n.data as Record<string, any>)
   const start = set.start_date?.trim()
   if (start) {
     def.operations[0].options = { start_date: start }
-    (def.canvas_state.nodes[1].data as any).options = { start_date: start }
+    sendNode.options = { start_date: start }
   }
   const cron = set.cron?.trim()
   if (cron) {
     def.trigger_config = { cron }
-    (def.canvas_state.nodes[0].data as any).triggerConfig = { cron }
-    def.canvas_state.nodes[0].data.label = `Every night (${cron}, server time)`
+    triggerNode.triggerConfig = { cron }
+    triggerNode.label = `Every night (${cron}, server time)`
   }
   return def
 }
