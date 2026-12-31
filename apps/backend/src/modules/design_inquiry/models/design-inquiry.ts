@@ -120,6 +120,12 @@ const DesignInquiry = model.define("design_inquiry", {
    */
   waits_to_send_at: model.dateTime().nullable(),
 
+  /**
+   * The producer wants JYT to inspect the pieces, for a fee. It can change until
+   * a price is accepted; from then on the job has it (inventory_orders).
+   */
+  jyt_inspection: model.boolean().default(false),
+
   /** Who pressed send: the producer, or JYT staff for them (`sent_by_user_id`). */
   sent_by: model.enum(["partner", "staff"]).default("partner"),
   sent_by_user_id: model.text().nullable(),

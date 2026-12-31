@@ -2,6 +2,7 @@ import { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils"
 
 import { TASKS_MODULE } from "../../../../../../modules/tasks"
+import { assertTaskReportNotOwed } from "../../../../../../lib/jyt-inspection"
 import type TaskService from "../../../../../../modules/tasks/service"
 import productionRunsTasksLink from "../../../../../../links/production-runs-tasks"
 
@@ -89,6 +90,7 @@ export const POST = async (
   if (body.metadata !== undefined) update.metadata = body.metadata
 
   const taskService = req.scope.resolve(TASKS_MODULE) as TaskService
+  if (body.status === "completed") await assertTaskReportNotOwed(req.scope, taskId)
   await taskService.updateTasks({
     selector: { id: taskId },
     data: update,

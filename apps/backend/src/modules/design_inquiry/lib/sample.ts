@@ -178,6 +178,7 @@ export function whySampleNotDecidable(input: {
   if (input.cancelled) return "This request was cancelled"
   if (!input.is_last) return "Decide after the last stage of the sample is done"
   if (!input.stages.every((s) => s.accepted)) return "The sample has not been made yet"
+  if (input.stages.some((s) => s.job_state === "with_jyt_inspection")) return "JYT is inspecting the sample. Decide when our report is in"
   if (!input.stages.every((s) => s.job_state === "checked")) {
     return "Check the sample first: the full order can only follow a sample that passed"
   }

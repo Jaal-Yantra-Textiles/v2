@@ -5,6 +5,7 @@ import { sdk } from "../../lib/client/client"
 import { queryClient } from "../../lib/query-client"
 import { queryKeysFactory } from "../../lib/query-key-factory"
 import type { FinishedDesignPrice } from "../../lib/finished-price"
+import type { JobInspection } from "../../lib/inspection"
 import type { EstimateFacets, EstimatePrefill, FullOrderPrice, InquiryVerdict } from "./partner-inquiries"
 import { jytMaterialsQueryKeys } from "./partner-jyt-materials"
 import { finishedPriceQueryKeys, invalidateBillAndPurchases, type PurchaseBill } from "./partner-purchases"
@@ -109,7 +110,7 @@ export type EstimateBill = {
   id: string
   status: "awaiting_payment" | "deposit_paid" | "paid" | "cancelled"
   job_status: "awaiting_payment" | "sent" | "cancelled"
-  job_state: "awaiting_payment" | "with_maker" | "awaiting_check" | "fault_asked" | "fault_with_jyt" | "rework" | "checked" | "cancelled"
+  job_state: "awaiting_payment" | "with_maker" | "with_jyt_inspection" | "awaiting_check" | "fault_asked" | "fault_with_jyt" | "rework" | "checked" | "cancelled"
   total: number
   /** The total less what came off the bill: owed in all now. */
   owed_total?: number
@@ -130,6 +131,8 @@ export type EstimateBill = {
   rework_task_id: string | null
   reworks_used: number
   reworks_allowed: number
+  /** JYT's paid inspection: its price and reports. Absent on older servers. */
+  inspection?: JobInspection | null
   /** The steps picked for this job; null = JYT's own. Absent on older servers. */
   task_template_ids?: string[] | null
   pay_link: string | null
@@ -148,6 +151,8 @@ export type EstimateRequest = {
   /** `sample`: `facets.quantity` is the sample's. All absent on older servers. */
   purpose?: "production" | "sample"
   full_quantity?: number | null
+  /** JYT inspects the pieces for a fee. */
+  jyt_inspection?: boolean
   sample?: {
     can_decide: boolean
     /** Why not, in words. */
@@ -179,6 +184,7 @@ export type CreateEstimateRequestPayload = {
   after_request_id?: string | null
   purpose?: "production" | "sample"
   full_quantity?: number | null
+  jyt_inspection?: boolean
   /** The maker's full-order price this sample comes before. */
   instead_of_response_id?: string | null
 }
@@ -368,6 +374,8 @@ export const useAcceptEstimate = (
       purchase_ids?: string[]
       /** On a sample: the amount shown, so a changed price is refused. */
       expected_amount?: number
+      /** The inspection's amount shown, 0 for none. */
+      expected_inspection_amount?: number
       /** The job's steps, in order. Left out: JYT's steps for the technique. */
       task_template_ids?: string[]
       /** They read that they pay the courier. Never sent otherwise: it is what lets it be billed. */

@@ -88,6 +88,25 @@ const PurchaseBillJob = model.define("inventory_purchase_bill_job", {
   courier_payer: model.enum(["producer"]).nullable(),
   /** The estimate they saw. Null with a payer = they were told it is not known yet. */
   courier_estimate_paise: model.number().nullable(),
+  /**
+   * JYT's paid inspection (founder 2026-12-31, lib/inspection-fee.ts), frozen
+   * at acceptance. The place is where the maker sends the pieces, and is what
+   * says the job has one. Its money is on the bill but never in `amount`, so
+   * the maker's pay and what a failed job returns are not worked out from it.
+   */
+  inspection_location_id: model.text().nullable(),
+  /** Makers' price and fabric before GST; null on a sample. */
+  inspection_order_value: model.bigNumber().nullable(),
+  /** Null = the flat amount of a sample, or the least amount. */
+  inspection_bps: model.number().nullable(),
+  inspection_fee_amount: model.bigNumber().nullable(),
+  inspection_gst_amount: model.bigNumber().nullable(),
+  /** Whole rupees, as billed. */
+  inspection_amount: model.bigNumber().nullable(),
+  /** The maker finished (or reworked) and JYT's report is not in. */
+  inspection_waiting_since: model.dateTime().nullable(),
+  /** The first report. From then on the fee is earned. */
+  inspected_at: model.dateTime().nullable(),
   /** Every check decision on this job, newest last. */
   checks: model.hasMany(() => PurchaseBillJobCheck, { mappedBy: "job" }),
   bill: model.belongsTo(() => PurchaseBill, { mappedBy: "jobs" }),

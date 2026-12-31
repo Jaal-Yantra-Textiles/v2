@@ -42,7 +42,7 @@ export async function readPieceCostPlan(
   const materials = new Map(rows.map((l) => [l.inventory_item_id, [l.inventory_item.raw_materials].flat().filter(Boolean)[0] ?? null]))
 
   const [offers, bought, makers] = await Promise.all([
-    readOffers(container, input, itemIds, materials),
+    readFabricOffers(container, input, itemIds, materials),
     readBought(container, input, itemIds),
     readFabricMakers(query, {
       designId: input.design_id,
@@ -147,7 +147,7 @@ export function planMakersFrom(requests: any[], now: Date): PlanMakerInput[] {
 }
 
 /** Where each fabric can come from, and what a producer is asked for it. */
-async function readOffers(
+export async function readFabricOffers(
   container: any,
   input: { producer_partner_id: string; design_id: string },
   itemIds: string[],

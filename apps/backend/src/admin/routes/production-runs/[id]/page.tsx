@@ -39,6 +39,7 @@ import { GoodsTransferSection } from "../../../components/production-runs/goods-
 import { MaterialLoanSection } from "../../../components/production-runs/material-loan-section"
 import { ProfitShareSection } from "../../../components/production-runs/profit-share-section"
 import { CustomerNoticeSection } from "../../../components/production-runs/customer-notice-section"
+import { JytInspectionSection } from "../../../components/production-runs/jyt-inspection-section"
 import { SendToSection } from "../../../components/production-runs/send-to-section"
 import { RunPartnerTasksSection } from "../../../components/production-runs/run-partner-tasks-section"
 import { EntityGraph } from "../../../components/graph/entity-graph"
@@ -865,6 +866,8 @@ const ProductionRunDetailPage = () => {
             <GoodsTransferSection runId={id} />
           </Container>
         )}
+        {/* Only on a job whose producer paid us to inspect it. */}
+        {!isParent && <JytInspectionSection jobId={(run?.metadata as any)?.purchase_bill_job_id ?? null} runId={id} />}
 
         {/*
           #2719 — material ON LOAN to this run: its inputs coming in (and the

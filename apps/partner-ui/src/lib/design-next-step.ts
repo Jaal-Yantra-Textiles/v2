@@ -80,6 +80,8 @@ export type NextStepKey =
   | "in_production"
   /** The maker finished; the check task is not there yet. */
   | "wait_for_check"
+  /** The maker finished; JYT inspects the pieces for the partner. */
+  | "wait_for_inspection"
   /** The maker finished; the partner checks the work. */
   | "check_work"
   /** The sample passed the check; go on with the full order, or stop. */
@@ -236,6 +238,7 @@ export const stageStep = (r: NextStepRequest, earlierIsJob = true): StageStep =>
   if (status === "completed") {
     if (bill && !bill.quality_checked_at) {
       if (bill.job_state?.startsWith("fault_")) return step("wait_for_answer", "wait", accepted)
+      if (bill.job_state === "with_jyt_inspection") return step("wait_for_inspection", "wait", accepted)
       if (bill.rework_task_id) return step("wait_for_rework", "wait", accepted)
       if (bill.quality_check_task_id) return step("check_work", "act", accepted)
       return step("wait_for_check", "wait", accepted)
@@ -390,6 +393,7 @@ export const nextStepActions = (step: NextStep, designId: string): StepActionSpe
     case "wait_for_pieces":
     case "in_production":
     case "wait_for_check":
+    case "wait_for_inspection":
     case "wait_for_rework":
     case "wait_for_answer":
       return job ? [{ type: "link", to: `/production-runs/${job}`, label: "action", primary: false }] : []

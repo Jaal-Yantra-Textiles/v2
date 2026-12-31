@@ -19,12 +19,20 @@ export const BillContents = ({ billId }: { billId: string }) => {
   const from = (name?: string | null) => (name ? t("partner.purchaseBill.from", { name }) : null)
   const to = (name?: string | null) => (name ? t("partner.purchaseBill.sentTo", { name }) : null)
   const lines = [
-    ...(bill.jobs ?? []).map((j) => ({
-      key: j.id,
-      title: t("partner.purchaseBill.making", { count: j.quantity }),
-      about: j.maker.name,
-      amount: j.amount,
-    })),
+    ...(bill.jobs ?? []).flatMap((j) => [
+      { key: j.id, title: t("partner.purchaseBill.making", { count: j.quantity }), about: j.maker.name, amount: j.amount },
+      // A free remake is inspected again for nothing more.
+      ...(j.inspection && j.inspection.price.amount > 0
+        ? [
+            {
+              key: `${j.id}-inspection`,
+              title: t("partner.designs.inspection.line"),
+              about: t("partner.designs.inspection.withGst"),
+              amount: j.inspection.price.amount,
+            },
+          ]
+        : []),
+    ]),
     ...(bill.materials ?? []).map((m) => ({
       key: m.id,
       title: m.title ?? t("partner.purchaseBill.fabric"),

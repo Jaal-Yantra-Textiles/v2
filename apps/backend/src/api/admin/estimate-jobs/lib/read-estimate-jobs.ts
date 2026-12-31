@@ -1,6 +1,7 @@
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 
 import { ORDER_INVENTORY_MODULE } from "../../../../modules/inventory_orders"
+import { viewInspection } from "../../../../modules/inventory_orders/lib/inspection-fee"
 import { samplePriceOnJob } from "../../../../modules/inventory_orders/lib/sample-price"
 import { billPaidByCredit,
   billPaidSoFar,
@@ -109,6 +110,8 @@ async function shape(container: any, jobs: any[]) {
       jyt_commission: jobCommission(jobNetAmount(j.amount, checks), j.commission_bps),
       /** A sample's price in its parts; null on every other job. */
       sample_price: samplePriceOnJob(j),
+      /** JYT's paid inspection: its price, since when we owe the report, and the reports. Null without one. */
+      inspection: viewInspection(j),
       maker_run: run
         ? { id: run.id, status: run.status, producer_run_id: run.parent_run_id ?? null, swapped_from_run_id: run.metadata?.swapped_from_run_id ?? null }
         : null,

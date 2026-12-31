@@ -50,6 +50,8 @@ export const POST = async (req: AuthenticatedMedusaRequest<PartnerCreateEstimate
       purpose: body.purpose ?? "production",
       full_quantity: body.full_quantity ?? null,
       pick_one_fabric: body.pick_one_fabric ?? null,
+      // What the producer asked for: staff pass it on when sending, and cannot switch it afterwards.
+      jyt_inspection: body.jyt_inspection ?? null,
       sent_by_user_id: req.auth_context.actor_id,
     },
   })

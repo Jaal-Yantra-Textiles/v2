@@ -13,7 +13,9 @@ import {
   pricePerPiece,
 } from "../modules/inventory_orders/lib/clubbed-bill"
 import { DEFAULT_DEPOSIT_PCT } from "../modules/inventory_orders/lib/purchase-bill"
+import { DESIGN_INQUIRY_MODULE } from "../modules/design_inquiry"
 import { readDesignFabric } from "./design-fabric"
+import { type InspectionQuote, readInspectionQuotes } from "./inspection-price"
 import { listEstimateRequests } from "./producer-estimate-requests"
 
 export type FinishedQuote = {
@@ -22,6 +24,10 @@ export type FinishedQuote = {
   maker: { id: string; name: string | null }
   quantity: number | null
   making: number
+  /** JYT's inspection on this bill, GST included; 0 when it is off. */
+  inspection: number
+  /** Why the inspection has no amount yet although it is on: it is not in the figures below. */
+  inspection_unknown: string | null
   /** A later stage has its own bill for the work only. */
   first_stage: boolean
   /** The fabric that can go on this maker's bill, and why the rest cannot. */
@@ -30,7 +36,7 @@ export type FinishedQuote = {
   fabric_total: number
   /** This design's fabric paid for (or to be paid) on its own: in the price, not on this bill. */
   fabric_elsewhere: number
-  /** Making and all of this design's fabric. */
+  /** Making, the inspection and all of this design's fabric. */
   finished_total: number
   per_piece: number | null
   /** What the one bill asks for. */
@@ -42,8 +48,10 @@ export type FinishedQuote = {
 export function quoteFinishedDesign(
   estimate: { response_id: string; request_id: string; maker: { id: string; name: string | null }; quantity: number | null; total: number | string },
   fabric: DesignFabric[],
-  firstStage: boolean
+  firstStage: boolean,
+  inspection?: InspectionQuote | null
 ): FinishedQuote {
+  const inspected = inspection?.price?.amount ?? 0
   const rows = firstStage
     ? fabric.map((f) => {
         const reason = fabricRefusal(f, estimate.maker.id)
@@ -51,7 +59,7 @@ export function quoteFinishedDesign(
       })
     : []
   const mine = rows.filter((r) => r.f.for_this_design)
-  const price = clubbedPrice({ making: estimate.total, fabric: mine.filter((r) => r.can_add).map((r) => r.f.amount) })
+  const price = clubbedPrice({ making: Math.round(Number(estimate.total)) + inspected, fabric: mine.filter((r) => r.can_add).map((r) => r.f.amount) })
   const elsewhere = mine.filter((r) => !r.can_add).reduce((s, r) => s + r.f.amount, 0)
   const finished = price.total + elsewhere
   return {
@@ -59,7 +67,9 @@ export function quoteFinishedDesign(
     request_id: estimate.request_id,
     maker: estimate.maker,
     quantity: estimate.quantity,
-    making: price.making,
+    making: Math.round(Number(estimate.total)),
+    inspection: inspected,
+    inspection_unknown: inspection?.why ?? null,
     first_stage: firstStage,
     fabric: rows.map(({ key, can_add, reason }) => ({ key, can_add, reason })),
     fabric_total: price.fabric,
@@ -83,6 +93,13 @@ export async function readFinishedDesignPrice(container: any, input: { producer_
     container.resolve(ContainerRegistrationKeys.LOGGER)?.error?.(`[finished-price] design=${input.design_id}: fabric could not be read: ${e?.message ?? e}`)
     return null
   })
+  const wanted = Array.from(new Set(firm.filter(({ r }) => r.jyt_inspection).map(({ r }) => r.id as string)))
+  const inspections = wanted.length
+    ? await readInspectionQuotes(container, {
+        ...input,
+        inquiries: await container.resolve(DESIGN_INQUIRY_MODULE).listDesignInquiries({ id: wanted }, { relations: ["responses"], take: null }),
+      })
+    : null
   return {
     currency_code: "inr",
     /** False: the fabric could not be read just now, so the prices below are the making alone. */
@@ -92,7 +109,8 @@ export async function readFinishedDesignPrice(container: any, input: { producer_
       quoteFinishedDesign(
         { response_id: e.response_id, request_id: r.id, maker: e.maker, quantity: e.quantity ?? r.facets?.quantity ?? null, total: e.total },
         fabric ?? [],
-        !r.after_request_id
+        !r.after_request_id,
+        r.jyt_inspection ? inspections?.get(e.response_id) : null
       )
     ),
   }

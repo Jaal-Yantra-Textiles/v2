@@ -8,6 +8,7 @@
  */
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
 
+import { transferCost } from "../../src/lib/courier-booking/book"
 import { courierBookingsOf } from "../../src/lib/courier-booking/store"
 import { forgetIndiaPostQuotes } from "../../src/lib/india-post/quote"
 import { FULLFILLED_ORDERS_MODULE } from "../../src/modules/fullfilled_orders"
@@ -195,6 +196,39 @@ setupSharedTestSuite(() => {
     // Kept with the acceptance; an estimate is never on the bill.
     expect(took.data.bill.total).toBe(4800)
     expect((await bills().listPurchaseBillJobs({ bill_id: took.data.bill.id }))[0]).toMatchObject({ courier_payer: "producer", courier_estimate_paise: 17800 })
+  })
+
+  it("JYT inspects the pieces: the estimate goes by way of JYT, and that courier is the producer's too", async () => {
+    const { producer, maker } = await people()
+    const jyt = await getContainer().resolve(Modules.STOCK_LOCATION).createStockLocations({
+      name: "JYT inspection room",
+      address: { address_1: "2 Sample Road", city: "Jaipur", country_code: "in", postal_code: "302002", province: "Rajasthan", phone: "9999999998" },
+    })
+    await api.post("/admin/location-ownership", { stock_location_id: jyt.id, is_core: true }, admin)
+    const asked = await world.askEstimate(producer, maker, "Inspected shirt")
+    const base = `/partners/designs/${asked.designId}/estimate-requests/${asked.requestId}`
+    turn(true)
+    indiaPost(true)
+    expect((await post(maker, `/partners/inquiries/${asked.requestId}/submit`, { verdict: "can_make", unit_price: 800, parcel: PACKED })).status).toBe(200)
+    const terms = async () => (await api.get(`${base}/courier-estimate?response_id=${asked.responseId}`, producer.headers)).data.courier
+    expect(await terms()).toMatchObject({ amount: 178, text: expect.not.stringContaining("inspection") })
+    expect((await post(producer, `${base}/inspection`, { wanted: true })).status).toBe(200)
+    expect(await terms()).toMatchObject({ amount: 356, text: expect.stringContaining("₹356, to JYT for the inspection and then to you") })
+
+    const took = await post(producer, `${base}/accept`, { response_id: asked.responseId, payment_mode: "full", ...SHOWN })
+    expect(took.status).toBe(201)
+    await world.payBill(took.data.bill.id)
+    const [made] = await bills().listPurchaseBillJobs({ bill_id: took.data.bill.id })
+    expect(made).toMatchObject({ courier_payer: "producer", courier_estimate_paise: 35600, inspection_location_id: jyt.id })
+    await world.finishJob(maker, made.production_run_id)
+
+    const run = await (getContainer().resolve("production_runs") as any).retrieveProductionRun(made.production_run_id)
+    expect(await transferCost(getContainer(), run, jyt.id, maker.id)).toEqual({ bearer: "jyt", reason: expect.stringContaining("bills the producer at cost") })
+    const before = (await bill(producer, took.data.bill.id)).total
+    const parcel = await box(maker, run.id, 6)
+    expect((await goods().retrieveGoodsTransfer(parcel)).to_location_id).toBe(jyt.id)
+    expect((await cost(run.id, parcel, 120)).status).toBe(200)
+    expect((await bill(producer, took.data.bill.id)).total).toBe(before + 120)
   })
 
   it("a deposit job: the balance grows by it once, and one payment settles both", async () => {

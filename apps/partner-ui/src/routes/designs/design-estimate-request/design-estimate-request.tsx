@@ -23,6 +23,7 @@ import { InfoLayer } from "../../../components/common/info-layer"
 import { FormSkeleton, ListSkeleton } from "../../../components/common/skeleton"
 import { MakerCard } from "../../../components/makers/maker-card"
 import { RouteFocusModal, useRouteModal } from "../../../components/modals"
+import { InspectionSwitch, useInspectionRule } from "../../../components/work-orders/jyt-inspection"
 import { usePartnerCapabilityRates } from "../../../hooks/api/partner-capability-rates"
 import { usePartnerDesignInventory } from "../../../hooks/api/partner-design-inventory"
 import { usePartnerDesign } from "../../../hooks/api/partner-designs"
@@ -30,6 +31,7 @@ import {
   useCreateEstimateRequestBatch,
   useDesignEstimateRequests,
 } from "../../../hooks/api/partner-estimate-requests"
+import { useDraftInspection } from "../../../hooks/api/partner-inspection"
 import { useDesignJytMaterials, useJytMaterials } from "../../../hooks/api/partner-jyt-materials"
 import { MakerMatch, useSearchMakers } from "../../../hooks/api/partner-makers"
 import { lineRawMaterial } from "../../../lib/design-board"
@@ -55,6 +57,8 @@ import {
   toBatchPayload,
 } from "../../../lib/estimate-request-draft"
 import { orderRounds, orderStages } from "../../../lib/design-next-step"
+import { draftInspectionQuestion } from "../../../lib/inspection"
+import { money as rupees } from "../../../lib/payment-submission-money"
 import { OrderStep } from "./order-step"
 
 /**
@@ -101,6 +105,15 @@ const cardPrice = (t: TFunction, m: MakerMatch, technique: string, qty: number) 
   ]
     .filter(Boolean)
     .join(" · ")
+}
+
+/** What they usually ask for a piece of this work, in rupees; null when their list does not say. */
+const pieceRate = (m: MakerMatch, technique: string, qty: number) => {
+  const rates = m.rates.filter((r) => r.technique === technique)
+  const r = rates.find((x) => x.fits_quantity) ?? rates[0]
+  return r && qty > 0 && ["piece", "set"].includes(r.unit) && r.currency_code.toLowerCase() === "inr"
+    ? { each: Number(r.price_low), setup: Number(r.setup_fee ?? 0) }
+    : null
 }
 
 const workLabel = (techniques: Technique[], slug: string) =>
@@ -406,6 +419,9 @@ const EstimateRequestForm = ({ designId }: { designId: string }) => {
           <ReviewStep
             stages={stages}
             order={order}
+            designId={designId}
+            afterId={afterId}
+            onInspect={(inspect) => setOrder((o) => ({ ...o, inspect }))}
             techniques={techniques}
             onEdit={(i) => setTab(i < 0 || (i === 0 && !afterId && stageGaps(stages[0])[0] === "material") ? ORDER : stageTab(i))}
           />
@@ -502,7 +518,7 @@ const StageStep = ({
         ? stage.makers.filter((x) => x.id !== m.partner.id)
         : chosen.length >= MAX_MAKERS_PER_STAGE
         ? stage.makers
-        : [...stage.makers, { id: m.partner.id, name: m.partner.name }],
+        : [...stage.makers, { id: m.partner.id, name: m.partner.name, rate: pieceRate(m, stage.technique, qty) }],
     })
 
   const togglePhoto = (id: string) =>
@@ -777,11 +793,17 @@ const StageStep = ({
 const ReviewStep = ({
   stages,
   order,
+  designId,
+  afterId,
+  onInspect,
   techniques,
   onEdit,
 }: {
   stages: StageDraft[]
   order: OrderDraft
+  designId: string
+  afterId: string | null
+  onInspect: (on: boolean) => void
   techniques: Technique[]
   onEdit: (index: number) => void
 }) => {
@@ -849,8 +871,65 @@ const ReviewStep = ({
             </div>
           )
         })}
+        <AskInspection stages={stages} order={order} designId={designId} afterId={afterId} onChange={onInspect} />
       </div>
     </div>
+  )
+}
+
+/** JYT's inspection, with what it costs, before anything is sent. */
+const AskInspection = ({
+  stages,
+  order,
+  designId,
+  afterId,
+  onChange,
+}: {
+  stages: StageDraft[]
+  order: OrderDraft
+  designId: string
+  afterId: string | null
+  onChange: (on: boolean) => void
+}) => {
+  const { t } = useTranslation()
+  const ruleText = useInspectionRule()
+  const question = useMemo(() => draftInspectionQuestion(stages, order, afterId), [stages, order, afterId])
+  const { inspection, isLoading, isError } = useDraftInspection(designId, question)
+  if (isLoading) return <ListSkeleton rows={1} />
+  // Not to be had now, or its price cannot be read: it can still be switched on before a price is accepted.
+  if (isError || !inspection) return null
+  if (!inspection.available) {
+    return order.inspect ? (
+      <InspectionSwitch checked onChange={onChange}>
+        <Text size="small">{inspection.blocked}</Text>
+      </InspectionSwitch>
+    ) : null
+  }
+  const names = new Map(stages[stages.length - 1].makers.map((m) => [m.id, m.name]))
+  const priced = inspection.quotes.flatMap((q) => (q.price ? [{ name: names.get(q.maker_id) ?? "", amount: q.price.amount }] : []))
+  const sample = order.purpose === "sample"
+  return (
+    <InspectionSwitch checked={!!order.inspect} sentTo={inspection.sent_to} onChange={onChange}>
+      {sample && priced.length ? (
+        <Text size="small">{t("partner.designs.inspection.amount", { amount: rupees(priced[0].amount, "inr") })}</Text>
+      ) : (
+        <>
+          {priced.map((p) => (
+            <Text key={p.name} size="small">
+              {t("partner.designs.inspection.about", { name: p.name, amount: rupees(p.amount, "inr") })}
+            </Text>
+          ))}
+          <Text size="small" className={priced.length ? "text-ui-fg-subtle" : undefined}>
+            {ruleText(inspection.rule, order.purpose)} {sample ? "" : t("partner.designs.inspection.exact")}
+          </Text>
+        </>
+      )}
+      {stages.length > 1 ? (
+        <Text size="small" className="text-ui-fg-subtle">
+          {t("partner.designs.inspection.lastMaker")}
+        </Text>
+      ) : null}
+    </InspectionSwitch>
   )
 }
 

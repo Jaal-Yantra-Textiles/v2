@@ -31,6 +31,13 @@ export async function assertStageCanFollow(service: any, earlierId: string) {
   if (!earlier || earlier.cancelled_at) {
     throw new MedusaError(MedusaError.Types.INVALID_DATA, "The earlier stage was cancelled")
   }
+  // Its pieces go to JYT, not to the next maker.
+  if (earlier.jyt_inspection) {
+    throw new MedusaError(
+      MedusaError.Types.INVALID_DATA,
+      "JYT inspects the finished pieces, so the inspection goes with the last maker. Take it off the earlier request first"
+    )
+  }
   const [decided] = await service.listDesignSampleDecisions({ inquiry_id: earlierId }, { take: 1 })
   if (decided) {
     throw new MedusaError(MedusaError.Types.INVALID_DATA, "You already decided on that sample. Send a new request instead")
@@ -210,9 +217,9 @@ export async function readSampleChain(container: any, inquiry: any): Promise<Sam
   let approve_blocked: string | null = null
   if (!blocked) {
     const job = jobOf(stages[stages.length - 1].accepted)
-    // JYT looked at it for the producer, and said why: that stands without a count.
+    // JYT looked at it for the producer, and said why: that stands without a count. So does our inspection report.
     const byJyt = (job?.checks ?? []).some((c: any) => c.decided_by_type === "admin" && (c.result === "passed" || c.outcome === "partial_credit"))
-    if (!byJyt) approve_blocked = (await readSampleReceipt(container, job?.production_run_id, inquiry.requested_by_partner_id)).why
+    if (!byJyt && !job?.inspected_at) approve_blocked = (await readSampleReceipt(container, job?.production_run_id, inquiry.requested_by_partner_id)).why
   }
   return { stages, decision, blocked, approve_blocked }
 }

@@ -10,7 +10,7 @@ import { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/
 import { MedusaError } from "@medusajs/framework/utils"
 import { z } from "@medusajs/framework/zod"
 
-import { courierTerms, estimateCourier, producerPaysCourier } from "../../../../../../../lib/courier-terms"
+import { courierTerms, estimateCourier, inspectionTrip, producerPaysCourier } from "../../../../../../../lib/courier-terms"
 import { DESIGN_INQUIRY_MODULE } from "../../../../../../../modules/design_inquiry"
 import { assertPartnerOwnsDesign } from "../../../../helpers"
 
@@ -32,5 +32,5 @@ export const GET = async (req: AuthenticatedMedusaRequest, res: MedusaResponse) 
     inquiry_id: request.id,
     response_id: parsed.data.response_id,
   })
-  res.json({ courier: courierTerms(producerPaysCourier(), estimate) })
+  res.json({ courier: courierTerms(producerPaysCourier(), estimate, inspectionTrip(request)) })
 }

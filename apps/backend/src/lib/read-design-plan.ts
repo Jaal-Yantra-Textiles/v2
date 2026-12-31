@@ -111,9 +111,10 @@ function stageOf(r: EstimateRequest, last: boolean, losses: Losses, replaced: Ma
     loss,
     check: {
       open: !!bill?.quality_check_task_id && bill.job_state === "awaiting_check",
-      allowed: r.purpose !== "sample" || here || loss === "credit",
+      allowed: r.purpose !== "sample" || here || loss === "credit" || !!bill?.inspection,
       done_at: iso(bill?.quality_checked_at),
     },
+    inspection: !bill?.inspection ? "none" : bill.inspection.inspected_at && !bill.inspection.waiting_since && bill.job_state !== "rework" ? "reported" : "waiting",
     balance_due: !!bill?.quality_checked_at && Number(bill.due_now?.amount ?? 0) > 0,
     media_ids: (r.reference_media_ids ?? []) as string[],
   }
@@ -121,7 +122,7 @@ function stageOf(r: EstimateRequest, last: boolean, losses: Losses, replaced: Ma
 
 const emptyStage = (over: Partial<StageFacts> = {}): StageFacts => ({
   request_id: null, request: "none", maker: null, days: null, run: null, parcels: [], can_count_in_by_hand: false, loss: "none",
-  check: { open: false, allowed: false, done_at: null }, balance_due: false, media_ids: [], ...over,
+  check: { open: false, allowed: false, done_at: null }, inspection: "none", balance_due: false, media_ids: [], ...over,
 })
 
 /** The full order before it is asked for: the same makers, at the days they gave for it. */

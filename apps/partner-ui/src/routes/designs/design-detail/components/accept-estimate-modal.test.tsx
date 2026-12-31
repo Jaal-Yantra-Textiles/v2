@@ -10,6 +10,8 @@ const bill = vi.fn()
 const courier = vi.fn()
 vi.mock("../../../../hooks/api/partner-estimate-requests", () => ({ useFinishedDesignPrice: () => price(), useCourierTerms: () => courier() }))
 vi.mock("../../../../hooks/api/partner-jyt-materials", () => ({ useDesignJytMaterials: () => ({ freight: { producer_share: 1, text: "You pay the courier to the maker." }, isLoading: false }) }))
+const inspection = vi.fn()
+vi.mock("../../../../hooks/api/partner-inspection", () => ({ useRequestInspection: () => inspection(), useSetInspection: () => ({ isPending: false, mutate: vi.fn() }) }))
 vi.mock("../../../../hooks/api/partner-purchases", () => ({ usePurchaseBill: () => bill() }))
 vi.mock("../../../../hooks/api/partner-task-templates", () => ({ usePartnerTaskTemplates: () => ({ data: undefined }) }))
 vi.mock("../../../../components/work-orders/run-steps-picker", () => ({ RunStepsPicker: () => null }))
@@ -51,6 +53,7 @@ beforeAll(async () => {
 beforeEach(() => {
   price.mockReturnValue(read())
   courier.mockReturnValue({ courier: null, isPending: false })
+  inspection.mockReturnValue({ isPending: false, inspection: undefined })
 })
 
 describe("accepting an estimate with the design's fabric", () => {
@@ -93,6 +96,39 @@ describe("accepting an estimate with the design's fabric", () => {
   it("while the price is read nothing can be accepted", () => {
     price.mockReturnValue({ isPending: true, isError: false, price: undefined })
     expect(show()).toMatch(/<button[^>]*disabled=""[^>]*>Accept</)
+  })
+})
+
+describe("JYT's inspection on the accept window", () => {
+  const quote = { response_id: "r1", price: { fee: 1060, gst: 53, rounding: 0, amount: 1113 }, why: null }
+  const has = (over: any = {}) => inspection.mockReturnValue({ isPending: false, inspection: { wanted: false, can_change: true, blocked: null, sent_to: { name: "JYT", city: "Testpur" }, quotes: [quote], ...over } })
+
+  it("off: the switch and its amount show, and nothing is added", () => {
+    has()
+    const html = show()
+    for (const t of ["JYT inspects the pieces", "1,113", "18,575"]) expect(html).toContain(t)
+    expect(html).not.toContain("Testpur")
+    expect(html).toMatch(/role="switch"[^>]*aria-checked="false"|aria-checked="false"[^>]*role="switch"/)
+  })
+
+  it("on: its own line, and the total, the deposit and the rest hold it", () => {
+    has({ wanted: true })
+    const html = show()
+    // 8,000 + 1,113 + 10,575 of fabric; half of 9,113 waits for the check.
+    for (const t of ["JYT inspection", "19,688", "15,132", "4,556", "half of the making and the inspection", "parcel goes to JYT in Testpur"]) expect(html).toContain(t)
+  })
+
+  it("on, with no amount yet: the reason is said and it cannot be accepted", () => {
+    has({ wanted: true, quotes: [{ response_id: "r1", price: null, why: "There is no price for Slub now." }] })
+    const html = show()
+    expect(html).toContain("There is no price for Slub now.")
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Accept and pay/)
+  })
+
+  it("its line stands on the bill", () => {
+    bill.mockReturnValue({ isPending: false, bill: { currency_code: "inr", jobs: [{ id: "j", quantity: 10, amount: 8000, maker: { name: "Test Tailor" }, inspection: { price: { amount: 1113 } } }], materials: [], orders: [], credits: 0, owed_total: 9113, paid: 0, due_now: null } })
+    const html = renderToStaticMarkup(<BillContents billId="b" />)
+    for (const t of ["JYT inspection", "GST included", "1,113", "9,113"]) expect(html).toContain(t)
   })
 })
 

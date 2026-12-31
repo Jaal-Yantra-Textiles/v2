@@ -90,7 +90,7 @@ export const transferCost = (
       : null
     return decideCostBearer({
       kind: "goods_transfer",
-      to_jyt: await isJytWarehouse(container, toLocationId),
+      to_jyt: job.to_jyt,
       producer_partner_id: await producerOfRun(container, run),
       design_owner_partner_id: design ? design.owner_partner_id ?? null : null,
       asked_by: askedBy,

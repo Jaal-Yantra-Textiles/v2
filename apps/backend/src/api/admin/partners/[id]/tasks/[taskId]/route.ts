@@ -11,6 +11,7 @@ import {
     setTaskProductionRun,
     withProductionRun,
 } from "../../../../../../workflows/production-runs/lib/run-partner-tasks";
+import { assertTaskReportNotOwed } from "../../../../../../lib/jyt-inspection";
 import { AdminUpdatePartnerTaskReq } from "../validators";
 
 async function getPartnerTask(req: MedusaRequest) {
@@ -58,6 +59,7 @@ export const PATCH = async (
 ) => {
     const { id: partnerId, taskId } = req.params;
     const current = await getPartnerTask(req);
+    if (req.validatedBody.status === "completed") await assertTaskReportNotOwed(req.scope, taskId);
 
     const body = req.validatedBody;
 

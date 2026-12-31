@@ -154,6 +154,8 @@ export const GET = async (req: AuthenticatedMedusaRequest, res: MedusaResponse) 
       ),
       purpose: inquiry.purpose ?? "production",
       full_quantity: inquiry.full_quantity ?? null,
+      /** JYT inspects the pieces: the maker sends them to JYT, not to the producer. */
+      jyt_inspection: !!inquiry.jyt_inspection,
       /** This full order follows a sample this maker made. */
       after_sample: !!inquiry.sample_of_inquiry_id,
       /** The producer wants a sample before the order this maker already priced: answer there instead. */

@@ -17,15 +17,19 @@ import PurchaseBillJob from "./purchase-bill-job";
  * - `failed` + `asked_maker` — a sample: the maker is asked whether it is their
  *   mistake. What came of it is on the `fault_*` columns, and as its own row
  *   when it became a rework or money back.
+ * - `inspection` (passed or failed) — JYT's paid inspection report. It decides
+ *   nothing: the producer reads it and then makes their own check.
  */
 const PurchaseBillJobCheck = model.define("inventory_purchase_bill_job_check", {
   id: model.id({ prefix: "pbjqc" }).primaryKey(),
   result: model.enum(["passed", "failed"]),
-  outcome: model.enum(["rework", "money_back", "partial_credit", "asked_maker"]).nullable(),
+  outcome: model.enum(["rework", "money_back", "partial_credit", "asked_maker", "inspection"]).nullable(),
   credit_amount: model.bigNumber().nullable(),
   notes: model.text().nullable(),
   /** Photo urls the checker attached. */
   photos: model.json().nullable(),
+  /** Inspection only: `[{ what, asked, found, unit }]`. */
+  measurements: model.json().nullable(),
   /**
    * Money back only: the stock written off at the maker's location —
    * `{ removed: [{ inventory_item_id, location_id, quantity }], unrecorded }`

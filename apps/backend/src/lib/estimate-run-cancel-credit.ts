@@ -20,6 +20,7 @@ import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 
 import { ORDER_INVENTORY_MODULE } from "../modules/inventory_orders"
 import { billRefundDue, nextBillStatus } from "../modules/inventory_orders/lib/purchase-bill"
+import { inspectionToReturn } from "../modules/inventory_orders/lib/inspection-fee"
 import { jobPattern, jobPiecesAmount } from "../modules/inventory_orders/lib/sample-price"
 import { PRODUCTION_RUNS_MODULE } from "../modules/production_runs"
 import { ESTIMATE_RUN_SOURCE } from "../workflows/design-inquiries/estimate-job-constants"
@@ -78,7 +79,7 @@ export async function creditCancelledEstimateRun(container: any, runId: string, 
               pattern_kept_at = case when ? and pattern_amount > 0 then now() end
         where id = ? and status = 'sent' and deleted_at is null
           and (production_run_id is null or production_run_id = ?)
-        returning id, bill_id, amount, quantity, maker_amount, pattern_amount, pattern_kept_at`,
+        returning id, bill_id, amount, quantity, maker_amount, pattern_amount, pattern_kept_at, inspection_amount, inspected_at`,
       [started, meta.purchase_bill_job_id, r.id]
     )
     const job = (won?.rows ?? [])[0]
@@ -86,9 +87,12 @@ export async function creditCancelledEstimateRun(container: any, runId: string, 
     const made = Math.max(Number(r.produced_quantity) || 0, Number(r.arrived_quantity) || 0)
     // After a maker swap this run covers only part of the job: credit only its part.
     const kept = job.pattern_kept_at ? jobPattern(job) : 0
-    const credit = started
+    const work = started
       ? unmadeCredit(jobPiecesAmount(job) * runJobShare(r, job), r.quantity, made)
       : unmadeCredit(Number(job.amount) * runJobShare(r, job), r.quantity, made)
+    // On the same credit: the job left `sent` above, so it comes back once.
+    const inspection = inspectionToReturn(job)
+    const credit = work + inspection
     if (credit > 0) {
       await bills.createPurchaseBillAdjustments({
         bill_id: job.bill_id,
@@ -96,7 +100,7 @@ export async function creditCancelledEstimateRun(container: any, runId: string, 
         reason: "run_cancelled",
         amount: credit,
         purchase_bill_job_id: job.id,
-        notes: `JYT cancelled the maker's run ${r.id}${made ? ` after ${made} of ${r.quantity} pieces` : " before anything was made"}`,
+        notes: `JYT cancelled the maker's run ${r.id}${made ? ` after ${made} of ${r.quantity} pieces` : " before anything was made"}${inspection ? `. ₹${inspection} of it is JYT's inspection, which was not done` : ""}`,
       })
     }
     const bill: any = await bills.retrievePurchaseBill(job.bill_id, { relations: ["payments", "adjustments"] })

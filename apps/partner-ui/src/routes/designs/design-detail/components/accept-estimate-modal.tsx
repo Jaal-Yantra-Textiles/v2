@@ -1,13 +1,15 @@
-import { Badge, Button, Checkbox, FocusModal, Heading, Label, RadioGroup, Text } from "@medusajs/ui"
+import { Badge, Button, Checkbox, FocusModal, Heading, Label, RadioGroup, Text, toast } from "@medusajs/ui"
 import { useEffect, useState } from "react"
 import { useTranslation } from "react-i18next"
 
 import { InfoLayer } from "../../../../components/common/info-layer"
 import { ListSkeleton } from "../../../../components/common/skeleton"
 import { StackedModalProvider } from "../../../../components/modals/stacked-modal-provider"
+import { InspectionSwitch } from "../../../../components/work-orders/jyt-inspection"
 import { RunStepsPicker } from "../../../../components/work-orders/run-steps-picker"
 import { useCourierTerms, useFinishedDesignPrice, type EstimateRequest, type MakerEstimate, type SampleFabricLine } from "../../../../hooks/api/partner-estimate-requests"
 import { useDesignJytMaterials } from "../../../../hooks/api/partner-jyt-materials"
+import { useRequestInspection, useSetInspection } from "../../../../hooks/api/partner-inspection"
 import { usePartnerTaskTemplates } from "../../../../hooks/api/partner-task-templates"
 import { chosenPrice, fabricRows, startTicked, type FabricRow, type PayMode } from "../../../../lib/finished-price"
 import { money } from "../../../../lib/payment-submission-money"
@@ -29,6 +31,8 @@ export type AcceptChoice = {
   /** They read here that the courier is theirs: of the finished pieces, and of JYT's fabric. */
   courier_terms_shown?: true
   freight_terms_shown?: true
+  /** JYT's inspection as shown, 0 for none. */
+  expected_inspection_amount?: number
 }
 
 /** Taking a maker's estimate: the fabric to pay for with it, what it costs, and the steps the maker works through. */
@@ -79,7 +83,7 @@ export const AcceptEstimateModal = ({
   // Null until she changes a tick: this design's own fabric is ticked for her.
   const [picked, setPicked] = useState<string[] | null>(null)
   const [mode, setMode] = useState<PayMode>("deposit")
-  const { courier, isPending: readingCourier } = useCourierTerms(designId, request.id, estimate.response_id)
+  const { courier, isPending: readingCourier, isFetching: courierMoving } = useCourierTerms(designId, request.id, estimate.response_id)
   const { freight, isLoading: readingFreight } = useDesignJytMaterials(designId, { enabled: !!estimate.sample_price })
   // Never accepted before the courier terms are on the screen.
   const loading = (!laterStage && reading) || readingCourier || readingFreight
@@ -96,7 +100,18 @@ export const AcceptEstimateModal = ({
       )
   const rows = sample ? sampleRows(known, sample, chosen) : known
   const ticked = picked ?? startTicked(rows)
-  const sum = chosenPrice({ making: sample ? chosen?.job?.amount ?? 0 : estimate.total, pieces: estimate.quantity, rows, ticked })
+  // Once accepted it is on the bill and can no longer change.
+  const { inspection, isPending: readingInspection } = useRequestInspection(designId, request.id, !changing)
+  const setInspection = useSetInspection(designId, request.id)
+  const quote = inspection?.quotes.find((q) => q.response_id === estimate.response_id) ?? null
+  const inspected = !changing && !!inspection?.wanted
+  const sum = chosenPrice({
+    making: sample ? chosen?.job?.amount ?? 0 : estimate.total,
+    pieces: estimate.quantity,
+    rows,
+    ticked,
+    inspection: inspected ? quote?.price?.amount ?? 0 : 0,
+  })
   const toggle = (key: string, on: boolean) => setPicked(on ? [...ticked, key] : ticked.filter((k) => k !== key))
 
   const cur = estimate.currency_code
@@ -112,12 +127,11 @@ export const AcceptEstimateModal = ({
           ] as [string, string],
         ]
       : []),
-    ...(!sample && sum.fabric > 0
-      ? ([
-          [t("partner.designs.acceptEstimate.making"), m(sum.making)],
-          [t("partner.designs.acceptEstimate.fabricTotal"), m(sum.fabric)],
-        ] as Array<[string, string]>)
+    ...(!sample && (sum.fabric > 0 || sum.inspection > 0)
+      ? ([[t("partner.designs.acceptEstimate.making"), m(sum.making)]] as Array<[string, string]>)
       : []),
+    ...(!sample && sum.fabric > 0 ? ([[t("partner.designs.acceptEstimate.fabricTotal"), m(sum.fabric)]] as Array<[string, string]>) : []),
+    ...(sum.inspection > 0 ? ([[t("partner.designs.inspection.line"), m(sum.inspection)]] as Array<[string, string]>) : []),
     ...(sample && !chosen
       ? []
       : ([[t(sample ? "partner.designs.samplePrice.toPay" : "partner.designs.acceptEstimate.total"), m(sum.total)]] as Array<[string, string]>)),
@@ -137,6 +151,9 @@ export const AcceptEstimateModal = ({
   const now = mode === "full" ? sum.total : sum.deposit_now
   const waiting = !!sample && (!chosen?.job || (changing && fabric === request.fabric_pick?.picked_id))
   const take = sample && chosen?.job ? chosen.fabric.filter((f) => !f.taken && ticked.includes(`${TAKE}${f.inventory_item_id}`)) : []
+  /** Asked for, and nobody can say what it costs yet: the reason stands beside the switch. */
+  const inspectionOpen = !changing && (readingInspection || setInspection.isPending || courierMoving || (inspected && !quote?.price))
+  const switchInspection = (on: boolean) => setInspection.mutate(on, { onError: (e) => toast.error(e.message) })
   const accept = () =>
     onAccept({
       steps,
@@ -144,6 +161,7 @@ export const AcceptEstimateModal = ({
       ...sum.ids,
       ...(courier?.who_pays === "producer" ? { courier_terms_shown: true } : {}),
       ...(take.length && freight?.producer_share === 1 ? { freight_terms_shown: true } : {}),
+      ...(inspection ? { expected_inspection_amount: sum.inspection } : {}),
       ...(sample && chosen?.job
         ? {
             ...(request.fabric_pick && fabric ? { fabric } : {}),
@@ -229,6 +247,22 @@ export const AcceptEstimateModal = ({
                 </div>
               ) : null}
 
+              {!changing && readingInspection ? <ListSkeleton rows={1} /> : null}
+              {!changing && inspection && (inspection.can_change || inspection.wanted) ? (
+                <InspectionSwitch
+                  checked={inspection.wanted}
+                  sentTo={inspection.sent_to}
+                  disabled={setInspection.isPending || !inspection.can_change}
+                  onChange={switchInspection}
+                >
+                  <Text size="small" data-testid="inspection-price">
+                    {quote?.price
+                      ? t("partner.designs.inspection.amount", { amount: m(quote.price.amount) })
+                      : quote?.why ?? inspection.blocked}
+                  </Text>
+                </InspectionSwitch>
+              ) : null}
+
               {loading ? null : (
                 <div className="flex flex-col gap-y-4">
                   <div className="shadow-borders-base divide-y rounded-lg">
@@ -249,7 +283,11 @@ export const AcceptEstimateModal = ({
                         value="deposit"
                         label={t("partner.designs.acceptEstimate.payDeposit")}
                         description={t(
-                          sum.fabric > 0
+                          sum.inspection > 0
+                            ? sum.fabric > 0
+                              ? "partner.designs.inspection.depositFabric"
+                              : "partner.designs.inspection.deposit"
+                            : sum.fabric > 0
                             ? "partner.designs.acceptEstimate.payDepositFabricText"
                             : "partner.designs.acceptEstimate.payDepositText",
                           { now: m(sum.deposit_now), balance: m(sum.balance) }
@@ -311,7 +349,7 @@ export const AcceptEstimateModal = ({
             <Button
               size="small"
               isLoading={isPending}
-              disabled={loading || waiting}
+              disabled={loading || waiting || inspectionOpen}
               onClick={accept}
             >
               {waiting && sample?.options
