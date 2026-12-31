@@ -427,8 +427,8 @@ setupSharedTestSuite(() => {
 
     await post(maker, `/partners/incoming-materials/${cloth.id}/receive`, { counted: 9, photos: ["https://example.com/count.jpg"], notes: "short" })
     p = await plan(producer, d)
-    // 9 m make four of the five; the last metre is not there.
-    expect(phase(p, "full").fabric).toMatchObject({ held_at_maker: 9, to_weave: 1, pieces_now: 4, pieces_waiting: 1 })
+    // 9 m make four of the five; the metre that was not in the box still reads as on JYT's shelf.
+    expect(phase(p, "full").fabric).toMatchObject({ held_at_maker: 9, at_jyt: 1, to_weave: 0, pieces_now: 4, pieces_waiting: 1 })
     expect(line(p, "full").slice(0, 3)).toEqual(["fabric_choose:done", "fabric_courier:done", "fabric_count_in:done"])
   })
 
