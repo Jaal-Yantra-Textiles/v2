@@ -360,14 +360,16 @@ setupSharedTestSuite(() => {
         ["withdraw", {}],
         ["sample-decision", { decision: "approve" }],
       ]
+      // For who they are, not for what they sent.
+      const turnedAway = (r: any) => [400, 401, 403, 404].includes(r.status) && /not found|only modify designs you created/i.test(r.data.message)
       // The producer's design, and their request pushed through the stranger's own design.
       for (const [who, on] of [[stranger, t.designId], [stranger, theirs], [t.maker, t.designId]] as const) {
         for (const [what, body] of bodies) {
           const r = await t.act(request.id, what, body, on, who)
-          expect([what, [401, 403, 404].includes(r.status)]).toEqual([what, true])
+          expect([what, turnedAway(r)]).toEqual([what, true])
         }
         const amend = await w.caught(api.post(`${t.base(on)}/${request.id}`, { note: "x" }, who.headers))
-        expect([401, 403, 404]).toContain(amend.status)
+        expect(turnedAway(amend)).toBe(true)
         const get = await w.caught(api.get(t.base(on), who.headers))
         expect(JSON.stringify(get.data)).not.toContain(request.id)
       }
