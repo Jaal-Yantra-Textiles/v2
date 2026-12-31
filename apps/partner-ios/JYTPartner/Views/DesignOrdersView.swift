@@ -142,10 +142,12 @@ private struct DesignOrderRow: View {
             Text("#\(order.display_id ?? 0)").font(.footnote.weight(.medium))
           }
           VStack(alignment: .leading, spacing: 2) {
-            Text("Total").font(.caption2).foregroundStyle(.tertiary)
+            Text(order.moneyLine.label).font(.caption2).foregroundStyle(.tertiary)
               .textCase(.uppercase)
-            Text(Self.currency.string(order.total ?? 0, code: order.currency_code ?? ""))
+            Text(order.moneyLine.rowValue)
               .font(.footnote.weight(.medium))
+              .lineLimit(1)
+              .minimumScaleFactor(0.8)
           }
           Spacer()
           VStack(alignment: .trailing, spacing: 2) {
@@ -169,13 +171,6 @@ private struct DesignOrderRow: View {
     guard let designs = order.designs, designs.count > 1 else { return nil }
     return designs.count - 1
   }
-
-  static let currency: NumberFormatter = {
-    let f = NumberFormatter()
-    f.numberStyle = .currency
-    f.currencyCode = "INR"
-    return f
-  }()
 
   static let date: DateFormatter = {
     let f = DateFormatter()

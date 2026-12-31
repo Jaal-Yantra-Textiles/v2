@@ -169,7 +169,7 @@ private struct InventoryOrderRow: View {
           VStack(alignment: .leading, spacing: 2) {
             Text("Total").font(.caption2).foregroundStyle(.tertiary)
               .textCase(.uppercase)
-            Text(Self.currency.string(total, code: order.currency_code ?? ""))
+            Text(recordMoney(total, order.currency_code))
               .font(.footnote.weight(.medium))
           }
         }
@@ -200,13 +200,6 @@ private struct InventoryOrderRow: View {
     }
     .padding(.vertical, 4)
   }
-
-  static let currency: NumberFormatter = {
-    let f = NumberFormatter()
-    f.numberStyle = .currency
-    f.currencyCode = "INR"
-    return f
-  }()
 
   static let quantities: NumberFormatter = {
     let f = NumberFormatter()

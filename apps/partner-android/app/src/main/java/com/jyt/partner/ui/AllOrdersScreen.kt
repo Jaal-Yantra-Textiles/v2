@@ -52,6 +52,7 @@ import com.jyt.partner.models.PartnerRoleRules
 import com.jyt.partner.models.PartnerRoleSignals
 import com.jyt.partner.models.PartnerOrder
 import com.jyt.partner.models.formatDate
+import com.jyt.partner.models.moneyLine
 import com.jyt.partner.ui.theme.JytSpacing
 import com.jyt.partner.ui.theme.JytText
 import com.jyt.partner.ui.theme.JytTheme
@@ -466,7 +467,14 @@ private fun UnifiedOrderRow(order: PartnerOrder, onClick: () -> Unit) {
                     )
                     // Rows that are not orders carry no money (#2948).
                     if (order.displayId != null) {
-                        Text(formatCurrency(order.total, order.currencyCode), style = JytText.compactSmallPlus, color = JytTheme.colors.fgBase)
+                        val money = order.moneyLine
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text(money.rowValue, style = JytText.compactSmallPlus, color = JytTheme.colors.fgBase, maxLines = 1)
+                            // A price needs no label; pay that is not the price does.
+                            if (money.label != "Total") {
+                                Text(money.label, style = JytText.small, color = JytTheme.colors.fgSubtle, maxLines = 1)
+                            }
+                        }
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {

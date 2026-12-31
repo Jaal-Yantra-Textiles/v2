@@ -42,7 +42,9 @@ import com.jyt.partner.api.PartnerApi
 import com.jyt.partner.models.AddMaterialForm
 import com.jyt.partner.models.RunMaterials
 import com.jyt.partner.models.ApiDate
+import com.jyt.partner.models.ExpectedPay
 import com.jyt.partner.models.formatDate
+import com.jyt.partner.models.moneyCode
 import com.jyt.partner.models.DesignDetail
 import com.jyt.partner.models.ProductionRunDetail
 import com.jyt.partner.models.ProfitShare
@@ -275,12 +277,13 @@ fun RunDetailScreen(
                             }
                             run.role?.takeIf { it.isNotBlank() }?.let { StatRow("Role", it) }
                             run.quantity?.let { StatRow("Quantity", formatQuantity(it)) }
+                            ExpectedPay.from(run.expectedPay)?.let { PayRow(it.longLabel, it.text, it.note) }
                             run.producedQuantity?.let { StatRow("Produced", formatQuantity(it)) }
                         }
                     }
 
                     costSummary?.let { summary ->
-                        item { RunCostCard(summary, fallbackCurrency = run.costCurrency) }
+                        item { RunCostCard(summary, fallbackCurrency = run.moneyCode) }
                     }
 
                     profitShare?.let { share ->
@@ -290,7 +293,6 @@ fun RunDetailScreen(
                                     Column(Modifier.weight(1f)) {
                                         val owed = share.summary?.owed?.value
                                         val currency = share.summary?.currencyCode
-                                            ?.trim()?.takeIf { it.isNotEmpty() }?.uppercase() ?: "INR"
                                         Text(
                                             if (owed != null && share.summary?.currencyMismatch != true) {
                                                 "Owed ${formatCurrency(owed, currency)}"
@@ -576,8 +578,7 @@ fun LifecycleRow(label: String, date: Date?) {
  *  all-in cost per piece. Only shown when the cost-summary call succeeds. */
 @Composable
 private fun RunCostCard(summary: RunCostSummary, fallbackCurrency: String?) {
-    val currency = (summary.currency ?: fallbackCurrency)
-        ?.trim()?.takeIf { it.isNotEmpty() }?.uppercase() ?: "INR"
+    val currency = summary.currency ?: fallbackCurrency
     val partner = summary.partner
     SectionCard("Cost") {
         partner?.estimate?.let { rate ->
@@ -595,6 +596,20 @@ private fun RunCostCard(summary: RunCostSummary, fallbackCurrency: String?) {
                 fontSize = 12.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+        }
+    }
+}
+
+/** "Estimated pay  ₹4,000" with one small line saying where it comes from. */
+@Composable
+fun PayRow(label: String, value: String, note: String?) {
+    Column(Modifier.padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(label, modifier = Modifier.weight(1f))
+            Text(value, fontWeight = FontWeight.SemiBold)
+        }
+        note?.let {
+            Text(it, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

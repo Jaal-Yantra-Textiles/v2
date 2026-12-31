@@ -275,7 +275,7 @@ struct CreateInventoryShipmentSheet: View {
           .foregroundStyle(.secondary)
         }
         Spacer()
-        Text(CompleteRunSheet.money(rate.amount, rate.currency_code?.uppercased() ?? "INR"))
+        Text(recordMoney(rate.amount, rate.currency_code))
           .foregroundStyle(.primary)
       }
     }

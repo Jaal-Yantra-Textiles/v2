@@ -52,9 +52,6 @@ import com.jyt.partner.models.formatDate
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private fun inr(amount: Double, currency: String? = null) =
-    formatCurrency(amount, currency?.uppercase() ?: "INR")
-
 /** Payments — what the partner has asked to be paid for, and what has been
  *  paid out. Drafts lead: the server prepares one when a run is completed
  *  with a price, and it waits on the partner to submit it.
@@ -233,7 +230,7 @@ fun PaymentsScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     Column(Modifier.weight(1f)) {
-                                        Text(inr(p.amount, p.currencyCode), fontWeight = FontWeight.SemiBold)
+                                        Text(formatCurrency(p.amount, p.currencyCode), fontWeight = FontWeight.SemiBold)
                                         Text(
                                             listOfNotNull(
                                                 formatDate(ApiDate.parse(p.paymentDate ?: p.createdAt)),
@@ -258,7 +255,7 @@ fun PaymentsScreen(
 private fun SubmissionRow(s: PaymentSubmission, onClick: () -> Unit) {
     ClickableRow(onClick = onClick) {
         Column(Modifier.weight(1f)) {
-            Text(inr(s.totalAmount, s.currency), fontWeight = FontWeight.SemiBold)
+            Text(formatCurrency(s.totalAmount, s.currency), fontWeight = FontWeight.SemiBold)
             val items = s.items.orEmpty()
             Text(
                 // Date first: a long design name would otherwise cut it off.
@@ -292,7 +289,7 @@ private fun ShowAll(size: Int, expanded: Boolean, onToggle: () -> Unit) {
 private fun PaidRow(s: PaymentSubmission, onClick: () -> Unit) {
     ClickableRow(onClick = onClick) {
         Column(Modifier.weight(1f)) {
-            Text(inr(s.totalAmount, s.currency), fontWeight = FontWeight.SemiBold)
+            Text(formatCurrency(s.totalAmount, s.currency), fontWeight = FontWeight.SemiBold)
             val items = s.items.orEmpty()
             Text(
                 listOfNotNull(
@@ -375,7 +372,7 @@ fun PaymentSubmissionScreen(submissionId: String, onBack: () -> Unit) {
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Text(inr(current.totalAmount, current.currency), fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                                Text(formatCurrency(current.totalAmount, current.currency), fontSize = 22.sp, fontWeight = FontWeight.Bold)
                                 PaymentStatusBadge(current.displayStatus)
                             }
                             current.submittedAt?.let { StatRow("Submitted", formatDate(ApiDate.parse(it))) }
@@ -403,13 +400,13 @@ fun PaymentSubmissionScreen(submissionId: String, onBack: () -> Unit) {
                                         val u = line.unitAmount
                                         if (q != null && u != null) {
                                             Text(
-                                                "${formatQuantity(q)} × ${inr(u, current.currency)}",
+                                                "${formatQuantity(q)} × ${formatCurrency(u, current.currency)}",
                                                 fontSize = 12.sp,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             )
                                         }
                                     }
-                                    Text(inr(line.amount, current.currency), fontWeight = FontWeight.SemiBold)
+                                    Text(formatCurrency(line.amount, current.currency), fontWeight = FontWeight.SemiBold)
                                 }
                             }
                         }
@@ -438,7 +435,7 @@ fun PaymentSubmissionScreen(submissionId: String, onBack: () -> Unit) {
     if (confirmSubmit && current != null) {
         AlertDialog(
             onDismissRequest = { confirmSubmit = false },
-            title = { Text("Submit ${inr(current.totalAmount, current.currency)} for review?") },
+            title = { Text("Submit ${formatCurrency(current.totalAmount, current.currency)} for review?") },
             text = { Text("Our team reviews it and pays it out. You can't change it from the app after this.") },
             confirmButton = {
                 JytTextButton(onClick = {
@@ -533,7 +530,7 @@ fun RequestPaymentScreen(preselectRunId: String?, onDone: () -> Unit, onBack: ()
                         when {
                             sending -> "Sending…"
                             chosen.isEmpty() -> "Pick the work to be paid for"
-                            else -> "Request ${inr(total)}"
+                            else -> "Request ${formatCurrency(total, chosen.firstOrNull()?.currencyCode)}"
                         }
                     )
                 }
@@ -560,9 +557,11 @@ fun RequestPaymentScreen(preselectRunId: String?, onDone: () -> Unit, onBack: ()
                         item {
                             SectionCard("Completed work") {
                                 claimable.forEach { run ->
+                                    val joins = PaymentClaim.sameCurrency(run, chosen)
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Checkbox(
                                             checked = run.runId in selected,
+                                            enabled = joins,
                                             onCheckedChange = { on ->
                                                 selected = if (on) selected + run.runId else selected - run.runId
                                             },
@@ -574,8 +573,13 @@ fun RequestPaymentScreen(preselectRunId: String?, onDone: () -> Unit, onBack: ()
                                                 fontSize = 12.sp,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             )
+                                            if (!joins) Text(
+                                                "In another currency. Request it on its own.",
+                                                fontSize = 12.sp,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
                                         }
-                                        Text(inr(PaymentClaim.lineAmount(run)), fontWeight = FontWeight.SemiBold)
+                                        Text(formatCurrency(PaymentClaim.lineAmount(run), run.currencyCode), fontWeight = FontWeight.SemiBold)
                                     }
                                 }
                             }
@@ -620,7 +624,7 @@ fun RequestPaymentScreen(preselectRunId: String?, onDone: () -> Unit, onBack: ()
     if (confirm) {
         AlertDialog(
             onDismissRequest = { confirm = false },
-            title = { Text("Request ${inr(total)}?") },
+            title = { Text("Request ${formatCurrency(total, chosen.firstOrNull()?.currencyCode)}?") },
             text = {
                 Text(
                     "For ${chosen.joinToString(", ") { it.designName ?: "Design" }}. " +
@@ -678,7 +682,7 @@ private fun whyNot(run: PayableRun, drafts: List<PaymentSubmission>): String = w
 
 private fun lineDescription(run: PayableRun): String {
     val pieces = "${formatQuantity(run.payableQuantity)} pcs"
-    val how = if (run.unitIsDerived) "agreed total" else "× ${inr(run.unitAmount)}"
+    val how = if (run.unitIsDerived) "agreed total" else "× ${formatCurrency(run.unitAmount, run.currencyCode)}"
     val done = run.completedAt?.let { " · completed ${formatDate(ApiDate.parse(it))}" }.orEmpty()
     return "$pieces $how$done"
 }

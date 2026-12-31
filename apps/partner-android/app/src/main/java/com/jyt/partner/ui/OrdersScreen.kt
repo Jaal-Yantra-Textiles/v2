@@ -47,21 +47,16 @@ import androidx.compose.ui.unit.sp
 import com.jyt.partner.api.PartnerApi
 import com.jyt.partner.models.ApiDate
 import com.jyt.partner.models.formatDate
+import com.jyt.partner.models.moneyLine
+import com.jyt.partner.models.recordMoney
 import com.jyt.partner.models.PartnerOrder
 import com.jyt.partner.models.WorkStatus
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.text.NumberFormat
-import java.util.Currency
 
-/** Currency in the order's own currency — Medusa v2 stores prices in major
- *  units, so the raw value formats directly. */
-fun formatCurrency(amount: Double, code: String?): String {
-    val format = NumberFormat.getCurrencyInstance() as java.text.DecimalFormat
-    val currency = runCatching { Currency.getInstance((code ?: "inr").uppercase()) }.getOrNull()
-    if (currency != null) format.currency = currency
-    return format.format(amount)
-}
+/** An amount in its own record's currency (see [recordMoney]). */
+fun formatCurrency(amount: Double, code: String?): String = recordMoney(amount, code)
 
 fun formatQuantity(value: Double): String {
     val format = NumberFormat.getNumberInstance()
@@ -359,7 +354,7 @@ private fun OrderRow(order: PartnerOrder, onClick: () -> Unit) {
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
                     StatPair("Order", "#${order.displayId}")
-                    StatPair("Total", formatCurrency(order.total, order.currencyCode))
+                    order.moneyLine.let { StatPair(it.label, it.rowValue) }
                     Spacer(Modifier.weight(1f))
                     StatPair(
                         "Created",

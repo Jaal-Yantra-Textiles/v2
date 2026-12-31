@@ -322,7 +322,7 @@ struct CompleteRunSheet: View {
       target: max(orderedQuantity, 0)))
   }
 
-  private var currencyCode: String { run?.costCurrencyCode ?? "INR" }
+  private var currency: String? { run?.moneyCode }
 
   /// 🔴 The payout multiplies a per-piece cost by the ORDERED quantity
   /// (`runPayableAmount`), never the produced one — so the preview does too
@@ -336,20 +336,11 @@ struct CompleteRunSheet: View {
     switch costType {
     case .perUnit:
       let total = (cost * costUnits * 100).rounded() / 100
-      return "\(Self.money(cost, currencyCode)) × \(units) ordered = \(Self.money(total, currencyCode)) total"
+      return "\(recordMoney(cost, currency)) × \(units) ordered = \(recordMoney(total, currency)) total"
     case .total:
       let perPiece = (cost / costUnits * 100).rounded() / 100
-      return "\(Self.money(cost, currencyCode)) total · \(Self.money(perPiece, currencyCode)) per piece of \(units)"
+      return "\(recordMoney(cost, currency)) total · \(recordMoney(perPiece, currency)) per piece of \(units)"
     }
-  }
-
-  static func money(_ amount: Double, _ code: String) -> String {
-    let f = NumberFormatter()
-    f.numberStyle = .currency
-    f.currencyCode = code
-    f.minimumFractionDigits = 0
-    f.maximumFractionDigits = 2
-    return f.string(from: NSNumber(value: amount)) ?? "\(code) \(amount)"
   }
 
   private var snapshot: RunSnapshot { run?.snapshot ?? RunSnapshot() }
@@ -504,7 +495,7 @@ struct CompleteRunSheet: View {
         }
 
         Section {
-          LabeledContent("Your cost (\(currencyCode))") {
+          LabeledContent(currency.map { "Your cost (\($0))" } ?? "Your cost") {
             TextField("e.g. 1500", text: $costText)
               .keyboardType(.decimalPad)
               .multilineTextAlignment(.trailing)

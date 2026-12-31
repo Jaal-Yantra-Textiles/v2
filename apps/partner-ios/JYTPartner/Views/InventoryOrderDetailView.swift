@@ -205,7 +205,7 @@ struct InventoryOrderDetailView: View {
       }
       if let total = display.total_price {
         LabeledContent("Total") {
-          Text(Self.currency.string(total, code: display.currency_code ?? ""))
+          Text(recordMoney(total, display.currency_code))
         }
       }
       if let date = display.order_date {
@@ -441,7 +441,7 @@ struct InventoryOrderDetailView: View {
         Text(line.displayName)
           .font(.body.weight(.medium))
         Spacer()
-        Text(Self.currency.string(line.price, code: display.currency_code ?? ""))
+        Text(recordMoney(line.price, display.currency_code))
           .font(.footnote).foregroundStyle(.secondary)
         if canProposeLines {
           Image(systemName: "pencil").foregroundStyle(.tint)
@@ -681,7 +681,7 @@ struct InventoryOrderDetailView: View {
     Section("Charges") {
       ForEach(charges.charges) { charge in
         LabeledContent(charge.type.capitalized) {
-          Text(Self.currency.string(charge.amount, code: display.currency_code ?? ""))
+          Text(recordMoney(charge.amount, display.currency_code))
             .foregroundStyle(
               (charge.direction ?? 0) >= 0 ? Color.primary : Color.green
             )
@@ -689,12 +689,12 @@ struct InventoryOrderDetailView: View {
       }
       if let goods = charges.goods_total {
         LabeledContent("Goods total") {
-          Text(Self.currency.string(goods, code: display.currency_code ?? ""))
+          Text(recordMoney(goods, display.currency_code))
         }
       }
       if let ceiling = charges.payable_ceiling {
         LabeledContent("Payable up to") {
-          Text(Self.currency.string(ceiling, code: display.currency_code ?? ""))
+          Text(recordMoney(ceiling, display.currency_code))
             .fontWeight(.semibold)
         }
       }
@@ -771,13 +771,6 @@ struct InventoryOrderDetailView: View {
         ?? "Couldn't mark this order ready."
     }
   }
-
-  static let currency: NumberFormatter = {
-    let f = NumberFormatter()
-    f.numberStyle = .currency
-    f.currencyCode = "INR"
-    return f
-  }()
 
   static let quantities: NumberFormatter = {
     let f = NumberFormatter()

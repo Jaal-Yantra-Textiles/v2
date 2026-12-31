@@ -42,6 +42,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.jyt.partner.api.PartnerApi
+import com.jyt.partner.models.moneyCode
 import com.jyt.partner.models.DesignInventoryItem
 import com.jyt.partner.models.SplitPlan
 import com.jyt.partner.models.CompletionSplit
@@ -221,8 +222,8 @@ fun CompleteRunSheet(
     title: String = "Complete the run",
 ) {
     val ordered = max(orderedQuantity, 0.0)
-    // The run's cost currency, else INR (the web falls back the same way).
-    val currency = run?.costCurrency?.trim()?.takeIf { it.isNotEmpty() }?.uppercase() ?: "INR"
+    // Null when nobody said which: the amounts then show without a symbol.
+    val currency = run?.moneyCode
     val materialItems = materials.items
     var producedQty by rememberSaveable { mutableStateOf(ordered.toLong().toString()) }
     var rejectedQty by rememberSaveable { mutableStateOf("") }
@@ -461,7 +462,7 @@ fun CompleteRunSheet(
             JytTextField(
                 value = costText,
                 onValueChange = { costText = it.filter { c -> c.isDigit() || c == '.' } },
-                label = { Text("Amount ($currency)") },
+                label = { Text(currency?.let { "Amount ($it)" } ?: "Amount") },
                 keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
@@ -561,7 +562,7 @@ private fun MaterialUsedRow(
     onQtyChange: (String) -> Unit,
     unitCost: String,
     onUnitCostChange: (String) -> Unit,
-    currency: String,
+    currency: String?,
     /** The admin's allotment note for this material, if any. */
     note: String? = null,
 ) {
@@ -599,7 +600,7 @@ private fun MaterialUsedRow(
                         value = unitCost,
                         onValueChange = onUnitCostChange,
                         label = { Text("Price/$unit") },
-                        prefix = { Text(currencySymbol(currency)) },
+                        prefix = currency?.let { { Text(currencySymbol(it)) } },
                         keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
                             keyboardType = KeyboardType.Decimal,
                             imeAction = ImeAction.Next,

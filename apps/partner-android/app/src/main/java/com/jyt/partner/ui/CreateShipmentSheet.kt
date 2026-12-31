@@ -432,7 +432,7 @@ fun CreateShipmentSheet(
                                             )
                                         }
                                         Text(
-                                            formatCurrency(rate.amount, rate.currencyCode ?: "INR"),
+                                            formatCurrency(rate.amount, rate.currencyCode),
                                             fontWeight = FontWeight.Medium,
                                         )
                                     }

@@ -261,10 +261,7 @@ struct OrderDetailView: View {
     Section("Summary") {
       LabeledContent("Order #", value: "#\(display.display_id ?? 0)")
       LabeledContent("Created", value: Self.date.string(from: display.created_at) ?? "—")
-      LabeledContent("Total") {
-        Text(Self.currency.string(display.total ?? 0, code: display.currency_code ?? ""))
-          .font(.body.weight(.semibold))
-      }
+      PayLine(label: display.moneyLine.longLabel, value: display.moneyLine.value, note: display.moneyLine.note)
       if let status = display.workStatus {
         LabeledContent("Work status") { WorkStatusBadge(status: status) }
       }
@@ -292,9 +289,11 @@ struct OrderDetailView: View {
                 Text("Qty \(item.quantity)")
                   .font(.caption)
                   .foregroundStyle(.secondary)
-                Text(Self.currency.string(item.total, code: display.currency_code ?? ""))
-                  .font(.caption)
-                  .foregroundStyle(.secondary)
+                if item.total > 0 {
+                  Text(recordMoney(item.total, display.currency_code))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                }
               }
             }
           }
@@ -813,13 +812,6 @@ struct OrderDetailView: View {
     case .complete: return "checkmark.circle"
     }
   }
-
-  static let currency: NumberFormatter = {
-    let f = NumberFormatter()
-    f.numberStyle = .currency
-    f.currencyCode = "INR"
-    return f
-  }()
 
   static let date: DateFormatter = {
     let f = DateFormatter()
