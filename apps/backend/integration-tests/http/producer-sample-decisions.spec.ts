@@ -116,6 +116,31 @@ setupSharedTestSuite(() => {
     expect(now).toMatchObject({ fabric_waiting: [], fabric_not_priced: [], fabric: [{ taken: false, metres_billed: 3 }], job: { maker_extra_amount: 220 } })
   })
 
+  it("cloth without any price cannot be accepted: the maker's 10% on it would be lost", async () => {
+    const t = await w.setup()
+    const request = await t.ask()
+    await t.price(request.id)
+    const query: any = getContainer().resolve("query")
+    const { data } = await query.graph({ entity: "inventory_item", fields: ["raw_materials.id"], filters: { id: t.plain.id } })
+    await (getContainer().resolve("raw_materials") as any).updateRawMaterials({ id: [data[0].raw_materials].flat()[0].id, unit_cost: null })
+    const took = await t.accept(request)
+    expect([took.status, took.data.message]).toEqual([400, expect.stringMatching(/no price for Edge cloth now/)])
+    expect((await t.read(request.id)).estimates[0].accepted_at).toBeNull()
+  })
+
+  it("two samples paid at the same moment: one pattern is paid, or JYT is told", async () => {
+    const t = await w.setup()
+    const both = [await t.accepted(), await t.accepted()]
+    await Promise.all(both.map((s) => w.payBill(s.billId).catch(() => null)))
+    const live = (await w.bills().listPurchaseBillJobs({ design_id: t.designId })).filter((j: any) => j.status !== "cancelled")
+    expect(live.length).toBeGreaterThan(0)
+    const patterns = live.filter((j: any) => Number(j.pattern_amount) > 0).length
+    const told = (await (getContainer().resolve(Modules.NOTIFICATION) as any).listNotifications({ channel: "feed" }, { take: 200 })).filter((n: any) =>
+      /pattern may be paid twice/.test(n.data?.title ?? "")
+    )
+    expect(patterns === 1 || told.length > 0).toBe(true)
+  })
+
   it("cloth taken before but too little: the rest is a line of its own, and the two make the price", async () => {
     const t = await w.setup()
     const request = await t.ask({}, 3)
