@@ -14,6 +14,7 @@ import {
   useSubmitPartnerInquiry,
 } from "../../../hooks/api/partner-inquiries"
 import { EMPTY_PARCEL, parcelFields, readParcel } from "../../../lib/packed-parcel"
+import { money } from "../../../lib/payment-submission-money"
 import { makerSample } from "../../../lib/sample-price"
 import { FabricPhoto, FabricState } from "../../designs/design-detail/components/sample-price-lines"
 
@@ -25,7 +26,6 @@ import { FabricPhoto, FabricState } from "../../designs/design-detail/components
  * worked out by the server from the same parts, and the price holds 14 days.
  */
 
-const money = (v: number, ccy = "inr") => `${ccy.toUpperCase()} ${Number(v).toLocaleString()}`
 const VERDICTS: { value: InquiryVerdict; label: string }[] = [
   { value: "can_make", label: "I can make it" },
   { value: "with_changes", label: "With changes" },
@@ -489,6 +489,7 @@ const FabricList = ({
                 size="small"
                 type="number"
                 min={0}
+                step="any"
                 value={prices[m.option!] ?? ""}
                 placeholder={usual}
                 disabled={disabled}
@@ -505,6 +506,6 @@ const FabricList = ({
 const Num = ({ label, value, onChange, disabled }: { label: string; value: string; onChange: (v: string) => void; disabled?: boolean }) => (
   <div className="flex flex-col gap-y-1.5">
     <Label size="xsmall" weight="plus">{label}</Label>
-    <Input type="number" min={0} value={value} onChange={(e) => onChange(e.target.value)} disabled={disabled} />
+    <Input type="number" min={0} step="any" value={value} onChange={(e) => onChange(e.target.value)} disabled={disabled} />
   </div>
 )

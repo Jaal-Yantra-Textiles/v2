@@ -53,6 +53,14 @@ export function minimumRefusal(input: { unit?: string | null; available: number;
   return `The smallest amount of this material you can take is ${JYT_MATERIAL_MIN_LENGTH} metre.`
 }
 
+const SHORT_UNIT: Record<string, string> = { Meter: "m", Yard: "yd", Kilogram: "kg", Gram: "g", Piece: "pc", Roll: "roll" }
+
+/** Refuse less of a fabric than the sample it is for uses. */
+export function sampleNeedRefusal(input: { needs: number; unit?: string | null }): string {
+  const unit = input.unit ? ` ${SHORT_UNIT[input.unit] ?? input.unit.toLowerCase()}` : ""
+  return `This sample needs ${input.needs}${unit} of this fabric. Take at least that much.`
+}
+
 export type JytMaterialConfig = { fee_bps: number; gst_bps: number; hold_days: number }
 
 const envInt = (v: unknown, fallback: number, min: number, max: number) => {

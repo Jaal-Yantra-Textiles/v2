@@ -24,6 +24,7 @@ import {
   producerCurrency,
   producerFreightShare,
   receiptOutcome,
+  sampleNeedRefusal,
   whyNotOffered,
   withdrawRefusal,
 } from "../jyt-material"
@@ -34,6 +35,13 @@ import {
  * short count takes off, and what licenses a deduction at a maker's warehouse.
  */
 describe("JYT material rules (#2990)", () => {
+  it("says what a sample needs with the unit short, as the portal writes it", () => {
+    const rest = "of this fabric. Take at least that much."
+    expect(sampleNeedRefusal({ needs: 3, unit: "Meter" })).toBe(`This sample needs 3 m ${rest}`)
+    expect(sampleNeedRefusal({ needs: 0.4, unit: "Kilogram" })).toBe(`This sample needs 0.4 kg ${rest}`)
+    expect(sampleNeedRefusal({ needs: 2, unit: null })).toBe(`This sample needs 2 ${rest}`)
+  })
+
   describe("price", () => {
     it("is cost + 10% fee on the cost + GST on both, each kept apart", () => {
       expect(JYT_MATERIAL_FEE_BPS).toBe(1000)

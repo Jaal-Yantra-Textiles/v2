@@ -66,6 +66,7 @@ setupSharedTestSuite(() => {
     await t.price(request.id)
     const part = await t.attach({ earmark_id: t.plain.earmark, quantity: 0.5, sample_response_id: request.estimates[0].response_id })
     const { fabric } = (await t.read(request.id)).estimates[0].sample_price
+    expect(part.data.message).toBe("This sample needs 2 m of this fabric. Take at least that much.")
     // Refused, or the price goes on to say that 2 m are paid for.
     expect({ refused: part.status >= 400, billed: fabric.reduce((s: number, f: any) => s + f.metres_billed, 0) }).toMatchObject({ billed: 2 })
   })

@@ -37,6 +37,7 @@ import {
   priceJytMaterial,
   producerCurrency,
   q6,
+  sampleNeedRefusal,
   unitCostFor,
 } from "../../modules/inventory_orders/lib/jyt-material"
 import { PARTNER_MODULE } from "../../modules/partner"
@@ -170,10 +171,7 @@ const validateAttachStep = createStep(
       (noMinimum ? null : minimumRefusal({ unit: offer.unit, available: offer.available_quantity, wanted: quantity }))
     if (short) throw new MedusaError(MedusaError.Types.NOT_ALLOWED, short)
     if (sample && quantity < sample.still_needs) {
-      throw new MedusaError(
-        MedusaError.Types.NOT_ALLOWED,
-        `This sample needs ${sample.still_needs} ${String(offer.unit ?? "").toLowerCase()} of this fabric. Take at least that much.`.replace("  ", " ")
-      )
+      throw new MedusaError(MedusaError.Types.NOT_ALLOWED, sampleNeedRefusal({ needs: sample.still_needs, unit: offer.unit }))
     }
 
     // Where it goes. Fabric already at a maker's warehouse is for that maker.
