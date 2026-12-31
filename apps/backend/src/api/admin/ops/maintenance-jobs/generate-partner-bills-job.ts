@@ -36,7 +36,7 @@ export const generatePartnerBillsJob: MaintenanceJob = {
   id: "generate-partner-bills",
   label: "Generate monthly partner bills",
   description:
-    "For partners on a paid plan: bill the calendar month before run_at (default today). Each bill = plan renewals in that month (₹1,000 monthly; ₹10,000 yearly in its renewal month) + 15% on sales the partner collected on their own payment account − active offers (free months, % off fees, fixed off) − what JYT owes them (held back as a credit). One bill per partner per month; re-runs skip. Apply marks the fees invoiced and the offers used. Sends nothing unless send=true (apply only). Preview first.",
+    "For partners on a paid plan: bill the calendar month before run_at (default today). Each bill = plan renewals in that month (₹2,000 monthly; ₹10,000 yearly in its renewal month) + 15% on sales the partner collected on their own payment account − active offers (free months, % off fees, fixed off) − what JYT owes them (held back as a credit). One bill per partner per month; re-runs skip. Apply marks the fees invoiced and the offers used. Sends nothing unless send=true (apply only). Preview first.",
   params: [
     { name: "run_at", type: "string", required: false, description: "A date in the month after the one to bill (2027-01-01 bills Dec 2026). Default today." },
     { name: "partner_ids", type: "string", required: false, description: "Comma-separated partner ids (default: every paid-plan partner)" },

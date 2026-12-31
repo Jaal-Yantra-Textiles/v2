@@ -43,8 +43,8 @@ const DEFAULT_PLANS = [
     name: "Your own payment account",
     slug: "growth",
     description:
-      "₹1,000 a month. Money goes straight to your own PayU or Stripe. Plus 15% on sales to buyers JYT brings and on goods by makers JYT onboarded.",
-    price: 1000,
+      "₹2,000 a month. Money goes straight to your own PayU or Stripe. Plus 15% on sales to buyers JYT brings and on goods by makers JYT onboarded.",
+    price: 2000,
     currency_code: "inr",
     interval: PlanInterval.MONTHLY,
     sort_order: 1,
@@ -73,14 +73,14 @@ const DEFAULT_PLANS = [
     name: "Your own payment account (yearly)",
     slug: "growth-yearly",
     description:
-      "₹10,000 a year: two months free. Money goes straight to your own PayU or Stripe. Plus 15% on sales to buyers JYT brings and on goods by makers JYT onboarded, billed monthly.",
+      "₹10,000 a year. Money goes straight to your own PayU or Stripe. Plus 15% on sales to buyers JYT brings and on goods by makers JYT onboarded, billed monthly.",
     price: 10000,
     currency_code: "inr",
     interval: PlanInterval.YEARLY,
     sort_order: 1,
     is_active: true,
-    // ₹1,000 × 12, shown struck through next to the yearly price.
-    metadata: { list_price: 12000, discount: true },
+    // ₹2,000 × 12, shown struck through next to the yearly price.
+    metadata: { list_price: 24000, discount: true },
     features: {
       unlimited_products: true,
       unlimited_staff: true,
