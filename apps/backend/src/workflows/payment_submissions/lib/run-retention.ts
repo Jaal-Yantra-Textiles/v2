@@ -55,6 +55,7 @@ export type RunForRetention = {
   quantity?: number | string | null
   partner_cost_estimate?: number | string | null
   cost_type?: string | null
+  fixed_pay?: number | string | null
   metadata?: Record<string, any> | null
 }
 
@@ -71,7 +72,7 @@ export const failurePieceRate = (run: RunForRetention | null | undefined): numbe
   if (String(run?.cost_type || "total") === "per_unit") return round2(cost)
   const ordered = Number(run?.quantity)
   if (!Number.isFinite(ordered) || ordered <= 0) return null
-  return round2(cost / ordered)
+  return round2(Math.max(0, cost - (Number(run?.fixed_pay) || 0)) / ordered)
 }
 
 /**

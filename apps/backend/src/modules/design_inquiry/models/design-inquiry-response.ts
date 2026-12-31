@@ -42,6 +42,14 @@ const DesignInquiryResponse = model.define("design_inquiry_response", {
   setup_fee: model.bigNumber().nullable(),
   firm_until: model.dateTime().nullable(),
 
+  /** On a sample: what the maker (or our staff) says the one-time pattern costs. Null = the request's own figure. */
+  pattern_fee: model.number().nullable(),
+  pattern_fee_given_at: model.dateTime().nullable(),
+  /** The staff user who set it. */
+  pattern_fee_set_by: model.text().nullable(),
+  /** When the producer picks one fabric: the ones this maker charges differently for, [{ inventory_item_id, unit_price }]. */
+  fabric_prices: model.json().nullable(),
+
   /**
    * What the maker's own rate card said when the request arrived — the
    * figures their form was pre-filled with — so "the maker changed their
@@ -61,6 +69,8 @@ const DesignInquiryResponse = model.define("design_inquiry_response", {
    * can take another firm estimate.
    */
   accepted_at: model.dateTime().nullable(),
+  /** The same maker gave a new full-order price with a sample: this one is closed for good. */
+  replaced_at: model.dateTime().nullable(),
   production_run_id: model.text().nullable(),
 
   /** How this answer arrived — see PartnerCapabilitySample.source. */

@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest"
 import type { RunQuality } from "../../hooks/api/partner-run-quality"
 import type { PartnerTaskTemplate } from "../../hooks/api/partner-task-templates"
 import { canCancelTransfer, canReceiveTransfer, isStageHandover, receivedCount } from "../goods-transfer-view"
-import { openReworkTaskId, qualityRows, showQuality } from "../run-quality"
+import { canAnswerFault, openReworkTaskId, qualityRows, showQuality } from "../run-quality"
 import { addableSteps, resolveRunSteps, stepsPayload } from "../run-steps"
 
 const step = (id: string, over: Partial<PartnerTaskTemplate> = {}) =>
@@ -66,6 +66,24 @@ describe("run quality", () => {
     expect(qualityRows(q).map((r) => [r.id, r.state])).toEqual([["b", "rework"], ["a", "reworked"]])
     const back = quality({}, { state: "awaiting_check", checks: [failed("a", "01")] })
     expect(qualityRows(back)[0].state).toBe("reworked")
+  })
+  it("a failed sample: asked, then JYT, then settled on one line", () => {
+    const asked = (over = {}) => failed("s", "01", { outcome: "asked_maker", ...over })
+    const rows = (checks: any[], state = "fault_asked") => qualityRows(quality({}, { state, checks }))
+    expect(rows([asked()])[0].state).toBe("asked_maker")
+    expect(rows([asked({ fault_answer: "no_answer" })], "fault_with_jyt")[0]).toMatchObject({ state: "with_jyt", fault: { answer: "no_answer" } })
+    expect(rows([asked({ fault_answer: "disagreed", fault_answer_note: "As drawn", fault_decision: "not_maker", fault_decision_reason: "It matches" })], "checked")).toEqual([
+      expect.objectContaining({ state: "not_maker", fault: { answer: "disagreed", note: "As drawn", decision: "not_maker", reason: "It matches" } }),
+    ])
+    const redone = rows([asked({ fault_answer: "agreed" }), failed("r", "02")], "rework")
+    expect(redone.map((r) => [r.id, r.state, r.fault?.answer])).toEqual([["r", "rework", "agreed"]])
+    // Another try failed too: it is asked about on its own.
+    expect(rows([asked({ fault_answer: "agreed" }), failed("r", "02"), asked({ id: "s2", created_at: "2026-12-05T00:00:00Z" })]).map((r) => [r.id, r.state])).toEqual([["s2", "asked_maker"], ["r", "reworked"]])
+  })
+  it("only the maker answers, and only while they are asked", () => {
+    expect(canAnswerFault(quality({}, { state: "fault_asked" }))).toBe(true)
+    expect(canAnswerFault(quality({ viewer: "producer" }, { state: "fault_asked" }))).toBe(false)
+    expect(canAnswerFault(quality({}, { state: "fault_with_jyt" }))).toBe(false)
   })
   it("a failure that is not the maker's fault says so", () => {
     const f = { id: "f", quantity: "2", fault: "not_maker", status: "open", reason: "Dye", notes: null, photos: null, created_at: "2026-12-01T00:00:00Z" }

@@ -1,6 +1,7 @@
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 
 import { ORDER_INVENTORY_MODULE } from "../../../../modules/inventory_orders"
+import { samplePriceOnJob } from "../../../../modules/inventory_orders/lib/sample-price"
 import { billPaidByCredit,
   billPaidSoFar,
   billWaivedSoFar,
@@ -15,7 +16,7 @@ import {
   estimateJobState,
   jobCommission,
   jobNetAmount,
-  makerOwedForJob,
+  makerOwedOnJob,
   makerPayoutHold,
   reworkCount,
 } from "../../../../modules/inventory_orders/lib/purchase-bill-job"
@@ -26,6 +27,7 @@ import {
   openProducerReports,
 } from "../../../../workflows/payment_submissions/lib/failure-report-hold"
 import { runJobShare } from "../../../../lib/estimate-job-share"
+import { faultAnswerBy } from "../../../../lib/sample-fault-ask"
 import { PAYMENT_SUBMISSIONS_MODULE } from "../../../../modules/payment_submissions"
 import { PRODUCTION_RUNS_MODULE } from "../../../../modules/production_runs"
 
@@ -79,6 +81,7 @@ async function shape(container: any, jobs: any[]) {
   const reports = await openProducerReports(container, runIds)
 
   return jobs.map((j) => {
+    const owed = makerOwedOnJob(j, (j.checks ?? []).filter(Boolean))
     const bill = j.bill ?? {}
     const payments = (bill.payments ?? []).filter(Boolean)
     const adjustments = (bill.adjustments ?? []).filter(Boolean)
@@ -100,10 +103,12 @@ async function shape(container: any, jobs: any[]) {
       amount: Number(j.amount),
       // After a swap the job's maker is the new one, owed only for the pieces
       // their run covers — the same share the payout cap uses.
-      maker_owed: Math.round(makerOwedForJob(j.amount, checks, j.commission_bps) * (run ? runJobShare(run, j) : 1) * 100) / 100,
+      maker_owed: Math.round((owed.fixed + owed.pieces * (run ? runJobShare(run, j) : 1)) * 100) / 100,
       // #2791 — JYT's share of the work, off the maker's pay (null rate = older job, no share).
       commission_bps: j.commission_bps ?? null,
       jyt_commission: jobCommission(jobNetAmount(j.amount, checks), j.commission_bps),
+      /** A sample's price in its parts; null on every other job. */
+      sample_price: samplePriceOnJob(j),
       maker_run: run
         ? { id: run.id, status: run.status, producer_run_id: run.parent_run_id ?? null, swapped_from_run_id: run.metadata?.swapped_from_run_id ?? null }
         : null,
@@ -112,6 +117,16 @@ async function shape(container: any, jobs: any[]) {
       quality_checked_at: j.quality_checked_at ?? null,
       reworks_used: reworkCount(checks),
       reworks_allowed: MAX_REWORK_TRIES,
+      /** A failed sample: is it the maker's mistake? `not_told` = our email did not reach them, so their time has not started. */
+      fault: j.fault_check_id
+        ? {
+            check_id: j.fault_check_id,
+            waiting_for: j.fault_with_jyt_at ? ("jyt" as const) : j.fault_told_at ? ("maker" as const) : ("not_told" as const),
+            told_at: j.fault_told_at ?? null,
+            answer_by: j.fault_with_jyt_at ? null : faultAnswerBy(j.fault_told_at),
+            with_jyt_since: j.fault_with_jyt_at ?? null,
+          }
+        : null,
       checks: checks.map((c: any) => ({
         id: c.id,
         result: c.result,
@@ -122,6 +137,13 @@ async function shape(container: any, jobs: any[]) {
         decided_by: c.decided_by ?? null,
         decided_by_type: c.decided_by_type,
         stock_moves: c.stock_moves ?? null,
+        fault_answer: c.fault_answer ?? null,
+        fault_answer_note: c.fault_answer_note ?? null,
+        fault_answered_at: c.fault_answered_at ?? null,
+        fault_decision: c.fault_decision ?? null,
+        fault_decision_reason: c.fault_decision_reason ?? null,
+        fault_decided_by: c.fault_decided_by ?? null,
+        fault_decided_at: c.fault_decided_at ?? null,
         created_at: c.created_at,
       })),
       bill: bill.id

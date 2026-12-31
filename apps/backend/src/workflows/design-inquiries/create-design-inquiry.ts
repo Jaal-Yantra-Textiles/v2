@@ -156,51 +156,52 @@ const createInquiryStep = createStep(
  * existing link is left exactly as it is — a partner already working on this
  * design must not be downgraded to `prospect` by being asked a question.
  */
+export async function grantProspectAccess(container: any, input: { design_id: string; partner_ids: string[] }) {
+  if (!input.partner_ids.length) {
+    return { created: 0, already_linked: 0, links: [] as LinkDefinition[] }
+  }
+
+  const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
+  const remoteLink: any = container.resolve(ContainerRegistrationKeys.LINK)
+
+  const { data: existing } = await query.graph({
+    entity: designPartnersLink.entryPoint,
+    filters: { design_id: input.design_id },
+    fields: ["partner_id"],
+  })
+  const linked = new Set<string>(
+    (existing ?? []).map((l: any) => l.partner_id).filter(Boolean)
+  )
+
+  const toCreate: LinkDefinition[] = []
+  let alreadyLinked = 0
+  for (const partnerId of input.partner_ids) {
+    if (!partnerId || linked.has(partnerId)) {
+      if (partnerId) alreadyLinked++
+      continue
+    }
+    toCreate.push({
+      [DESIGN_MODULE]: { design_id: input.design_id },
+      [PARTNER_MODULE]: { partner_id: partnerId },
+      data: { role: PROSPECT_ROLE },
+    })
+    linked.add(partnerId)
+  }
+
+  if (toCreate.length) {
+    await remoteLink.create(toCreate)
+  }
+  return { created: toCreate.length, already_linked: alreadyLinked, links: toCreate }
+}
+
 export const grantProspectAccessStep = createStep(
   "grant-inquiry-prospect-access",
   async (
     input: { design_id: string; partner_ids: string[] },
     { container }
   ) => {
-    if (!input.partner_ids.length) {
-      return new StepResponse({ created: 0, already_linked: 0 }, [])
-    }
-
-    const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
-    const remoteLink: any = container.resolve(ContainerRegistrationKeys.LINK)
-
-    const { data: existing } = await query.graph({
-      entity: designPartnersLink.entryPoint,
-      filters: { design_id: input.design_id },
-      fields: ["partner_id"],
-    })
-    const linked = new Set<string>(
-      (existing ?? []).map((l: any) => l.partner_id).filter(Boolean)
-    )
-
-    const toCreate: LinkDefinition[] = []
-    let alreadyLinked = 0
-    for (const partnerId of input.partner_ids) {
-      if (!partnerId || linked.has(partnerId)) {
-        if (partnerId) alreadyLinked++
-        continue
-      }
-      toCreate.push({
-        [DESIGN_MODULE]: { design_id: input.design_id },
-        [PARTNER_MODULE]: { partner_id: partnerId },
-        data: { role: PROSPECT_ROLE },
-      })
-      linked.add(partnerId)
-    }
-
-    if (toCreate.length) {
-      await remoteLink.create(toCreate)
-    }
-
-    return new StepResponse(
-      { created: toCreate.length, already_linked: alreadyLinked },
-      toCreate
-    )
+    const { links, ...counts } = await grantProspectAccess(container, input)
+    return new StepResponse(counts, links)
   },
   async (links: LinkDefinition[] | undefined, { container }) => {
     if (!links?.length) return

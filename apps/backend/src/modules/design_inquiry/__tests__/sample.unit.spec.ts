@@ -75,6 +75,7 @@ describe("sample before the full order", () => {
     expect(whySampleNotDecidable({ ...ok, is_last: false })).toMatch(/last stage/)
     expect(whySampleNotDecidable({ ...ok, decided: "approve" })).toMatch(/already approved/)
     expect(whySampleNotDecidable({ ...ok, cancelled: true })).toMatch(/cancelled/)
+    expect(whySampleNotDecidable({ ...ok, stages: [{ ...ok.stages[0], report_open: true }] })).toMatch(/reported a problem/)
     for (const job_state of [null, "awaiting_payment", "with_maker", "awaiting_check", "rework", "cancelled"]) {
       expect(whySampleNotDecidable({ ...ok, stages: [...ok.stages, { accepted: true, job_state }] })).toBeTruthy()
     }

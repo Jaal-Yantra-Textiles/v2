@@ -62,6 +62,9 @@ const AddMaterial = ({ designId }: { designId: string }) => {
                 data={data}
                 item={searchParams.get("item")}
                 pieces={searchParams.get("pieces")}
+                perPiece={searchParams.get("per_piece")}
+                quantity={searchParams.get("quantity")}
+                ask={searchParams.get("ask")}
                 onDone={() => handleSuccess()}
                 onOwn={() => setTab("own")}
               />

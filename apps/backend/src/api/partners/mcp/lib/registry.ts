@@ -77,6 +77,25 @@ const BOOL = (description: string) => ({ type: "boolean", description })
 const INT = (description: string) => ({ type: "integer", description })
 const NUM = (description: string) => ({ type: "number", description })
 
+/** Pieces of each size on a price request. */
+const REQUEST_SIZES = (what: string) => ({
+  type: "array",
+  description: what,
+  items: {
+    type: "object",
+    properties: { label: STR("The size as it is on the design, e.g. 'M'."), pieces: INT("Pieces in this size.") },
+    required: ["label", "pieces"],
+    additionalProperties: false,
+  },
+})
+const REQUEST_DETAILS = {
+  sizes: REQUEST_SIZES("Pieces per size; they must add up to the quantity. Only sizes the design already has. On a sample: which size the sample is."),
+  full_sizes: REQUEST_SIZES("Sample only: pieces per size of the full order; they must add up to full_quantity."),
+  washing: { type: "string", enum: ["washed", "not_washed", "undecided"], description: "Washed before delivery or not. undecided = the maker is told it is still open." },
+  shrinkage_test: { type: "string", enum: ["maker", "lab", "not_needed", "undecided"], description: "Who tests how much the fabric shrinks." },
+  sends_reference_piece: { type: "boolean", description: "The producer will send a piece to work from. The design's photos are shown either way." },
+}
+
 /** Pagination props shared by list tools. */
 const PAGINATION = {
   limit: { type: "integer", description: "Max results (default 20)." },
@@ -775,13 +794,13 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
   {
     name: "list_my_asks",
     description:
-      "Everything waiting on this partner right now (\"Waiting on you\"), most urgent first: jobs to accept, finished jobs that still need a piece count, prices or answers to send, buying requests to quote, JYT material to confirm, deliveries to count in, bills to pay, and open tasks (including quality checks and rework). Read live: a row disappears once the partner acts. Each row has `kind`, `title`, `line`, `priority`, `since`, `due_at`, the ids, and `web_path` (the portal page to open). Use this first when the partner asks what they need to do. Optional `kinds` (comma-separated) narrows it, e.g. 'run_to_accept,bill_to_pay'. If `partial` is not empty, those kinds could not be read this time: say the list may be incomplete.",
+      "Everything waiting on this partner right now (\"Waiting on you\"), most urgent first: jobs to accept, finished jobs that still need a piece count, prices or answers to send, buying requests to quote, JYT material to confirm, deliveries to count in, bills to pay, samples the producer says are not right, and open tasks (including quality checks and rework). Read live: a row disappears once the partner acts. Each row has `kind`, `title`, `line`, `priority`, `since`, `due_at`, the ids, and `web_path` (the portal page to open). Use this first when the partner asks what they need to do. Optional `kinds` (comma-separated) narrows it, e.g. 'run_to_accept,bill_to_pay'. If `partial` is not empty, those kinds could not be read this time: say the list may be incomplete.",
     method: "GET",
     path: "/partners/asks",
     queryParams: ["kinds"],
     inputSchema: obj({
       kinds: STR(
-        "Optional, comma-separated: run_to_accept, run_to_count, estimate_request, quote_invite, material_to_confirm, delivery_to_count, bill_to_pay, task."
+        "Optional, comma-separated: run_to_accept, run_to_count, estimate_request, quote_invite, material_to_confirm, delivery_to_count, bill_to_pay, sample_fault, task."
       ),
     }),
   },
@@ -954,6 +973,26 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
     sideEffects:
       "A new material is also added to the partner's own stock when quantity_on_hand is given.",
     nextSteps: ["list_design_materials", "recalculate_design_cost"],
+  },
+  {
+    name: "update_design_material",
+    description:
+      "Change one material already on your design: how much ONE piece needs (`plannedQuantity`, in the material's own unit) and whether it goes in the piece (`inPiece`; false = kept only to compare). Leave out what should stay.",
+    method: "PATCH",
+    path: "/partners/designs/:designId/inventory/:inventoryLinkId",
+    pathParams: ["designId", "inventoryLinkId"],
+    write: true,
+    bodyParams: ["plannedQuantity", "inPiece"],
+    inputSchema: obj(
+      {
+        designId: STR("Your design id."),
+        inventoryLinkId: STR("The material's inventory item id, from list_design_materials."),
+        plannedQuantity: NUM("Amount for one piece, in the material's own unit."),
+        inPiece: { type: "boolean", description: "true = it goes in the piece and counts in the cost." },
+      },
+      ["designId", "inventoryLinkId"]
+    ),
+    nextSteps: ["get_design_cost_plan"],
   },
   {
     name: "get_design_cost",
@@ -5727,6 +5766,8 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
       "quantity",
       "setup_fee",
       "unit",
+      "pattern_fee",
+      "fabric_prices",
       "full_order",
     ],
     previewPath: "/partners/inquiries/:inquiryId",
@@ -5755,6 +5796,17 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
           description:
             "ESTIMATE requests only (inquiry kind 'estimate'): the price per piece the partner will hold for 14 days. Required unless the verdict is 'cannot_make'. The total is computed server-side as unit_price × quantity + setup_fee — never send a total. Must be a number the partner said, or the pre-filled rate-card figure they confirmed.",
         },
+        fabric_prices: {
+          type: "array",
+          description:
+            "SAMPLE requests where the producer picks one fabric (facets.pick_one_fabric): only the fabrics the partner sews at ANOTHER price than `unit_price`. `option` is the fabric's `option` in facets.materials. Leave out when one price fits all.",
+          items: {
+            type: "object",
+            properties: { option: INT("The fabric's place in the list, from 0."), unit_price: { type: "number", description: "Price per piece in this fabric, as the partner said it." } },
+            required: ["option", "unit_price"],
+            additionalProperties: false,
+          },
+        },
         full_order: {
           type: "object",
           description:
@@ -5768,13 +5820,16 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
           additionalProperties: false,
         },
         quantity: INT(
-          "ESTIMATE requests only: the quantity priced, if the partner changes the one asked for. Leave out to keep the producer's quantity."
+          "ESTIMATE requests only: the quantity priced, if the partner changes the one asked for. Leave out to keep the producer's quantity, and always on a SAMPLE request: its quantity cannot be changed."
         ),
         setup_fee: {
           type: "number",
           description: "ESTIMATE requests only: a one-off setup fee added once to the total. Leave out for none.",
         },
         unit: STR("ESTIMATE requests only: what one unit is ('piece', 'set'). Leave out for 'piece'."),
+        pattern_fee: INT(
+          "SAMPLE requests only: the one-time cost of making the pattern, whole rupees, paid to the partner on top of their price. `response.sample_price.pattern_usual` applies when left out (nothing when they already made this design's pattern); they may ask less or 0, never more. If the design changed so much that a NEW pattern is needed, send it again."
+        ),
         notes: STR(
           "Anything else the designer should know. On 'with_changes' this is where the answer actually lives."
         ),
@@ -5918,7 +5973,7 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
     method: "POST",
     path: "/partners/designs/:designId/estimate-requests",
     pathParams: ["designId"],
-    bodyParams: ["maker_ids", "facets", "note", "reference_media_ids", "after_request_id", "purpose", "full_quantity"],
+    bodyParams: ["maker_ids", "facets", "note", "reference_media_ids", "after_request_id", "purpose", "full_quantity", "pick_one_fabric", "instead_of_response_id"],
     write: true,
     sensitive: true,
     inputSchema: obj(
@@ -5951,6 +6006,7 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
                 additionalProperties: false,
               },
             },
+            ...REQUEST_DETAILS,
           },
           required: ["technique", "quantity"],
           additionalProperties: false,
@@ -5960,6 +6016,10 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
         after_request_id: STR("For a later stage: the earlier estimate request on this design it comes after."),
         purpose: { type: "string", enum: ["production", "sample"], description: "sample = a first piece or a few before the full order. Default production." },
         full_quantity: INT("Sample only, and then required: pieces in the full order. More than the sample's."),
+        pick_one_fabric: { type: "boolean", description: "Sample only: `facets.materials` are a CHOICE, not all used. You pick exactly one before accepting a price (pick_sample_fabric); makers read that it is a choice. Every fabric needs its inventory_item_id." },
+        instead_of_response_id: STR(
+          "Sample only: the `response_id` of a full-order price you already have from this ONE maker, for the same work. That price then waits for the sample; an acceptance you have not paid yet is TAKEN BACK and its pay link closed. The maker finds the price filled in and must send it again. Refused once anything is paid."
+        ),
       },
       ["designId", "maker_ids", "facets"]
     ),
@@ -5968,13 +6028,32 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
     nextSteps: ["list_estimate_requests", "amend_estimate_request"],
   },
   {
+    name: "add_design_size",
+    description:
+      "Add ONE size to your own design, or give the measurements (cm) of a size that has none. Never replaces or removes what is there; to change measurements use update_design. Use it before asking for a size the design does not have yet.",
+    method: "POST",
+    path: "/partners/designs/:designId/sizes",
+    pathParams: ["designId"],
+    bodyParams: ["size_label", "measurements"],
+    write: true,
+    inputSchema: obj(
+      {
+        designId: STR("Your design id."),
+        size_label: STR("e.g. 'M' or 'Free size'."),
+        measurements: { type: "object", additionalProperties: { type: "number" }, description: "In centimetres, e.g. { chest: 100, length: 72 }. Leave out what is not known; never send 0." },
+      },
+      ["designId", "size_label"]
+    ),
+    nextSteps: ["create_estimate_request"],
+  },
+  {
     name: "amend_estimate_request",
     description:
       "Fill in what a sent estimate request left out: the look, material, size, how intricate, finishes, a note, this design's photos. Works only while NO maker has sent a price. The technique and the number of pieces cannot change (send a new request for that). A field left out is untouched; null clears it. Sensitive: each maker asked gets an in-app notice that the ask changed (no WhatsApp).",
     method: "POST",
     path: "/partners/designs/:designId/estimate-requests/:requestId",
     pathParams: ["designId", "requestId"],
-    bodyParams: ["style_text", "material", "size", "complexity", "finishes", "note", "reference_media_ids"],
+    bodyParams: ["style_text", "material", "size", "complexity", "finishes", "sizes", "full_sizes", "washing", "shrinkage_test", "sends_reference_piece", "note", "reference_media_ids"],
     write: true,
     sensitive: true,
     inputSchema: obj(
@@ -5986,6 +6065,7 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
         size: STR("Size or sizes."),
         complexity: { type: "string", enum: ["simple", "moderate", "complex"], description: "How intricate." },
         finishes: { type: "array", items: { type: "string" }, description: "Finishes. Replaces the list." },
+        ...REQUEST_DETAILS,
         note: STR("The note to the makers. Replaces the old note."),
         reference_media_ids: { type: "array", items: { type: "string" }, description: "This design's own photo ids. Replaces the list." },
       },
@@ -6038,6 +6118,25 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
     nextSteps: ["list_estimate_requests", "accept_estimate"],
   },
   {
+    name: "get_design_cost_plan",
+    description:
+      "What ONE piece of your design costs, for a number of pieces: each fabric's metres for one piece × its price (JYT's fee and GST included), each maker's price, setup fees, your own work, then `per_piece` and `total`. " +
+      "🔑 Fabrics linked to a design are often alternatives: only `counted` ones are in the sum; `instead` says what a piece costs with another one. Set a fabric's metres and choice with update_design_material. `whole_packs` compares buying whole packs; `saves` below 0 means they cost more. `complete` false = `missing` says what is not known yet: say so, never fill it in. Read.",
+    method: "GET",
+    path: "/partners/designs/:designId/cost-plan",
+    pathParams: ["designId"],
+    queryParams: ["pieces", "makers"],
+    inputSchema: obj(
+      {
+        designId: STR("Your design id."),
+        pieces: NUM("How many pieces. Left out = the number in your latest request."),
+        makers: STR("Optional: response ids, comma separated, to count these makers instead of the cheapest."),
+      },
+      ["designId"]
+    ),
+    nextSteps: ["get_finished_design_price", "attach_jyt_material", "create_estimate_request"],
+  },
+  {
     name: "get_finished_design_price",
     description:
       "One price for the finished design: the fabric chosen for it (JYT's, and what you buy from other partners) plus each maker's firm estimate, with the price per piece, what is due now and the balance. `fabric[].can_add` in a quote says which unpaid fabric can go on that maker's bill, and why not. Read.",
@@ -6048,13 +6147,33 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
     nextSteps: ["accept_estimate"],
   },
   {
+    name: "pick_sample_fabric",
+    description:
+      "Pick which of a sample request's fabrics the sample is made from (`fabric_pick.options` in list_estimate_requests; each maker's price in each fabric is in `sample_price.options`). Needed before accept_estimate, and allowed until the sample is paid for. 🔑 A price already accepted but not paid is TAKEN BACK when the pick changes (`accept_again` true), because it was for the other fabric. Sensitive: the user picks, never you.",
+    method: "POST",
+    path: "/partners/designs/:designId/estimate-requests/:requestId/fabric",
+    pathParams: ["designId", "requestId"],
+    bodyParams: ["inventory_item_id"],
+    write: true,
+    sensitive: true,
+    inputSchema: obj(
+      {
+        designId: STR("Your design id."),
+        requestId: STR("The sample request's id."),
+        inventory_item_id: STR("The fabric to use, from `fabric_pick.options`."),
+      },
+      ["designId", "requestId", "inventory_item_id"]
+    ),
+    nextSteps: ["accept_estimate"],
+  },
+  {
     name: "accept_estimate",
     description:
-      "Take one maker's estimate on a request. This opens a bill you pay JYT (a deposit, default 50%, or in full); the maker gets the job once the money is in. To pay for the design's unpaid fabric on the SAME bill, pass its ids from get_finished_design_price: with a deposit, all of the fabric is due now plus the deposit share of the making. Fabric bought from another partner is then sent straight to this maker. Sensitive: it commits you to that maker's price.",
+      "Take one maker's estimate on a request. This opens a bill you pay JYT (a deposit, default 50%, or in full); the maker gets the job once the money is in. To pay for the design's unpaid fabric on the SAME bill, pass its ids from get_finished_design_price: with a deposit, all of the fabric is due now plus the deposit share of the making. Fabric bought from another partner is then sent straight to this maker. A SAMPLE costs more than the maker's own price: read `sample_price` from list_estimate_requests and tell every line first (fabric, the maker's work, the 20%, the one-time pattern, GST). Sensitive: it commits you to that maker's price.",
     method: "POST",
     path: "/partners/designs/:designId/estimate-requests/:requestId/accept",
     pathParams: ["designId", "requestId"],
-    bodyParams: ["response_id", "payment_mode", "deposit_pct", "task_template_ids", "jyt_material_line_ids", "purchase_ids"],
+    bodyParams: ["response_id", "payment_mode", "deposit_pct", "task_template_ids", "jyt_material_line_ids", "purchase_ids", "expected_amount"],
     write: true,
     sensitive: true,
     inputSchema: obj(
@@ -6080,6 +6199,7 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
           items: { type: "string" },
           description: "Your unpaid purchases from other partners to pay on the same bill (purchase_ids from get_finished_design_price). They are sent straight to this maker. First stage only.",
         },
+        expected_amount: NUM("What you were shown for the maker's work: on a sample `sample_price.job.amount`, else the estimate's `total`. Refused when it has changed since."),
       },
       ["designId", "requestId", "response_id"]
     ),
@@ -6334,7 +6454,7 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
     method: "POST",
     path: "/partners/designs/:designId/jyt-materials",
     pathParams: ["designId"],
-    bodyParams: ["inventory_item_id", "quantity", "per_piece_quantity", "location_id", "earmark_id", "maker_partner_id", "terms"],
+    bodyParams: ["inventory_item_id", "quantity", "per_piece_quantity", "location_id", "earmark_id", "maker_partner_id", "terms", "sample_response_id"],
     write: true,
     sensitive: true,
     inputSchema: obj(
@@ -6347,6 +6467,7 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
         earmark_id: STR("For JYT fabric already held for you at a maker's warehouse: that hold's id."),
         maker_partner_id: STR("The maker the fabric should go to, if already known."),
         terms: { type: "string", enum: ["prepaid", "on_account"], description: "Leave out for your account's default." },
+        sample_response_id: STR("The maker's sample price this fabric is for (response_id): fabric already held at that maker then has no minimum."),
       },
       ["designId", "inventory_item_id", "quantity"]
     ),

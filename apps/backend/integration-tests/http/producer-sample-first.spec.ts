@@ -207,7 +207,8 @@ setupSharedTestSuite(() => {
     // 🔴 No full order before the sample is made and checked.
     expect((await decide(producer, designId, request.id, "approve")).data.message).toMatch(/not been made/)
     const job = await made(producer, maker, designId, request.id)
-    expect(Number(job.bill.total)).toBe(1200)
+    // 1200 for the work, 120 more for the maker, 120 for JYT with 6 GST, 1000 for the pattern.
+    expect(Number(job.bill.total)).toBe(2446)
     expect((await decide(producer, designId, request.id, "approve")).data.message).toMatch(/Check the sample/)
     expect((await decide(producer, designId, request.id, "stop")).status).toBe(400)
 
@@ -272,6 +273,38 @@ setupSharedTestSuite(() => {
     // Nothing can be added behind a decided sample.
     const late = await send(producer, designId, [maker], { after_request_id: request.id })
     expect(late.data.message).toMatch(/already decided/)
+  })
+
+  it("a sample asked for in front of a full-order price: stop keeps that price closed, approve carries the sizes over", async () => {
+    const { producer, maker } = await people()
+    for (const decision of ["stop", "approve"]) {
+      const designId = await design(producer)
+      for (const size_label of ["S", "M"]) expect((await caught(api.post(`/partners/designs/${designId}/sizes`, { size_label }, producer.headers))).data).toMatchObject({ sizes: expect.anything() })
+      const order = (await send(producer, designId, [maker], { purpose: "production", full_quantity: null, facets: { quantity: 80 } })).data.estimate_request
+      await price(maker, order.id, { unit_price: 460, full_order: undefined })
+      const [priced] = (await one(producer, designId, order.id)).estimates
+      const sent = await send(producer, designId, [maker], {
+        instead_of_response_id: priced.response_id,
+        facets: { sizes: [{ label: "M", pieces: 1 }], full_sizes: [{ label: "S", pieces: 30 }, { label: "M", pieces: 50 }], washing: "washed" },
+      })
+      expect([sent.status, sent.data.message]).toEqual([201, undefined])
+      const sample = sent.data.estimate_request
+      await price(maker, sample.id)
+      const job = await made(producer, maker, designId, sample.id)
+      await check(producer, job.jobId)
+      expect((await decide(producer, designId, sample.id, decision)).status).toBe(201)
+
+      // 🔴 Whatever is decided, the earlier price stays closed.
+      expect((await one(producer, designId, order.id)).estimates[0].state).toBe("replaced")
+      expect((await accept(producer, designId, order.id)).data.message).toMatch(/new price/)
+      const full = (await list(producer, designId)).find((r) => r.sample_of_request_id === sample.id)
+      if (decision === "stop") expect(full).toBeUndefined()
+      else {
+        expect(full.facets).toMatchObject({ quantity: 80, size: "S 30, M 50", washing: "washed", sizes: [{ label: "S", pieces: 30 }, { label: "M", pieces: 50 }] })
+        expect(full.facets.full_sizes ?? null).toBeNull()
+        expect(full.estimates[0]).toMatchObject({ state: "firm", unit_price: 450 })
+      }
+    }
   })
 
   it("a price that no longer holds is asked for again, filled in with the maker's own word", async () => {
@@ -583,7 +616,7 @@ setupSharedTestSuite(() => {
     expect((await withItem()).data.message).toMatch(/Add the material/)
     await api.post(`/admin/designs/${designId}/inventory`, { inventoryIds: [item] }, admin)
     const ok = await withItem()
-    expect(ok.status).toBe(201)
+    expect([ok.status, ok.data.message]).toEqual([201, undefined])
     expect(ok.data.estimate_request.facets).toMatchObject({ material: "Test linen", materials: [{ inventory_item_id: item }] })
     expect(JSON.stringify((await api.get(`/partners/inquiries/${ok.data.estimate_request.id}`, maker.headers)).data)).not.toContain(item)
   })

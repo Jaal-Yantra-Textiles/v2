@@ -178,6 +178,7 @@ export const useLinkPartnerDesignInventory = (
       await queryClient.invalidateQueries({
         queryKey: partnerDesignsQueryKeys.detail(designId),
       })
+      await queryClient.invalidateQueries({ queryKey: ["partner-finished-design-price"] })
       options?.onSuccess?.(data, variables, onMutateResult, context)
     },
   })
@@ -189,7 +190,7 @@ export const useUpdatePartnerDesignInventoryLink = (
   options?: UseMutationOptions<
     PartnerDesignInventoryResponse,
     FetchError,
-    { plannedQuantity?: number | null; locationId?: string | null }
+    { plannedQuantity?: number | null; locationId?: string | null; /** Does it go into the piece? Null = not said. */ inPiece?: boolean | null }
   >
 ) => {
   return useMutation({
@@ -201,6 +202,7 @@ export const useUpdatePartnerDesignInventoryLink = (
       ),
     onSuccess: async (data, variables, onMutateResult, context) => {
       await queryClient.invalidateQueries({ queryKey: inventoryKey(designId) })
+      await queryClient.invalidateQueries({ queryKey: ["partner-finished-design-price"] })
       options?.onSuccess?.(data, variables, onMutateResult, context)
     },
   })
@@ -226,6 +228,7 @@ export const useDelinkPartnerDesignInventory = (
       await queryClient.invalidateQueries({
         queryKey: partnerDesignsQueryKeys.detail(designId),
       })
+      await queryClient.invalidateQueries({ queryKey: ["partner-finished-design-price"] })
       options?.onSuccess?.(data, variables, onMutateResult, context)
     },
   })

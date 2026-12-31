@@ -14,7 +14,7 @@
  *
  * Kinds today (each opens a screen that already exists on the web):
  *   run_to_accept · run_to_count · estimate_request · quote_invite · material_to_confirm ·
- *   delivery_to_count · bill_to_pay · task (includes the producer's quality
+ *   delivery_to_count · bill_to_pay · sample_fault · task (includes the producer's quality
  *   check and a maker's rework, which are tasks).
  */
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
@@ -28,6 +28,7 @@ import { balanceHeldForQualityCheck } from "../modules/inventory_orders/lib/purc
 import { PARTNER_QUOTE_MODULE } from "../modules/partner-quote"
 import { PRODUCTION_RUNS_MODULE } from "../modules/production_runs"
 import { TASKS_MODULE } from "../modules/tasks"
+import { faultAnswerBy } from "./sample-fault-ask"
 import { withoutRunParents } from "./run-parent-task"
 import { isJytTask } from "./task-done-by"
 
@@ -39,6 +40,7 @@ export type PartnerAskKind =
   | "material_to_confirm"
   | "delivery_to_count"
   | "bill_to_pay"
+  | "sample_fault"
   | "task"
 
 /** The screen a phone app opens. `web` = the app has no screen; open `web_path` in the portal. */
@@ -210,7 +212,7 @@ async function estimateRequests(container: any, partnerId: string, now: Date): P
   const out: PartnerAsk[] = []
   for (const r of open) {
     const inquiry = byId.get(r.inquiry_id)
-    if (!inquiry || inquiry.status !== "open") continue
+    if (!inquiry || inquiry.status !== "open" || inquiry.waits_to_send_at) continue
     const isEstimate = inquiry.kind === "estimate"
     const design = names.get(inquiry.design_id) ?? null
     out.push(
@@ -357,6 +359,36 @@ async function billsToPay(container: any, partnerId: string, now: Date): Promise
   return out
 }
 
+/** The producer says a sample is not right and this maker has not said whether it is their mistake. */
+async function sampleFaults(container: any, partnerId: string, now: Date): Promise<PartnerAsk[]> {
+  const svc: any = container.resolve(ORDER_INVENTORY_MODULE)
+  const jobs: any[] = await svc.listPurchaseBillJobs(
+    { maker_partner_id: partnerId, status: "sent", fault_check_id: { $ne: null }, fault_with_jyt_at: null },
+    { relations: ["checks"], take: MAX_PER_KIND, order: { updated_at: "DESC" } }
+  )
+  const names = await designNames(container, jobs.map((j) => j.design_id))
+  return jobs
+    .filter((j) => j.maker_partner_id === partnerId)
+    .map((j) => {
+      const check = (j.checks ?? []).find((c: any) => c?.id === j.fault_check_id)
+      const design = names.get(j.design_id)
+      return ask(now, {
+        kind: "sample_fault",
+        title: `Please answer about your sample${design ? ` of ${design}` : ""}`,
+        line: check?.notes ? String(check.notes).slice(0, 140) : null,
+        priority: "high",
+        since: iso(check?.created_at ?? j.updated_at),
+        due_at: iso(faultAnswerBy(j.fault_told_at)),
+        resource_type: "purchase_bill_job",
+        resource_id: j.id,
+        related: { design_id: j.design_id, ...(j.production_run_id ? { production_run_id: j.production_run_id } : {}) },
+        web_path: `/production-runs/${j.production_run_id}`,
+        // No app screen takes the answer yet: the portal page does.
+        app: { screen: "web", id: null },
+      })
+    })
+}
+
 const OPEN_TASK = new Set(["pending", "assigned", "accepted", "in_progress"])
 
 /** A task assigned to this partner that is still open: not JYT's own step, nor the task that only groups a run's steps. */
@@ -395,6 +427,7 @@ const READERS: Record<PartnerAskKind, (c: any, p: string, now: Date) => Promise<
   material_to_confirm: materialsToConfirm,
   delivery_to_count: deliveriesToCount,
   bill_to_pay: billsToPay,
+  sample_fault: sampleFaults,
   task: tasks,
 }
 

@@ -16,6 +16,8 @@ export const TakeFromJyt = ({
   item,
   perPiece,
   pieces,
+  quantity,
+  ask: askFor,
   onDone,
   onOwn,
 }: {
@@ -25,6 +27,10 @@ export const TakeFromJyt = ({
   /** Metres one piece needs; left out, what the design says. */
   perPiece?: string | null
   pieces?: string | null
+  /** The amount to take or to ask for. */
+  quantity?: string | null
+  /** A fabric JYT has too little of now: opens the question straight away. */
+  ask?: string | null
   onDone: () => void
   /** To the fabric the partner already has, where that is offered. */
   onOwn?: () => void
@@ -33,7 +39,12 @@ export const TakeFromJyt = ({
   const [picked, setPicked] = useState<string | null>(item ?? null)
   const [taken, setTaken] = useState<{ line: JytMaterialLine | null } | null>(null)
   // Undefined = the list; null = a fabric in the partner's own words.
-  const [asking, setAsking] = useState<JytAskMaterial | null | undefined>()
+  const [asking, setAsking] = useState<JytAskMaterial | null | undefined>(() => {
+    if (!askFor || !data.ask) return undefined
+    const some = data.materials.find((m) => m.id === askFor)
+    // Some is left, only not enough: still the same fabric to ask for.
+    return data.ask.find((m) => m.id === askFor) ?? (some ? { ...some, why: "no_stock" as const } : null)
+  })
   const { asks } = useMaterialAsks(designId, !!data.ask)
   const { inventory_items } = usePartnerDesignInventory(designId)
   const keyOf = (m: (typeof data.materials)[number]) => `${m.id}:${m.jyt.earmark_id ?? m.jyt.location_id}`
@@ -78,7 +89,7 @@ export const TakeFromJyt = ({
   }
 
   if (asking !== undefined) {
-    return <AskJytForm designId={designId} material={asking} onDone={() => setAsking(undefined)} />
+    return <AskJytForm designId={designId} material={asking} defaultQuantity={asking?.id === askFor ? quantity : null} onDone={() => setAsking(undefined)} />
   }
 
   if (chosen) {
@@ -93,6 +104,7 @@ export const TakeFromJyt = ({
           designId={designId}
           defaultPerPiece={Number(perPiece) || line?.planned_quantity}
           defaultPieces={Number(pieces) || null}
+          defaultQuantity={chosen.id === item?.split(":")[0] ? Number(quantity) || null : null}
           onTaken={(l) => setTaken({ line: l })}
           onCancel={() => setPicked(null)}
         />

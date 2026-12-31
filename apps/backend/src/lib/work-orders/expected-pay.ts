@@ -328,6 +328,7 @@ const RUN_FIELDS = [
   "partner_id",
   "sub_partner_id",
   "partner_cost_estimate",
+  "fixed_pay",
   "cost_type",
   "cost_currency",
   "profit_share_percent",

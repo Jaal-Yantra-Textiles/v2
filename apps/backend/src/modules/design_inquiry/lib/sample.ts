@@ -1,4 +1,6 @@
-import { estimateTotal, firmUntil, prefillFromRates, type EstimateFacets, type EstimatePrefill, type RateLike } from "./estimate"
+import { optionsText } from "./fabric-options"
+import { fullOrderSizes } from "./request-details"
+import { estimateTotal, prefillFromRates, type EstimateFacets, type EstimatePrefill, type RateLike } from "./estimate"
 
 /**
  * A sample before the full order, and the materials an ask names. PURE: the
@@ -28,12 +30,19 @@ export const metresFor = (perPiece: number | null | undefined, pieces: number): 
  * stock item or who it is bought from. `you_supply` is the one thing about the
  * source that is the maker's business.
  */
-export function facetsForMaker(facets: any, fullQuantity?: number | null) {
+export function facetsForMaker(
+  facets: any,
+  fullQuantity?: number | null,
+  /** The producer picks one of the materials; `picked_id` once this maker's price is accepted. */
+  pick?: { picked_id: string | null } | null
+) {
   if (!facets) return null
   const { materials, ...rest } = facets
   if (!Array.isArray(materials) || !materials.length) return rest
+  const picked = pick?.picked_id ? (materials as RequestMaterial[]).find((m) => m.inventory_item_id === pick.picked_id) : null
   return {
     ...rest,
+    ...(pick ? { pick_one_fabric: true, picked_fabric: picked?.name ?? null } : {}),
     materials: (materials as RequestMaterial[]).map((m) => ({
       name: m.name,
       metres_per_piece: m.metres_per_piece ?? null,
@@ -45,14 +54,16 @@ export function facetsForMaker(facets: any, fullQuantity?: number | null) {
 }
 
 /** `material` in words, for every place that shows one line: what was typed, else the names. */
-export function withMaterialText<T extends EstimateFacets & { materials?: RequestMaterial[] | null }>(facets: T): T {
+export function withMaterialText<T extends EstimateFacets & { materials?: RequestMaterial[] | null }>(facets: T, pickOne = false): T {
   if (facets.material?.trim() || !facets.materials?.length) return facets
-  return { ...facets, material: facets.materials.map((m) => m.name).join(", ").slice(0, 200) }
+  const names = facets.materials.map((m) => m.name)
+  return { ...facets, material: (pickOne ? optionsText(names) : names.join(", ")).slice(0, 200) }
 }
 
-/** The full order asks for exactly what the sample did, in the full quantity. */
-export const fullOrderFacets = <T extends { quantity: number }>(facets: T, fullQuantity: number): T => ({
+/** The full order asks for exactly what the sample did, in the full quantity and its own sizes. */
+export const fullOrderFacets = <T extends EstimateFacets>(facets: T, fullQuantity: number): T => ({
   ...facets,
+  ...fullOrderSizes(facets),
   quantity: fullQuantity,
 })
 
@@ -91,6 +102,21 @@ export function sampleQuantityProblem(input: {
 
 export type FullOrderAnswer = { unit_price: number; setup_fee?: number | null; lead_time_days?: number | null }
 
+/**
+ * How long the full order's price given with a sample holds (founder,
+ * 2026-12-31): 90 days from the day the maker gave it, or last gave it again;
+ * once the sample is approved, 14 days from that, but never past the 90.
+ * Every other estimate keeps its own 14 days.
+ */
+export const FULL_PRICE_MAX_DAYS = 90
+export const FULL_PRICE_DAYS_AFTER_APPROVAL = 14
+const DAY_MS = 24 * 60 * 60 * 1000
+
+export const fullPriceUntil = (givenAt: Date): Date => new Date(givenAt.getTime() + FULL_PRICE_MAX_DAYS * DAY_MS)
+
+export const fullPriceUntilOnceApproved = (until: Date | string, approvedAt: Date): Date =>
+  new Date(Math.min(new Date(until).getTime(), approvedAt.getTime() + FULL_PRICE_DAYS_AFTER_APPROVAL * DAY_MS))
+
 /** The maker's price for the full order, worked out from its parts. Throws in words. */
 export function fullOrderPrice(answer: FullOrderAnswer | null | undefined, fullQuantity: number, submittedAt: Date) {
   if (!answer || !(Number(answer.unit_price) > 0)) {
@@ -103,7 +129,7 @@ export function fullOrderPrice(answer: FullOrderAnswer | null | undefined, fullQ
     setup_fee,
     total: estimateTotal(answer.unit_price, fullQuantity, setup_fee),
     lead_time_days: answer.lead_time_days ?? null,
-    firm_until: firmUntil(submittedAt),
+    firm_until: fullPriceUntil(submittedAt),
   }
 }
 
@@ -128,7 +154,12 @@ export function raisesAgreedPrice(
   )
 }
 
-export type SampleStageLike = { accepted: boolean; job_state: string | null }
+export type SampleStageLike = {
+  accepted: boolean
+  job_state: string | null
+  /** The producer reported failed pieces after passing it, and that is not settled. */
+  report_open?: boolean
+}
 
 /** Why the producer cannot decide on the sample yet, or null. */
 export function whySampleNotDecidable(input: {
@@ -146,5 +177,6 @@ export function whySampleNotDecidable(input: {
   if (!input.stages.every((s) => s.job_state === "checked")) {
     return "Check the sample first: the full order can only follow a sample that passed"
   }
+  if (input.stages.some((s) => s.report_open)) return "You reported a problem with this sample. Decide once that is settled"
   return null
 }

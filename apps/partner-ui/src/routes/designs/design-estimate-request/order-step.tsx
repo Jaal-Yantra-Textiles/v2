@@ -25,12 +25,15 @@ export const OrderStep = ({
   order,
   onChange,
   follows,
+  sampleFirst,
 }: {
   designId: string
   order: OrderDraft
   onChange: (next: OrderDraft) => void
   /** This ask comes after an earlier request: what it is for is already decided. */
   follows: boolean
+  /** A sample before a price the producer already has. */
+  sampleFirst?: boolean
 }) => {
   const { t } = useTranslation()
   const sample = order.purpose === "sample"
@@ -43,11 +46,11 @@ export const OrderStep = ({
         <div className="flex flex-col gap-y-1">
           <Heading>{t("partner.designs.askMakers.order.heading")}</Heading>
           <Text size="small" className="text-ui-fg-subtle">
-            {t(follows ? "partner.designs.askMakers.order.follows" : "partner.designs.askMakers.order.intro")}
+            {t(sampleFirst ? "partner.designs.sampleFirst.order" : follows ? "partner.designs.askMakers.order.follows" : "partner.designs.askMakers.order.intro")}
           </Text>
         </div>
 
-        {!follows ? (
+        {!follows && !sampleFirst ? (
           <RadioGroup
             value={order.purpose}
             onValueChange={(v) => onChange(switchPurpose(order, v as AskPurpose))}

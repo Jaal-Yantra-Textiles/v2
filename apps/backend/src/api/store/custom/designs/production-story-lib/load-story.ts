@@ -2,7 +2,7 @@ import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 import designPartnersLink from "../../../../../links/design-partners-link"
 import designsPersonLink from "../../../../../links/designs-person-link"
 import { buildProductionStory, ProductionStory } from "./build-story"
-import { loadMaterialSuppliers } from "./material-suppliers"
+import { loadMaterialSuppliers } from "../../../../../lib/material-suppliers"
 
 export type LoadedDesignStory = {
   design: { id: string; name?: string | null }

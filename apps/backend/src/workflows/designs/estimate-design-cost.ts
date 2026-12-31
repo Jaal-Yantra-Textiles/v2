@@ -848,7 +848,8 @@ const getActualProductionCostStep = createStep(
        * the `est <= 0` test also filters parents out without a rule of its own.
        */
       const rateOf = (r: any): number | null => {
-        const est = Number(r.partner_cost_estimate);
+        // A sample's one-time pattern is not what a piece costs.
+        const est = Number(r.partner_cost_estimate) - (r.cost_type === "per_unit" ? 0 : Number(r.fixed_pay) || 0);
         if (!est || est <= 0) return null;
         const qty = Number(r.produced_quantity) || Number(r.quantity) || 1;
         return r.cost_type === "per_unit" ? est : qty > 0 ? est / qty : est;

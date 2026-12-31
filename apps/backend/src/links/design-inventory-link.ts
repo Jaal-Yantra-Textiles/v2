@@ -30,6 +30,11 @@ export default linkOff("designs") ? OFF_LINK : defineLink(
         },
         consumed_at: { type: "datetime", nullable: true },
         location_id: { type: "text", nullable: true },
+        /**
+         * Is this fabric part of the piece? A design may list several to choose
+         * from. Null = the owner has not said (`lib/piece-cost-plan`).
+         */
+        in_piece: { type: "boolean", nullable: true },
         metadata: { type: "json", nullable: true },
       },
     },

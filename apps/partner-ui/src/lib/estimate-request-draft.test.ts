@@ -5,6 +5,7 @@ import {
   newOrder,
   orderFrom,
   orderProblem,
+  sampleFirstDraft,
   switchPurpose,
   StageDraft,
   designDefaults,
@@ -185,5 +186,27 @@ describe("the order: a sample first, and what it is made from", () => {
     const o = orderFrom({ facets, purpose: "sample", full_quantity: 80 }, [line("a"), line("new")])
     expect(o).toMatchObject({ purpose: "sample", pieces: "1", full: "80" })
     expect(o.materials.map((m) => [m.name, m.inventory_item_id, m.on])).toEqual([["Cloth a", "a", true], ["Cloth new", "new", false], ["Old", null, true]])
+  })
+})
+
+describe("a sample before a price already given", () => {
+  const asked = {
+    facets: { technique: "stitching", quantity: 80, size: "S, M, L", material: "Linen", complexity: "simple" as const, finishes: ["Hem"], style_text: "Boxy", materials: null },
+    note: "Careful with the collar",
+    reference_media_ids: ["m1", "gone"],
+    estimates: [{ response_id: "r1", maker: { id: "a", name: "Maker A" } }, { response_id: "r2", maker: { id: "b", name: "Maker B" } }],
+  }
+
+  it("fills in one piece, the full order, the work and that maker only, and leaves the size open", () => {
+    const d = sampleFirstDraft([asked], "r2", [], ["m1"])!
+    expect(d.order).toMatchObject({ purpose: "sample", pieces: "1", full: "80" })
+    expect(d.stage).toMatchObject({ technique: "stitching", quantity: "1", size: "", finishes: "Hem", makers: [{ id: "b", name: "Maker B" }], photoIds: ["m1"] })
+    const { stages } = toBatchPayload([d.stage], null, d.order, "r2")
+    expect(stages[0]).toMatchObject({ purpose: "sample", full_quantity: 80, maker_ids: ["b"], instead_of_response_id: "r2" })
+    expect(toBatchPayload([d.stage], null, d.order).stages[0]).not.toHaveProperty("instead_of_response_id")
+  })
+
+  it("is empty when the price is gone", () => {
+    expect(sampleFirstDraft([asked], "r9", [], [])).toBeNull()
   })
 })

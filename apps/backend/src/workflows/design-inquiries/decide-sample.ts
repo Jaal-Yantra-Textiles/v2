@@ -12,7 +12,9 @@ import {
   readSampleChain,
 } from "../../lib/sample-stage"
 import { DESIGN_INQUIRY_MODULE } from "../../modules/design_inquiry"
-import { type SamplePurpose, fullOrderFacets } from "../../modules/design_inquiry/lib/sample"
+import type { EstimateFacets } from "../../modules/design_inquiry/lib/estimate"
+import { facetsInUse } from "../../modules/design_inquiry/lib/fabric-options"
+import { type SamplePurpose, fullOrderFacets, fullPriceUntilOnceApproved } from "../../modules/design_inquiry/lib/sample"
 import { grantProspectAccessStep } from "./create-design-inquiry"
 
 /**
@@ -105,6 +107,7 @@ const createFullOrderRequestsStep = createStep(
   async (input: { request: DecideSampleInput; stages: StagePlan[] }, { container }) => {
     if (input.request.decision !== "approve") return new StepResponse([] as Made[], [] as string[])
     const service: any = container.resolve(DESIGN_INQUIRY_MODULE)
+    const approvedAt = new Date()
     const made: Made[] = []
     const fullOf = new Map<string, string>()
     try {
@@ -121,7 +124,7 @@ const createFullOrderRequestsStep = createStep(
             kind: "estimate",
             purpose: "production" as SamplePurpose,
             requested_by_partner_id: input.request.producer_partner_id,
-            facets: fullOrderFacets(s.sample.facets, quantity),
+            facets: fullOrderFacets(facetsInUse(s.sample) as EstimateFacets, quantity),
             after_inquiry_id: after,
             sample_of_inquiry_id: s.sample.id,
           })
@@ -144,7 +147,7 @@ const createFullOrderRequestsStep = createStep(
                 indicative_price: p.total,
                 currency_code: p.currency_code,
                 lead_time_days: p.lead_time_days,
-                firm_until: p.firm_until,
+                firm_until: fullPriceUntilOnceApproved(p.firm_until as Date, approvedAt),
                 notes: s.answer.notes ?? null,
                 submitted_at: s.answer.submitted_at,
               }

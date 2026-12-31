@@ -10,13 +10,17 @@ import partnerOrderLink from "../../links/partner-order"
 import { PARTNER_MODULE } from "../../modules/partner"
 
 import { materialHoldForJob } from "../../lib/jyt-materials"
+import { takeBackSecondPatterns } from "../../lib/sample-price"
 import { createPartnerNotification } from "../../lib/notifications/create-partner-notification"
 import { notifyMakersNotChosen } from "../../lib/estimate-not-chosen-notice"
 import { DESIGN_INQUIRY_MODULE } from "../../modules/design_inquiry"
+import { makingIn, pickedFabric } from "../../modules/design_inquiry/lib/fabric-options"
 import { ORDER_INVENTORY_MODULE } from "../../modules/inventory_orders"
 import { billReleased } from "../../modules/inventory_orders/lib/purchase-bill"
 import { MATERIAL_HOLD_MESSAGE } from "../../modules/inventory_orders/lib/jyt-material"
-import { makerOwedForJob } from "../../modules/inventory_orders/lib/purchase-bill-job"
+import { isSamplePriced, jobPattern } from "../../modules/inventory_orders/lib/sample-price"
+import { makerOwedForJob, makerOwedOnJob } from "../../modules/inventory_orders/lib/purchase-bill-job"
+import { plannedSizes } from "../../lib/design-sizes"
 import { PRODUCTION_RUNS_MODULE } from "../../modules/production_runs"
 import type ProductionRunService from "../../modules/production_runs/service"
 import { linkDesignPartnerWorkflow } from "../designs/partner/link-design-to-partner"
@@ -73,6 +77,8 @@ type JobContext = {
   total: number
   /** #2791 — what the maker is paid: `total` less JYT's share. */
   maker_total: number
+  /** The part of it paid once whatever the pieces: a sample's pattern. */
+  fixed_pay: number | null
   commission_bps: number | null
   currency_code: string
   lead_time_days: number | null
@@ -94,6 +100,10 @@ type JobContext = {
   run_type: "production" | "sample"
   /** The request's technique slug — picks the default steps. */
   technique: string | null
+  /** The fabric the producer picked from the ones on the request. */
+  picked_fabric: string | null
+  /** The pieces per size the maker was asked for. */
+  planned_output: { size_label: string; color: null; quantity: number }[] | null
 }
 
 const claimBilledJobStep = createStep(
@@ -155,6 +165,8 @@ const loadBilledJobStep = createStep(
     const [asked]: any[] = await inquiries.listDesignInquiries({ id: job.design_inquiry_id }, { take: 1 })
     technique = asked?.facets?.technique ?? null
     if (asked?.purpose === "sample") runType = "sample"
+    const picked = pickedFabric(asked)
+    const agreed = picked ? makingIn(response, picked.inventory_item_id) : { unit_price: Number(response.unit_price ?? 0), total: Number(response.indicative_price ?? job.amount) }
 
     let afterRunId: string | null = null
     const earlier = replacement ? null : await findEarlierStage(container, job.design_inquiry_id).catch(() => null)
@@ -179,14 +191,16 @@ const loadBilledJobStep = createStep(
       maker_id: job.maker_partner_id,
       quantity: Number(job.quantity),
       unit: response.unit ?? "piece",
-      unit_price: replacement ? Math.round((Number(job.amount) / Math.max(1, Number(job.quantity))) * 100) / 100 : Number(response.unit_price ?? 0),
+      unit_price: replacement ? Math.round((Number(job.amount) / Math.max(1, Number(job.quantity))) * 100) / 100 : agreed.unit_price,
       setup_fee: replacement ? 0 : Number(response.setup_fee ?? 0),
       // The estimate's own total (paise and all) is what the maker is owed;
       // the bill carries it rounded to whole rupees for PayU. A replacement's
       // job carries its own price: the lost pieces only.
-      total: replacement ? Number(job.amount) : Number(response.indicative_price ?? job.amount),
+      // A sample: their price, their 10% and the pattern.
+      total: isSamplePriced(job) ? makerOwedOnJob(job, []).total : replacement ? Number(job.amount) : agreed.total,
       // #2791 — the maker's run carries what the MAKER is paid (JYT's share off).
-      maker_total: makerOwedForJob(replacement ? Number(job.amount) : Number(response.indicative_price ?? job.amount), [], job.commission_bps),
+      maker_total: isSamplePriced(job) ? makerOwedOnJob(job, []).total : makerOwedForJob(replacement ? Number(job.amount) : agreed.total, [], job.commission_bps),
+      fixed_pay: jobPattern(job) || null,
       commission_bps: job.commission_bps ?? null,
       currency_code: String(job.bill?.currency_code || "inr").toLowerCase(),
       lead_time_days: response.lead_time_days ?? null,
@@ -197,7 +211,13 @@ const loadBilledJobStep = createStep(
       replacement,
       task_template_ids: Array.isArray(job.task_template_ids) && job.task_template_ids.length ? job.task_template_ids : null,
       technique,
+      picked_fabric: picked?.name ?? null,
       run_type: runType,
+      planned_output: await plannedSizes(container, {
+        design_id: job.design_id,
+        sizes: asked?.facets?.sizes,
+        quantity: Number(job.quantity),
+      }),
     }
     return new StepResponse(ctx)
   }
@@ -215,6 +235,7 @@ const createMakerRunStep = createStep(
       design_id: parent.design_id,
       partner_id: a.maker_id,
       quantity: a.quantity,
+      planned_output: a.planned_output,
       snapshot: parent.snapshot,
       captured_at: parent.captured_at,
       run_type: parent.run_type ?? "production",
@@ -224,6 +245,7 @@ const createMakerRunStep = createStep(
       ...(a.after_run_id ? { depends_on_run_ids: [a.after_run_id] } : {}),
       partner_cost_estimate: a.maker_total,
       cost_type: "total",
+      fixed_pay: a.fixed_pay,
       cost_currency: a.currency_code,
       metadata: {
         source: ESTIMATE_RUN_SOURCE,
@@ -365,7 +387,7 @@ const notifyMakerOfJobStep = createStep(
     const money = pct
       ? `${formatMoney(a.total, a.currency_code)} (you receive ${formatMoney(a.maker_total, a.currency_code)} after JYT's ${pct}%)`
       : formatMoney(a.total, a.currency_code)
-    const what = `${a.quantity} ${a.unit}${a.quantity === 1 ? "" : "s"}`
+    const what = `${a.quantity} ${a.unit}${a.quantity === 1 ? "" : "s"}${a.picked_fabric ? ` in ${a.picked_fabric}` : ""}`
     const sent = { bell: false, whatsapp: false }
     if (a.replacement) {
       // Founder 2026-12-28 — pieces lost in transit, remade at JYT's cost.
@@ -454,6 +476,7 @@ export const startEstimateJobWorkflow = createWorkflow(
       design_id: job.design_id,
       partner_id: job.producer_partner_id,
       quantity: job.quantity,
+      planned_output: job.planned_output,
       run_type: job.run_type,
       // Waits for the maker; their accept moves it to in_progress.
       status: "approved" as const,
@@ -542,6 +565,10 @@ async function startWaitingBillJobs(container: any, billId: string): Promise<str
 
   const started: string[] = []
   for (const job of jobs) {
+    // One pattern for a design and maker: this one is paid, so an unpaid second one goes.
+    await takeBackSecondPatterns(container, job, bill.buyer_partner_id).catch((e: any) =>
+      logger?.error?.(`[estimate-job] job=${job.id} is paid, but another accepted sample still asks for a pattern: ${e?.message ?? e}`)
+    )
     try {
       // #2990 — JYT fabric on this design: the job waits until it is paid for
       // and counted in at this maker. The job stays `awaiting_payment`; paying

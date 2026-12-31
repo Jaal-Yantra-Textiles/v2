@@ -58,6 +58,7 @@ export const listPayableRuns = async (
       "arrived_quantity",
       "handed_over_quantity",
       "partner_cost_estimate",
+      "fixed_pay",
       "cost_type",
       "cost_currency",
       "completed_at",

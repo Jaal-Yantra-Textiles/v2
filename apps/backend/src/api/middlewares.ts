@@ -293,10 +293,10 @@ import { recordQualityCheckSchema } from "./admin/inventory-orders/[id]/quality-
 import { replaceProducerPurchaseSchema } from "./admin/inventory-orders/[id]/replacements/validators";
 import { returnPurchaseMoneySchema } from "./admin/inventory-orders/[id]/return-to-producer/validators";
 import { recordBillRefundSchema } from "./admin/purchase-bills/[id]/refunds/validators";
-import { adminCancelBillLinkSchema, adminEstimateJobCheckSchema, adminWaiveBillStepSchema } from "./admin/estimate-jobs/validators";
+import { adminCancelBillLinkSchema, adminEstimateJobCheckSchema, adminSampleFaultDecisionSchema, adminWaiveBillStepSchema } from "./admin/estimate-jobs/validators";
 import { adminMaterialLeftoverSchema, adminMaterialQualityFailureSchema, adminMaterialSettleCutSchema } from "./admin/material-earmarks/validators";
 import { AdminCreateDyeJobReq, AdminCreateDyeJobDraftReq, AdminDyeJobCheckReq, AdminDyeJobSettleReq, AdminSendDyeJobReq } from "./admin/dye-jobs/validators";
-import { partnerEstimateJobCheckSchema } from "./partners/estimate-jobs/validators";
+import { partnerEstimateJobCheckSchema, partnerSampleFaultReplySchema } from "./partners/estimate-jobs/validators";
 import { partnerRecordRunQualityFailureSchema } from "./partners/production-runs/[id]/quality-failures/validators";
 import {
   adminRecordRunQualityFailureSchema,
@@ -514,7 +514,7 @@ import {
   PartnerAttachMaterialReq,
   PartnerPostLocalMaterialReq,
 } from "./partners/inventory-items/raw-materials/validators";
-import { AdminDecidePartnerPriceReq } from "./admin/inventory-items/[id]/rawmaterials/validators";
+import { AdminSetMaterialSupplyReq, AdminDecidePartnerPriceReq } from "./admin/inventory-items/[id]/rawmaterials/validators";
 import { ListInventoryCatalogQuerySchema } from "./admin/inventory-items/catalog/validators";
 import { BulkImportSchema } from "./admin/inventory-items/bulk-import/validators";
 import { partnerAdminParityRoutes } from "./partners/admin-parity-middlewares";
@@ -555,7 +555,7 @@ import { PartnerAcceptEnquiryQuoteReq, PartnerUpdateEnquiryReq } from "./partner
 import { PartnerPostInquiryAnswersReq, PartnerPostInquirySubmitReq, PartnerListInquiriesQuery, PartnerPostCapabilitySampleReq, PartnerListCapabilitySamplesQuery } from "./partners/inquiries/validators";
 import { PartnerCreateCapabilityRateReq, PartnerUpdateCapabilityRateReq, PartnerListCapabilityRatesQuery, PartnerUpdateCapabilitySampleReq, PartnerCapabilitySettingsReq } from "./partners/capabilities/validators";
 import { PartnerSearchMakersQuery } from "./partners/makers/validators";
-import { PartnerAcceptEstimateReq, PartnerAmendEstimateRequestReq, PartnerCancelEstimateRequestReq, PartnerCreateEstimateRequestBatchReq, PartnerCreateEstimateRequestReq, PartnerDecideSampleReq } from "./partners/designs/[designId]/estimate-requests/validators";
+import { PartnerAcceptEstimateReq, PartnerAddDesignSizeReq, PartnerAmendEstimateRequestReq, PartnerCancelEstimateRequestReq, PartnerCreateEstimateRequestBatchReq, PartnerCreateEstimateRequestReq, PartnerDecideSampleReq, PartnerPickSampleFabricReq, StaffCreateEstimateRequestReq, StaffSetPatternFeeReq } from "./partners/designs/[designId]/estimate-requests/validators";
 import {
   AdminCreateQuoteDraftReq,
   AdminMintQuoteDraftReq,
@@ -3398,6 +3398,11 @@ export default defineMiddlewares({
       ],
     },
     {
+      matcher: "/admin/inventory-items/:id/rawmaterials/:rawMaterialId/supply",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(AdminSetMaterialSupplyReq))],
+    },
+    {
       matcher: "/admin/inventory-items/:id/rawmaterials/:rawMaterialId/partner-price",
       method: "POST",
       middlewares: [validateAndTransformBody(wrapSchema(AdminDecidePartnerPriceReq))],
@@ -5546,6 +5551,16 @@ export default defineMiddlewares({
       ],
     },
     {
+      // The maker answers about a sample the producer failed.
+      matcher: "/partners/estimate-jobs/:jobId/fault-reply",
+      method: "POST",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+        validateAndTransformBody(wrapSchema(partnerSampleFaultReplySchema)),
+      ],
+    },
+    {
       // #2753 QC — the producer passes or fails a maker's finished work.
       matcher: "/partners/estimate-jobs/:jobId/quality-check",
       method: "POST",
@@ -6921,6 +6936,11 @@ export default defineMiddlewares({
       matcher: "/admin/partners/:id/credits/:creditId/cancel",
       method: "POST",
       middlewares: [validateAndTransformBody(wrapSchema(adminCancelPartnerCreditSchema))],
+    },
+    {
+      matcher: "/admin/estimate-jobs/:jobId/fault-decision",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(adminSampleFaultDecisionSchema))],
     },
     {
       matcher: "/admin/estimate-jobs/:jobId/quality-check",
@@ -8797,6 +8817,21 @@ export default defineMiddlewares({
       method: "GET",
       middlewares: [authenticate("partner", ["session", "bearer"])],
     },
+    // What one piece costs (founder 2026-12-30).
+    {
+      matcher: "/partners/designs/:designId/cost-plan",
+      method: "GET",
+      middlewares: [authenticate("partner", ["session", "bearer"])],
+    },
+    // One size added to a design; nothing already there is replaced.
+    {
+      matcher: "/partners/designs/:designId/sizes",
+      method: "POST",
+      middlewares: [
+        authenticate("partner", ["session", "bearer"]),
+        validateAndTransformBody(wrapSchema(PartnerAddDesignSizeReq)),
+      ],
+    },
     // One price for the finished design: fabric and making (founder 2026-12-29).
     {
       matcher: "/partners/designs/:designId/finished-price",
@@ -8847,11 +8882,24 @@ export default defineMiddlewares({
         validateAndTransformBody(wrapSchema(PartnerDecideSampleReq)),
       ],
     },
+    {
+      matcher: "/partners/designs/:designId/estimate-requests/:requestId/fabric",
+      method: "POST",
+      middlewares: [
+        authenticate("partner", ["session", "bearer"]),
+        validateAndTransformBody(wrapSchema(PartnerPickSampleFabricReq)),
+      ],
+    },
     // JYT staff send a producer's request for them.
     {
       matcher: "/admin/partners/:id/designs/:designId/estimate-requests",
       method: "POST",
-      middlewares: [validateAndTransformBody(wrapSchema(PartnerCreateEstimateRequestReq))],
+      middlewares: [validateAndTransformBody(wrapSchema(StaffCreateEstimateRequestReq))],
+    },
+    {
+      matcher: "/admin/partners/:id/designs/:designId/estimate-requests/:requestId/pattern-fee",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(StaffSetPatternFeeReq))],
     },
     {
       matcher: "/partners/designs/:designId/estimate-requests/:requestId/withdraw",

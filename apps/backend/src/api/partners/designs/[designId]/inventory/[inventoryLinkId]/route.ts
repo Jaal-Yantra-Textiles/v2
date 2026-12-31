@@ -42,6 +42,7 @@ export const PATCH = async (
       inventory_id: inventoryLinkId,
       planned_quantity: req.validatedBody.plannedQuantity,
       location_id: req.validatedBody.locationId,
+      in_piece: req.validatedBody.inPiece,
       metadata: req.validatedBody.metadata ?? undefined,
     },
   })

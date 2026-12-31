@@ -36,6 +36,7 @@ export const POST = async (req: AuthenticatedMedusaRequest<PartnerAttachJytMater
       earmark_id: body.earmark_id ?? null,
       maker_partner_id: body.maker_partner_id ?? null,
       terms: body.terms,
+      sample_response_id: body.sample_response_id ?? null,
     },
   })
   const materials = await readDesignJytMaterials(req.scope, partner.id, req.params.designId)

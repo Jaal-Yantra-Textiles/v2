@@ -1,4 +1,4 @@
-import { buildProductionStory } from "../build-story"
+import { buildProductionStory } from "../../api/store/custom/designs/production-story-lib/build-story"
 import { pickMaterialSuppliers } from "../material-suppliers"
 
 const order = (id: string, partner: string | null, date: string, status = "Delivered") => ({

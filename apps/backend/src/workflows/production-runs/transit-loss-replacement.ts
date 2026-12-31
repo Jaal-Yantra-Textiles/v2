@@ -18,6 +18,7 @@ import {
 } from "../../lib/transit-loss-choice"
 import { FULLFILLED_ORDERS_MODULE } from "../../modules/fullfilled_orders"
 import { ORDER_INVENTORY_MODULE } from "../../modules/inventory_orders"
+import { isSamplePriced, jobPattern } from "../../modules/inventory_orders/lib/sample-price"
 import { PRODUCTION_RUNS_MODULE } from "../../modules/production_runs"
 
 /**
@@ -93,7 +94,10 @@ const validateReplacementStep = createStep(
       throw new MedusaError(MedusaError.Types.INVALID_DATA, "You cannot send work to yourself as the maker")
     }
     const quantity = Math.round(num(row.pieces_lost))
-    const amount = Math.round(num(row.amount))
+    // JYT pays the maker for the piece again, not its own fee on it; the pattern is still there.
+    const amount = Math.round(
+      isSamplePriced(job) ? ((num(job.maker_amount) - jobPattern(job)) / Math.max(1, num(job.quantity))) * quantity : num(row.amount)
+    )
     if (!(quantity > 0) || !(amount > 0)) {
       throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "This loss has no pieces to remake.")
     }

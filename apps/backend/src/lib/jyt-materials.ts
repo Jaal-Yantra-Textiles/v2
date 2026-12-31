@@ -13,6 +13,7 @@ import {
   cutSettlementPaymentCase,
   earmarkedKeysByRun,
   holdLapsed,
+  jytPack,
   isLiveLine,
   jytMaterialConfig,
   lineHeldQuantity,
@@ -32,6 +33,7 @@ import {
   whyNotOffered,
   withdrawRefusal,
   type CutSettlementPaymentCase,
+  type JytPack,
   type MaterialJobHold,
   type QualityRemedy,
 } from "../modules/inventory_orders/lib/jyt-material"
@@ -87,6 +89,9 @@ const MATERIAL_FIELDS = [
   "raw_materials.width",
   "raw_materials.unit_cost",
   "raw_materials.cost_currency",
+  "raw_materials.pack_size",
+  "raw_materials.pack_discount_percent",
+  "raw_materials.pack_discount_from_supplier",
   "raw_materials.media",
 ]
 
@@ -97,6 +102,17 @@ const photosOf = (item: any, rm: any): string[] => {
   return Array.from(
     new Set([...files, item?.thumbnail].filter((u): u is string => typeof u === "string" && /^https?:\/\//.test(u)))
   )
+}
+
+/** One photo for each stock item, or null. */
+export async function readItemPhotos(container: any, itemIds: string[]): Promise<Map<string, string | null>> {
+  if (!itemIds.length) return new Map()
+  const { data } = await container.resolve(ContainerRegistrationKeys.QUERY).graph({
+    entity: "inventory_item",
+    fields: ["id", "thumbnail", "raw_materials.media"],
+    filters: { id: itemIds },
+  })
+  return new Map(((data ?? []) as any[]).map((i) => [i.id, photosOf(i, rawOf(i))[0] ?? null]))
 }
 
 const bills = (container: any): any => container.resolve(ORDER_INVENTORY_MODULE)
@@ -121,7 +137,13 @@ export type JytOffer = {
   source: "jyt_location" | "earmark"
   location_id: string
   earmark_id: string | null
+  /** An earmark: whose warehouse it is at. */
+  holder_partner_id: string | null
   unit_cost: number
+  /** The price for whole packs; null = none. */
+  pack: JytPack | null
+  /** Who gives the pack discount. Staff only: never shown to a producer. */
+  pack_from_supplier: boolean
   available_quantity: number
   item: any
 }
@@ -191,7 +213,7 @@ export async function listJytOffers(
     if (!item || whyNotOffered(rm)) continue
     const available = availableToAttach({ stocked: l.stocked_quantity, reserved: l.reserved_quantity })
     if (available <= 0) continue
-    offers.push({ ...base(item, rm), source: "jyt_location", location_id: l.location_id, earmark_id: null, unit_cost: Number(rm.unit_cost), available_quantity: available })
+    offers.push({ ...base(item, rm), source: "jyt_location", location_id: l.location_id, earmark_id: null, holder_partner_id: null, unit_cost: Number(rm.unit_cost), pack: jytPack(rm), pack_from_supplier: rm.pack_discount_from_supplier === true, available_quantity: available })
   }
   for (const e of earmarks) {
     const item = itemById.get(e.inventory_item_id)
@@ -202,7 +224,8 @@ export async function listJytOffers(
     if (whyNotOffered(priced)) continue
     const available = remaining.get(e.id) ?? 0
     if (available <= 0) continue
-    offers.push({ ...base(item, rm), source: "earmark", location_id: e.location_id, earmark_id: e.id, unit_cost: Number(priced.unit_cost), available_quantity: available })
+    // No pack price on cloth already at a maker: nobody can say those packs are still whole.
+    offers.push({ ...base(item, rm), source: "earmark", location_id: e.location_id, earmark_id: e.id, holder_partner_id: e.holder_partner_id ?? null, unit_cost: Number(priced.unit_cost), pack: null, pack_from_supplier: false, available_quantity: available })
   }
   return offers.sort((a, b) => a.title.localeCompare(b.title))
 }
@@ -250,6 +273,8 @@ export async function listJytMaterials(container: any, producerPartnerId: string
         minimum_quantity: minimumAttachQuantity({ unit: o.unit, available: o.available_quantity }),
         fee_bps: cfg.fee_bps,
         gst_bps: cfg.gst_bps,
+        /** The price for whole packs; null = none. */
+        pack: o.pack,
       },
     }
   })
@@ -301,6 +326,19 @@ export async function listJytAskMaterials(container: any, offered: Array<{ id: s
     .sort((a, b) => a.title.localeCompare(b.title))
 }
 
+/** Which of one material's offers is meant: the one named, else what is at a maker already, else the fullest JYT shelf. */
+export function pickJytOffer(
+  offers: JytOffer[],
+  input: { location_id?: string | null; earmark_id?: string | null }
+): JytOffer | undefined {
+  if (input.earmark_id) return offers.find((o) => o.earmark_id === input.earmark_id)
+  if (input.location_id) return offers.find((o) => o.source === "jyt_location" && o.location_id === input.location_id)
+  return (
+    offers.find((o) => o.source === "earmark") ??
+    [...offers].sort((a, b) => b.available_quantity - a.available_quantity)[0]
+  )
+}
+
 /** The one offer an attach is for. Someone else's earmark reads exactly like a missing one. */
 export async function resolveJytOffer(
   container: any,
@@ -309,15 +347,7 @@ export async function resolveJytOffer(
   const offers = (await listJytOffers(container, input.producer_partner_id, { design_id: input.design_id })).filter(
     (o) => o.inventory_item_id === input.inventory_item_id
   )
-  let pick: JytOffer | undefined
-  if (input.earmark_id) pick = offers.find((o) => o.earmark_id === input.earmark_id)
-  else if (input.location_id) pick = offers.find((o) => o.source === "jyt_location" && o.location_id === input.location_id)
-  else {
-    // Fabric already at a maker first (usable at once), then the fullest JYT shelf.
-    pick =
-      offers.find((o) => o.source === "earmark") ??
-      [...offers].sort((a, b) => b.available_quantity - a.available_quantity)[0]
-  }
+  const pick = pickJytOffer(offers, input)
   if (!pick) {
     throw new MedusaError(MedusaError.Types.NOT_FOUND, "JYT does not have this material available for you right now.")
   }
@@ -374,7 +404,7 @@ export async function claimMaterialLine(
   const pg: any = container.resolve(ContainerRegistrationKeys.PG_CONNECTION)
   await pg.transaction(async (trx: any) => {
     const found = await trx.raw(
-      `select id, source, earmark_id, inventory_item_id, location_id, quantity, unit, amount, replaces_line_id
+      `select id, source, earmark_id, inventory_item_id, location_id, quantity, unit, amount, replaces_line_id, for_sample_response_id
          from inventory_purchase_bill_material where id = ? and status = 'claiming' and deleted_at is null`,
       [input.line_id]
     )
@@ -440,7 +470,8 @@ export async function claimMaterialLine(
       // Checked again here: what is left may have dropped under the minimum
       // since the producer looked (then only the whole remainder may go).
       // A free replacement is the failed metres, whatever they come to: no minimum.
-      (line.replaces_line_id ? null : minimumRefusal({ unit: line.unit, available, wanted: Number(line.quantity) }))
+      // Nor for a sample cut from cloth already at its maker.
+      (line.replaces_line_id || (line.for_sample_response_id && line.source === "earmark") ? null : minimumRefusal({ unit: line.unit, available, wanted: Number(line.quantity) }))
     if (refusal) throw new MedusaError(MedusaError.Types.NOT_ALLOWED, refusal)
 
     await trx.raw(
@@ -517,7 +548,7 @@ async function resizeReservation(
   return (Array.isArray(created) ? created[0]?.id : created?.id) ?? null
 }
 
-type DesignLinkRow = { planned_quantity: number | null; consumed_quantity: any; consumed_at: any; location_id: string | null; metadata: Record<string, any> | null }
+type DesignLinkRow = { planned_quantity: number | null; consumed_quantity: any; consumed_at: any; location_id: string | null; in_piece: boolean | null; metadata: Record<string, any> | null }
 
 const designLinkDef = (designId: string, itemId: string) => ({
   [DESIGN_MODULE]: { design_id: designId },
@@ -528,7 +559,7 @@ async function readDesignLink(container: any, designId: string, itemId: string):
   const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
   const { data } = await query.graph({
     entity: DesignInventoryLink.entryPoint,
-    fields: ["planned_quantity", "consumed_quantity", "consumed_at", "location_id", "metadata"],
+    fields: ["planned_quantity", "consumed_quantity", "consumed_at", "location_id", "in_piece", "metadata"],
     filters: { design_id: designId, inventory_item_id: itemId },
     pagination: { take: 1 },
   })
@@ -539,6 +570,7 @@ async function readDesignLink(container: any, designId: string, itemId: string):
     consumed_quantity: row.consumed_quantity ?? null,
     consumed_at: row.consumed_at ?? null,
     location_id: row.location_id ?? null,
+    in_piece: row.in_piece ?? null,
     metadata: row.metadata ?? null,
   }
 }
@@ -567,6 +599,7 @@ export async function addLineToDesign(
     consumed_quantity: previous?.consumed_quantity ?? null,
     consumed_at: previous?.consumed_at ?? null,
     location_id: line.location_id,
+    in_piece: previous?.in_piece ?? null,
     metadata: {
       ...(previous?.metadata ?? {}),
       source: previous?.metadata?.source ?? JYT_MATERIAL_RESERVATION_SOURCE,
@@ -1417,6 +1450,10 @@ export function toMaterialLineView(line: any, extra: { bill?: any; maker_name?: 
     accepted_quantity: line.accepted_quantity == null ? null : Number(line.accepted_quantity),
     held_quantity: isLiveLine(line) ? lineHeldQuantity(line) : 0,
     unit_cost: Number(line.unit_cost),
+    /** Sold as whole packs: the pack, and the normal price per unit. */
+    pack: line.pack_size
+      ? { size: Number(line.pack_size), discount_percent: Number(line.pack_discount_percent), list_unit_cost: Number(line.list_unit_cost) }
+      : null,
     fee_bps: line.fee_bps,
     gst_bps: line.gst_bps,
     cost_amount: Number(line.cost_amount),
@@ -1603,7 +1640,7 @@ export async function closeRunLeftovers(
           holder_partner_id: run.partner_id,
           held_for_partner_id: null,
           quantity,
-          unit_cost: Number(line.unit_cost),
+          unit_cost: Number(line.list_unit_cost ?? line.unit_cost),
           note: `Left over after run ${runId} (design ${run.design_id}): JYT's again.`,
           created_by: opts.by ?? "system",
         })
@@ -2230,7 +2267,7 @@ async function finishCutSettlement(container: any, lineId: string): Promise<stri
         holder_partner_id: holderPartnerId,
         held_for_partner_id: null,
         quantity: released,
-        unit_cost: Number(line.unit_cost),
+        unit_cost: Number(line.list_unit_cost ?? line.unit_cost),
         note: `Not cut when the work on design ${line.design_id} was cancelled: JYT's again.`,
         created_by: record.by ?? "system",
       })

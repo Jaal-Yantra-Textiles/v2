@@ -1,12 +1,19 @@
 import { z } from "zod"
 
 import { MAX_MAKERS_PER_REQUEST } from "../../../../../modules/design_inquiry/lib/estimate"
+import { SHRINKAGE_TEST, WASHING } from "../../../../../modules/design_inquiry/lib/request-details"
 import { MATERIAL_SOURCES } from "../../../../../modules/design_inquiry/lib/sample"
 
 /**
  * #2753 S2c — what a producer asks makers to price. Facets, not prose, so the
  * ask can be compared and remembered (S2e).
  */
+const RequestSizesSchema = z
+  .array(z.object({ label: z.string().trim().min(1).max(40), pieces: z.number().int().positive().max(100000) }).strip())
+  .max(20)
+  .optional()
+  .nullable()
+
 export const EstimateFacetsSchema = z.object({
   /** A technique slug, as on rate cards (e.g. "hand_embroidery"). */
   technique: z.string().min(2).max(64),
@@ -29,7 +36,23 @@ export const EstimateFacetsSchema = z.object({
     .max(20)
     .optional()
     .nullable(),
+  /** Pieces of each of the design's sizes. They add up to `quantity`. */
+  sizes: RequestSizesSchema,
+  /** Sample only: the full order's sizes. They add up to `full_quantity`. */
+  full_sizes: RequestSizesSchema,
+  washing: z.enum(WASHING).optional().nullable(),
+  shrinkage_test: z.enum(SHRINKAGE_TEST).optional().nullable(),
+  sends_reference_piece: z.boolean().optional().nullable(),
 })
+
+/** One size on the design, or the measurements of one that has none. In centimetres. */
+export const PartnerAddDesignSizeReq = z
+  .object({
+    size_label: z.string().trim().min(1).max(40),
+    measurements: z.record(z.string().trim().min(1).max(60), z.number().positive().max(1000)).optional().nullable(),
+  })
+  .strict()
+export type PartnerAddDesignSizeReq = z.infer<typeof PartnerAddDesignSizeReq>
 
 export const PartnerCreateEstimateRequestReq = z.object({
   maker_ids: z.array(z.string().min(1)).min(1).max(MAX_MAKERS_PER_REQUEST),
@@ -42,8 +65,20 @@ export const PartnerCreateEstimateRequestReq = z.object({
   /** `sample`: `facets.quantity` is the sample's; makers price the full order too. */
   purpose: z.enum(["production", "sample"]).optional(),
   full_quantity: z.number().int().positive().max(100000).optional().nullable(),
+  /** Sample only: `facets.materials` are a choice. The producer picks one before accepting; they are never added up. */
+  pick_one_fabric: z.boolean().optional().nullable(),
+  /** Sample only: the maker's full-order price it comes before. That price then waits, and an unpaid acceptance is taken back. */
+  instead_of_response_id: z.string().min(1).optional().nullable(),
 })
 export type PartnerCreateEstimateRequestReq = z.infer<typeof PartnerCreateEstimateRequestReq>
+
+/** Staff send for a producer, but never take back a price the producer accepted. */
+export const StaffCreateEstimateRequestReq = PartnerCreateEstimateRequestReq.extend({
+  /** Refused, never dropped: without it the sample would go out and the full order's price would not wait. */
+  instead_of_response_id: z
+    .null({ message: "Only the producer can put a sample before a price they already have. Leave instead_of_response_id out" })
+    .optional(),
+})
 
 /** #2947 — how many stages one send may carry. */
 export const MAX_STAGES_PER_BATCH = 6
@@ -70,6 +105,9 @@ export const PartnerCreateEstimateRequestBatchReq = z
   .superRefine((body, ctx) => {
     body.stages.forEach((stage, i) => {
       if (stage.after_stage == null) return
+      if (stage.pick_one_fabric) {
+        ctx.addIssue({ code: "custom", path: ["stages", i, "pick_one_fabric"], message: "The fabrics to pick from belong to the first stage" })
+      }
       if (stage.after_request_id) {
         ctx.addIssue({
           code: "custom",
@@ -111,6 +149,11 @@ export const PartnerAmendEstimateRequestReq = z
     size: z.string().max(200).nullable().optional(),
     complexity: z.enum(["simple", "moderate", "complex"]).nullable().optional(),
     finishes: z.array(z.string().min(1).max(100)).max(20).nullable().optional(),
+    sizes: RequestSizesSchema,
+    full_sizes: RequestSizesSchema,
+    washing: z.enum(WASHING).nullable().optional(),
+    shrinkage_test: z.enum(SHRINKAGE_TEST).nullable().optional(),
+    sends_reference_piece: z.boolean().nullable().optional(),
     note: z.string().max(2000).nullable().optional(),
     reference_media_ids: z.array(z.string().min(1)).max(10).nullable().optional(),
   })
@@ -135,8 +178,14 @@ export const PartnerAcceptEstimateReq = z.object({
    */
   jyt_material_line_ids: z.array(z.string().min(1)).max(50).optional(),
   purchase_ids: z.array(z.string().min(1)).max(50).optional(),
+  /** What the producer was shown for this maker's work. Refused when it is no longer that. */
+  expected_amount: z.number().positive().optional(),
 })
 export type PartnerAcceptEstimateReq = z.infer<typeof PartnerAcceptEstimateReq>
+
+/** Which of the request's fabrics the sample is made from. */
+export const PartnerPickSampleFabricReq = z.object({ inventory_item_id: z.string().min(1) }).strict()
+export type PartnerPickSampleFabricReq = z.infer<typeof PartnerPickSampleFabricReq>
 
 /** Take a request back. The reason, when given, is shown to the makers asked. */
 export const PartnerCancelEstimateRequestReq = z
@@ -152,3 +201,9 @@ export const PartnerDecideSampleReq = z
   })
   .strict()
 export type PartnerDecideSampleReq = z.infer<typeof PartnerDecideSampleReq>
+
+/** JYT staff set the one-time pattern cost on one maker's answer. */
+export const StaffSetPatternFeeReq = z
+  .object({ response_id: z.string().min(1), pattern_fee: z.number().int().nonnegative().max(1000000) })
+  .strict()
+export type StaffSetPatternFeeReq = z.infer<typeof StaffSetPatternFeeReq>

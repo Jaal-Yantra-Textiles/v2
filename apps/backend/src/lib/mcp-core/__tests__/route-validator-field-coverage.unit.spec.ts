@@ -502,6 +502,13 @@ const NO_ROUTE_VALIDATOR = new Set<string>([
  *     come back, not a claim that the omission is correct.
  */
 const DELIBERATELY_OMITTED: Record<string, Record<string, string>> = {
+  "partner:update_design_material": {
+    locationId: "which of the partner's warehouses the line is counted at: set on the design page, not by the assistant",
+    metadata: "free-form blob; what it would say has its own field here",
+  },
+  "admin:send_partner_estimate_request": {
+    instead_of_response_id: "always refused for JYT: only the producer can put a sample before a price they already have",
+  },
   "partner:create_return": {
     no_notification: "core only records it: no return email of ours reads it, so it would promise something",
     metadata: "free-form; nothing reads it on a return",

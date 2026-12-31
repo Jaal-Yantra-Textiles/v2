@@ -70,6 +70,9 @@ export type EstimateFacets = {
   complexity?: "simple" | "moderate" | "complex" | null
   finishes?: string[] | null
   materials?: EstimateMaterial[] | null
+  /** To a maker: the producer uses one of `materials`. */
+  pick_one_fabric?: boolean
+  picked_fabric?: string | null
 }
 
 /** The producer reads where it comes from; a maker reads names, metres, and what they supply. */
@@ -81,6 +84,33 @@ export type EstimateMaterial = {
   metres?: number | null
   full_metres?: number | null
   you_supply?: boolean
+  /** JYT's fabric, as the maker sees it. */
+  fabric?: "in_stock" | "woven_to_order" | null
+  full_fabric?: "in_stock" | "woven_to_order" | null
+  /** Only when the producer picks one of the fabrics: its place in the list, and how it looks. */
+  option?: number
+  photo?: string | null
+  /** Metres of it already with this maker. */
+  held_here?: number | null
+  your_unit_price?: number | null
+}
+
+/** A sample's price as the maker sees it: their own lines, never JYT's share. */
+export type MakerSampleLines = {
+  /** The part of their extra that comes from the fabric. */
+  extra_on_fabric: number
+  /** A fabric has no price yet: its part comes on top. */
+  fabric_extra_to_come?: boolean
+  your_price: number | null
+  your_extra: number | null
+  pattern: number | null
+  you_receive: number | null
+}
+export type MakerSamplePrice = MakerSampleLines & {
+  extra_percent: number
+  pattern_usual: number
+  pattern_made_before: boolean
+  options: Array<MakerSampleLines & { option: number; name: string }> | null
 }
 
 export type FullOrderPrice = {
@@ -92,6 +122,8 @@ export type FullOrderPrice = {
   lead_time_days: number | null
   /** Still the maker's word today. */
   holds: boolean
+  /** Until when. Absent on older servers. */
+  firm_until?: string | null
 }
 
 /** What the maker's own rate card said when the request arrived. */
@@ -126,6 +158,11 @@ export type InquiryResponse = {
   full_order?: FullOrderPrice | null
   /** #2791 — JYT's share of an accepted estimate, basis points (1500 = 15%). */
   commission_bps?: number | null
+  /** On a sample: JYT's share of the full order only. */
+  full_order_commission_bps?: number | null
+  pattern_fee?: number | null
+  /** Null on a request priced without the sample lines. */
+  sample_price?: MakerSamplePrice | null
   channel?: string
   invited_at?: string | null
   submitted_at?: string | null
@@ -174,6 +211,10 @@ export type PartnerInquiryDetail = {
     cancel_reason?: string | null
     /** A full order that follows a sample this maker made. */
     after_sample?: boolean
+    /** A sample was asked for before this order: answer that request. */
+    sample_first_request_id?: string | null
+    /** This sample stands before a price they already gave. */
+    before_earlier_price?: boolean
     created_at?: string
     closed_at?: string | null
   }
@@ -331,6 +372,10 @@ export const useSubmitPartnerInquiry = (
       unit?: string | null
       /** On a sample request: the price for the full order, given with the sample's. */
       full_order?: { unit_price: number; setup_fee?: number | null; lead_time_days?: number | null } | null
+      /** On a sample: what the pattern costs. */
+      pattern_fee?: number | null
+      /** Fabrics of the choice sewn at another price. */
+      fabric_prices?: Array<{ option: number; unit_price: number }>
       answers?: IncomingAnswer[]
     }
   >

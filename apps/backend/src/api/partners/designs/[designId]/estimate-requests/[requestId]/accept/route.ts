@@ -32,9 +32,10 @@ export const POST = async (
       task_template_ids: body.task_template_ids ?? null,
       jyt_material_line_ids: body.jyt_material_line_ids ?? null,
       purchase_ids: body.purchase_ids ?? null,
+      expected_amount: body.expected_amount ?? null,
     },
   })
 
   const bill = await readPurchaseBill(req.scope, partner.id, result.bill_id)
-  res.status(201).json({ accepted: result.accepted, job_id: result.job_id, bill })
+  res.status(201).json({ accepted: result.accepted, job_id: result.job_id, bill, fabric_waiting: result.fabric_waiting })
 }

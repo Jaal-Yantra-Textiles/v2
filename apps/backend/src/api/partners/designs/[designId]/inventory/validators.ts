@@ -47,12 +47,15 @@ export const PartnerPatchDesignInventoryLinkReq = z
   .object({
     plannedQuantity: z.number().nonnegative().nullable().optional(),
     locationId: z.string().nullable().optional(),
+    /** Is this fabric part of the piece? Null = not decided. */
+    inPiece: z.boolean().nullable().optional(),
     metadata: z.record(z.string(), z.any()).nullable().optional(),
   })
   .refine(
     (body) =>
       body.plannedQuantity !== undefined ||
       body.locationId !== undefined ||
+      body.inPiece !== undefined ||
       body.metadata !== undefined,
     { message: "Provide at least one field to update." }
   )

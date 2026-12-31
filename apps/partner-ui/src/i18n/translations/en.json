@@ -4244,7 +4244,9 @@
           "waived": "Waived",
           "not_maker": "Not the maker's fault",
           "money_back": "Money returned",
-          "partial_credit": "Part credit"
+          "partial_credit": "Part credit",
+          "asked_maker": "Maker is asked",
+          "with_jyt": "JYT decides"
         },
         "notesLabel": "What is wrong?",
         "notesPlaceholder": "The maker reads this to fix the pieces.",
@@ -4274,6 +4276,45 @@
           "confirmTitle_one": "Report {{count}} failed piece?",
           "confirmTitle_other": "Report {{count}} failed pieces?",
           "confirmText": "The maker is asked to redo them. You can't take a report back."
+        },
+        "fault": {
+          "answer": "Answer now",
+          "title": "Was this your mistake?",
+          "text": "The producer says your sample is not right. Your answer decides what happens next.",
+          "theySaid": "What the producer says",
+          "mine": "Yes, my mistake",
+          "mineText": "You make another sample at your own cost.",
+          "mineLast": "This was the last try. The job closes and the producer gets their money back.",
+          "notMine": "No, not my mistake",
+          "notMineText": "JYT looks at both sides and decides. Say why below.",
+          "why": "Why is it not your mistake?",
+          "note": "Anything to add (optional)",
+          "send": "Send answer",
+          "sentMine": "Thank you. Please make another sample.",
+          "sentLast": "Thank you. The job is closed.",
+          "sentNotMine": "Sent. JYT decides and tells you.",
+          "makerUntil": "Answer before {{date}}. After that JYT decides without your answer.",
+          "producerUntil": "They have until {{date}}.",
+          "maker": {
+            "fault_asked": "The producer says your sample is not right. Say if it was your mistake.",
+            "fault_with_jyt": "JYT is deciding about this sample. We tell you what we decide."
+          },
+          "producer": {
+            "fault_asked": "The maker is asked if it was their mistake.",
+            "fault_with_jyt": "JYT is deciding about this sample. We tell you what we decide."
+          },
+          "said": {
+            "agreed": "The maker says it was their mistake.",
+            "disagreed": "The maker says it was not their mistake.",
+            "no_answer": "The maker did not answer in time."
+          },
+          "decided": {
+            "maker": "JYT decided: the maker's mistake.",
+            "not_maker": "JYT decided: not the maker's mistake."
+          },
+          "checkHint": "If it is not right, the maker is asked first if it was their mistake. If they do not agree, JYT decides.",
+          "notRight": "The sample is not right",
+          "askedToast": "Sent. The maker is asked about it."
         }
       },
       "runSteps": {
@@ -5248,7 +5289,9 @@
             "wait_for_rework": "Maker is fixing the pieces",
             "pay_balance": "Your turn",
             "done": "Finished and paid",
-            "decide_sample": "Your turn"
+            "decide_sample": "Your turn",
+            "wait_for_sample": "Waiting for the sample",
+            "wait_for_answer": "Waiting for an answer"
           },
           "priceLine": "{{unit}} a {{per}}, {{total}} for {{count}}.",
           "priceTotalOnly": "{{total}} in all.",
@@ -5283,7 +5326,9 @@
             "cancel": "Cancel",
             "sent": "The maker has been asked to rework the pieces",
             "sentLast": "Your money will be returned by JYT"
-          }
+          },
+          "waiting_sample": "Waits until you approve the sample.",
+          "replaced": "The maker gave a new price after the sample."
         }
       },
       "nextStep": {
@@ -5385,6 +5430,16 @@
           "title": "The sample passed. Go on with the full order?",
           "description": "Approve it and the same maker is asked for the full order, or stop here.",
           "action": "Decide on the sample"
+        },
+        "wait_for_sample": {
+          "title": "The full order waits for the sample",
+          "description": "Approve the sample first. Then the maker's price for the full order can be accepted.",
+          "action": "See the request"
+        },
+        "wait_for_answer": {
+          "title": "Waiting to hear about the sample",
+          "description": "You said the sample is not right. {{maker}} answers first. If they do not agree, JYT decides.",
+          "action": "View job"
         }
       },
       "moreDetails": {
@@ -5745,7 +5800,9 @@
           "declined": "Can't make it",
           "expired": "Price ran out",
           "accepted": "Accepted",
-          "turned_down": "Turned the job down"
+          "turned_down": "Turned the job down",
+          "waiting_sample": "Waits for the sample",
+          "replaced": "New price given"
         },
         "job": {
           "sent_to_partner": "Waiting for the maker to accept",
@@ -5810,7 +5867,24 @@
         "fullMissing": "Enter your price per piece for the full order of {{count}} too",
         "fullTotal": "{{total}} for {{count}} pieces.",
         "youReceive": "You receive {{amount}}.",
-        "afterSample": "They approved your sample. This is the full order, at the price you gave. You can lower it or say no; a price that still holds cannot go up."
+        "afterSample": "They approved your sample. This is the full order, at the price you gave. You can lower it or say no; a price that still holds cannot go up.",
+        "sampleFirst": "The producer wants a sample before this order.",
+        "openSample": "Answer the sample request",
+        "beforeEarlier": "You already priced the full order. The producer wants a sample first. Your earlier price is filled in below: confirm it or change it.",
+        "pattern": "Pattern",
+        "patternHint": "The pattern is paid once and all of it is yours: up to {{amount}}. Ask less if it costs you less.",
+        "patternBefore": "You already made the pattern for this design, so it is not paid again.",
+        "yourPrice": "Your price",
+        "extra": "Extra for a sample, {{percent}}% on your price and the fabric",
+        "youGet": "You receive",
+        "fabricExtraLater": "The {{percent}}% on the fabric is added once its price is known.",
+        "withFabric": "With {{name}}",
+        "oneOfThese": "You are paid one of these, for the fabric the producer picks.",
+        "oneFabric": "The producer picks one of these",
+        "oneFabricHint": "Give one price below. If a fabric is harder or easier to sew, type its own price here.",
+        "picked": "The producer picked {{name}}.",
+        "ownPrice": "Own price per {{unit}} (optional)",
+        "heldHere": "{{metres}} m is already with you"
       },
       "fabricBill": {
         "onBill": "On the design's bill. You pay for it together with the making.",
@@ -5859,7 +5933,9 @@
         "another": "Take another fabric",
         "takeFromJyt": "Take from JYT",
         "finish": "Done",
-        "payOnDesign": "It is kept for you for a few days. Pay for it on the design's page."
+        "payOnDesign": "It is kept for you for a few days. Pay for it on the design's page.",
+        "materialPacks": "Material, {{count}} whole packs, {{percent}}% off",
+        "packHint": "One pack is {{size}} {{unit}}. Whole packs cost {{percent}}% less."
       },
       "sample": {
         "badge": "Sample, then {{count}} pieces",
@@ -5886,7 +5962,9 @@
         "cancelText": "The makers you asked are told, and can no longer see it or send a price.",
         "cancelReason": "Why (optional, the makers read this)",
         "cancelled": "Request cancelled. The makers have been told.",
-        "cancelledLine": "Cancelled: {{count}} × {{work}}."
+        "cancelledLine": "Cancelled: {{count}} × {{work}}.",
+        "priceUntil": "This price holds until {{date}}.",
+        "fullUntil": "Full order price holds until"
       },
       "askJyt": {
         "heading": "Need another fabric?",
@@ -5909,6 +5987,111 @@
         "open": "Waiting for JYT",
         "answered": "Answered",
         "close": "Close"
+      },
+      "costPlan": {
+        "heading": "What one piece costs",
+        "hint": "Fabric and making for one finished piece. Change the pieces, the metres or what is ticked to compare.",
+        "pieces": "Pieces",
+        "fabric": "Fabric",
+        "fabricChoose": "Tick what one piece is made of. The others show what the piece would cost with them instead.",
+        "making": "Making",
+        "setup": "Setup (once)",
+        "setupSpread": "{{total}} once, spread over {{count}} pieces",
+        "notGiven": "Not given",
+        "onePiece": "One piece",
+        "onePieceSoFar": "One piece so far",
+        "allPieces": "All {{count}} pieces",
+        "allPiecesSoFar": "All {{count}} pieces so far",
+        "incomplete": "Not the full cost yet",
+        "missing": {
+          "pieces": "Enter how many pieces you want to make.",
+          "fabric": "No fabric is on this design yet.",
+          "fabric_choice": "Tick the fabric the piece is made of.",
+          "metres": "Enter how much {{name}} one piece needs.",
+          "price": "{{name}} has no price yet.",
+          "maker": "No maker has given a price yet.",
+          "currency": "The prices are in different currencies, so they are not added up."
+        },
+        "aPiece": "a piece",
+        "pricePer": "{{price}} a {{unit}}",
+        "priceNotGiven": "Price not given",
+        "madeBy": "Made by {{name}}",
+        "makerNotKnown": "Fabric maker not given",
+        "withThis": "{{amount}} a piece with this instead",
+        "withThisSoFar": "{{amount}} so far with this instead",
+        "inPiece": "{{name}} is in the piece",
+        "perPiece": "One piece needs ({{unit}})",
+        "needed": "{{amount}} {{unit}} for {{count}} pieces.",
+        "bought": "{{amount}} {{unit}} already taken.",
+        "minimum": "The smallest amount to take is {{amount}} {{unit}}.",
+        "take": "Take from JYT",
+        "ask": "Ask JYT for it",
+        "askWhy": "JYT has {{free}} {{unit}} free now. Ask for the rest.",
+        "packs": {
+          "open": "Compare whole packs",
+          "exact": "Exact length: {{amount}} {{unit}}",
+          "whole": "{{count}} whole packs: {{amount}} {{unit}}, {{percent}}% off",
+          "cheaper": "{{amount}} cheaper",
+          "hint": "One pack is {{size}} {{unit}}. Whole packs cost {{percent}}% less.",
+          "perPiece": "{{amount}} a piece",
+          "left": "{{amount}} {{unit}} left over",
+          "noneLeft": "Nothing left over",
+          "notInStock": "Not all of it is in stock. You can ask JYT for it.",
+          "withFees": "Both prices include JYT's fee and GST. Courier is extra."
+        },
+        "estimate": "Estimate from their usual prices",
+        "accepted": "Accepted",
+        "pricedFor": "Priced for {{count}} pieces",
+        "until": "Price holds until {{date}}",
+        "aMaker": "A maker",
+        "chooseMaker": "Choose the maker for {{work}}",
+        "ownWork": "Your own work",
+        "ownWorkHint": "What you do yourself on one piece."
+      },
+      "sampleFirst": {
+        "ask": "Ask for a sample first",
+        "paid": "This maker already has the full job, so it is too late to ask for a sample first.",
+        "confirmTitle": "Ask for a sample first?",
+        "confirmText": "You accepted this price but have not paid. When you send the sample request, the full order waits until you approve the sample. Nothing is sent yet.",
+        "confirm": "Go to the sample request",
+        "order": "The full order waits until you approve the sample. The maker sees the price they gave you and can confirm it or change it.",
+        "stage": "Filled in from the price you have. Choose one size for the sample. Only this maker is asked."
+      },
+      "samplePrice": {
+        "fabric": "{{name}}, {{metres}} m × {{price}}",
+        "usesLess": "The sample uses {{metres}} m. This is the smallest amount to take.",
+        "stitching": "Stitching",
+        "maker_extra": "Sample extra for the maker, {{percent}}%",
+        "jyt_extra": "Sample extra for JYT, {{percent}}%",
+        "pattern": "Pattern",
+        "patternBefore": "Pattern, already made by this maker",
+        "gst": "GST",
+        "rounding": "Rounding",
+        "total": "Sample total",
+        "totalUnknown": "Not known yet",
+        "courier": "Courier is not in this total.",
+        "notPriced": "No JYT price yet for {{names}}, so it is not in the total.",
+        "waiting": "{{name}}: {{metres}} m at {{price}} a metre, not in stock",
+        "waitingDays": "Ready in about {{days}} days. You pay for it then, so it is not in the total.",
+        "waitingUnknown": "JYT will tell you when it is ready. You pay for it then, so it is not in the total.",
+        "acceptedWaiting": "Estimate accepted, but {{names}} went out of stock just now. Read the price again before you pay.",
+        "toPay": "On this bill",
+        "pick": "Which fabric is the sample made from?",
+        "pickHint": "Pick one. Each price below is for the whole sample in that fabric.",
+        "state": {
+          "in_stock": "In stock",
+          "woven_to_order": "Woven to order"
+        },
+        "change": "Change the fabric of this sample?",
+        "changeText": "The price you accepted is taken back and accepted again with the new fabric. You can do this until you pay.",
+        "changeButton": "Change fabric",
+        "pickFirst": "Pick a fabric first",
+        "pickAnother": "Pick another fabric",
+        "ranOut": "This fabric ran out just now. It can be woven to order, or you can pick another.",
+        "line": "Sample total {{total}}, before courier.",
+        "lineSame": "Sample total {{total}} with any of the fabrics, before courier.",
+        "lineRange": "Sample total {{from}} to {{to}}, depending on the fabric, before courier.",
+        "linePicked": "Sample total {{total}} in {{name}}, before courier."
       }
     },
     "terms": {

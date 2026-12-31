@@ -15955,6 +15955,12 @@
                     },
                     "partial_credit": {
                       "type": "string"
+                    },
+                    "asked_maker": {
+                      "type": "string"
+                    },
+                    "with_jyt": {
+                      "type": "string"
                     }
                   },
                   "required": [
@@ -15965,7 +15971,9 @@
                     "waived",
                     "not_maker",
                     "money_back",
-                    "partial_credit"
+                    "partial_credit",
+                    "asked_maker",
+                    "with_jyt"
                   ],
                   "additionalProperties": false
                 },
@@ -16071,6 +16079,166 @@
                     "confirmText"
                   ],
                   "additionalProperties": false
+                },
+                "fault": {
+                  "type": "object",
+                  "properties": {
+                    "answer": {
+                      "type": "string"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "text": {
+                      "type": "string"
+                    },
+                    "theySaid": {
+                      "type": "string"
+                    },
+                    "mine": {
+                      "type": "string"
+                    },
+                    "mineText": {
+                      "type": "string"
+                    },
+                    "mineLast": {
+                      "type": "string"
+                    },
+                    "notMine": {
+                      "type": "string"
+                    },
+                    "notMineText": {
+                      "type": "string"
+                    },
+                    "why": {
+                      "type": "string"
+                    },
+                    "note": {
+                      "type": "string"
+                    },
+                    "send": {
+                      "type": "string"
+                    },
+                    "sentMine": {
+                      "type": "string"
+                    },
+                    "sentLast": {
+                      "type": "string"
+                    },
+                    "sentNotMine": {
+                      "type": "string"
+                    },
+                    "makerUntil": {
+                      "type": "string"
+                    },
+                    "producerUntil": {
+                      "type": "string"
+                    },
+                    "maker": {
+                      "type": "object",
+                      "properties": {
+                        "fault_asked": {
+                          "type": "string"
+                        },
+                        "fault_with_jyt": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "fault_asked",
+                        "fault_with_jyt"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "producer": {
+                      "type": "object",
+                      "properties": {
+                        "fault_asked": {
+                          "type": "string"
+                        },
+                        "fault_with_jyt": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "fault_asked",
+                        "fault_with_jyt"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "said": {
+                      "type": "object",
+                      "properties": {
+                        "agreed": {
+                          "type": "string"
+                        },
+                        "disagreed": {
+                          "type": "string"
+                        },
+                        "no_answer": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "agreed",
+                        "disagreed",
+                        "no_answer"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "decided": {
+                      "type": "object",
+                      "properties": {
+                        "maker": {
+                          "type": "string"
+                        },
+                        "not_maker": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "maker",
+                        "not_maker"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "checkHint": {
+                      "type": "string"
+                    },
+                    "notRight": {
+                      "type": "string"
+                    },
+                    "askedToast": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "answer",
+                    "title",
+                    "text",
+                    "theySaid",
+                    "mine",
+                    "mineText",
+                    "mineLast",
+                    "notMine",
+                    "notMineText",
+                    "why",
+                    "note",
+                    "send",
+                    "sentMine",
+                    "sentLast",
+                    "sentNotMine",
+                    "makerUntil",
+                    "producerUntil",
+                    "maker",
+                    "producer",
+                    "said",
+                    "decided",
+                    "checkHint",
+                    "notRight",
+                    "askedToast"
+                  ],
+                  "additionalProperties": false
                 }
               },
               "required": [
@@ -16104,7 +16272,8 @@
                 "closeText",
                 "closeConfirm",
                 "afterPass",
-                "report"
+                "report",
+                "fault"
               ],
               "additionalProperties": false
             },
@@ -19945,6 +20114,12 @@
                         },
                         "decide_sample": {
                           "type": "string"
+                        },
+                        "wait_for_sample": {
+                          "type": "string"
+                        },
+                        "wait_for_answer": {
+                          "type": "string"
                         }
                       },
                       "required": [
@@ -19961,7 +20136,9 @@
                         "wait_for_rework",
                         "pay_balance",
                         "done",
-                        "decide_sample"
+                        "decide_sample",
+                        "wait_for_sample",
+                        "wait_for_answer"
                       ],
                       "additionalProperties": false
                     },
@@ -20076,6 +20253,12 @@
                         "sentLast"
                       ],
                       "additionalProperties": false
+                    },
+                    "waiting_sample": {
+                      "type": "string"
+                    },
+                    "replaced": {
+                      "type": "string"
                     }
                   },
                   "required": [
@@ -20112,7 +20295,9 @@
                     "addNext",
                     "askOthers",
                     "panelHeading",
-                    "problem"
+                    "problem",
+                    "waiting_sample",
+                    "replaced"
                   ],
                   "additionalProperties": false
                 }
@@ -20463,6 +20648,46 @@
                       "type": "string"
                     }
                   },
+                  "required": [
+                    "title",
+                    "description",
+                    "action"
+                  ],
+                  "additionalProperties": false
+                },
+                "wait_for_sample": {
+                  "type": "object",
+                  "properties": {
+                    "title": {
+                      "type": "string"
+                    },
+                    "description": {
+                      "type": "string"
+                    },
+                    "action": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "title",
+                    "description",
+                    "action"
+                  ],
+                  "additionalProperties": false
+                },
+                "wait_for_answer": {
+                  "type": "object",
+                  "properties": {
+                    "title": {
+                      "type": "string"
+                    },
+                    "description": {
+                      "type": "string"
+                    },
+                    "action": {
+                      "type": "string"
+                    }
+                  },
                   "required": ["title", "description", "action"],
                   "additionalProperties": false
                 }
@@ -20488,7 +20713,9 @@
                 "pay_balance",
                 "pay_material",
                 "done",
-                "decide_sample"
+                "decide_sample",
+                "wait_for_sample",
+                "wait_for_answer"
               ],
               "additionalProperties": false
             },
@@ -21872,6 +22099,12 @@
                     },
                     "turned_down": {
                       "type": "string"
+                    },
+                    "waiting_sample": {
+                      "type": "string"
+                    },
+                    "replaced": {
+                      "type": "string"
                     }
                   },
                   "required": [
@@ -21880,7 +22113,9 @@
                     "declined",
                     "expired",
                     "accepted",
-                    "turned_down"
+                    "turned_down",
+                    "waiting_sample",
+                    "replaced"
                   ],
                   "additionalProperties": false
                 },
@@ -22145,6 +22380,57 @@
                 },
                 "afterSample": {
                   "type": "string"
+                },
+                "sampleFirst": {
+                  "type": "string"
+                },
+                "openSample": {
+                  "type": "string"
+                },
+                "beforeEarlier": {
+                  "type": "string"
+                },
+                "pattern": {
+                  "type": "string"
+                },
+                "patternHint": {
+                  "type": "string"
+                },
+                "patternBefore": {
+                  "type": "string"
+                },
+                "yourPrice": {
+                  "type": "string"
+                },
+                "extra": {
+                  "type": "string"
+                },
+                "youGet": {
+                  "type": "string"
+                },
+                "fabricExtraLater": {
+                  "type": "string"
+                },
+                "withFabric": {
+                  "type": "string"
+                },
+                "oneOfThese": {
+                  "type": "string"
+                },
+                "oneFabric": {
+                  "type": "string"
+                },
+                "oneFabricHint": {
+                  "type": "string"
+                },
+                "picked": {
+                  "type": "string"
+                },
+                "ownPrice": {
+                  "type": "string"
+                },
+                "heldHere": {
+                  "type": "string"
                 }
               },
               "required": [
@@ -22166,7 +22452,24 @@
                 "fullMissing",
                 "fullTotal",
                 "youReceive",
-                "afterSample"
+                "afterSample",
+                "sampleFirst",
+                "openSample",
+                "beforeEarlier",
+                "pattern",
+                "patternHint",
+                "patternBefore",
+                "yourPrice",
+                "extra",
+                "youGet",
+                "fabricExtraLater",
+                "withFabric",
+                "oneOfThese",
+                "oneFabric",
+                "oneFabricHint",
+                "picked",
+                "ownPrice",
+                "heldHere"
               ],
               "additionalProperties": false
             },
@@ -22314,6 +22617,12 @@
                 },
                 "payOnDesign": {
                   "type": "string"
+                },
+                "materialPacks": {
+                  "type": "string"
+                },
+                "packHint": {
+                  "type": "string"
                 }
               },
               "required": [
@@ -22359,7 +22668,9 @@
                 "another",
                 "takeFromJyt",
                 "finish",
-                "payOnDesign"
+                "payOnDesign",
+                "materialPacks",
+                "packHint"
               ],
               "additionalProperties": false
             },
@@ -22440,6 +22751,12 @@
                 },
                 "cancelledLine": {
                   "type": "string"
+                },
+                "priceUntil": {
+                  "type": "string"
+                },
+                "fullUntil": {
+                  "type": "string"
                 }
               },
               "required": [
@@ -22467,7 +22784,9 @@
                 "cancelText",
                 "cancelReason",
                 "cancelled",
-                "cancelledLine"
+                "cancelledLine",
+                "priceUntil",
+                "fullUntil"
               ],
               "additionalProperties": false
             },
@@ -22556,6 +22875,429 @@
                 "close"
               ],
               "additionalProperties": false
+            },
+            "costPlan": {
+              "type": "object",
+              "properties": {
+                "heading": {
+                  "type": "string"
+                },
+                "hint": {
+                  "type": "string"
+                },
+                "pieces": {
+                  "type": "string"
+                },
+                "fabric": {
+                  "type": "string"
+                },
+                "fabricChoose": {
+                  "type": "string"
+                },
+                "making": {
+                  "type": "string"
+                },
+                "setup": {
+                  "type": "string"
+                },
+                "setupSpread": {
+                  "type": "string"
+                },
+                "notGiven": {
+                  "type": "string"
+                },
+                "onePiece": {
+                  "type": "string"
+                },
+                "onePieceSoFar": {
+                  "type": "string"
+                },
+                "allPieces": {
+                  "type": "string"
+                },
+                "allPiecesSoFar": {
+                  "type": "string"
+                },
+                "incomplete": {
+                  "type": "string"
+                },
+                "missing": {
+                  "type": "object",
+                  "properties": {
+                    "pieces": {
+                      "type": "string"
+                    },
+                    "fabric": {
+                      "type": "string"
+                    },
+                    "fabric_choice": {
+                      "type": "string"
+                    },
+                    "metres": {
+                      "type": "string"
+                    },
+                    "price": {
+                      "type": "string"
+                    },
+                    "maker": {
+                      "type": "string"
+                    },
+                    "currency": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "pieces",
+                    "fabric",
+                    "fabric_choice",
+                    "metres",
+                    "price",
+                    "maker",
+                    "currency"
+                  ],
+                  "additionalProperties": false
+                },
+                "aPiece": {
+                  "type": "string"
+                },
+                "pricePer": {
+                  "type": "string"
+                },
+                "priceNotGiven": {
+                  "type": "string"
+                },
+                "madeBy": {
+                  "type": "string"
+                },
+                "makerNotKnown": {
+                  "type": "string"
+                },
+                "withThis": {
+                  "type": "string"
+                },
+                "withThisSoFar": {
+                  "type": "string"
+                },
+                "inPiece": {
+                  "type": "string"
+                },
+                "perPiece": {
+                  "type": "string"
+                },
+                "needed": {
+                  "type": "string"
+                },
+                "bought": {
+                  "type": "string"
+                },
+                "minimum": {
+                  "type": "string"
+                },
+                "take": {
+                  "type": "string"
+                },
+                "ask": {
+                  "type": "string"
+                },
+                "askWhy": {
+                  "type": "string"
+                },
+                "packs": {
+                  "type": "object",
+                  "properties": {
+                    "open": {
+                      "type": "string"
+                    },
+                    "exact": {
+                      "type": "string"
+                    },
+                    "whole": {
+                      "type": "string"
+                    },
+                    "cheaper": {
+                      "type": "string"
+                    },
+                    "hint": {
+                      "type": "string"
+                    },
+                    "perPiece": {
+                      "type": "string"
+                    },
+                    "left": {
+                      "type": "string"
+                    },
+                    "noneLeft": {
+                      "type": "string"
+                    },
+                    "notInStock": {
+                      "type": "string"
+                    },
+                    "withFees": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "open",
+                    "exact",
+                    "whole",
+                    "cheaper",
+                    "hint",
+                    "perPiece",
+                    "left",
+                    "noneLeft",
+                    "notInStock",
+                    "withFees"
+                  ],
+                  "additionalProperties": false
+                },
+                "estimate": {
+                  "type": "string"
+                },
+                "accepted": {
+                  "type": "string"
+                },
+                "pricedFor": {
+                  "type": "string"
+                },
+                "until": {
+                  "type": "string"
+                },
+                "aMaker": {
+                  "type": "string"
+                },
+                "chooseMaker": {
+                  "type": "string"
+                },
+                "ownWork": {
+                  "type": "string"
+                },
+                "ownWorkHint": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "heading",
+                "hint",
+                "pieces",
+                "fabric",
+                "fabricChoose",
+                "making",
+                "setup",
+                "setupSpread",
+                "notGiven",
+                "onePiece",
+                "onePieceSoFar",
+                "allPieces",
+                "allPiecesSoFar",
+                "incomplete",
+                "missing",
+                "aPiece",
+                "pricePer",
+                "priceNotGiven",
+                "madeBy",
+                "makerNotKnown",
+                "withThis",
+                "withThisSoFar",
+                "inPiece",
+                "perPiece",
+                "needed",
+                "bought",
+                "minimum",
+                "take",
+                "ask",
+                "askWhy",
+                "packs",
+                "estimate",
+                "accepted",
+                "pricedFor",
+                "until",
+                "aMaker",
+                "chooseMaker",
+                "ownWork",
+                "ownWorkHint"
+              ],
+              "additionalProperties": false
+            },
+            "sampleFirst": {
+              "type": "object",
+              "properties": {
+                "ask": {
+                  "type": "string"
+                },
+                "paid": {
+                  "type": "string"
+                },
+                "confirmTitle": {
+                  "type": "string"
+                },
+                "confirmText": {
+                  "type": "string"
+                },
+                "confirm": {
+                  "type": "string"
+                },
+                "order": {
+                  "type": "string"
+                },
+                "stage": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "ask",
+                "paid",
+                "confirmTitle",
+                "confirmText",
+                "confirm",
+                "order",
+                "stage"
+              ],
+              "additionalProperties": false
+            },
+            "samplePrice": {
+              "type": "object",
+              "properties": {
+                "fabric": {
+                  "type": "string"
+                },
+                "usesLess": {
+                  "type": "string"
+                },
+                "stitching": {
+                  "type": "string"
+                },
+                "maker_extra": {
+                  "type": "string"
+                },
+                "jyt_extra": {
+                  "type": "string"
+                },
+                "pattern": {
+                  "type": "string"
+                },
+                "patternBefore": {
+                  "type": "string"
+                },
+                "gst": {
+                  "type": "string"
+                },
+                "rounding": {
+                  "type": "string"
+                },
+                "total": {
+                  "type": "string"
+                },
+                "totalUnknown": {
+                  "type": "string"
+                },
+                "courier": {
+                  "type": "string"
+                },
+                "notPriced": {
+                  "type": "string"
+                },
+                "waiting": {
+                  "type": "string"
+                },
+                "waitingDays": {
+                  "type": "string"
+                },
+                "waitingUnknown": {
+                  "type": "string"
+                },
+                "acceptedWaiting": {
+                  "type": "string"
+                },
+                "toPay": {
+                  "type": "string"
+                },
+                "pick": {
+                  "type": "string"
+                },
+                "pickHint": {
+                  "type": "string"
+                },
+                "state": {
+                  "type": "object",
+                  "properties": {
+                    "in_stock": {
+                      "type": "string"
+                    },
+                    "woven_to_order": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "in_stock",
+                    "woven_to_order"
+                  ],
+                  "additionalProperties": false
+                },
+                "change": {
+                  "type": "string"
+                },
+                "changeText": {
+                  "type": "string"
+                },
+                "changeButton": {
+                  "type": "string"
+                },
+                "pickFirst": {
+                  "type": "string"
+                },
+                "pickAnother": {
+                  "type": "string"
+                },
+                "ranOut": {
+                  "type": "string"
+                },
+                "line": {
+                  "type": "string"
+                },
+                "lineSame": {
+                  "type": "string"
+                },
+                "lineRange": {
+                  "type": "string"
+                },
+                "linePicked": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "fabric",
+                "usesLess",
+                "stitching",
+                "maker_extra",
+                "jyt_extra",
+                "pattern",
+                "patternBefore",
+                "gst",
+                "rounding",
+                "total",
+                "totalUnknown",
+                "courier",
+                "notPriced",
+                "waiting",
+                "waitingDays",
+                "waitingUnknown",
+                "acceptedWaiting",
+                "toPay",
+                "pick",
+                "pickHint",
+                "state",
+                "change",
+                "changeText",
+                "changeButton",
+                "pickFirst",
+                "pickAnother",
+                "ranOut",
+                "line",
+                "lineSame",
+                "lineRange",
+                "linePicked"
+              ],
+              "additionalProperties": false
             }
           },
           "required": [
@@ -22608,7 +23350,10 @@
             "fabricBill",
             "takeFabric",
             "sample",
-            "askJyt"
+            "askJyt",
+            "costPlan",
+            "sampleFirst",
+            "samplePrice"
           ],
           "additionalProperties": false
         },

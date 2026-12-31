@@ -11,13 +11,19 @@ import {
 } from "../../../../../modules/design_inquiry/lib/partner-inquiry-access"
 import { saveInquiryAnswers } from "../../../../../modules/design_inquiry/lib/save-inquiry-answers"
 import { estimateFromSubmission } from "../../../../../modules/design_inquiry/lib/estimate"
+import { fabricPricesFromMaker } from "../../../../../modules/design_inquiry/lib/fabric-options"
 import { emailProducerEstimateAnswered, estimateAnswerChanged } from "../../../../../lib/estimate-emails"
 import { createPartnerNotification } from "../../../../../lib/notifications/create-partner-notification"
 import { formatMoney } from "../../../../../workflows/inventory_orders/lib/order-whatsapp-text"
-import { estimateRequestLockKey, readFullOrderPrices, saveFullOrderPrice } from "../../../../../lib/sample-stage"
+import { readSampleHolds } from "../../../../../lib/sample-first"
+import { agreedFullOrderPrice, estimateRequestLockKey, readFullOrderPrices, saveFullOrderPrice } from "../../../../../lib/sample-stage"
+import { patternFromMaker } from "../../../../../lib/sample-price"
 import { fullOrderPrice, raisesAgreedPrice } from "../../../../../modules/design_inquiry/lib/sample"
 import { getPartnerFromAuthContext } from "../../../helpers"
 import type { PartnerPostInquirySubmitReq } from "../../validators"
+
+/** What the maker reads before giving a price. */
+const askText = (i: any) => JSON.stringify([i?.facets ?? null, i?.brief_note ?? null, i?.reference_media_ids ?? null])
 
 /**
  * POST /partners/inquiries/:inquiryId/submit — the partner's verdict.
@@ -70,12 +76,14 @@ export const POST = async (
   const isEstimate = (inquiry as any).kind === "estimate"
   let estimate: ReturnType<typeof estimateFromSubmission> | null = null
   let full: ReturnType<typeof fullOrderPrice> | null = null
+  let pattern: Record<string, unknown> = {}
   if (isEstimate) {
     try {
       estimate = estimateFromSubmission(
         body,
         {
           quantity: Number((inquiry as any).facets?.quantity ?? 1),
+          quantity_fixed: isSample,
           unit: (response as any).prefill?.unit ?? null,
         },
         new Date()
@@ -84,15 +92,21 @@ export const POST = async (
         if (!(Number(estimate.indicative_price) >= 1)) throw new Error("Give your price for the sample too")
         full = fullOrderPrice(body.full_order, Number((inquiry as any).full_quantity), new Date())
       }
+      pattern = {
+        ...patternFromMaker(inquiry, response, body.pattern_fee, new Date()),
+        ...fabricPricesFromMaker(inquiry as any, body.fabric_prices),
+      }
     } catch (e: any) {
       throw new MedusaError(MedusaError.Types.INVALID_DATA, e.message)
     }
   }
 
+  // Also what was agreed with the sample: saying no first empties their answer here, not that price.
+  const agreed = estimate?.unit_price != null ? await agreedFullOrderPrice(req.scope, inquiry as any, partner.id) : null
   if (
     (inquiry as any).sample_of_inquiry_id &&
     estimate?.unit_price != null &&
-    raisesAgreedPrice(response as any, estimate, new Date())
+    [response as any, agreed].some((a) => a && raisesAgreedPrice(a, estimate!, new Date()))
   ) {
     throw new MedusaError(
       MedusaError.Types.NOT_ALLOWED,
@@ -140,6 +154,17 @@ export const POST = async (
         const [now] = await service.listDesignInquiries({ id: inquiry.id } as any, { take: 1 })
         const late = inquiryWriteRefusal(now as any)
         if (late) throw new MedusaError(MedusaError.Types.NOT_ALLOWED, late)
+        // Changed since this answer was read: the price would be for another ask.
+        if (isEstimate && askText(now) !== askText(inquiry)) {
+          throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "The producer just changed this request. Look at it again, then send your price.")
+        }
+        const hold = (await readSampleHolds(req.scope, [response.id])).get(response.id)
+        if (hold) {
+          throw new MedusaError(
+            MedusaError.Types.NOT_ALLOWED,
+            "The producer asked you for a sample first. Give both prices on that request"
+          )
+        }
         // Accepted a moment ago: the producer is paying the price they saw.
         const [mine] = await service.listDesignInquiryResponses({ id: response.id } as any, { take: 1 })
         if ((mine as any)?.accepted_at) {
@@ -147,7 +172,11 @@ export const POST = async (
         }
         // The full order's price first: a sample answer is never shown without it.
         if (isSample) await saveFullOrderPrice(req.scope, response as any, full, String(data.currency_code ?? "inr"))
-        return service.updateDesignInquiryResponses(data as any)
+        const saved = await service.updateDesignInquiryResponses(data as any)
+        // A new price for the full order: the earlier one it was asked instead of is closed for good.
+        const earlierId = (inquiry as any).sample_instead_of_response_id
+        if (full && earlierId) await service.updateDesignInquiryResponses({ id: earlierId, replaced_at: submittedAt } as any)
+        return saved
       },
       { timeout: 10 }
     )
@@ -170,6 +199,7 @@ export const POST = async (
           firm_until: estimate.firm_until,
         }
       : {}),
+    ...pattern,
     notes: body.notes ?? null,
     channel: "wizard",
     submitted_at: submittedAt,
@@ -188,7 +218,11 @@ export const POST = async (
           ? `${partner.name ?? "A maker"} can't make this one.`
           : `${partner.name ?? "A maker"}: ${formatMoney(Number(estimate?.indicative_price), updated?.currency_code)} for ${estimate?.quantity}${
               full ? ` (the sample), then ${formatMoney(full.total, updated?.currency_code)} for ${full.quantity}` : ""
-            }, firm for 14 days.`,
+            }, firm for 14 days.${
+              full
+                ? ` The price for ${full.quantity} holds until ${full.firm_until.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Kolkata" })}.`
+                : ""
+            }`,
       url: `/designs/${(inquiry as any).design_id}`,
       resource_type: "design_inquiry",
       resource_id: inquiry.id,

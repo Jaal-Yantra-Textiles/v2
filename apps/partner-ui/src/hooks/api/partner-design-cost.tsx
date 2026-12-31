@@ -52,8 +52,8 @@ export type PartnerDesignCostEstimate = {
   message: string
 }
 
-/** Optional per-unit production cost the partner types; overrides the estimate. */
-export type RecalcPartnerCostVars = { production_cost?: number } | void
+/** Per-unit production cost the partner types; overrides the estimate. Null takes theirs away; left out keeps it. */
+export type RecalcPartnerCostVars = { production_cost?: number | null } | void
 
 const costKey = (designId: string) => ["partner-design-cost", designId]
 
@@ -88,7 +88,7 @@ export const useRecalculatePartnerDesignCost = (
     ...options,
     mutationFn: async (vars?: RecalcPartnerCostVars) => {
       const body =
-        vars && "production_cost" in vars && vars.production_cost != null
+        vars && vars.production_cost !== undefined
           ? { production_cost: vars.production_cost }
           : {}
       return sdk.client.fetch<PartnerDesignCostEstimate>(
@@ -98,6 +98,7 @@ export const useRecalculatePartnerDesignCost = (
     },
     onSuccess: async (data, variables, onMutateResult, context) => {
       await queryClient.invalidateQueries({ queryKey: costKey(designId) })
+      await queryClient.invalidateQueries({ queryKey: ["partner-finished-design-price"] })
       options?.onSuccess?.(data, variables, onMutateResult, context)
     },
   })

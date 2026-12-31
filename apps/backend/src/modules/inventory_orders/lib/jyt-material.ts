@@ -1,3 +1,5 @@
+import { r2, shareOf } from "./paise"
+
 /**
  * #2990 — the rules for JYT's own material on a producer's bill. PURE, so the
  * route, the workflow, the gate and the maker's incoming check cannot disagree.
@@ -71,7 +73,6 @@ const num = (v: unknown) => {
   const x = Number(v)
   return Number.isFinite(x) ? x : 0
 }
-const r2 = (v: number) => Math.round(v * 100) / 100
 /** Quantities are decimal metres: six places, like the consumption planner. */
 export const q6 = (v: number) => Number(v.toFixed(6))
 
@@ -83,9 +84,75 @@ export type JytMaterialPrice = {
   amount: number
 }
 
+/** Whole packs of a handwoven fabric cost less a metre. */
+export type JytPack = { size: number; discount_percent: number }
+
+export const MAX_PACK_DISCOUNT_PERCENT = 50
+
+/** The material's pack price, or null. Fails CLOSED: a half-filled or odd one is no pack price. */
+export function jytPack(raw: { pack_size?: unknown; pack_discount_percent?: unknown } | null | undefined): JytPack | null {
+  const size = num(raw?.pack_size)
+  const percent = num(raw?.pack_discount_percent)
+  if (!(size > 0) || !(percent > 0) || percent > MAX_PACK_DISCOUNT_PERCENT) return null
+  return { size: q6(size), discount_percent: percent }
+}
+
+/**
+ * How many whole packs a quantity is; 0 = it is a cut length.
+ *
+ * Two ways to be whole: an exact number of packs of the size staff typed, or
+ * EVERYTHING left where it is taken from, when that is a pack or more give or
+ * take the few centimetres packs differ by (11.8 m and 12 m). Only taking it
+ * all gets that room, so a length cut from a pack never does.
+ */
+export function wholePacks(quantity: number | string, pack: JytPack | null | undefined, available?: number | null): number {
+  const wanted = q6(num(quantity))
+  if (!pack || !(wanted > 0)) return 0
+  const count = Math.round(wanted / pack.size)
+  if (count < 1) return 0
+  const off = Math.abs(wanted - count * pack.size)
+  if (off < 1e-6) return count
+  const takesAll = available != null && Math.abs(num(available) - wanted) < 1e-6
+  // 2.5% of the length, and never more than a tenth of one pack over all of them.
+  return takesAll && off <= Math.min(0.025 * count, 0.1) * pack.size + 1e-9 ? count : 0
+}
+
+/** The whole packs that cover a need; `in_stock` false = JYT has to be asked for them. */
+export function packsFor(input: { needed: number; pack: JytPack; available: number }): {
+  packs: number
+  quantity: number
+  left_over: number
+  in_stock: boolean
+} | null {
+  const needed = q6(num(input.needed))
+  if (!(needed > 0)) return null
+  const available = q6(num(input.available))
+  const as = (packs: number, quantity: number, in_stock: boolean) => ({ packs, quantity, left_over: q6(quantity - needed), in_stock })
+  const packs = Math.ceil(q6(needed / input.pack.size) - 1e-6)
+  const quantity = q6(packs * input.pack.size)
+  if (quantity <= available + 1e-9) return as(packs, quantity, true)
+  const all = wholePacks(available, input.pack, available)
+  if (all && needed <= available + 1e-9) return as(all, available, true)
+  return as(packs, quantity, false)
+}
+
+/** What one unit costs at the pack price. */
+export const packUnitCost = (unitCost: number | string, pack: JytPack): number =>
+  q6((num(unitCost) * (100 - pack.discount_percent)) / 100)
+
+/**
+ * The price per unit for this quantity: the pack price for whole packs, else
+ * the normal one for ALL of it. The one place that decides it.
+ */
+export function unitCostFor(input: { unit_cost: number | string; quantity: number | string; pack?: JytPack | null; available?: number | null }) {
+  const packs = wholePacks(input.quantity, input.pack, input.available)
+  return { unit_cost: packs ? packUnitCost(input.unit_cost, input.pack!) : num(input.unit_cost), packs }
+}
+
 /**
  * Price = unit cost × quantity, plus the fee on that cost, plus GST on both.
- * The three parts are kept apart so the bill can show them separately.
+ * The three parts are kept apart so the bill can show them separately. The
+ * unit cost is the one from `unitCostFor`: a line already sold passes its own.
  */
 export function priceJytMaterial(input: {
   unit_cost: number | string
@@ -94,9 +161,9 @@ export function priceJytMaterial(input: {
   gst_bps: number
 }): JytMaterialPrice {
   const cost = r2(num(input.unit_cost) * num(input.quantity))
-  const fee = r2((cost * num(input.fee_bps)) / 10000)
-  const gst = r2(((cost + fee) * num(input.gst_bps)) / 10000)
-  return { cost_amount: cost, fee_amount: fee, gst_amount: gst, amount: Math.round(cost + fee + gst) }
+  const fee = shareOf(cost, num(input.fee_bps))
+  const gst = shareOf(cost + fee, num(input.gst_bps))
+  return { cost_amount: cost, fee_amount: fee, gst_amount: gst, amount: Math.round(r2(cost + fee + gst)) }
 }
 
 /**

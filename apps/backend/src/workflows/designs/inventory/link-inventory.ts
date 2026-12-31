@@ -44,6 +44,8 @@ type UpdateDesignInventoryLinkInput = {
   inventory_id: string
   planned_quantity?: number | null
   location_id?: string | null
+  /** Part of the piece, or one of several to choose from. */
+  in_piece?: boolean | null
   metadata?: Record<string, any> | null
 }
 
@@ -262,6 +264,7 @@ const getDesignInventoryLinkStep = createStep(
         "consumed_quantity",
         "consumed_at",
         "location_id",
+        "in_piece",
         "metadata",
       ],
       filters: {
@@ -310,6 +313,7 @@ const updateDesignInventoryLinkStep = createStep(
       consumed_at: input.existing.consumed_at ?? null,
       location_id:
         input.updates.location_id !== undefined ? input.updates.location_id : input.existing.location_id ?? null,
+      in_piece: input.updates.in_piece !== undefined ? input.updates.in_piece : input.existing.in_piece ?? null,
       metadata:
         input.updates.metadata !== undefined ? input.updates.metadata : input.existing.metadata ?? null,
     }
@@ -339,6 +343,7 @@ const updateDesignInventoryLinkStep = createStep(
           consumed_quantity: input.existing.consumed_quantity ?? null,
           consumed_at: input.existing.consumed_at ?? null,
           location_id: input.existing.location_id ?? null,
+          in_piece: input.existing.in_piece ?? null,
           metadata: input.existing.metadata ?? null,
         },
       }

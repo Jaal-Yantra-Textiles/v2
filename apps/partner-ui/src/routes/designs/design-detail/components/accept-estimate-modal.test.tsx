@@ -40,7 +40,7 @@ const read = (over: any = {}) => ({
 })
 const show = (over: any = {}) =>
   renderToStaticMarkup(
-    <AcceptEstimateModal designId="d" estimate={estimate} technique="stitching" laterStage={false} moreStages={false} isPending={false} onAccept={() => {}} onClose={() => {}} {...over} />
+    <AcceptEstimateModal designId="d" request={{ id: "q" } as any} estimate={estimate} technique="stitching" laterStage={false} moreStages={false} isPending={false} onAccept={() => {}} onClose={() => {}} {...over} />
   )
 
 beforeAll(async () => {
@@ -77,6 +77,55 @@ describe("accepting an estimate with the design's fabric", () => {
   it("while the price is read nothing can be accepted", () => {
     price.mockReturnValue({ isPending: true, isError: false, price: undefined })
     expect(show()).toMatch(/<button[^>]*disabled=""[^>]*>Accept</)
+  })
+})
+
+describe("accepting a sample in one of several fabrics", () => {
+  const rule = { maker_bps: 1000, jyt_bps: 1000, pattern_fee: 1000 }
+  const option = (id: string, name: string, cost: number, amount: number, total: number, jobAmount: number, extra: number) => ({
+    inventory_item_id: id, name, picked: false, rule, fabric_not_priced: [], pattern_made_before: false, total,
+    fabric: [{ inventory_item_id: id, name, metres_used: 2, metres_billed: 2, price_per_metre: cost / 2, cost, fee: cost / 10, gst: 0, amount, taken: false, line_id: null, location_id: "l", earmark_id: null, at_maker: false }],
+    job: { making_amount: 400, maker_extra_amount: extra, pattern_amount: 1000, maker_amount: 1400 + extra, jyt_fee_amount: 40, jyt_fee_gst_amount: 2, rounding: 0, amount: jobAmount },
+  })
+  const options = [option("i1", "Plain cloth", 1200, 1320, 2922, 1602, 160), option("i2", "Slub", 1400, 1540, 3162, 1622, 180)]
+  const sample = { ...estimate, state: "firm", quantity: 1, total: 400, sample_price: { rule, fabric: [], fabric_not_priced: [], pattern_made_before: false, job: null, total: null, options } }
+  const request = (picked_id: string | null) => ({
+    id: "q",
+    fabric: [{ inventory_item_id: "i1", asked: { state: "in_stock" } }, { inventory_item_id: "i2", asked: { state: "woven_to_order" } }],
+    fabric_pick: { picked_id, can_change: true, options: options.map((o) => ({ inventory_item_id: o.inventory_item_id, name: o.name, photo: null, metres_per_piece: 2 })) },
+  })
+  beforeEach(() => void price.mockReturnValue(read({ fabric: [], quotes: [] })))
+
+  it("shows a total for each, and nothing can be accepted before one is picked", () => {
+    const html = show({ estimate: sample, request: request(null) })
+    for (const t of ["Plain cloth", "Slub", "2,922", "3,162", "Woven to order"]) expect(html).toContain(t)
+    // Never one sum for both.
+    expect(html).not.toContain("6,084")
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Pick a fabric first</)
+    expect(html).not.toContain("Pay a deposit")
+  })
+
+  it("with a pick: that fabric and the work, half of the work later", () => {
+    const html = show({ estimate: sample, request: request("i1") })
+    expect(html).toContain("Accept and pay ₹2,121.00")
+    expect(html).not.toMatch(/partner\.designs\./)
+  })
+
+  it("fabric that is not in stock can be accepted, and says how long it waits", () => {
+    const waits = (days: number | null) => ({
+      ...sample,
+      sample_price: { ...options[0], options: null, fabric: [], total: null, fabric_not_priced: ["Plain cloth"], fabric_waiting: [{ inventory_item_id: "i1", name: "Plain cloth", metres_needed: 2, metres_ready: 0, price_per_metre: 600, cost: 1800, wait_days: days }] },
+    })
+    const plain = { ...request(null), fabric_pick: null }
+    const html = show({ estimate: waits(25), request: plain })
+    for (const t of ["Plain cloth: 2 m at ₹600.00 a metre, not in stock", "Ready in about 25 days", "Not known yet"]) expect(html).toContain(t)
+    expect(html).not.toContain("No JYT price yet")
+    expect(html).toMatch(/<button(?![^>]*disabled="")[^>]*>Accept/)
+    expect(show({ estimate: waits(null), request: plain })).toContain("JYT will tell you when it is ready")
+  })
+
+  it("already accepted: only another fabric can be sent", () => {
+    expect(show({ estimate: { ...sample, state: "accepted" }, request: request("i1") })).toMatch(/<button[^>]*disabled=""[^>]*>Pick another fabric</)
   })
 })
 

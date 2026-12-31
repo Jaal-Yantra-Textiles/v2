@@ -33,10 +33,10 @@ import { stageSteps } from "../../../../../lib/design-next-step"
 import { canChangeAsk } from "../../../../../lib/estimate-request-draft"
 import { deriveDesignSizes, normalizeColorPalette } from "../../../../../lib/design-spec"
 import { summarizeMoodboardScene } from "../../../../../lib/moodboard-scene"
-import { PayEstimateButton, stageAnchorId, useEstimateActions } from "../design-estimates-section"
+import { ChangeFabric, PayEstimateButton, stageAnchorId, useEstimateActions } from "../design-estimates-section"
 import { DesignVersionsDrawer } from "../design-versions-drawer"
 import { EstimateDrawer } from "../estimate-drawer"
-import { CancelRequest, FullOrderLine, SampleBadge, SampleDecision } from "../sample-actions"
+import { CancelRequest, FullOrderLine, SampleBadge, SampleDecision, SampleFirst } from "../sample-actions"
 import { scrollToStage, useDesignNextStep } from "../design-next-step-section"
 import { BoardPhoto, PhotoViewer } from "./board-photo"
 import { MakerQuotes, quotesAnchorId } from "./maker-quotes"
@@ -352,7 +352,7 @@ export const DesignBoardView = ({ design, onShowList }: Props) => {
             </Container>
 
             {quotes.map((q) => (
-              <MakerQuotes key={q.stage.request.id} quotes={q} actions={actions} showStage={stages.length > 1} />
+              <MakerQuotes key={q.stage.request.id} quotes={q} actions={actions} designId={design.id} showStage={stages.length > 1} />
             ))}
 
             <div className="jyt-grid">
@@ -688,6 +688,8 @@ const StageCard = ({
                     ? t("partner.designs.board.work.expired")
                     : e.state === "turned_down"
                     ? t("partner.designs.board.work.turnedDown")
+                    : e.state === "waiting_sample" || e.state === "replaced"
+                    ? t(`partner.designs.board.work.${e.state}`)
                     : t("partner.designs.board.work.notTaken")}
                 </div>
                 <FullOrderLine estimate={e} />
@@ -715,10 +717,12 @@ const StageCard = ({
             <Btn tone="second" disabled={withdrawing} onClick={() => onWithdraw(request.id, accepted)}>
               {t("partner.designs.board.work.withdraw")}
             </Btn>
+            <ChangeFabric request={request} estimate={accepted} onChange={() => onAccept(request, accepted)} />
           </>
         )}
         {job && bill?.due_now && !bill.balance_on_hold && <PayEstimateButton bill={bill} />}
-        {job && bill?.quality_check_task_id && !bill.quality_checked_at && !bill.rework_task_id && (
+        {accepted ? <SampleFirst request={request} estimate={accepted} all={actions.all} designId={designId} /> : null}
+        {job && stepKey !== "wait_for_answer" && bill?.quality_check_task_id && !bill.quality_checked_at && !bill.rework_task_id && (
           <Btn tone="main" onClick={() => setChecking(true)}>
             {t("partner.designs.board.work.checkWork")}
           </Btn>
@@ -753,7 +757,7 @@ const StageCard = ({
 
       {checking && job && bill ? (
         <CheckDrawer
-          job={{ id: bill.job_id, reworks_used: bill.reworks_used, reworks_allowed: bill.reworks_allowed }}
+          job={{ id: bill.job_id, reworks_used: bill.reworks_used, reworks_allowed: bill.reworks_allowed, is_sample: request.purpose === "sample" }}
           runId={job.maker_run_id}
           onClose={() => setChecking(false)}
         />

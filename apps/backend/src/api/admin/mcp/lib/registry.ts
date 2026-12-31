@@ -101,6 +101,25 @@ const INT = (description: string) => ({ type: "integer", description })
  */
 const NUM = (description: string) => ({ type: "number", description })
 
+/** Pieces of each size on a price request. */
+const REQUEST_SIZES = (what: string) => ({
+  type: "array",
+  description: what,
+  items: {
+    type: "object",
+    properties: { label: STR("The size as it is on the design, e.g. 'M'."), pieces: INT("Pieces in this size.") },
+    required: ["label", "pieces"],
+    additionalProperties: false,
+  },
+})
+const REQUEST_DETAILS = {
+  sizes: REQUEST_SIZES("Pieces per size; they must add up to the quantity. Only sizes the design already has. On a sample: which size the sample is."),
+  full_sizes: REQUEST_SIZES("Sample only: pieces per size of the full order; they must add up to full_quantity."),
+  washing: { type: "string", enum: ["washed", "not_washed", "undecided"], description: "Washed before delivery or not. undecided = the maker is told it is still open." },
+  shrinkage_test: { type: "string", enum: ["maker", "lab", "not_needed", "undecided"], description: "Who tests how much the fabric shrinks." },
+  sends_reference_piece: { type: "boolean", description: "The producer will send a piece to work from. The design's photos are shown either way." },
+}
+
 const obj = (
   properties: Record<string, any>,
   required: string[] = []
@@ -1692,6 +1711,53 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
       "approve writes unit_cost + cost_currency on the raw material, which moves the cost of every design using it.",
     nextSteps: ["list_partner_material_prices"],
   },
+  {
+    name: "get_material_supply",
+    description:
+      "Read who makes a raw material (the partner staff set; null = worked out from the purchase orders) and its price for whole packs: `pack` {size, discount_percent, from_supplier, unit_cost}, null = no pack price. Read.",
+    method: "GET",
+    path: "/admin/inventory-items/:id/rawmaterials/:rawMaterialId/supply",
+    pathParams: ["id", "rawMaterialId"],
+    inputSchema: obj(
+      { id: STR("Inventory item id."), rawMaterialId: STR("Raw material id.") },
+      ["id", "rawMaterialId"]
+    ),
+    nextSteps: ["set_material_supply"],
+  },
+  {
+    name: "set_material_supply",
+    description:
+      "Say who makes a raw material, and set its price for whole packs. Sensitive: requires confirm:true. " +
+      "`supplier_partner_id`: the partner who makes it; producers see the name on their cost plan; null clears it. " +
+      "`pack`: {size: the real length of one pack in the material's unit, 11.8 is fine; discount_percent: off the material's price for whole packs only, max 50; from_supplier: true when the SUPPLIER gives the discount, so JYT owes them that much less for those packs too, false when JYT gives it}; null clears it. " +
+      "Producers see and pay the new price from now on. Nothing already taken, ordered or billed changes. Leave out what should stay.",
+    method: "POST",
+    path: "/admin/inventory-items/:id/rawmaterials/:rawMaterialId/supply",
+    previewPath: "/admin/inventory-items/:id/rawmaterials/:rawMaterialId/supply",
+    pathParams: ["id", "rawMaterialId"],
+    bodyParams: ["supplier_partner_id", "pack"],
+    write: true,
+    sensitive: true,
+    inputSchema: obj(
+      {
+        id: STR("Inventory item id."),
+        rawMaterialId: STR("Raw material id."),
+        supplier_partner_id: { type: ["string", "null"], description: "The partner who makes it. null = clear." },
+        pack: {
+          type: ["object", "null"],
+          description: "The price for whole packs. null = no pack price.",
+          properties: {
+            size: { type: "number", description: "Length of one pack, in the material's unit." },
+            discount_percent: { type: "number", description: "Percent off for whole packs, up to 50." },
+            from_supplier: { type: "boolean", description: "true = the supplier gives the discount; false = JYT does." },
+          },
+          required: ["size", "discount_percent", "from_supplier"],
+        },
+      },
+      ["id", "rawMaterialId"]
+    ),
+    nextSteps: ["get_material_supply"],
+  },
   // ── Inbox (#2377 S3): company email, read by the assistant and turned
   // into records. The first action: a shop's order confirmation becomes
   // inventory items + an inventory order.
@@ -2427,21 +2493,22 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     name: "list_estimate_jobs",
     description:
       "List makers' estimate jobs (#2753): a producer accepted a maker's firm estimate and pays JYT on a purchase bill; the maker makes it; the producer checks the work. " +
-      "Each row: state (awaiting_payment · with_maker · awaiting_check · rework · checked · cancelled), the bill (paid, due_now, balance_on_hold, refund_due, open PayU link), every check decision, reworks used of 2, what the maker is owed, and payout_hold (why the maker's payout cannot be approved yet). Read.",
+      "Each row: state (awaiting_payment · with_maker · awaiting_check · fault_asked · fault_with_jyt · rework · checked · cancelled), the bill (paid, due_now, balance_on_hold, refund_due, open PayU link), every check decision, reworks used of 2, what the maker is owed, and payout_hold (why the maker's payout cannot be approved yet). " +
+      "A SAMPLE that failed asks the maker whether it is their mistake: `fault.waiting_for` is maker, not_told (our email did not reach them: contact them, their two days have not started) or jyt (they disagreed or did not answer: decide with decide_sample_fault). Read.",
     method: "GET",
     path: "/admin/estimate-jobs",
     queryParams: ["state", "buyer_partner_id", "maker_partner_id", "limit"],
     inputSchema: obj({
       state: {
         type: "string",
-        enum: ["awaiting_payment", "with_maker", "awaiting_check", "rework", "checked", "cancelled"],
+        enum: ["awaiting_payment", "with_maker", "awaiting_check", "fault_asked", "fault_with_jyt", "rework", "checked", "cancelled"],
         description: "Only jobs in this state.",
       },
       buyer_partner_id: STR("Only this producer's jobs."),
       maker_partner_id: STR("Only this maker's jobs."),
       limit: NUM("Max rows (default 50)."),
     }),
-    nextSteps: ["get_estimate_job", "record_estimate_job_quality_check", "cancel_purchase_bill_link"],
+    nextSteps: ["get_estimate_job", "record_estimate_job_quality_check", "decide_sample_fault", "cancel_purchase_bill_link"],
   },
   {
     name: "list_partner_estimate_requests",
@@ -2456,11 +2523,11 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
   {
     name: "send_partner_estimate_request",
     description:
-      "Ask makers for a price FOR a producer partner, on the producer's own design. Sensitive: requires confirm:true, because every maker named is messaged at once (bell, WhatsApp, email) and it cannot be recalled. The producer's own rules apply (their plan, 1 to 5 makers who take outside work). The producer is told, and the prices show on their design; they accept and pay, never staff. purpose 'sample' + full_quantity asks for both a sample's price and the full order's.",
+      "Ask makers for a price FOR a producer partner, on the producer's own design. Sensitive: requires confirm:true, because every maker named is messaged at once (bell, WhatsApp, email) and it cannot be recalled. The producer's own rules apply (their plan, 1 to 5 makers who take outside work). The producer is told, and the prices show on their design; they accept and pay, never staff. purpose 'sample' + full_quantity asks for both a sample's price and the full order's. When the producer has not chosen the fabric yet, list the design's fabrics in facets.materials with pick_one_fabric true: they pick one before they accept.",
     method: "POST",
     path: "/admin/partners/:id/designs/:designId/estimate-requests",
     pathParams: ["id", "designId"],
-    bodyParams: ["maker_ids", "facets", "note", "reference_media_ids", "after_request_id", "purpose", "full_quantity"],
+    bodyParams: ["maker_ids", "facets", "note", "reference_media_ids", "after_request_id", "purpose", "full_quantity", "pick_one_fabric"],
     write: true,
     sensitive: true,
     inputSchema: obj(
@@ -2494,6 +2561,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
                 additionalProperties: false,
               },
             },
+            ...REQUEST_DETAILS,
           },
           required: ["technique", "quantity"],
         },
@@ -2502,6 +2570,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
         after_request_id: STR("For a later stage: the request it comes after."),
         purpose: { type: "string", enum: ["production", "sample"], description: "Default production." },
         full_quantity: INT("Sample only, and then required: pieces in the full order."),
+        pick_one_fabric: { type: "boolean", description: "Sample only: `facets.materials` are a CHOICE, not all used. The producer picks exactly one before accepting a price; makers read that it is a choice. Every fabric needs its inventory_item_id." },
       },
       ["id", "designId", "maker_ids", "facets"]
     ),
@@ -2544,9 +2613,52 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     nextSteps: ["get_estimate_job", "get_purchase_bill", "record_purchase_bill_refund"],
   },
   {
+    name: "set_sample_pattern_fee",
+    description:
+      "Set what the one-time pattern costs on one maker's answer to a producer's SAMPLE request, also above the usual figure. The producer pays it and the maker gets all of it. Only before the price is accepted. Sensitive: requires confirm:true, because it changes what the producer pays; nobody is messaged. Never invent the amount.",
+    method: "POST",
+    path: "/admin/partners/:id/designs/:designId/estimate-requests/:requestId/pattern-fee",
+    pathParams: ["id", "designId", "requestId"],
+    bodyParams: ["response_id", "pattern_fee"],
+    write: true,
+    sensitive: true,
+    inputSchema: obj(
+      {
+        id: STR("The producer's partner id."),
+        designId: STR("Design id."),
+        requestId: STR("The sample request's id."),
+        response_id: STR("The maker's answer."),
+        pattern_fee: INT("Whole rupees; 0 = no pattern cost."),
+      },
+      ["id", "designId", "requestId", "response_id", "pattern_fee"]
+    ),
+    nextSteps: ["list_estimate_jobs"],
+  },
+  {
+    name: "decide_sample_fault",
+    description:
+      "Decide whose mistake a failed SAMPLE is, when the maker disagreed, did not answer in two days, or could not be told (list_estimate_jobs, fault.waiting_for jyt or not_told). Refused while the maker still has time to answer. Sensitive: requires confirm:true, because the producer and the maker are told at once (bell and email) and both read the reason. " +
+      "maker_at_fault true: the maker makes another at their own cost, and a third failure returns the producer's money. false: the sample counts as checked, the producer's balance becomes payable and the maker is paid as agreed. Moves no money itself. Never invent the reason.",
+    method: "POST",
+    path: "/admin/estimate-jobs/:jobId/fault-decision",
+    pathParams: ["jobId"],
+    bodyParams: ["maker_at_fault", "reason"],
+    write: true,
+    sensitive: true,
+    inputSchema: obj(
+      {
+        jobId: STR("Job id, pbjob_...."),
+        maker_at_fault: { type: "boolean", description: "true = the maker's mistake." },
+        reason: STR("Why, in words both sides can read."),
+      },
+      ["jobId", "maker_at_fault", "reason"]
+    ),
+    nextSteps: ["get_estimate_job"],
+  },
+  {
     name: "list_jyt_material_lines",
     description:
-      "List JYT's own material lines on producers' bills (#2990): fabric a producer attached to a design. Each row: status (awaiting_payment · active · lapsed · cancelled · closed), terms (prepaid · on_account), quantity / accepted / consumed / leftover, cost, fee and GST apart, freight billed (half) next to the actual freight and what JYT absorbed, a leftover_review flag, a cancel_review flag (cut fabric on cancelled work, not settled yet), any cut_settlement (cut metres paid for, the rest back to JYT) and any quality_failure. needs_look 'true' = only lines waiting for a person. Read.",
+      "List JYT's own material lines on producers' bills (#2990): fabric a producer attached to a design. Each row: status (awaiting_payment · active · lapsed · cancelled · closed), terms (prepaid · on_account), quantity / accepted / consumed / leftover, cost, fee and GST apart, `pack` when whole packs were sold at the pack price and `supplier_pack_discount` (what JYT owes the supplier less for them), freight billed (half) next to the actual freight and what JYT absorbed, a leftover_review flag, a cancel_review flag (cut fabric on cancelled work, not settled yet), any cut_settlement (cut metres paid for, the rest back to JYT) and any quality_failure. needs_look 'true' = only lines waiting for a person. Read.",
     method: "GET",
     path: "/admin/purchase-bill-materials",
     queryParams: ["design_id", "producer_partner_id", "maker_partner_id", "status", "needs_look", "limit", "offset"],

@@ -37,7 +37,14 @@ const PurchaseBillMaterial = model.define("inventory_purchase_bill_material", {
   planned_total_added: model.boolean().nullable(),
   /** What consumption has taken off this line's stock so far. */
   consumed_quantity: model.bigNumber().nullable(),
+  /** What the producer pays per unit, before fee and GST; the pack price when whole packs were taken. */
   unit_cost: model.bigNumber(),
+  /** Whole packs only: the normal price per unit, and the pack terms, frozen at attach. */
+  list_unit_cost: model.bigNumber().nullable(),
+  pack_size: model.float().nullable(),
+  pack_discount_percent: model.float().nullable(),
+  /** The supplier gave the discount: JYT owes that much less for these packs. */
+  pack_discount_from_supplier: model.boolean().nullable(),
   /** JYT's fee on the material cost, basis points, frozen at attach. */
   fee_bps: model.number(),
   gst_bps: model.number(),
@@ -79,6 +86,8 @@ const PurchaseBillMaterial = model.define("inventory_purchase_bill_material", {
   bill: model.belongsTo(() => PurchaseBill, { mappedBy: "materials" }),
   /** The line's own bill, while it sits on a shared one with a maker's job: it goes back there if the acceptance is withdrawn. */
   origin_bill_id: model.text().nullable(),
+  /** Taken for this answer's sample. From cloth already at that maker (`earmark`) there is no 3 metre minimum. */
+  for_sample_response_id: model.text().nullable(),
   metadata: model.json().nullable(),
 });
 

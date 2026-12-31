@@ -10,7 +10,12 @@ import {
   loadInquiryForPartner,
 } from "../../../../modules/design_inquiry/lib/partner-inquiry-access"
 import { resolveRetailFeeRates } from "../../../../modules/partner_billing/resolve-fee-rate"
+import type { FabricPrice } from "../../../../modules/design_inquiry/lib/fabric-options"
 import { facetsForMaker } from "../../../../modules/design_inquiry/lib/sample"
+import { readItemPhotos } from "../../../../lib/jyt-materials"
+import { type FabricSupply, fabricForMaker, readRequestFabric } from "../../../../lib/request-fabric"
+import { readSampleHolds } from "../../../../lib/sample-first"
+import { readSamplePrices, samplePriceForMaker } from "../../../../lib/sample-price"
 import { readFullOrderPrices } from "../../../../lib/sample-stage"
 import { getPartnerFromAuthContext } from "../../helpers"
 import { resolveMediaFiles } from "../../media-urls"
@@ -28,6 +33,34 @@ import { resolveMediaFiles } from "../../media-urls"
  * itself between being sent and being answered would make "yes we can do that"
  * unreadable, because it would no longer say which "that".
  */
+type Choice = { maker_id: string; photos: Map<string, string | null>; prices: FabricPrice[] }
+
+const withFabric = (shown: any, asked: any, supply: FabricSupply[], choice: Choice | null) =>
+  shown?.materials
+    ? {
+        ...shown,
+        // Same order as asked; the stock item itself is never shown.
+        materials: shown.materials.map((m: any, i: number) => {
+          const id = asked.materials[i].inventory_item_id
+          const stock = asked.materials[i].source === "jyt" ? supply.find((s) => s.inventory_item_id === id) : undefined
+          return {
+            ...m,
+            ...fabricForMaker(stock),
+            ...(choice
+              ? {
+                  /** How the maker names it when they give it a price of its own. */
+                  option: i,
+                  photo: choice.photos.get(id) ?? null,
+                  /** Metres of it already with this maker, for this producer. */
+                  held_here: stock ? stock.held_at[choice.maker_id] ?? 0 : null,
+                  your_unit_price: choice.prices.find((p) => p.inventory_item_id === id)?.unit_price ?? null,
+                }
+              : {}),
+          }
+        }),
+      }
+    : shown
+
 export const GET = async (req: AuthenticatedMedusaRequest, res: MedusaResponse) => {
   const partner = await getPartnerFromAuthContext(req.auth_context, req.scope)
   if (!partner?.id) {
@@ -47,7 +80,8 @@ export const GET = async (req: AuthenticatedMedusaRequest, res: MedusaResponse) 
 
   const query: any = req.scope.resolve(ContainerRegistrationKeys.QUERY)
 
-  const [questions, answers, referenceMedia, fullOrder] = await Promise.all([
+  const choice = !!inquiry.pick_one_fabric
+  const [questions, answers, referenceMedia, fullOrder, fabric, hold, samplePrice, photos] = await Promise.all([
     listInquiryQuestions(req.scope, inquiry.id),
     listResponseAnswers(req.scope, response.id),
     /**
@@ -59,6 +93,23 @@ export const GET = async (req: AuthenticatedMedusaRequest, res: MedusaResponse) 
      */
     resolveMediaFiles(req.scope, inquiry.reference_media_ids ?? []),
     inquiry.purpose === "sample" ? readFullOrderPrices(req.scope, [response.id]).then((m) => m.get(response.id) ?? null) : null,
+    inquiry.kind === "estimate" && inquiry.requested_by_partner_id
+      ? readRequestFabric(req.scope, {
+          producer_partner_id: inquiry.requested_by_partner_id,
+          design_id: inquiry.design_id,
+          asks: [{ id: inquiry.id, materials: inquiry.facets?.materials, pieces: Number(inquiry.facets?.quantity), full_pieces: inquiry.full_quantity }],
+        }).then((m) => m.get(inquiry.id) ?? [])
+      : [],
+    readSampleHolds(req.scope, [response.id]).then((m) => m.get(response.id)),
+    inquiry.requested_by_partner_id
+      ? readSamplePrices(req.scope, {
+          producer_partner_id: inquiry.requested_by_partner_id,
+          design_id: inquiry.design_id,
+          inquiries: [{ ...inquiry, responses: [response] }],
+          show_without_stock: true,
+        }).then((m) => m.get(response.id))
+      : undefined,
+    readItemPhotos(req.scope, choice ? (inquiry.facets?.materials ?? []).map((m: any) => m.inventory_item_id) : []),
   ])
 
   let design: any = null
@@ -95,11 +146,20 @@ export const GET = async (req: AuthenticatedMedusaRequest, res: MedusaResponse) 
       status: inquiry.status,
       // #2753 S2c — an estimate request carries the ask as facets, no questions.
       kind: inquiry.kind ?? "questions",
-      facets: facetsForMaker(inquiry.facets, inquiry.full_quantity),
+      facets: withFabric(
+        facetsForMaker(inquiry.facets, inquiry.full_quantity, choice ? { picked_id: response.accepted_at ? inquiry.picked_fabric_id : null } : null),
+        inquiry.facets,
+        fabric,
+        choice ? { maker_id: partner.id, photos, prices: response.fabric_prices ?? [] } : null
+      ),
       purpose: inquiry.purpose ?? "production",
       full_quantity: inquiry.full_quantity ?? null,
       /** This full order follows a sample this maker made. */
       after_sample: !!inquiry.sample_of_inquiry_id,
+      /** The producer wants a sample before the order this maker already priced: answer there instead. */
+      sample_first_request_id: hold?.state === "waiting_sample" ? hold.request_id : null,
+      /** This sample stands before an earlier price of theirs, which is filled in for them to confirm or change. */
+      before_earlier_price: !!inquiry.sample_instead_of_response_id,
       cancelled_at: inquiry.cancelled_at ?? null,
       cancel_reason: inquiry.cancel_reason ?? null,
       created_at: inquiry.created_at,
@@ -124,8 +184,13 @@ export const GET = async (req: AuthenticatedMedusaRequest, res: MedusaResponse) 
       /** On a sample request: this maker's price for the full order, and what their rate card says for it. */
       full_order: fullOrder,
       full_prefill: response.full_prefill ?? null,
+      /** On a sample: what they get on top of their own price, and the pattern. */
+      pattern_fee: response.pattern_fee ?? null,
+      sample_price: samplePriceForMaker(samplePrice),
       /** #2791 — JYT's share of an accepted estimate, basis points (null when none applies). */
-      commission_bps: commissionBps,
+      commission_bps: samplePrice ? null : commissionBps,
+      /** On a sample: JYT's share of the FULL order's price. */
+      full_order_commission_bps: inquiry.purpose === "sample" ? commissionBps : null,
       channel: response.channel,
       invited_at: response.invited_at ?? null,
       submitted_at: response.submitted_at ?? null,

@@ -9,6 +9,7 @@ import { runStepKindForRun } from "../../lib/run-add-steps"
 import { FULLFILLED_ORDERS_MODULE } from "../../modules/fullfilled_orders"
 import { DESIGN_INQUIRY_MODULE } from "../../modules/design_inquiry"
 import { ORDER_INVENTORY_MODULE } from "../../modules/inventory_orders"
+import { jobPattern } from "../../modules/inventory_orders/lib/sample-price"
 import { PARTNER_MODULE } from "../../modules/partner"
 import { PRODUCTION_RUNS_MODULE } from "../../modules/production_runs"
 import { attachProductionRunTasksWorkflow } from "../production-runs/attach-production-run-tasks"
@@ -118,6 +119,14 @@ const planSwapStep = createStep(
       throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "This run is not the job's current maker run, or the job is closed.")
     }
 
+    // The first maker made the pattern and keeps its pay; a new maker needs one of their own.
+    if (run.started_at && jobPattern(job) > 0) {
+      throw new MedusaError(
+        MedusaError.Types.NOT_ALLOWED,
+        "This maker has started the sample and made its pattern, so it cannot move to another maker. Ask JYT to stop it, then ask another maker for a sample."
+      )
+    }
+
     // A run the swapped-in maker turned down can be moved again at once.
     const declinedSwap = run.status === "awaiting_reassignment" && !!meta.swapped_from_run_id
     if (!declinedSwap) {
@@ -193,6 +202,7 @@ const planSwapStep = createStep(
         run_type: run.run_type ?? "production",
         depends_on_run_ids: run.depends_on_run_ids ?? null,
         cost_type: "total",
+        fixed_pay: run.fixed_pay ?? null,
         cost_currency: run.cost_currency ?? null,
         // A place JYT set stays set: moving the job is not a way round it.
         ...(run.send_to_set_by === "jyt"

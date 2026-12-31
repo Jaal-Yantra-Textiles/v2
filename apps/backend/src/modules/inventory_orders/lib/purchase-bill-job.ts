@@ -7,12 +7,28 @@
  * The deposit is untouched: it is what sends the job to the maker.
  */
 
+import { isSamplePriced, jobPattern } from "./sample-price"
+
 export type BillJobLike = {
   status: "awaiting_payment" | "sent" | "cancelled" | string
   quality_checked_at?: string | Date | null
 }
 
-export type EstimateJobState = "awaiting_payment" | "with_maker" | "awaiting_check" | "rework" | "checked" | "cancelled"
+/**
+ * `fault_asked` — a sample failed and the maker is asked whether it is their
+ * mistake. `fault_with_jyt` — they disagreed or did not answer: JYT decides.
+ */
+export const ESTIMATE_JOB_STATES = [
+  "awaiting_payment",
+  "with_maker",
+  "awaiting_check",
+  "fault_asked",
+  "fault_with_jyt",
+  "rework",
+  "checked",
+  "cancelled",
+] as const
+export type EstimateJobState = (typeof ESTIMATE_JOB_STATES)[number]
 
 const realTaskId = (id: string | null | undefined) => (id && id !== "claiming" ? id : null)
 
@@ -22,12 +38,18 @@ const realTaskId = (id: string | null | undefined) => (id && id !== "claiming" ?
  * status, when showing a job (#2732: a checked, paid job read as "sent").
  */
 export function estimateJobState(
-  job: BillJobLike & { rework_task_id?: string | null; quality_check_task_id?: string | null }
+  job: BillJobLike & {
+    rework_task_id?: string | null
+    quality_check_task_id?: string | null
+    fault_check_id?: string | null
+    fault_with_jyt_at?: string | Date | null
+  }
 ): EstimateJobState {
   if (job.status === "cancelled") return "cancelled"
   if (job.status === "awaiting_payment") return "awaiting_payment"
   if (job.quality_checked_at) return "checked"
   if (job.rework_task_id) return "rework"
+  if (job.fault_check_id) return job.fault_with_jyt_at ? "fault_with_jyt" : "fault_asked"
   if (realTaskId(job.quality_check_task_id)) return "awaiting_check"
   return "with_maker"
 }
@@ -62,10 +84,12 @@ export type MakerPayoutHold = "awaiting_quality_check" | "bill_not_paid" | "job_
  * S1c ("paid only after the goods pass the check") applied to makers.
  */
 export function makerPayoutHold(
-  job: BillJobLike | null | undefined,
+  job: (BillJobLike & { pattern_kept_at?: string | Date | null }) | null | undefined,
   bill: { status?: string | null } | null | undefined
 ): MakerPayoutHold {
   if (!job) return null
+  // The sample ended, but its pattern was made: that, and only that, is still paid.
+  if (job.status === "cancelled" && job.pattern_kept_at) return bill?.status === "paid" ? null : "bill_not_paid"
   // Withdrawn, declined, or failed its last check: the maker is owed nothing.
   if (job.status === "cancelled") return "job_cancelled"
   if (!job.quality_checked_at) return "awaiting_quality_check"
@@ -88,7 +112,7 @@ export const MAX_REWORK_TRIES = 2
 
 export type JobCheckLike = {
   result: "passed" | "failed" | string
-  outcome?: "rework" | "money_back" | "partial_credit" | string | null
+  outcome?: "rework" | "money_back" | "partial_credit" | "asked_maker" | string | null
   credit_amount?: number | string | null
 }
 
@@ -141,6 +165,31 @@ export const makerOwedForJob = (
 ) => {
   const net = jobNetAmount(amount, checks)
   return Math.max(0, round2(net - jobCommission(net, commissionBps)))
+}
+
+type JobForPay = {
+  amount: number | string
+  commission_bps?: number | null
+  status?: string
+  maker_amount?: unknown
+  pattern_amount?: unknown
+  pattern_kept_at?: string | Date | null
+}
+
+/**
+ * What the maker of this job is owed, whichever way it was priced: `fixed` is
+ * paid once (a sample's pattern), `pieces` for the pieces, which a caller may
+ * scale by how many were made or handed over.
+ */
+export function makerOwedOnJob(job: JobForPay, checks: JobCheckLike[] | null | undefined): { total: number; fixed: number; pieces: number } {
+  if (!isSamplePriced(job)) {
+    const total = makerOwedForJob(job.amount, checks, job.commission_bps)
+    return { total, fixed: 0, pieces: total }
+  }
+  const fixed = jobPattern(job)
+  if (job.status === "cancelled") return { total: job.pattern_kept_at ? fixed : 0, fixed: job.pattern_kept_at ? fixed : 0, pieces: 0 }
+  const pieces = Math.max(0, round2(Number(job.maker_amount) - fixed - jobPartialCredits(checks)))
+  return { total: round2(fixed + pieces), fixed, pieces }
 }
 
 /** What a maker receives for a quote of `price` at `commissionBps` — for the "you receive" line. */

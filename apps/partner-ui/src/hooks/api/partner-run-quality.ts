@@ -28,7 +28,12 @@ export type RunQualityFailure = {
 export type RunJobCheck = {
   id: string
   result: "passed" | "failed"
-  outcome: "rework" | "money_back" | "partial_credit" | null
+  outcome: "rework" | "money_back" | "partial_credit" | "asked_maker" | null
+  /** A failed sample: what the maker answered, and what JYT decided. Absent on older servers. */
+  fault_answer?: "agreed" | "disagreed" | "no_answer" | null
+  fault_answer_note?: string | null
+  fault_decision?: "maker" | "not_maker" | null
+  fault_decision_reason?: string | null
   notes: string | null
   photos: string[]
   by: "producer" | "jyt"
@@ -50,7 +55,11 @@ export type RunQuality = {
   /** A maker's job for a producer; null on JYT's own runs. */
   job: {
     id: string
-    state: "awaiting_payment" | "with_maker" | "awaiting_check" | "rework" | "checked" | "cancelled"
+    state: "awaiting_payment" | "with_maker" | "awaiting_check" | "fault_asked" | "fault_with_jyt" | "rework" | "checked" | "cancelled"
+    /** Failing a sample asks its maker first. Absent on older servers. */
+    is_sample?: boolean
+    /** Until when the maker can answer about a failed sample. */
+    fault_answer_by?: string | null
     reworks_used: number
     reworks_allowed: number
     rework_task_id: string | null
@@ -76,6 +85,17 @@ export const useRunQuality = (runId: string) =>
     enabled: !!runId,
     queryFn: () =>
       sdk.client.fetch<RunQuality>(`/partners/production-runs/${runId}/quality-failures`, { method: "GET" }),
+  })
+
+/** The maker answers a failed sample: their mistake (they make another), or not (JYT decides). */
+export const useFaultReply = (jobId: string, runId: string) =>
+  useMutation<unknown, FetchError, { my_mistake: boolean; note?: string }>({
+    mutationFn: (body) => sdk.client.fetch(`/partners/estimate-jobs/${jobId}/fault-reply`, { method: "POST", body }),
+    // Also after a refusal: the time to answer may have run out.
+    onSettled: async () => {
+      await queryClient.invalidateQueries({ queryKey: runQualityQueryKeys.detail(runId) })
+      await queryClient.invalidateQueries({ queryKey: partnerProductionRunsQueryKeys.all })
+    },
   })
 
 /** The producer reports pieces that failed after they passed the work. `runId` is the maker's run. */

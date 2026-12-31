@@ -127,6 +127,7 @@ import { updateDesignWorkflow } from "../../../../workflows/designs/update-desig
 import { deleteDesignWorkflow } from "../../../../workflows/designs/delete-design"
 import { PartnerUpdateDesign } from "../validators"
 import { assertPartnerOwnsDesign } from "../helpers"
+import { withoutSupplyTerms } from "../../../../lib/material-supply-terms"
 
 
 export const GET = async (
@@ -270,7 +271,7 @@ export const GET = async (
     ...(workflowDesign || linkData.design),
     partner_info,
     is_owner,
-    inventory_items: invNode?.inventory_items || [],
+    inventory_items: (invNode?.inventory_items || []).map(withoutSupplyTerms),
   }
 
   return res.status(200).json({ design })

@@ -35,6 +35,14 @@ const RawMaterial = model.define("raw_materials", {
   ]).default("Other"),
   unit_cost: model.float().nullable(), // Cost per unit of measure
   cost_currency: model.text().nullable(), // e.g. "inr", "usd"
+  // A whole pack as it is woven, in the unit of measure (11.8 is a real length),
+  // and what comes off `unit_cost` when whole packs are bought. Both empty = no
+  // pack price. Set by staff only, through `lib/material-supply`.
+  pack_size: model.float().nullable(),
+  pack_discount_percent: model.float().nullable(),
+  // True: the supplier gives the discount, so whole packs cost JYT that much less
+  // too. False: JYT gives it out of its own pocket.
+  pack_discount_from_supplier: model.boolean().nullable(),
   minimum_order_quantity: model.number().nullable(),
   lead_time_days: model.number().nullable(),
   color: model.text().nullable(),

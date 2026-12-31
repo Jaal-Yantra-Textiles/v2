@@ -22,6 +22,7 @@ import type { MedusaContainer } from "@medusajs/framework/types"
 
 import { FULLFILLED_ORDERS_MODULE } from "../modules/fullfilled_orders"
 import { ORDER_INVENTORY_MODULE } from "../modules/inventory_orders"
+import { jobPiecesAmount } from "../modules/inventory_orders/lib/sample-price"
 import { runUnitCost } from "../workflows/production-runs/lib/run-payable"
 import { createPartnerNotification } from "./notifications/create-partner-notification"
 import { producerForRun } from "./transit-loss-choice"
@@ -119,7 +120,8 @@ async function lostPieceValue(container: MedusaContainer, run: any): Promise<num
     try {
       const bills: any = container.resolve(ORDER_INVENTORY_MODULE)
       const [job] = await bills.listPurchaseBillJobs({ id: jobId })
-      const amount = num(job?.amount)
+      // A sample's pattern is not lost with the piece.
+      const amount = job ? jobPiecesAmount(job) : 0
       if (amount > 0) return round2(amount / ordered)
     } catch {
       // fall through to the run's own figure

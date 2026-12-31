@@ -27,7 +27,7 @@ import { DesignProductionSection } from "./components/design-production-section"
 import { DesignOwnerActionsSection } from "./components/design-owner-actions-section"
 import { DesignInventoryBomSection } from "./components/design-inventory-bom-section"
 import { DesignJytMaterialsSection } from "./components/design-jyt-materials-section"
-import { DesignCostSection } from "./components/design-cost-section"
+import { CostPlanSection } from "./components/cost-plan-section"
 import { DesignEstimatesSection } from "./components/design-estimates-section"
 import { DesignNextStepSection } from "./components/design-next-step-section"
 import { DesignBoardView } from "./components/design-board/design-board-view"
@@ -430,7 +430,8 @@ export const DesignDetail = ({ designId }: DesignDetailProps = {}) => {
             and `{0 && …}` renders the literal 0 into the page — the stray
             zero under the design's meta rows.
           */}
-          {(design as any)?.estimated_cost != null && (
+          {/* The owner reads what a piece costs in the cost plan, not a second figure here. */}
+          {!design?.is_owner && (design as any)?.estimated_cost != null && (
             <SectionRow
               title={t("partner.designs.detail.estimatedCost")}
               value={
@@ -561,6 +562,7 @@ export const DesignDetail = ({ designId }: DesignDetailProps = {}) => {
         {design && design.is_owner && <DesignNextStepSection design={design} />}
         {/* #2935 — for the owner, the production plan is the journey: first. */}
         {design && design.is_owner && <DesignEstimatesSection design={design} />}
+        {design && design.is_owner && <CostPlanSection designId={design.id} />}
         {/* The media strip rides inside the owner header card. A design this
             partner was merely ASSIGNED has no header card at all
             (DesignOwnerActionsSection renders null for a non-owner), so the
@@ -581,11 +583,6 @@ export const DesignDetail = ({ designId }: DesignDetailProps = {}) => {
         {/* #2990 — JYT's own fabric attached to this design: owner only (a
             maker's fetch would be refused), and it carries the owner's prices. */}
         {design && design.is_owner && <DesignJytMaterialsSection design={design} />}
-
-        {/* Cost estimate (incl. the JYT platform fee) is owner-only — hidden
-            for partners merely assigned to the design, whose cost fetch would
-            403 anyway (#920). */}
-        {design && design.is_owner && <DesignCostSection design={design} />}
 
         {/* Start production now lives in the owner command header above
             (DesignOwnerActionsSection); the run list follows. */}

@@ -83,10 +83,42 @@ const DesignInquiry = model.define("design_inquiry", {
   full_quantity: model.number().nullable(),
 
   /**
+   * How this SAMPLE is priced, as it was when sent (inventory_orders
+   * lib/sample-price.ts). All null: the way samples were priced before it.
+   */
+  sample_maker_bps: model.number().nullable(),
+  sample_jyt_bps: model.number().nullable(),
+  sample_pattern_fee: model.number().nullable(),
+
+  /**
+   * On a SAMPLE: the materials in `facets` are a choice, and the producer picks
+   * one of them before accepting a price (lib/fabric-options.ts). False: all of
+   * them go into the piece.
+   */
+  pick_one_fabric: model.boolean().default(false),
+  /** The stock item picked. It can change until the sample is paid for. */
+  picked_fabric_id: model.text().nullable(),
+  picked_fabric_at: model.dateTime().nullable(),
+  /** Whether JYT had enough of it when it was picked, so running out since can be told. Null = not known. */
+  picked_fabric_in_stock: model.boolean().nullable(),
+
+  /**
    * The approved sample request this full order came from. Unique, so one
    * sample can never become two orders.
    */
   sample_of_inquiry_id: model.text().nullable(),
+
+  /**
+   * A sample asked for AFTER a maker gave a full-order price: that answer. While
+   * this sample is open the earlier price can be neither accepted nor paid.
+   */
+  sample_instead_of_response_id: model.text().nullable(),
+  /**
+   * Written, but no maker has been asked: the earlier acceptance is still being
+   * taken back. Null = gone out. A row left here is repaired by
+   * `repairHalfSentSamples` (lib/sample-first.ts).
+   */
+  waits_to_send_at: model.dateTime().nullable(),
 
   /** Who pressed send: the producer, or JYT staff for them (`sent_by_user_id`). */
   sent_by: model.enum(["partner", "staff"]).default("partner"),
@@ -114,6 +146,11 @@ const DesignInquiry = model.define("design_inquiry", {
       name: "uniq_design_inquiry_sample_of",
       unique: true,
       where: "sample_of_inquiry_id IS NOT NULL AND deleted_at IS NULL",
+    },
+    {
+      on: ["sample_instead_of_response_id"],
+      name: "idx_design_inquiry_sample_instead_of",
+      where: "sample_instead_of_response_id IS NOT NULL AND deleted_at IS NULL",
     },
   ])
 

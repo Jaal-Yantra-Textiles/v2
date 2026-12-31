@@ -16,8 +16,10 @@ import {
   useAcceptEstimate,
   useDesignEstimateRequests,
   useFinishedDesignPrice,
+  usePickSampleFabric,
   useWithdrawEstimate,
 } from "../../../../hooks/api/partner-estimate-requests"
+import { useAttachJytMaterial } from "../../../../hooks/api/partner-jyt-materials"
 import { usePayPurchaseBill } from "../../../../hooks/api/partner-purchases"
 import { orderRounds, orderStages } from "../../../../lib/design-next-step"
 import type { FinishedQuote } from "../../../../lib/finished-price"
@@ -26,7 +28,8 @@ import { money } from "../../../../lib/payment-submission-money"
 import { stepsPayload } from "../../../../lib/run-steps"
 import { AcceptEstimateModal, type AcceptChoice } from "./accept-estimate-modal"
 import { EstimateDrawer } from "./estimate-drawer"
-import { CancelRequest, FullOrderLine, SampleBadge, SampleDecision } from "./sample-actions"
+import { CancelRequest, FullOrderLine, SampleBadge, SampleDecision, SampleFirst } from "./sample-actions"
+import { SampleTotalLine } from "./sample-price-lines"
 
 // #2947 — the stage order and the "what next" rule live in the pure lib; the
 // path that used to sit here as a row of badges is now the next-step card at
@@ -79,6 +82,8 @@ const STATE_COLOR: Record<EstimateState, "grey" | "green" | "red" | "orange"> = 
   expired: "orange",
   accepted: "green",
   turned_down: "red",
+  waiting_sample: "orange",
+  replaced: "grey",
 }
 
 /**
@@ -89,8 +94,11 @@ const STATE_COLOR: Record<EstimateState, "grey" | "green" | "red" | "orange"> = 
 export const useEstimateActions = (designId: string) => {
   const { estimate_requests } = useDesignEstimateRequests(designId)
   const { mutateAsync: accept, isPending: accepting } = useAcceptEstimate(designId)
+  const { mutateAsync: pickFabric, isPending: picking } = usePickSampleFabric(designId)
+  const { mutateAsync: takeFabric, isPending: takingFabric } = useAttachJytMaterial()
   const { mutateAsync: withdraw, isPending: withdrawing } = useWithdrawEstimate(designId)
   const prompt = usePrompt()
+  const { t } = useTranslation()
   // Only a price that can still be accepted has a finished price to show.
   const open = estimate_requests.some(
     (r) => !r.estimates.some((e) => e.state === "accepted") && r.estimates.some((e) => e.state === "firm")
@@ -98,24 +106,62 @@ export const useEstimateActions = (designId: string) => {
   const { price, isLoading: priceLoading } = useFinishedDesignPrice(designId, open)
   /** With this maker: fabric and making together. Null when there is no fabric to add up. */
   const finishedOf = (e: MakerEstimate): FinishedQuote | null => {
-    const q = open && e.state === "firm" ? price?.quotes.find((x) => x.response_id === e.response_id) : null
+    // A sample's price is shown line by line instead.
+    const q = open && e.state === "firm" && !e.sample_price ? price?.quotes.find((x) => x.response_id === e.response_id) : null
     return q && q.finished_total > q.making ? q : null
   }
 
   // Accepting opens a modal: the price, the deposit, and the maker's steps.
-  const [taking, setTaking] = useState<{ request: EstimateRequest; estimate: MakerEstimate } | null>(null)
-  const onAccept = (request: EstimateRequest, estimate: MakerEstimate) => setTaking({ request, estimate })
+  const [open_, setOpen] = useState<{ request: EstimateRequest; estimate: MakerEstimate } | null>(null)
+  const onAccept = (request: EstimateRequest, estimate: MakerEstimate) => setOpen({ request, estimate })
+  // As it stands now: a fabric taken a moment ago must not be taken again.
+  const liveRequest = estimate_requests.find((r) => r.id === open_?.request.id)
+  const taking = open_
+    ? {
+        request: liveRequest ?? open_.request,
+        estimate: liveRequest?.estimates.find((e) => e.response_id === open_.estimate.response_id) ?? open_.estimate,
+      }
+    : null
 
-  const confirmAccept = async ({ steps, ...choice }: AcceptChoice) => {
+  const confirmAccept = async ({ steps, fabric, take = [], ...choice }: AcceptChoice) => {
     if (!taking) return
     try {
-      const { bill } = await accept({
+      const stateOf = (r: EstimateRequest) => r.fabric?.find((f) => f.inventory_item_id === fabric)?.asked.state
+      // Said again when it is woven to order: the producer saw that and wants it anyway.
+      if (fabric && (fabric !== taking.request.fabric_pick?.picked_id || stateOf(taking.request) === "woven_to_order")) {
+        const { estimate_request: now } = await pickFabric({ request_id: taking.request.id, inventory_item_id: fabric })
+        if (stateOf(taking.request) === "in_stock" && stateOf(now) === "woven_to_order") {
+          toast.error(t("partner.designs.samplePrice.ranOut"))
+          return
+        }
+      }
+      const lineIds = [...(choice.jyt_material_line_ids ?? [])]
+      for (const f of take) {
+        const { material } = await takeFabric({
+          design_id: designId,
+          inventory_item_id: f.inventory_item_id,
+          quantity: f.metres_billed,
+          terms: "prepaid",
+          sample_response_id: taking.estimate.response_id,
+          ...(f.earmark_id ? { earmark_id: f.earmark_id } : f.location_id ? { location_id: f.location_id } : {}),
+        })
+        if (material) lineIds.push(material.id)
+      }
+      const { bill, fabric_waiting = [] } = await accept({
         request_id: taking.request.id,
         response_id: taking.estimate.response_id,
         ...choice,
+        ...(lineIds.length ? { jyt_material_line_ids: lineIds } : {}),
         ...stepsPayload(steps),
       })
-      setTaking(null)
+      setOpen(null)
+      // Ran out while they were reading: said before any payment page opens. Pay stays on the estimate.
+      const known = taking.estimate.sample_price?.options?.find((o) => o.inventory_item_id === fabric) ?? taking.estimate.sample_price
+      const news = fabric_waiting.filter((w) => !known?.fabric_waiting?.some((k) => k.inventory_item_id === w.inventory_item_id))
+      if (news.length) {
+        toast.warning(t("partner.designs.samplePrice.acceptedWaiting", { names: news.map((w) => w.name).join(", ") }))
+        return
+      }
       toast.success("Estimate accepted. Pay to send the job to the maker.")
       openPayLink(bill.pay_link, bill.pay_link_reason)
     } catch (err: any) {
@@ -126,14 +172,15 @@ export const useEstimateActions = (designId: string) => {
   const acceptModal = taking ? (
     <AcceptEstimateModal
       designId={designId}
+      request={taking.request}
       estimate={taking.estimate}
       technique={taking.request.facets.technique}
       laterStage={!!taking.request.after_request_id}
       moreStages={estimate_requests.some((r) => r.after_request_id === taking.request.id)}
       lastSteps={lastSteps(estimate_requests, taking.request.facets.technique)}
-      isPending={accepting}
+      isPending={picking || takingFabric || accepting}
       onAccept={(choice) => void confirmAccept(choice)}
-      onClose={() => setTaking(null)}
+      onClose={() => setOpen(null)}
     />
   ) : null
 
@@ -153,7 +200,7 @@ export const useEstimateActions = (designId: string) => {
     }
   }
 
-  return { onAccept, onWithdraw, accepting, withdrawing, acceptModal, finishedOf, priceLoading }
+  return { onAccept, onWithdraw, accepting, withdrawing, acceptModal, finishedOf, priceLoading, all: estimate_requests }
 }
 
 /** "Finished design ₹18,575, ₹464 per piece, fabric included", under a maker's price. */
@@ -344,14 +391,17 @@ const StageBlock = ({
                 </Text>
               ) : null}
               <FullOrderLine estimate={e} />
-              <FinishedLine quote={actions.finishedOf(e)} currency={e.currency_code} />
+              <SampleTotalLine request={r} estimate={e} />
               {e.state === "turned_down" && e.turned_down_reason ? (
                 <Text size="small" className="text-ui-fg-subtle mt-1 break-words">
                   {t("partner.designs.plan.turnedDownReason", { reason: e.turned_down_reason })}
                 </Text>
               ) : null}
             </button>
-            <EstimateAction request={r} estimate={e} canAccept={canAccept(e)} actions={actions} />
+            <div className="flex shrink-0 flex-wrap items-start gap-2 sm:justify-end">
+              <SampleFirst request={r} estimate={e} all={actions.all} designId={design.id} />
+              <EstimateAction request={r} estimate={e} canAccept={canAccept(e)} actions={actions} />
+            </div>
           </div>
         ))}
       </div>
@@ -376,6 +426,25 @@ const StageBlock = ({
         />
       ) : null}
     </div>
+  )
+}
+
+/** Until a sample is paid for, another of its fabrics can be picked. */
+export const ChangeFabric = ({
+  request,
+  estimate,
+  onChange,
+}: {
+  request: EstimateRequest
+  estimate: MakerEstimate
+  onChange: () => void
+}) => {
+  const { t } = useTranslation()
+  if (!request.fabric_pick?.can_change || (estimate.sample_price?.options?.length ?? 0) < 2) return null
+  return (
+    <Button size="small" variant="secondary" onClick={onChange}>
+      {t("partner.designs.samplePrice.changeButton")}
+    </Button>
   )
 }
 
@@ -425,6 +494,7 @@ const EstimateAction = ({
           >
             {t("partner.designs.plan.withdraw")}
           </Button>
+          <ChangeFabric request={request} estimate={e} onChange={() => actions.onAccept(request, e)} />
           <PayEstimateButton bill={bill} currency={e.currency_code} />
         </div>
       </div>
@@ -433,11 +503,14 @@ const EstimateAction = ({
 
   const status = e.job.maker_run_status
   const step = JOB_STEPS.find((k) => k === status)
-  const toCheck = !!bill?.balance_on_hold && !!bill.quality_check_task_id && !bill.rework_task_id
+  const fault = bill?.job_state === "fault_asked" || bill?.job_state === "fault_with_jyt" ? bill.job_state : null
+  const toCheck = !fault && !!bill?.balance_on_hold && !!bill.quality_check_task_id && !bill.rework_task_id
   return (
     <div className="flex shrink-0 flex-col gap-2 sm:items-end">
       <Text size="small" className="text-ui-fg-subtle sm:text-right">
-        {bill?.rework_task_id
+        {fault
+          ? t(`partner.workOrders.quality.fault.producer.${fault}`)
+          : bill?.rework_task_id
           ? t("partner.workOrders.quality.makerReworking", { n: bill.reworks_used, max: bill.reworks_allowed })
           : step
             ? t(`partner.designs.plan.job.${step}`)
@@ -464,7 +537,7 @@ const EstimateAction = ({
       </div>
       {checking && bill ? (
         <CheckDrawer
-          job={{ id: bill.job_id, reworks_used: bill.reworks_used, reworks_allowed: bill.reworks_allowed }}
+          job={{ id: bill.job_id, reworks_used: bill.reworks_used, reworks_allowed: bill.reworks_allowed, is_sample: request.purpose === "sample" }}
           runId={e.job.maker_run_id}
           onClose={() => setChecking(false)}
         />

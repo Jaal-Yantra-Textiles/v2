@@ -63,6 +63,17 @@ export const PartnerPostInquirySubmitReq = z.object({
   quantity: z.number().int().positive().optional().nullable(),
   setup_fee: z.number().nonnegative().optional().nullable(),
   unit: z.string().max(20).optional().nullable(),
+  /** SAMPLE requests only: the one-time pattern, whole rupees. Left out = as it was; null = the usual. */
+  pattern_fee: z.number().int().nonnegative().optional().nullable(),
+  /**
+   * SAMPLE requests with a choice of fabrics: the ones sewn at another price,
+   * by their place in the list. Left out = as it was; empty = one price for all.
+   */
+  fabric_prices: z
+    .array(z.object({ option: z.number().int().nonnegative(), unit_price: z.number().positive() }).strict())
+    .max(20)
+    .optional()
+    .nullable(),
   /** SAMPLE requests only: the price for the full order, which follows if the sample is approved. */
   full_order: z
     .object({

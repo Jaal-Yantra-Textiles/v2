@@ -8,9 +8,10 @@ import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/frame
 
 import designPartnersLink from "../links/design-partners-link"
 import { DESIGN_INQUIRY_MODULE } from "../modules/design_inquiry"
-import { fullPriceHolds, whySampleNotDecidable } from "../modules/design_inquiry/lib/sample"
+import { fullPriceHolds, fullPriceUntilOnceApproved, whySampleNotDecidable } from "../modules/design_inquiry/lib/sample"
 import { DESIGN_MODULE } from "../modules/designs"
 import { ORDER_INVENTORY_MODULE } from "../modules/inventory_orders"
+import { openProducerReports } from "../workflows/payment_submissions/lib/failure-report-hold"
 import { estimateJobState } from "../modules/inventory_orders/lib/purchase-bill-job"
 import { PARTNER_MODULE } from "../modules/partner"
 import { emailMakerEstimateCancelled } from "./estimate-emails"
@@ -109,12 +110,37 @@ export async function saveFullOrderPrice(
   else await service.createDesignInquiryPrices({ response_id: response.id, ...data })
 }
 
+/**
+ * What this maker agreed for the full order when the sample was approved. Read
+ * from the sample, because the maker's answer on the full order itself is
+ * emptied when they say no.
+ */
+export async function agreedFullOrderPrice(container: any, full: { sample_of_inquiry_id?: string | null }, makerId: string) {
+  if (!full.sample_of_inquiry_id) return null
+  const service: any = container.resolve(DESIGN_INQUIRY_MODULE)
+  const [[answer], [decision]] = await Promise.all([
+    service.listDesignInquiryResponses({ inquiry_id: full.sample_of_inquiry_id, partner_id: makerId, accepted_at: { $ne: null } }, { take: 1 }),
+    service.listDesignSampleDecisions({ inquiry_id: full.sample_of_inquiry_id, decision: "approve" }, { order: { round: "DESC" }, take: 1 }),
+  ])
+  if (!answer || !decision) return null
+  const [price] = await service.listDesignInquiryPrices({ response_id: answer.id }, { take: 1 })
+  if (!price?.firm_until) return null
+  return {
+    unit_price: price.unit_price,
+    setup_fee: price.setup_fee,
+    quantity: price.quantity,
+    submitted_at: answer.submitted_at,
+    firm_until: fullPriceUntilOnceApproved(price.firm_until, new Date(decision.created_at)),
+  }
+}
+
 export type SampleStage = {
   inquiry: any
   accepted: any | null
   /** The maker who made it: the job's current one, who is not always the one who priced it. */
   maker_id: string | null
   job_state: string | null
+  report_open: boolean
 }
 
 export type SampleChain = {
@@ -153,6 +179,7 @@ export async function readSampleChain(container: any, inquiry: any): Promise<Sam
       )
     : []
 
+  const reports = await openProducerReports(container, jobs.map((j) => j.production_run_id))
   const stages = inquiries.map((i) => {
     const r = accepted.find((x) => x.inquiry_id === i.id) ?? null
     // Not a replacement for pieces lost on the way: that job remakes, it is not the sample.
@@ -162,6 +189,7 @@ export async function readSampleChain(container: any, inquiry: any): Promise<Sam
       accepted: r,
       maker_id: job?.maker_partner_id ?? r?.partner_id ?? null,
       job_state: job ? estimateJobState(job) : null,
+      report_open: !!job && reports.has(job.production_run_id),
     }
   })
   const decision = decisions[0]
@@ -175,7 +203,7 @@ export async function readSampleChain(container: any, inquiry: any): Promise<Sam
       cancelled: !!inquiry.cancelled_at,
       is_last: !later.length,
       decided: decision?.decision ?? null,
-      stages: stages.map((s) => ({ accepted: !!s.accepted, job_state: s.job_state })),
+      stages: stages.map((s) => ({ accepted: !!s.accepted, job_state: s.job_state, report_open: s.report_open })),
     }),
   }
 }

@@ -1,5 +1,7 @@
 import { z } from "@medusajs/framework/zod"
 
+import { ESTIMATE_JOB_STATES } from "../../../modules/inventory_orders/lib/purchase-bill-job"
+
 /** #2753 QC — JYT's verdict on a maker's job: on the producer's behalf, or a partial credit. */
 export const adminEstimateJobCheckSchema = z
   .object({
@@ -13,11 +15,17 @@ export const adminEstimateJobCheckSchema = z
     message: "A partial credit is a failed check with a credit_amount",
   })
 
+/** JYT decides whose mistake a failed sample is; both sides read the reason. */
+export const adminSampleFaultDecisionSchema = z
+  .object({ maker_at_fault: z.boolean(), reason: z.string().trim().min(3).max(2000) })
+  .strict()
+
+export type AdminSampleFaultDecisionReq = z.infer<typeof adminSampleFaultDecisionSchema>
+
 export type AdminEstimateJobCheckReq = z.infer<typeof adminEstimateJobCheckSchema>
 
 export const adminListEstimateJobsQuerySchema = z.object({
-  /** awaiting_payment · with_maker · awaiting_check · rework · checked · cancelled */
-  state: z.enum(["awaiting_payment", "with_maker", "awaiting_check", "rework", "checked", "cancelled"]).optional(),
+  state: z.enum(ESTIMATE_JOB_STATES).optional(),
   buyer_partner_id: z.string().optional(),
   maker_partner_id: z.string().optional(),
   limit: z.coerce.number().int().min(1).max(100).default(50).optional(),

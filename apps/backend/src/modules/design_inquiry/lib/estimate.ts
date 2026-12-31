@@ -27,7 +27,7 @@ export type EstimateFacets = {
   finishes?: string[] | null
   /** What it is made from, from the producer's material step (see lib/sample.ts). */
   materials?: import("./sample").RequestMaterial[] | null
-}
+} & import("./request-details").RequestDetails
 
 export type RateLike = {
   id: string
@@ -150,7 +150,8 @@ export function estimateFromSubmission(
     setup_fee?: number | null
     unit?: string | null
   },
-  defaults: { quantity: number; unit?: string | null },
+  /** `quantity_fixed`: a sample. Its fabric, sizes and full order are for the pieces that were asked. */
+  defaults: { quantity: number; unit?: string | null; quantity_fixed?: boolean },
   submittedAt: Date
 ): {
   quantity: number | null
@@ -165,6 +166,9 @@ export function estimateFromSubmission(
   }
   if (body.unit_price == null) {
     throw new Error("An estimate needs a price per piece (unit_price)")
+  }
+  if (defaults.quantity_fixed && body.quantity != null && body.quantity !== defaults.quantity) {
+    throw new Error(`The producer asked for ${defaults.quantity} ${defaults.quantity === 1 ? "piece" : "pieces"}. Give your price for that many`)
   }
   const quantity = body.quantity ?? defaults.quantity
   const setup = body.setup_fee ?? 0
@@ -197,7 +201,7 @@ export function whyNotAcceptable(
   const state = estimateState(r, now)
   if (state === "awaiting") return "This maker has not sent their estimate yet"
   if (state === "declined") return "This maker said they cannot make it"
-  if (state === "expired") return "This estimate is past its 14 days — ask the maker again"
+  if (state === "expired") return "This price has run out. Ask the maker for it again"
   if (r.unit_price == null || r.indicative_price == null) return "This estimate has no price"
   return null
 }

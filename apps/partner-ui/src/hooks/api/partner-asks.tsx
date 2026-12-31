@@ -20,6 +20,7 @@ export type PartnerAsk = {
     | "material_to_confirm"
     | "delivery_to_count"
     | "bill_to_pay"
+    | "sample_fault"
     | "task"
   title: string
   line: string | null

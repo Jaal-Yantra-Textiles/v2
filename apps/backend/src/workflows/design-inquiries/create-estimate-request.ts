@@ -4,14 +4,29 @@ import {
   createStep,
   createWorkflow,
   transform,
+  when,
 } from "@medusajs/framework/workflows-sdk"
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils"
+import { acquireLockStep, releaseLockStep } from "@medusajs/medusa/core-flows"
 
 import { resolveMediaFiles } from "../../api/partners/media-urls"
 import { emailMakerEstimateAsked } from "../../lib/estimate-emails"
+import { ruleOnRequest, samplePriceRule } from "../../modules/inventory_orders/lib/sample-price"
 import { assertMakerOpen } from "../../lib/maker-search"
 import { createPartnerNotification } from "../../lib/notifications/create-partner-notification"
 import { PLAN_FEATURE_PRODUCER, partnerHasPlanFeature } from "../../lib/partner-plan-features"
+import {
+  type EarlierPrice,
+  SAMPLE_FIRST_LOCK,
+  STAGES_TOGETHER,
+  assertSampleFirstAllowed,
+  clearWayForSample,
+  earlierPricePrefill,
+  isAcceptedNow,
+  markSampleSent,
+  sampleFirstLockKey,
+} from "../../lib/sample-first"
+import { readDesignSizes } from "../../lib/design-sizes"
 import { assertStageCanFollow, createStageAfter } from "../../lib/sample-stage"
 import { DESIGN_INQUIRY_MODULE } from "../../modules/design_inquiry"
 import {
@@ -20,16 +35,19 @@ import {
   MAX_MAKERS_PER_REQUEST,
   prefillFromRates,
 } from "../../modules/design_inquiry/lib/estimate"
+import { fabricOptionsProblem } from "../../modules/design_inquiry/lib/fabric-options"
 import {
   type SamplePurpose,
   prefillForQuantity,
   sampleQuantityProblem,
   withMaterialText,
 } from "../../modules/design_inquiry/lib/sample"
+import { sizesProblem, withDesignSizes, withSizeText } from "../../modules/design_inquiry/lib/request-details"
 import type DesignInquiryService from "../../modules/design_inquiry/service"
 import { PARTNER_CAPABILITY_MODULE } from "../../modules/partner_capability"
 import { sendPartnerText } from "../whatsapp/send-partner-text"
-import { grantProspectAccessStep } from "./create-design-inquiry"
+import { grantProspectAccess, grantProspectAccessStep } from "./create-design-inquiry"
+import { withdrawEstimateAcceptanceWorkflow } from "./withdraw-estimate-acceptance"
 
 export { MAX_MAKERS_PER_REQUEST }
 
@@ -59,6 +77,10 @@ export type CreateEstimateRequestInput = {
   /** `sample`: `facets.quantity` is the sample's, `full_quantity` the order that may follow. */
   purpose?: SamplePurpose
   full_quantity?: number | null
+  /** Sample only: the materials are a choice, and the producer picks one before accepting. */
+  pick_one_fabric?: boolean | null
+  /** A sample asked for after this maker's full-order price is in: that answer (lib/sample-first.ts). */
+  instead_of_response_id?: string | null
   /** JYT staff sending it for the producer. The producer's own rules still apply. */
   sent_by_user_id?: string | null
 }
@@ -85,6 +107,8 @@ export async function assertEstimateRequestAllowed(
     | "facets"
     | "purpose"
     | "full_quantity"
+    | "pick_one_fabric"
+    | "instead_of_response_id"
   >
 ): Promise<{ maker_ids: string[] }> {
     const producer = await partnerHasPlanFeature(
@@ -139,6 +163,8 @@ export async function assertEstimateRequestAllowed(
       full_quantity: input.full_quantity,
     })
     if (problem) throw new MedusaError(MedusaError.Types.INVALID_DATA, problem)
+    const noChoice = fabricOptionsProblem({ ...input, purpose, materials: input.facets.materials })
+    if (noChoice) throw new MedusaError(MedusaError.Types.INVALID_DATA, noChoice)
 
     const itemIds = Array.from(
       new Set((input.facets.materials ?? []).map((m) => m.inventory_item_id).filter(Boolean))
@@ -186,8 +212,106 @@ export async function assertEstimateRequestAllowed(
       }
     }
 
+    // The 10% on the fabric and what is taken for it both come from these metres.
+    const noMetres =
+      purpose === "sample" && !input.after_inquiry_id && samplePriceRule()
+        ? (input.facets.materials ?? []).find((m) => m.source === "jyt" && !(Number(m.metres_per_piece) > 0))
+        : null
+    if (noMetres) {
+      throw new MedusaError(MedusaError.Types.INVALID_DATA, `Say how much ${noMetres.name} one piece needs, so the sample can be priced`)
+    }
+
+    if (input.facets.full_sizes?.length && purpose !== "sample") {
+      throw new MedusaError(MedusaError.Types.INVALID_DATA, "Only a sample has sizes for a full order apart")
+    }
+    for (const [sizes, pieces, what] of [
+      [input.facets.sizes, input.facets.quantity, purpose === "sample" ? "pieces for the sample" : "pieces"],
+      [input.facets.full_sizes, Number(input.full_quantity), "pieces for the full order"],
+    ] as const) {
+      const wrong = sizesProblem(sizes, pieces, what)
+      if (wrong) throw new MedusaError(MedusaError.Types.INVALID_DATA, wrong)
+    }
+    // Throws when a size is not the design's.
+    await facetsFromDesign(container, input.design_id, input.facets)
+
+    if (input.instead_of_response_id) {
+      await assertSampleFirstAllowed(container, {
+        producer_partner_id: input.producer_partner_id,
+        design_id: input.design_id,
+        maker_ids: makerIds,
+        technique: input.facets.technique,
+        purpose,
+        response_id: input.instead_of_response_id,
+      })
+      if (input.after_inquiry_id) throw new MedusaError(MedusaError.Types.INVALID_DATA, STAGES_TOGETHER)
+    }
+
     return { maker_ids: makerIds }
 }
+
+/** The ask with each size's measurements as the design has them now, never as the browser sent them. */
+export async function facetsFromDesign(container: any, designId: string, facets: EstimateFacets): Promise<EstimateFacets> {
+  if (!facets.sizes?.length && !facets.full_sizes?.length) return facets
+  const own = await readDesignSizes(container, designId)
+  try {
+    return withSizeText({
+      ...facets,
+      sizes: withDesignSizes(facets.sizes, own),
+      full_sizes: withDesignSizes(facets.full_sizes, own),
+    })
+  } catch (e: any) {
+    throw new MedusaError(MedusaError.Types.INVALID_DATA, e.message)
+  }
+}
+
+const readFacetsStep = createStep("read-estimate-facets", async (input: CreateEstimateRequestInput, { container }) =>
+  new StepResponse(withMaterialText(await facetsFromDesign(container, input.design_id, input.facets), !!input.pick_one_fabric))
+)
+
+/** The price the sample goes in front of, read under its lock; what an earlier press left unsent is gone. */
+const earlierPriceStep = createStep(
+  "read-earlier-price",
+  async (input: CreateEstimateRequestInput, { container }) => {
+    if (!input.instead_of_response_id) return new StepResponse(null as EarlierPrice | null)
+    await clearWayForSample(container, input.instead_of_response_id)
+    return new StepResponse(
+      (await assertSampleFirstAllowed(container, {
+        producer_partner_id: input.producer_partner_id,
+        design_id: input.design_id,
+        maker_ids: Array.from(new Set(input.maker_ids)),
+        technique: input.facets.technique,
+        purpose: input.purpose,
+        response_id: input.instead_of_response_id,
+      })) as EarlierPrice | null
+    )
+  }
+)
+
+/**
+ * The earlier price's unpaid acceptance is taken back, then the sample request
+ * goes out. Last but the messages: a payment that lands first makes this throw,
+ * the unsent request is removed, and nobody was told anything.
+ */
+const sendSampleFirstStep = createStep(
+  "send-sample-first",
+  async (
+    input: { inquiry_id: string; earlier: EarlierPrice | null; producer_partner_id: string; design_id: string },
+    { container }
+  ) => {
+    if (!input.earlier) return new StepResponse(false)
+    if (await isAcceptedNow(container, input.earlier)) {
+      await withdrawEstimateAcceptanceWorkflow(container).run({
+        input: {
+          producer_partner_id: input.producer_partner_id,
+          design_id: input.design_id,
+          inquiry_id: input.earlier.inquiry_id,
+        },
+      })
+    }
+    await markSampleSent(container, input.inquiry_id)
+    return new StepResponse(true)
+  }
+)
 
 /**
  * The step is the rules above and nothing else. They are a plain function so
@@ -204,7 +328,7 @@ const validateEstimateRequestStep = createStep(
 const prefillEstimatesStep = createStep(
   "prefill-estimates-from-rate-cards",
   async (
-    input: { maker_ids: string[]; facets: EstimateFacets; full_quantity: number | null },
+    input: { maker_ids: string[]; facets: EstimateFacets; full_quantity: number | null; earlier: EarlierPrice | null },
     { container }
   ) => {
     const service: any = container.resolve(PARTNER_CAPABILITY_MODULE)
@@ -221,6 +345,7 @@ const prefillEstimatesStep = createStep(
             full: prefillForQuantity(own, { ...input.facets, quantity: input.full_quantity }),
           }
         : { price: prefillFromRates(own, input.facets), full: null }
+      if (input.earlier && input.full_quantity) byMaker[id].full = earlierPricePrefill(input.earlier, input.full_quantity)
     }
     return new StepResponse(byMaker)
   }
@@ -241,11 +366,16 @@ const createEstimateInquiryStep = createStep(
       prefills: Record<string, { price: EstimatePrefill | null; full: EstimatePrefill | null }>
       purpose: SamplePurpose
       full_quantity: number | null
+      pick_one_fabric: boolean
       sent_by_user_id: string | null
+      earlier: EarlierPrice | null
     },
     { container }
   ) => {
     const service: DesignInquiryService = container.resolve(DESIGN_INQUIRY_MODULE)
+    const rule = input.purpose === "sample" ? samplePriceRule() : null
+    // One fabric listed is no choice: it counts as picked.
+    const only = input.pick_one_fabric && input.facets.materials?.length === 1 ? input.facets.materials[0].inventory_item_id : null
     const inquiry: any = await createStageAfter(container, input.after_inquiry_id, () =>
       service.createDesignInquiries({
         design_id: input.design_id,
@@ -259,8 +389,17 @@ const createEstimateInquiryStep = createStep(
         after_inquiry_id: input.after_inquiry_id ?? null,
         purpose: input.purpose,
         full_quantity: input.full_quantity,
+        // Kept on the request, so what a sample costs never moves once it is sent.
+        sample_maker_bps: rule?.maker_bps ?? null,
+        sample_jyt_bps: rule?.jyt_bps ?? null,
+        sample_pattern_fee: rule?.pattern_fee ?? null,
+        pick_one_fabric: input.pick_one_fabric,
+        picked_fabric_id: only ?? null,
+        picked_fabric_at: only ? new Date() : null,
         sent_by: input.sent_by_user_id ? "staff" : "partner",
         sent_by_user_id: input.sent_by_user_id,
+        sample_instead_of_response_id: input.earlier?.response_id ?? null,
+        waits_to_send_at: input.earlier ? new Date() : null,
       } as any)
     )
 
@@ -306,21 +445,20 @@ async function designPhoto(container: any, designId: string, mediaIds?: string[]
  * and counted — the request exists whether or not a message got through, and
  * silence from a maker who never heard must not read as a no.
  */
-const notifyMakersStep = createStep(
-  "notify-makers-of-estimate-request",
-  async (
-    input: {
-      inquiry_id: string
-      design_id: string
-      design_name: string
-      facets: EstimateFacets
-      note?: string | null
-      reference_media_ids?: string[] | null
-      full_quantity: number | null
-      responses: Array<{ id: string; partner_id: string; prefill?: EstimatePrefill | null }>
-    },
-    { container }
-  ) => {
+type MakersAsked = {
+  inquiry_id: string
+  design_id: string
+  design_name: string
+  facets: EstimateFacets
+  note?: string | null
+  reference_media_ids?: string[] | null
+  full_quantity: number | null
+  /** Priced by the sample rule: JYT keeps nothing of the maker's price. */
+  sample_rule?: boolean
+  responses: Array<{ id: string; partner_id: string; prefill?: EstimatePrefill | null }>
+}
+
+export async function tellMakersAsked(container: any, input: MakersAsked) {
     const base = (process.env.PARTNER_PORTAL_URL || "https://partner.jaalyantra.com").replace(/\/$/, "")
     const url = `/inquiries/${input.inquiry_id}`
     let bell = 0
@@ -380,27 +518,66 @@ const notifyMakersStep = createStep(
         note: input.note,
         photo_url,
         price_filled_in: filled,
+        no_commission: input.sample_rule,
       })
       if (to.length) email++
       else failed.push(`${r.partner_id}:email`)
     }
-    return new StepResponse({ bell, whatsapp, email, failed })
-  }
+    return { bell, whatsapp, email, failed }
+}
+
+const notifyMakersStep = createStep("notify-makers-of-estimate-request", async (input: MakersAsked, { container }) =>
+  new StepResponse(await tellMakersAsked(container, input))
 )
+
+/** A request that is written but whose makers were never told (see repairHalfSentSamples). */
+export async function tellMakersOfRequest(container: any, inquiryId: string) {
+  const service: any = container.resolve(DESIGN_INQUIRY_MODULE)
+  const [inquiry] = await service.listDesignInquiries({ id: inquiryId }, { relations: ["responses"], take: 1 })
+  if (!inquiry) return
+  await grantProspectAccess(container, {
+    design_id: inquiry.design_id,
+    partner_ids: (inquiry.responses ?? []).map((r: any) => r.partner_id),
+  })
+  const { data } = await (container.resolve(ContainerRegistrationKeys.QUERY) as any).graph({
+    entity: "design",
+    fields: ["id", "name"],
+    filters: { id: inquiry.design_id },
+  })
+  await tellMakersAsked(container, {
+    inquiry_id: inquiry.id,
+    design_id: inquiry.design_id,
+    design_name: data?.[0]?.name ?? "your design",
+    facets: inquiry.facets,
+    note: inquiry.brief_note,
+    reference_media_ids: inquiry.reference_media_ids,
+    full_quantity: inquiry.full_quantity ?? null,
+    sample_rule: !!ruleOnRequest(inquiry),
+    responses: inquiry.responses ?? [],
+  })
+}
 
 export const createEstimateRequestWorkflow = createWorkflow(
   "create-estimate-request",
   function (request: CreateEstimateRequestInput) {
+    const lockKey = transform({ request }, ({ request }) => sampleFirstLockKey(String(request.instead_of_response_id)))
+    when("sample-first-lock", { request }, ({ request }) => !!request.instead_of_response_id).then(() => {
+      acquireLockStep({ key: lockKey, ...SAMPLE_FIRST_LOCK }).config({ name: "sample-first-lock-step" })
+    })
     const { maker_ids } = validateEstimateRequestStep(request)
-    const input = transform({ request }, ({ request }) => ({ ...request, facets: withMaterialText(request.facets) }))
-    const prefillInput = transform({ input, maker_ids }, ({ input, maker_ids }) => ({
+    const earlier = earlierPriceStep(request)
+    const facets = readFacetsStep(request)
+    const input = transform({ request, facets }, ({ request, facets }) => ({ ...request, facets }))
+    const prefillInput = transform({ input, maker_ids, earlier }, ({ input, maker_ids, earlier }) => ({
+      earlier,
       maker_ids,
       facets: input.facets,
       full_quantity: input.full_quantity ?? null,
     }))
     const prefills = prefillEstimatesStep(prefillInput)
 
-    const createInput = transform({ input, maker_ids, prefills }, ({ input, maker_ids, prefills }) => ({
+    const createInput = transform({ input, maker_ids, prefills, earlier }, ({ input, maker_ids, prefills, earlier }) => ({
+      earlier,
       design_id: input.design_id,
       title: `${input.purpose === "sample" ? "Sample" : "Estimate"}: ${input.design_name}`,
       note: input.note ?? null,
@@ -412,6 +589,7 @@ export const createEstimateRequestWorkflow = createWorkflow(
       prefills,
       purpose: input.purpose ?? ("production" as const),
       full_quantity: input.full_quantity ?? null,
+      pick_one_fabric: !!input.pick_one_fabric,
       sent_by_user_id: input.sent_by_user_id ?? null,
     }))
     const created = createEstimateInquiryStep(createInput)
@@ -422,6 +600,15 @@ export const createEstimateRequestWorkflow = createWorkflow(
     }))
     grantProspectAccessStep(access)
 
+    sendSampleFirstStep(
+      transform({ input, created, earlier }, ({ input, created, earlier }) => ({
+        inquiry_id: created.inquiry.id,
+        earlier,
+        producer_partner_id: input.producer_partner_id,
+        design_id: input.design_id,
+      }))
+    )
+
     const notifyInput = transform({ input, created }, ({ input, created }) => ({
       inquiry_id: created.inquiry.id,
       design_id: input.design_id,
@@ -430,6 +617,7 @@ export const createEstimateRequestWorkflow = createWorkflow(
       note: input.note ?? null,
       reference_media_ids: input.reference_media_ids ?? null,
       full_quantity: input.full_quantity ?? null,
+      sample_rule: !!ruleOnRequest(created.inquiry),
       responses: (created.responses as any[]).map((r) => ({
         id: r.id as string,
         partner_id: r.partner_id as string,
@@ -437,6 +625,9 @@ export const createEstimateRequestWorkflow = createWorkflow(
       })),
     }))
     const notifications = notifyMakersStep(notifyInput)
+    when("sample-first-unlock", { request }, ({ request }) => !!request.instead_of_response_id).then(() => {
+      releaseLockStep({ key: lockKey }).config({ name: "sample-first-unlock-step" })
+    })
 
     return new WorkflowResponse({
       inquiry: created.inquiry,

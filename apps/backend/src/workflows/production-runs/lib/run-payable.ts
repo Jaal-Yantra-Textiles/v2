@@ -24,6 +24,8 @@ export type RunForPayout = {
   quantity?: number | null
   partner_cost_estimate?: number | null
   cost_type?: "per_unit" | "total" | null
+  /** Paid once whatever the pieces (a sample's pattern); part of the agreed total. Callers must FETCH it. */
+  fixed_pay?: number | null
   /**
    * Read ONLY to answer "was this run minted by a retail fulfilment" (#1606).
    * ⚠️ Every caller must actually FETCH it — a guard reading a field the query
@@ -118,7 +120,8 @@ export const runUnitCost = (run: RunForPayout | null | undefined): number => {
 
   const ordered = Number(run?.quantity)
   const units = Number.isFinite(ordered) && ordered > 0 ? ordered : 1
-  return Math.round((cost / units) * 100) / 100
+  // What is paid once (a sample's pattern) is not part of what a piece costs.
+  return Math.round((Math.max(0, cost - (Number(run?.fixed_pay) || 0)) / units) * 100) / 100
 }
 
 /** A maker's run made from an accepted estimate (#2753). Callers must FETCH `metadata`. */
@@ -317,13 +320,14 @@ export const runPayableOffer = (
      * that arrived. ₹9,000 for 6 with 5 arrived is ₹7,500. The rate shown is
      * the agreed total over the ORDERED pieces, still flagged derived.
      */
-    const rate = agreed / piecesForJob.ordered
+    const fixed = Math.min(agreed, countOrNull(run?.fixed_pay) ?? 0)
+    const rate = (agreed - fixed) / piecesForJob.ordered
     return {
       unit_amount: Math.round(rate * 100) / 100,
       unit_is_derived: true,
       quantity,
       quantity_basis,
-      amount: Math.round(agreed * (quantity / piecesForJob.ordered) * 100) / 100,
+      amount: Math.round((fixed + (agreed - fixed) * (quantity / piecesForJob.ordered)) * 100) / 100,
       payable: true,
     }
   }
