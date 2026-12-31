@@ -1,5 +1,5 @@
-import { Badge, Button, Label, Prompt, Text, Textarea, toast, usePrompt } from "@medusajs/ui"
-import { useId, useState } from "react"
+import { Badge, Button, Label, Prompt, RadioGroup, Text, Textarea, toast, usePrompt } from "@medusajs/ui"
+import { useId, useState, type ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 import { Link, useNavigate } from "react-router-dom"
 
@@ -20,6 +20,8 @@ const NotePrompt = ({
   confirm,
   danger,
   isPending,
+  blocked,
+  children,
   onConfirm,
   onClose,
 }: {
@@ -29,6 +31,9 @@ const NotePrompt = ({
   confirm: string
   danger?: boolean
   isPending: boolean
+  /** Something above the note still has to be chosen. */
+  blocked?: boolean
+  children?: ReactNode
   onConfirm: (note: string | null) => void
   onClose: () => void
 }) => {
@@ -42,6 +47,7 @@ const NotePrompt = ({
           <Prompt.Title>{title}</Prompt.Title>
           <Prompt.Description>{text}</Prompt.Description>
         </Prompt.Header>
+        {children ? <div className="px-6 pt-4">{children}</div> : null}
         <div className="flex flex-col gap-y-1.5 px-6 pt-4">
           <Label size="xsmall" weight="plus" htmlFor={id}>
             {label}
@@ -56,6 +62,7 @@ const NotePrompt = ({
             size="small"
             variant={danger ? "danger" : "primary"}
             isLoading={isPending}
+            disabled={blocked}
             onClick={() => onConfirm(note.trim() || null)}
           >
             {confirm}
@@ -153,13 +160,16 @@ export const SampleDecision = ({ request, designId }: { request: EstimateRequest
   const { t } = useTranslation()
   const { mutateAsync, isPending } = useDecideSample(designId)
   const [asking, setAsking] = useState<"approve" | "stop" | null>(null)
+  const [fabric, setFabric] = useState("")
   const sample = request.sample
   if (!sample) return null
   const count = request.full_quantity ?? 0
 
   if (sample.decision) {
     const approved = sample.decision.decision === "approve"
-    const jyt = approved ? (request.facets.materials ?? []).find((m) => m.source === "jyt" && m.inventory_item_id) : null
+    const jyt = approved ? (request.facets.materials ?? []).find(
+          (m) => m.source === "jyt" && m.inventory_item_id && (!sample.fabrics || m.inventory_item_id === sample.full_order_fabric_id)
+        ) : null
     return (
       <div className="bg-ui-bg-subtle flex flex-col gap-y-2 rounded-lg px-4 py-3">
         <Text size="small">
@@ -177,10 +187,13 @@ export const SampleDecision = ({ request, designId }: { request: EstimateRequest
     )
   }
   if (!sample.can_decide) return null
+  const fabrics = sample.fabrics ?? []
+  const failed = fabrics.filter((f) => f.state === "failed").map((f) => f.name).join(", ")
+  const canStop = sample.can_stop !== false
 
   const decide = async (decision: "approve" | "stop", notes: string | null) => {
     try {
-      await mutateAsync({ request_id: request.id, decision, notes })
+      await mutateAsync({ request_id: request.id, decision, notes, fabric_id: decision === "approve" && fabrics.length ? fabric : null })
       toast.success(t(decision === "approve" ? "partner.designs.sample.approvedToast" : "partner.designs.sample.stoppedToast"))
       setAsking(null)
     } catch (e: any) {
@@ -197,11 +210,18 @@ export const SampleDecision = ({ request, designId }: { request: EstimateRequest
         <Text size="small" className="text-ui-fg-subtle">
           {t("partner.designs.sample.questionHint", { count })}
         </Text>
+        {failed ? (
+          <Text size="small" className="text-ui-fg-subtle" data-testid="sample-fabrics-failed">
+            {t(canStop ? "partner.designs.sample.fabricFailed" : "partner.designs.sample.fabricSettling", { names: failed })}
+          </Text>
+        ) : null}
       </div>
       <div className="flex shrink-0 gap-2">
-        <Button size="small" variant="secondary" onClick={() => setAsking("stop")}>
-          {t("partner.designs.sample.stop")}
-        </Button>
+        {canStop ? (
+          <Button size="small" variant="secondary" onClick={() => setAsking("stop")}>
+            {t("partner.designs.sample.stop")}
+          </Button>
+        ) : null}
         <Button size="small" onClick={() => setAsking("approve")}>
           {t("partner.designs.sample.approve")}
         </Button>
@@ -214,9 +234,29 @@ export const SampleDecision = ({ request, designId }: { request: EstimateRequest
           confirm={t(asking === "approve" ? "partner.designs.sample.approve" : "partner.designs.sample.stop")}
           danger={asking === "stop"}
           isPending={isPending}
+          blocked={asking === "approve" && fabrics.length > 0 && !fabric}
           onConfirm={(note) => void decide(asking, note)}
           onClose={() => setAsking(null)}
-        />
+        >
+          {asking === "approve" && fabrics.length ? (
+            <div className="flex flex-col gap-y-2">
+              <Text size="small" leading="compact" weight="plus">
+                {t("partner.designs.sample.fabricPick", { count })}
+              </Text>
+              <RadioGroup value={fabric} onValueChange={setFabric} aria-label={t("partner.designs.sample.fabricPick", { count })}>
+                {fabrics.map((f) => (
+                  <RadioGroup.ChoiceBox
+                    key={f.inventory_item_id}
+                    value={f.inventory_item_id ?? ""}
+                    disabled={f.state !== "passed"}
+                    label={f.name}
+                    description={t(`partner.designs.sample.fabricState.${f.state}`)}
+                  />
+                ))}
+              </RadioGroup>
+            </div>
+          ) : null}
+        </NotePrompt>
       ) : null}
     </div>
   )

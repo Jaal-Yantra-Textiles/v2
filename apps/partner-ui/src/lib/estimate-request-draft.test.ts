@@ -1,11 +1,15 @@
 import { describe, expect, it } from "vitest"
 
 import {
+  MaterialDraft,
   materialRows,
+  materialWords,
   newOrder,
+  OrderDraft,
   orderFrom,
   orderProblem,
   sampleFirstDraft,
+  settleEach,
   switchPurpose,
   StageDraft,
   designDefaults,
@@ -208,5 +212,37 @@ describe("a sample before a price already given", () => {
 
   it("is empty when the price is gone", () => {
     expect(sampleFirstDraft([asked], "r9", [], [])).toBeNull()
+  })
+})
+
+describe("one sample in each fabric", () => {
+  const fabric = (id: string, more: Partial<MaterialDraft> = {}): MaterialDraft => ({ key: id, inventory_item_id: id, name: `Cloth ${id}`, perPiece: "1.5", source: "jyt", on: true, ...more })
+  const order = (materials: MaterialDraft[], more: Partial<OrderDraft> = {}): OrderDraft =>
+    settleEach({ purpose: "sample", pieces: "1", full: "60", each: true, materials, ...more })
+
+  it("starts with a piece of each and adds them up; an unticked fabric does not count", () => {
+    expect(order([fabric("a"), fabric("b"), fabric("c", { on: false })])).toMatchObject({ pieces: "2" })
+    expect(order([fabric("a", { pieces: "2" }), fabric("b")]).pieces).toBe("3")
+    const all = order([fabric("a")], { each: false })
+    expect(all.materials[0]).not.toHaveProperty("pieces")
+  })
+
+  it("says what is missing before it is sent", () => {
+    expect(orderProblem(order([fabric("a"), fabric("b")]))).toBeNull()
+    expect(orderProblem(order([fabric("a")]))).toBe("eachFabrics")
+    expect(orderProblem(order([fabric("a"), fabric("b", { inventory_item_id: null })]))).toBe("eachOnDesign")
+    expect(orderProblem(order([fabric("a", { pieces: "" }), fabric("b")]))).toBe("eachPieces")
+    expect(orderProblem(order("abcdefg".split("").map((x) => fabric(x))))).toBe("eachTooMany")
+  })
+
+  it("sends the pieces of each on the first stage only, and drops them for a full order", () => {
+    const o = order([fabric("a", { pieces: "2" }), fabric("b")])
+    const [first, next] = toBatchPayload([filled(), filled({ waitsForPrevious: true })], null, o).stages
+    expect(first).toMatchObject({ purpose: "sample", fabric_mode: "each", facets: { materials: [{ inventory_item_id: "a", pieces: 2 }, { inventory_item_id: "b", pieces: 1 }] } })
+    expect(next).not.toHaveProperty("fabric_mode")
+    expect(materialWords(o)).toBe("Cloth a (2 pieces), Cloth b (1 piece)")
+    const [full] = toBatchPayload([filled()], null, switchPurpose(o, "production")).stages
+    expect(full).not.toHaveProperty("fabric_mode")
+    expect(full.facets.materials![0]).not.toHaveProperty("pieces")
   })
 })

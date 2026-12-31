@@ -48,6 +48,8 @@ export type MaterialDraft = {
   source: MaterialSource
   /** Unticked: on the design, but not part of this ask. */
   on: boolean
+  /** One sample in each fabric: how many in this one. */
+  pieces?: string
 }
 
 /** What is being ordered, the same for every stage of it. */
@@ -59,6 +61,8 @@ export type OrderDraft = {
   materials: MaterialDraft[]
   /** JYT inspects the pieces, for a fee. */
   inspect?: boolean
+  /** A sample made once in each ticked fabric, not from all of them together. */
+  each?: boolean
 }
 
 const whole = (v: string) => Math.max(0, Math.floor(Number(v) || 0))
@@ -75,12 +79,32 @@ export const switchPurpose = (o: OrderDraft, purpose: AskPurpose): OrderDraft =>
   if (purpose === o.purpose) return o
   return purpose === "sample"
     ? { ...o, purpose, pieces: "1", full: whole(o.pieces) > 1 ? o.pieces : o.full }
-    : { ...o, purpose, pieces: o.full || o.pieces, full: "" }
+    : { ...o, purpose, pieces: o.full || o.pieces, full: "", each: false }
 }
 
-export type OrderProblem = "quantity" | "full" | "fullTooSmall"
+/** The server's most for one sample. */
+export const MAX_EACH_FABRICS = 6
+
+export const madeInEach = (o: OrderDraft) => o.purpose === "sample" && !!o.each
+
+/** One sample in each fabric: a piece of each to start with, and the pieces are always what they add up to. */
+export const settleEach = (o: OrderDraft): OrderDraft => {
+  if (!madeInEach(o)) return o
+  const materials = o.materials.map((m) => (m.pieces === undefined ? { ...m, pieces: "1" } : m))
+  const pieces = materials.filter((m) => m.on && m.name.trim()).reduce((n, m) => n + whole(m.pieces ?? ""), 0)
+  return { ...o, materials, pieces: pieces ? String(pieces) : "" }
+}
+
+export type OrderProblem = "quantity" | "full" | "fullTooSmall" | "eachFabrics" | "eachTooMany" | "eachOnDesign" | "eachPieces"
 
 export const orderProblem = (o: OrderDraft): OrderProblem | null => {
+  if (madeInEach(o)) {
+    const fabrics = named(o)
+    if (fabrics.length < 2) return "eachFabrics"
+    if (fabrics.length > MAX_EACH_FABRICS) return "eachTooMany"
+    if (fabrics.some((m) => !m.inventory_item_id)) return "eachOnDesign"
+    if (fabrics.some((m) => !whole(m.pieces ?? ""))) return "eachPieces"
+  }
   if (!whole(o.pieces)) return "quantity"
   if (o.purpose !== "sample") return null
   if (!whole(o.full)) return "full"
@@ -122,7 +146,11 @@ export const materialRows = (lines: DesignMaterialLine[], have: MaterialDraft[] 
 const named = (o: OrderDraft) => o.materials.filter((m) => m.on && m.name.trim())
 
 /** The materials in words, for every place that shows one line. */
-export const materialWords = (o: OrderDraft) => named(o).map((m) => m.name.trim()).join(", ").slice(0, 200)
+export const materialWords = (o: OrderDraft) =>
+  named(o)
+    .map((m) => (madeInEach(o) ? `${m.name.trim()} (${whole(m.pieces ?? "")} ${whole(m.pieces ?? "") === 1 ? "piece" : "pieces"})` : m.name.trim()))
+    .join(", ")
+    .slice(0, 200)
 
 /** What the design itself already says, carried into every stage. */
 export type DesignDefaults = {
@@ -229,10 +257,13 @@ export type BatchStagePayload = {
       name: string
       metres_per_piece: number | null
       source: MaterialSource
+      pieces?: number
     }>
   }
   purpose?: AskPurpose
   full_quantity?: number | null
+  /** The first stage of a sample made in each fabric. */
+  fabric_mode?: "each"
   note: string | null
   reference_media_ids: string[]
   /** The full-order price this sample comes before. */
@@ -277,6 +308,7 @@ export const toBatchPayload = (
               name: m.name.trim(),
               metres_per_piece: Number(m.perPiece) > 0 ? Number(m.perPiece) : null,
               source: m.source,
+              ...(madeInEach(order) ? { pieces: whole(m.pieces ?? "") } : {}),
             })),
           }
         : {}),
@@ -284,6 +316,7 @@ export const toBatchPayload = (
     ...(order?.purpose === "sample" ? { purpose: "sample" as const, full_quantity: whole(order.full) } : {}),
     // The finished pieces are inspected: only what the last maker sends.
     ...(order?.inspect && i === stages.length - 1 ? { jyt_inspection: true } : {}),
+    ...(order && madeInEach(order) && !(i === 0 ? afterRequestId : s.waitsForPrevious) ? { fabric_mode: "each" as const } : {}),
     note: s.note.trim() || null,
     reference_media_ids: s.photoIds.slice(0, MAX_PHOTOS_PER_STAGE),
     ...(i === 0 && insteadOfResponseId ? { instead_of_response_id: insteadOfResponseId } : {}),

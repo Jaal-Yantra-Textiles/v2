@@ -15917,6 +15917,72 @@
                 "makerPayWaits": {
                   "type": "string"
                 },
+                "fabrics": {
+                  "type": "object",
+                  "properties": {
+                    "only": {
+                      "type": "string"
+                    },
+                    "which": {
+                      "type": "string"
+                    },
+                    "whichHint": {
+                      "type": "string"
+                    },
+                    "remedy": {
+                      "type": "string"
+                    },
+                    "redo": {
+                      "type": "object",
+                      "properties": {
+                        "title": {
+                          "type": "string"
+                        },
+                        "text": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "title",
+                        "text"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "credit": {
+                      "type": "object",
+                      "properties": {
+                        "title": {
+                          "type": "string"
+                        },
+                        "text": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "title",
+                        "text"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "mineUnpaid": {
+                      "type": "string"
+                    },
+                    "sentUnpaid": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "only",
+                    "which",
+                    "whichHint",
+                    "remedy",
+                    "redo",
+                    "credit",
+                    "mineUnpaid",
+                    "sentUnpaid"
+                  ],
+                  "additionalProperties": false
+                },
                 "piecesFailed_one": {
                   "type": "string"
                 },
@@ -16254,6 +16320,7 @@
                 "notPaid",
                 "holdReason",
                 "makerPayWaits",
+                "fabrics",
                 "piecesFailed_one",
                 "piecesFailed_other",
                 "checkFailed",
@@ -21696,6 +21763,18 @@
                     },
                     "fullTooSmall": {
                       "type": "string"
+                    },
+                    "eachFabrics": {
+                      "type": "string"
+                    },
+                    "eachTooMany": {
+                      "type": "string"
+                    },
+                    "eachOnDesign": {
+                      "type": "string"
+                    },
+                    "eachPieces": {
+                      "type": "string"
                     }
                   },
                   "required": [
@@ -21703,7 +21782,11 @@
                     "quantity",
                     "makers",
                     "full",
-                    "fullTooSmall"
+                    "fullTooSmall",
+                    "eachFabrics",
+                    "eachTooMany",
+                    "eachOnDesign",
+                    "eachPieces"
                   ],
                   "additionalProperties": false
                 },
@@ -21906,6 +21989,72 @@
                     "sampleReview": {
                       "type": "string"
                     },
+                    "each": {
+                      "type": "object",
+                      "properties": {
+                        "label": {
+                          "type": "string"
+                        },
+                        "all": {
+                          "type": "object",
+                          "properties": {
+                            "title": {
+                              "type": "string"
+                            },
+                            "text": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "title",
+                            "text"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "each": {
+                          "type": "object",
+                          "properties": {
+                            "title": {
+                              "type": "string"
+                            },
+                            "text": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "title",
+                            "text"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "hint": {
+                          "type": "string"
+                        },
+                        "pieces": {
+                          "type": "string"
+                        },
+                        "cost": {
+                          "type": "string"
+                        },
+                        "minimum": {
+                          "type": "string"
+                        },
+                        "total": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "label",
+                        "all",
+                        "each",
+                        "hint",
+                        "pieces",
+                        "cost",
+                        "minimum",
+                        "total"
+                      ],
+                      "additionalProperties": false
+                    },
                     "materials": {
                       "type": "object",
                       "properties": {
@@ -21980,6 +22129,7 @@
                     "samplePieces",
                     "fullPieces",
                     "sampleReview",
+                    "each",
                     "materials"
                   ],
                   "additionalProperties": false
@@ -23194,6 +23344,15 @@
                 "oneFabricHint": {
                   "type": "string"
                 },
+                "inThis_one": {
+                  "type": "string"
+                },
+                "inThis_other": {
+                  "type": "string"
+                },
+                "eachFabric": {
+                  "type": "string"
+                },
                 "picked": {
                   "type": "string"
                 },
@@ -23246,6 +23405,9 @@
                 "oneOfThese",
                 "oneFabric",
                 "oneFabricHint",
+                "inThis_one",
+                "inThis_other",
+                "eachFabric",
                 "picked",
                 "ownPrice",
                 "heldHere"
@@ -23547,6 +23709,35 @@
                 },
                 "fullUntil": {
                   "type": "string"
+                },
+                "fabricFailed": {
+                  "type": "string"
+                },
+                "fabricSettling": {
+                  "type": "string"
+                },
+                "fabricPick": {
+                  "type": "string"
+                },
+                "fabricState": {
+                  "type": "object",
+                  "properties": {
+                    "passed": {
+                      "type": "string"
+                    },
+                    "failed": {
+                      "type": "string"
+                    },
+                    "not_checked": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "passed",
+                    "failed",
+                    "not_checked"
+                  ],
+                  "additionalProperties": false
                 }
               },
               "required": [
@@ -23577,7 +23768,11 @@
                 "cancelledLine",
                 "priceUntil",
                 "priceAfterApproval",
-                "fullUntil"
+                "fullUntil",
+                "fabricFailed",
+                "fabricSettling",
+                "fabricPick",
+                "fabricState"
               ],
               "additionalProperties": false
             },

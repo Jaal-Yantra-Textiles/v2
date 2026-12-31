@@ -1,4 +1,4 @@
-import { Badge, Button, Drawer, Heading, Label, RadioGroup, Text, Textarea, toast, usePrompt } from "@medusajs/ui"
+import { Badge, Button, Checkbox, Drawer, Heading, Label, RadioGroup, Text, Textarea, toast, usePrompt } from "@medusajs/ui"
 import { useState } from "react"
 import { useTranslation } from "react-i18next"
 import { Link } from "react-router-dom"
@@ -179,6 +179,11 @@ const QualityLine = ({ row }: { row: QualityRow }) => {
             {t("partner.workOrders.quality.afterPass", { date: day(row.created_at) })}
           </Text>
         ) : null}
+        {row.fabrics?.length ? (
+          <Text size="small" className="break-words">
+            {t("partner.workOrders.quality.fabrics.only", { names: row.fabrics.join(", ") })}
+          </Text>
+        ) : null}
         {row.text ? (
           <Text size="small" className="text-ui-fg-subtle whitespace-pre-line break-words">
             {row.text}
@@ -224,11 +229,14 @@ const FaultDrawer = ({
   // The server's rule: after the last try the work is not made again.
   const last = job.reworks_used >= job.reworks_allowed
   const failed = rows.find((r) => r.state === "asked_maker")
+  // Only some fabrics are not right: after the last try, or when the producer wants it so, those are not paid.
+  const some = !!failed?.fabrics?.length && failed.fabrics.length < (job.fabrics?.length ?? 0)
+  const unpaid = some && (last || failed?.remedy === "credit")
 
   const send = async () => {
     try {
       await mutateAsync({ my_mistake: mine === "yes", ...(note.trim() ? { note: note.trim() } : {}) })
-      toast.success(t(mine === "yes" ? (last ? "partner.workOrders.quality.fault.sentLast" : "partner.workOrders.quality.fault.sentMine") : "partner.workOrders.quality.fault.sentNotMine"))
+      toast.success(t(mine === "yes" ? (unpaid ? "partner.workOrders.quality.fabrics.sentUnpaid" : last ? "partner.workOrders.quality.fault.sentLast" : "partner.workOrders.quality.fault.sentMine") : "partner.workOrders.quality.fault.sentNotMine"))
       onClose()
     } catch (e) {
       toast.error(extractErrorMessage(e))
@@ -250,6 +258,11 @@ const FaultDrawer = ({
               <Text size="small" weight="plus">
                 {t("partner.workOrders.quality.fault.theySaid")}
               </Text>
+              {failed.fabrics?.length ? (
+                <Text size="small" className="break-words">
+                  {t("partner.workOrders.quality.fabrics.only", { names: failed.fabrics.join(", ") })}
+                </Text>
+              ) : null}
               <Text size="small" className="text-ui-fg-subtle whitespace-pre-line break-words">
                 {failed.text}
               </Text>
@@ -260,7 +273,7 @@ const FaultDrawer = ({
             <RadioGroup.ChoiceBox
               value="yes"
               label={t("partner.workOrders.quality.fault.mine")}
-              description={t(last ? "partner.workOrders.quality.fault.mineLast" : "partner.workOrders.quality.fault.mineText")}
+              description={t(unpaid ? "partner.workOrders.quality.fabrics.mineUnpaid" : last ? "partner.workOrders.quality.fault.mineLast" : "partner.workOrders.quality.fault.mineText")}
             />
             <RadioGroup.ChoiceBox
               value="no"
@@ -293,7 +306,7 @@ export const CheckDrawer = ({
   runId,
   onClose,
 }: {
-  job: Pick<NonNullable<RunQuality["job"]>, "id" | "reworks_used" | "reworks_allowed" | "is_sample" | "inspection">
+  job: Pick<NonNullable<RunQuality["job"]>, "id" | "reworks_used" | "reworks_allowed" | "is_sample" | "inspection" | "fabrics">
   runId: string
   onClose: () => void
 }) => {
@@ -301,6 +314,11 @@ export const CheckDrawer = ({
   const prompt = usePrompt()
   const [notes, setNotes] = useState("")
   const [sending, setSending] = useState<"passed" | "failed" | null>(null)
+  const fabrics = job.fabrics ?? []
+  const [wrong, setWrong] = useState<string[]>([])
+  const [remedy, setRemedy] = useState<"redo" | "credit">("redo")
+  // With every fabric wrong nothing is left to go on with, so they are made again.
+  const some = wrong.length > 0 && wrong.length < fabrics.length
   const check = useEstimateJobCheck(job.id)
   // The server's rule: the failure after the last rework returns the money.
   // A sample is asked about first, whatever the count.
@@ -318,7 +336,11 @@ export const CheckDrawer = ({
     }
     setSending(result)
     try {
-      await check.mutateAsync({ result, ...(notes.trim() ? { notes: notes.trim() } : {}) })
+      await check.mutateAsync({
+        result,
+        ...(notes.trim() ? { notes: notes.trim() } : {}),
+        ...(result === "failed" && fabrics.length ? { failed_fabric_ids: wrong, failed_remedy: some ? remedy : "redo" } : {}),
+      })
       toast.success(
         t(
           result === "passed"
@@ -348,6 +370,45 @@ export const CheckDrawer = ({
           <Drawer.Description className="txt-small text-ui-fg-subtle">{t("partner.workOrders.quality.checkText")}</Drawer.Description>
         </Drawer.Header>
         <Drawer.Body className="flex flex-col gap-y-2 overflow-y-auto">
+          {fabrics.length ? (
+            <div className="mb-4 flex flex-col gap-y-3">
+              <div>
+                <Text size="small" leading="compact" weight="plus">
+                  {t("partner.workOrders.quality.fabrics.which")}
+                </Text>
+                <Text size="small" className="text-ui-fg-subtle">
+                  {t("partner.workOrders.quality.fabrics.whichHint")}
+                </Text>
+              </div>
+              {fabrics.map((f) => {
+                const key = f.inventory_item_id ?? f.name
+                return (
+                  <div key={key} className="flex items-center gap-x-3">
+                    <Checkbox
+                      id={`wrong-${key}`}
+                      checked={wrong.includes(key)}
+                      onCheckedChange={(v) => setWrong((now) => (v === true ? [...now, key] : now.filter((x) => x !== key)))}
+                    />
+                    <Label size="small" htmlFor={`wrong-${key}`} className="min-w-0 break-words">
+                      {f.name}
+                    </Label>
+                  </div>
+                )
+              })}
+              {some ? (
+                <RadioGroup value={remedy} onValueChange={(v) => setRemedy(v as "redo" | "credit")} aria-label={t("partner.workOrders.quality.fabrics.remedy")}>
+                  {(["redo", "credit"] as const).map((r) => (
+                    <RadioGroup.ChoiceBox
+                      key={r}
+                      value={r}
+                      label={t(`partner.workOrders.quality.fabrics.${r}.title`)}
+                      description={t(`partner.workOrders.quality.fabrics.${r}.text`)}
+                    />
+                  ))}
+                </RadioGroup>
+              ) : null}
+            </div>
+          ) : null}
           <Label size="small" weight="plus" htmlFor="quality-notes">
             {t("partner.workOrders.quality.notesLabel")}
           </Label>
@@ -371,13 +432,13 @@ export const CheckDrawer = ({
           <Button
             size="small"
             variant={last ? "danger" : "secondary"}
-            disabled={!notes.trim() || !!sending}
+            disabled={!notes.trim() || !!sending || (fabrics.length > 0 && !wrong.length)}
             isLoading={sending === "failed"}
             onClick={() => void send("failed")}
           >
             {t(job.is_sample ? "partner.workOrders.quality.fault.notRight" : last ? "partner.workOrders.quality.closeConfirm" : "partner.workOrders.quality.askRework")}
           </Button>
-          <Button size="small" disabled={!!sending} isLoading={sending === "passed"} onClick={() => void send("passed")}>
+          <Button size="small" disabled={!!sending || wrong.length > 0} isLoading={sending === "passed"} onClick={() => void send("passed")}>
             {t("partner.workOrders.quality.pass")}
           </Button>
         </Drawer.Footer>

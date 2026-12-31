@@ -2,6 +2,7 @@ import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 
 import { ORDER_INVENTORY_MODULE } from "../../../../modules/inventory_orders"
 import { viewInspection } from "../../../../modules/inventory_orders/lib/inspection-fee"
+import { fabricsOnJob } from "../../../../modules/inventory_orders/lib/fabric-pieces"
 import { samplePriceOnJob } from "../../../../modules/inventory_orders/lib/sample-price"
 import { billPaidByCredit,
   billPaidSoFar,
@@ -112,6 +113,8 @@ async function shape(container: any, jobs: any[]) {
       sample_price: samplePriceOnJob(j),
       /** JYT's paid inspection: its price, since when we owe the report, and the reports. Null without one. */
       inspection: viewInspection(j),
+      /** A sample made in several fabrics: each one, and whether its pieces passed. Null on every other job. */
+      fabrics: fabricsOnJob(j, checks),
       maker_run: run
         ? { id: run.id, status: run.status, producer_run_id: run.parent_run_id ?? null, swapped_from_run_id: run.metadata?.swapped_from_run_id ?? null }
         : null,
@@ -135,6 +138,8 @@ async function shape(container: any, jobs: any[]) {
         result: c.result,
         outcome: c.outcome ?? null,
         credit_amount: c.credit_amount != null ? Number(c.credit_amount) : null,
+        failed_fabrics: c.failed_fabrics ?? null,
+        failed_remedy: c.failed_remedy ?? null,
         notes: c.notes ?? null,
         photos: c.photos ?? null,
         decided_by: c.decided_by ?? null,

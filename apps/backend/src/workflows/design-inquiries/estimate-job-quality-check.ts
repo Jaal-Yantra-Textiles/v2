@@ -7,6 +7,7 @@ import { askMakerAboutFault, isSampleJob } from "../../lib/sample-fault-ask"
 import { readSampleReceipt } from "../../lib/producer-parcels"
 import { ORDER_INVENTORY_MODULE } from "../../modules/inventory_orders"
 import { isInspected } from "../../modules/inventory_orders/lib/inspection-fee"
+import { fabricNames, fabricPiecesCredit, failedFabricsProblem } from "../../modules/inventory_orders/lib/fabric-pieces"
 import { jobPattern } from "../../modules/inventory_orders/lib/sample-price"
 import { billRefundDue, nextBillStatus } from "../../modules/inventory_orders/lib/purchase-bill"
 import {
@@ -496,6 +497,9 @@ export type DecideJobCheckInput = {
   buyer_partner_id?: string
   /** The maker agreed it is their mistake, or JYT tells them itself: no second message for the rework. */
   maker_knows?: boolean
+  /** A sample made in each fabric: which are not right, and whether those are made again (default) or credited. */
+  failed_fabric_ids?: string[] | null
+  failed_remedy?: "redo" | "credit" | null
 }
 
 export type DecideJobCheckResult = {
@@ -540,6 +544,13 @@ export async function decideEstimateJobCheck(container: any, input: DecideJobChe
   if (input.result === "failed" && input.outcome !== "partial_credit" && !String(input.notes ?? "").trim()) {
     throw new MedusaError(MedusaError.Types.INVALID_DATA, "Say what is wrong — the maker reads it to rework the pieces")
   }
+  const wrongFabrics =
+    input.result === "passed"
+      ? input.failed_fabric_ids?.length ? "A check that passed has no failed fabric" : null
+      : input.outcome === "partial_credit" && !input.failed_fabric_ids?.length
+        ? null
+        : failedFabricsProblem(job, input.failed_fabric_ids, input.failed_remedy)
+  if (wrongFabrics) throw new MedusaError(MedusaError.Types.INVALID_DATA, wrongFabrics)
   const unseen = await whyNotCheckable(container, job, input.result === "passed")
   if (unseen && input.decided_by_type !== "admin") throw new MedusaError(MedusaError.Types.NOT_ALLOWED, unseen)
   if (unseen && !String(input.notes ?? "").trim()) {
@@ -556,6 +567,7 @@ export async function decideEstimateJobCheck(container: any, input: DecideJobChe
     photos: input.photos?.length ? input.photos : null,
     decided_by: input.decided_by,
     decided_by_type: input.decided_by_type,
+    ...failedPart(input),
   }
 
   // ── Passed (JYT on the producer's behalf; the producer passes by finishing the task).
@@ -580,27 +592,7 @@ export async function decideEstimateJobCheck(container: any, input: DecideJobChe
     if (!(credit > 0) || credit > owed) {
       throw new MedusaError(MedusaError.Types.INVALID_DATA, `A partial credit must be more than 0 and at most ${owed}`)
     }
-    const won = await pg.raw(
-      `update inventory_purchase_bill_job set quality_checked_at = now(), updated_at = now()
-        where id = ? and quality_check_task_id = ? and quality_checked_at is null and deleted_at is null returning id`,
-      [job.id, openTask]
-    )
-    if (!(won?.rows ?? []).length) throw new MedusaError(MedusaError.Types.NOT_ALLOWED, NOT_OPEN)
-    const check = await recordCheck(container, { ...base, result: "failed", outcome: "partial_credit", credit_amount: credit })
-    await bills.createPurchaseBillAdjustments({
-      bill_id: job.bill.id,
-      kind: "credit",
-      reason: "partial_credit",
-      amount: credit,
-      purchase_bill_job_id: job.id,
-      notes: input.notes ?? null,
-      created_by: input.decided_by,
-    })
-    await closeTask(container, openTask, "cancelled")
-    await refreshBillStatus(container, job.bill.id)
-    // What is owed changed: a link for the old amount must not be paid.
-    await cancelOpenBillPayment(container, job.bill.id, "partial credit on a maker's job")
-    await lowerMakerPayout(container, job.production_run_id, makerOwedOnJob(job, [...checks, { result: "failed", outcome: "partial_credit", credit_amount: credit }]).total)
+    const check = await closeWithCredit(container, job, openTask, checks, { ...base, credit_amount: credit }, input.decided_by)
     return { job_id: job.id, check_id: check.id, outcome: "partial_credit", credit_amount: credit, reworks_used: checks.filter((c) => c.outcome === "rework").length }
   }
 
@@ -611,6 +603,7 @@ export async function decideEstimateJobCheck(container: any, input: DecideJobChe
       photos: base.photos,
       decided_by: input.decided_by,
       decided_by_type: input.decided_by_type,
+      ...failedPart(input),
     })
     if (!asked) throw new MedusaError(MedusaError.Types.NOT_ALLOWED, NOT_OPEN)
     return { job_id: job.id, check_id: asked.id, outcome: "asked_maker", reworks_used: checks.filter((c) => c.outcome === "rework").length }
@@ -635,8 +628,14 @@ export async function applyMakerFault(container: any, job: any, input: DecideJob
     photos: input.photos?.length ? input.photos : null,
     decided_by: input.decided_by,
     decided_by_type: input.decided_by_type,
+    ...failedPart(input),
   }
   const outcome = nextFailureOutcome(checks)
+  const failed = input.failed_fabric_ids ?? []
+  // Some of the fabrics are fine: only the failed pieces' price comes back, and the job is done.
+  if (failed.length && failed.length < (job.fabric_pieces ?? []).length && (outcome === "money_back" || input.failed_remedy === "credit")) {
+    return creditFailedPieces(container, job, openTask, checks, input, failed)
+  }
   if (outcome === "money_back") {
     return moneyBack(container, job, openTask, checks, input)
   }
@@ -656,7 +655,7 @@ export async function applyMakerFault(container: any, job: any, input: DecideJob
       template: REWORK_TEMPLATE_NAME,
       partner_id: job.maker_partner_id,
       run_id: job.production_run_id,
-      description: `${REWORK_DESCRIPTION}\n\nWhat the producer found: ${input.notes}`,
+      description: `${REWORK_DESCRIPTION}\n\n${failed.length ? `Only the pieces in: ${fabricNames(job, failed)}. The others are fine.\n\n` : ""}What the producer found: ${input.notes}`,
       metadata: {
         purchase_bill_job_id: job.id,
         maker_run_id: job.production_run_id,
@@ -684,6 +683,97 @@ export async function applyMakerFault(container: any, job: any, input: DecideJob
     return { job_id: job.id, check_id: check.id, outcome: "rework", rework_task_id: reworkTaskId, reworks_used: reworksUsed }
   }
 
+}
+
+const failedPart = (input: DecideJobCheckInput) =>
+  input.failed_fabric_ids?.length ? { failed_fabrics: Array.from(new Set(input.failed_fabric_ids)), failed_remedy: input.failed_remedy ?? "redo" } : {}
+
+/** A credit on a job whose other work is kept: the check closes, the bill and the maker's payout follow. */
+async function closeWithCredit(
+  container: any,
+  job: any,
+  openTask: string,
+  checks: any[],
+  row: Record<string, unknown> & { credit_amount: number; credit_jyt_amount?: number },
+  decidedBy: string | null
+) {
+  const pg: any = container.resolve(ContainerRegistrationKeys.PG_CONNECTION)
+  const won = await pg.raw(
+    `update inventory_purchase_bill_job set quality_checked_at = now(), updated_at = now()
+      where id = ? and quality_check_task_id = ? and fault_check_id is null and quality_checked_at is null and deleted_at is null returning id`,
+    [job.id, openTask]
+  )
+  if (!(won?.rows ?? []).length) throw new MedusaError(MedusaError.Types.NOT_ALLOWED, NOT_OPEN)
+  const check = await recordCheck(container, { ...row, result: "failed", outcome: "partial_credit" })
+  await (container.resolve(ORDER_INVENTORY_MODULE) as any).createPurchaseBillAdjustments({
+    bill_id: job.bill.id,
+    kind: "credit",
+    reason: "partial_credit",
+    amount: row.credit_amount,
+    purchase_bill_job_id: job.id,
+    notes: (row.notes as string | null) ?? null,
+    created_by: decidedBy,
+  })
+  await closeTask(container, openTask, "cancelled")
+  await refreshBillStatus(container, job.bill.id)
+  // What is owed changed: a link for the old amount must not be paid.
+  await cancelOpenBillPayment(container, job.bill.id, "partial credit on a maker's job")
+  await lowerMakerPayout(container, job.production_run_id, makerOwedOnJob(job, [...checks, { ...row, result: "failed", outcome: "partial_credit" }]).total)
+  return check
+}
+
+/** A sample made in several fabrics: the failed pieces are not made again, and only their price comes back. */
+async function creditFailedPieces(container: any, job: any, openTask: string, checks: any[], input: DecideJobCheckInput, failed: string[]): Promise<DecideJobCheckResult> {
+  const { total, jyt } = fabricPiecesCredit(job, failed)
+  const left = Math.max(0, Math.round((jobNetAmount(job.amount, checks) - jobPattern(job)) * 100) / 100)
+  const credit = Math.min(total, left)
+  const check = await closeWithCredit(
+    container,
+    job,
+    openTask,
+    checks,
+    {
+      job_id: job.id,
+      task_id: openTask,
+      notes: input.notes ?? null,
+      photos: input.photos?.length ? input.photos : null,
+      decided_by: input.decided_by,
+      decided_by_type: input.decided_by_type,
+      ...failedPart(input),
+      credit_amount: credit,
+      credit_jyt_amount: Math.min(jyt, credit),
+    },
+    input.decided_by
+  )
+  const bills: any = container.resolve(ORDER_INVENTORY_MODULE)
+  const after = await bills.retrievePurchaseBill(job.bill.id, { relations: ["payments", "adjustments"] })
+  const refundDue = billRefundDue(after, after.payments ?? [], after.adjustments ?? [])
+  const design = await designNameOf(container, job.design_id)
+  const money = formatMoney(credit, job.bill.currency_code)
+  const names = fabricNames(job, failed)
+  if (refundDue > 0) {
+    await alertAdmin(
+      container,
+      "Part of a sample failed: refund due",
+      `Job ${job.id} on bill ${job.bill.id}: the pieces in ${names} failed. ${money} came off the bill; ${formatMoney(refundDue, job.bill.currency_code)} the producer paid is due back: send it and record it with record_purchase_bill_refund.`
+    )
+  }
+  for (const [partner_id, url, description] of [
+    [job.bill.buyer_partner_id, `/designs/${job.design_id}`, `${design}: the pieces in ${names} failed. ${money} comes off your bill. The others are fine.`],
+    [job.maker_partner_id, `/production-runs/${job.production_run_id}`, `${design}: the pieces in ${names} are not paid. You are paid for the others.`],
+  ] as const) {
+    await createPartnerNotification(container, {
+      partner_id,
+      title: "Part of the sample is credited",
+      description,
+      url,
+      resource_type: "design",
+      resource_id: job.design_id,
+      trigger_type: "sample_fabric_credited",
+      idempotency_key: `sample_fabric_credited:${check.id}:${partner_id}`,
+    } as any).catch(() => null)
+  }
+  return { job_id: job.id, check_id: check.id, outcome: "partial_credit", credit_amount: credit, refund_due: refundDue, reworks_used: checks.filter((c) => c.outcome === "rework").length }
 }
 
 /**

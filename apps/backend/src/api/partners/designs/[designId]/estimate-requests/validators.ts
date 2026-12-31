@@ -2,6 +2,7 @@ import { z } from "zod"
 
 import { MAX_MAKERS_PER_REQUEST } from "../../../../../modules/design_inquiry/lib/estimate"
 import { SHRINKAGE_TEST, WASHING } from "../../../../../modules/design_inquiry/lib/request-details"
+import { FABRIC_MODES } from "../../../../../modules/design_inquiry/lib/fabric-options"
 import { MATERIAL_SOURCES } from "../../../../../modules/design_inquiry/lib/sample"
 
 /**
@@ -31,6 +32,8 @@ export const EstimateFacetsSchema = z.object({
         name: z.string().trim().min(1).max(200),
         metres_per_piece: z.number().positive().max(1000).optional().nullable(),
         source: z.enum(MATERIAL_SOURCES),
+        /** With `fabric_mode: "each"`: how many of the sample's pieces are made in this fabric. They add up to `quantity`. */
+        pieces: z.number().int().positive().max(100).optional().nullable(),
       })
     )
     .max(20)
@@ -69,6 +72,12 @@ export const PartnerCreateEstimateRequestReq = z.object({
   pick_one_fabric: z.boolean().optional().nullable(),
   /** JYT inspects the pieces before they reach the producer, for a fee. Off unless asked for. */
   jyt_inspection: z.boolean().optional().nullable(),
+  /**
+   * Sample only. `pick_one`: the same as `pick_one_fabric`. `each`: the sample is
+   * made once in each fabric, `materials[].pieces` of it, at one maker price a
+   * piece; the full order's fabric is chosen when it is approved.
+   */
+  fabric_mode: z.enum(FABRIC_MODES).optional().nullable(),
   /** Sample only: the maker's full-order price it comes before. That price then waits, and an unpaid acceptance is taken back. */
   instead_of_response_id: z.string().min(1).optional().nullable(),
 })
@@ -107,8 +116,8 @@ export const PartnerCreateEstimateRequestBatchReq = z
   .superRefine((body, ctx) => {
     body.stages.forEach((stage, i) => {
       if (stage.after_stage == null) return
-      if (stage.pick_one_fabric) {
-        ctx.addIssue({ code: "custom", path: ["stages", i, "pick_one_fabric"], message: "The fabrics to pick from belong to the first stage" })
+      if (stage.pick_one_fabric || (stage.fabric_mode ?? "all") !== "all") {
+        ctx.addIssue({ code: "custom", path: ["stages", i, stage.pick_one_fabric ? "pick_one_fabric" : "fabric_mode"], message: "The fabrics to choose from belong to the first stage" })
       }
       if (stage.after_request_id) {
         ctx.addIssue({
@@ -229,6 +238,8 @@ export const PartnerDecideSampleReq = z
   .object({
     decision: z.enum(["approve", "stop"]),
     notes: z.string().trim().max(2000).optional().nullable(),
+    /** Approving a sample made in each fabric: the one the full order is made in. Not one that failed. */
+    fabric_id: z.string().min(1).optional().nullable(),
   })
   .strict()
 export type PartnerDecideSampleReq = z.infer<typeof PartnerDecideSampleReq>

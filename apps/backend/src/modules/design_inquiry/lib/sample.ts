@@ -1,4 +1,4 @@
-import { optionsText } from "./fabric-options"
+import { type FabricMode, materialWords } from "./fabric-options"
 import { fullOrderSizes } from "./request-details"
 import { estimateTotal, prefillFromRates, type EstimateFacets, type EstimatePrefill, type RateLike } from "./estimate"
 
@@ -16,7 +16,12 @@ export type RequestMaterial = {
   name: string
   metres_per_piece?: number | null
   source: MaterialSource
+  /** Only on a sample made in each fabric: how many pieces in this one. */
+  pieces?: number | null
 }
+
+/** How many of the asked pieces use this fabric: all of them, unless the sample is made in each fabric. */
+export const piecesIn = (m: Pick<RequestMaterial, "pieces"> | null | undefined, asked: number): number => m?.pieces ?? asked
 
 export type SamplePurpose = "production" | "sample"
 
@@ -46,18 +51,19 @@ export function facetsForMaker(
     materials: (materials as RequestMaterial[]).map((m) => ({
       name: m.name,
       metres_per_piece: m.metres_per_piece ?? null,
-      metres: metresFor(m.metres_per_piece, Number(facets.quantity)),
-      ...(fullQuantity ? { full_metres: metresFor(m.metres_per_piece, fullQuantity) } : {}),
+      ...(m.pieces ? { pieces: m.pieces } : {}),
+      metres: metresFor(m.metres_per_piece, piecesIn(m, Number(facets.quantity))),
+      // Made in each fabric, only one goes on to the full order.
+      ...(fullQuantity && !m.pieces ? { full_metres: metresFor(m.metres_per_piece, fullQuantity) } : {}),
       you_supply: m.source === "maker",
     })),
   }
 }
 
 /** `material` in words, for every place that shows one line: what was typed, else the names. */
-export function withMaterialText<T extends EstimateFacets & { materials?: RequestMaterial[] | null }>(facets: T, pickOne = false): T {
+export function withMaterialText<T extends EstimateFacets & { materials?: RequestMaterial[] | null }>(facets: T, mode?: FabricMode): T {
   if (facets.material?.trim() || !facets.materials?.length) return facets
-  const names = facets.materials.map((m) => m.name)
-  return { ...facets, material: (pickOne ? optionsText(names) : names.join(", ")).slice(0, 200) }
+  return { ...facets, material: materialWords(facets.materials, mode) }
 }
 
 /** The full order asks for exactly what the sample did, in the full quantity and its own sizes. */

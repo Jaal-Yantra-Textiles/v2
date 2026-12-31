@@ -11,6 +11,7 @@ import {
 } from "../../../../modules/design_inquiry/lib/partner-inquiry-access"
 import { resolveRetailFeeRates } from "../../../../modules/partner_billing/resolve-fee-rate"
 import type { FabricPrice } from "../../../../modules/design_inquiry/lib/fabric-options"
+import { picksOne } from "../../../../modules/design_inquiry/lib/fabric-options"
 import { facetsForMaker } from "../../../../modules/design_inquiry/lib/sample"
 import { readItemPhotos } from "../../../../lib/jyt-materials"
 import { type FabricSupply, fabricForMaker, readRequestFabric } from "../../../../lib/request-fabric"
@@ -80,7 +81,7 @@ export const GET = async (req: AuthenticatedMedusaRequest, res: MedusaResponse) 
 
   const query: any = req.scope.resolve(ContainerRegistrationKeys.QUERY)
 
-  const choice = !!inquiry.pick_one_fabric
+  const choice = picksOne(inquiry)
   const [questions, answers, referenceMedia, fullOrder, fabric, hold, samplePrice, photos] = await Promise.all([
     listInquiryQuestions(req.scope, inquiry.id),
     listResponseAnswers(req.scope, response.id),

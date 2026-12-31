@@ -11,7 +11,7 @@ import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/frame
 
 import DesignInventoryLink from "../links/design-inventory-link"
 import { DESIGN_INQUIRY_MODULE } from "../modules/design_inquiry"
-import { pickedFabric } from "../modules/design_inquiry/lib/fabric-options"
+import { pickedFabric, picksOne } from "../modules/design_inquiry/lib/fabric-options"
 import { ORDER_INVENTORY_MODULE } from "../modules/inventory_orders"
 import { billHasAnyPayment } from "../modules/inventory_orders/lib/purchase-bill"
 import { updateDesignInventoryLinkWorkflow } from "../workflows/designs/inventory/link-inventory"
@@ -36,7 +36,7 @@ async function pick(container: any, input: Parameters<typeof pickSampleFabric>[1
     { relations: ["responses"], take: 1 }
   )
   if (!inquiry) throw new MedusaError(MedusaError.Types.NOT_FOUND, "Estimate request not found")
-  if (!inquiry.pick_one_fabric) throw refuse("There is no fabric to pick on this request")
+  if (!picksOne(inquiry)) throw refuse("There is no fabric to pick on this request")
   if (inquiry.cancelled_at) throw refuse("You took that request back")
   const wanted = (inquiry.facets?.materials ?? []).find((m: any) => m.inventory_item_id === input.inventory_item_id)
   if (!wanted) throw new MedusaError(MedusaError.Types.INVALID_DATA, "That fabric is not one of the choices on this request")

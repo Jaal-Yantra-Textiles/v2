@@ -2,8 +2,8 @@ import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/util
 
 import { ORDER_INVENTORY_MODULE } from "../modules/inventory_orders"
 import { JYT_MATERIAL_LENGTH_UNITS, lineHeldQuantity, q6 } from "../modules/inventory_orders/lib/jyt-material"
-import { NO_FABRIC_PICKED, pickedFabric } from "../modules/design_inquiry/lib/fabric-options"
-import { type RequestMaterial } from "../modules/design_inquiry/lib/sample"
+import { NO_FABRIC_PICKED, pickedFabric, picksOne } from "../modules/design_inquiry/lib/fabric-options"
+import { type RequestMaterial, piecesIn } from "../modules/design_inquiry/lib/sample"
 import { listJytOffers } from "./jyt-materials"
 
 /**
@@ -111,7 +111,7 @@ export async function readRequestFabric(
         inventory_item_id: id,
         name: m.name,
         ready: have,
-        asked: fabricNeed(m.metres_per_piece, a.pieces, have, known),
+        asked: fabricNeed(m.metres_per_piece, piecesIn(m, a.pieces), have, known),
         full: a.full_pieces ? fabricNeed(m.metres_per_piece, a.full_pieces, have, known) : null,
         held_at: heldAt.get(id) ?? {},
       }
@@ -127,7 +127,7 @@ export async function readRequestFabric(
  * (`fabric_waiting`). Null on a request with no choice.
  */
 export function requirePickedFabric(inquiry: any): RequestMaterial | null {
-  if (!inquiry.pick_one_fabric) return null
+  if (!picksOne(inquiry)) return null
   const picked = pickedFabric(inquiry)
   if (!picked) throw new MedusaError(MedusaError.Types.NOT_ALLOWED, NO_FABRIC_PICKED)
   return picked

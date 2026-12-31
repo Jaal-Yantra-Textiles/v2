@@ -21,6 +21,8 @@ export const POST = async (req: AuthenticatedMedusaRequest<AdminEstimateJobCheck
     credit_amount: body.credit_amount,
     notes: body.notes ?? null,
     photos: body.photos ?? null,
+    failed_fabric_ids: body.failed_fabric_ids ?? null,
+    failed_remedy: body.failed_remedy ?? null,
     decided_by: req.auth_context?.actor_id ?? null,
     decided_by_type: "admin",
   })

@@ -6,9 +6,10 @@ import { useTranslation } from "react-i18next"
 import { CardGridSkeleton } from "../../../components/common/skeleton"
 import { StackedFocusModal, useStackedModal } from "../../../components/modals"
 import { shortUnit } from "../../../components/jyt-material"
-import { useDesignJytMaterials, useJytMaterials } from "../../../hooks/api/partner-jyt-materials"
-import { AskPurpose, MaterialDraft, MaterialSource, OrderDraft, orderProblem, switchPurpose } from "../../../lib/estimate-request-draft"
+import { previewJytPrice, useDesignJytMaterials, useJytMaterials } from "../../../hooks/api/partner-jyt-materials"
+import { AskPurpose, MaterialDraft, MaterialSource, OrderDraft, madeInEach, orderProblem, settleEach, switchPurpose } from "../../../lib/estimate-request-draft"
 import { canTakeFromJyt, neededFor } from "../../../lib/material-need"
+import { money } from "../../../lib/payment-submission-money"
 import { TakeFromJyt } from "../design-add-inventory/components/take-from-jyt"
 
 const TAKE = "take-from-jyt"
@@ -38,7 +39,8 @@ export const OrderStep = ({
   const { t } = useTranslation()
   const sample = order.purpose === "sample"
   const problem = orderProblem(order)
-  const set = (change: Partial<OrderDraft>) => onChange({ ...order, ...change })
+  const each = !follows && madeInEach(order)
+  const set = (change: Partial<OrderDraft>) => onChange(settleEach({ ...order, ...change }))
 
   return (
     <div className="flex w-full flex-col items-center">
@@ -75,6 +77,8 @@ export const OrderStep = ({
               label={t(sample ? "partner.designs.askMakers.order.samplePieces" : "partner.designs.askMakers.fields.quantity")}
               value={order.pieces}
               onChange={(pieces) => set({ pieces })}
+              // Each fabric says its own number; this is what they add up to.
+              disabled={each}
             />
             {sample ? (
               <Count
@@ -92,6 +96,24 @@ export const OrderStep = ({
             </Text>
           ) : null}
         </div>
+
+        {sample && !follows && order.materials.length > 1 ? (
+          <RadioGroup
+            value={each ? "each" : "all"}
+            onValueChange={(v) => set({ each: v === "each" })}
+            className="grid grid-cols-1 gap-3 sm:grid-cols-2"
+            aria-label={t("partner.designs.askMakers.order.each.label")}
+          >
+            {(["all", "each"] as const).map((v) => (
+              <RadioGroup.ChoiceBox
+                key={v}
+                value={v}
+                label={t(`partner.designs.askMakers.order.each.${v}.title`)}
+                description={t(`partner.designs.askMakers.order.each.${v}.text`)}
+              />
+            ))}
+          </RadioGroup>
+        ) : null}
 
         {!follows ? <Materials designId={designId} order={order} onChange={(materials) => set({ materials })} /> : null}
       </div>
@@ -144,6 +166,17 @@ const Materials = ({
   const [taking, setTaking] = useState<MaterialDraft | null>(null)
   const change = (key: string, patch: Partial<MaterialDraft>) =>
     onChange(order.materials.map((m) => (m.key === key ? { ...m, ...patch } : m)))
+  const each = madeInEach(order)
+  /** What JYT asks for the fabric of these samples: its smallest amount can be more than they use. */
+  const costOf = (m: MaterialDraft) => {
+    const offer = m.on && m.source === "jyt" ? offers.find((o) => o.id === m.inventory_item_id) : undefined
+    const now = neededFor(m.perPiece, each ? m.pieces : order.pieces)
+    if (!offer || !(now > 0) || !data?.available || now > offer.jyt.available_quantity) return null
+    const billed = Math.max(now, offer.jyt.minimum_quantity ?? 0)
+    const price = previewJytPrice(offer.unit_price, billed, offer.jyt.fee_bps, offer.jyt.gst_bps, { pack: offer.jyt.pack, available: offer.jyt.available_quantity })
+    return { billed, more: billed > now, total: price.total, currency: offer.currency_code }
+  }
+  const costs = each ? order.materials.map(costOf).filter((c) => !!c) : []
   const take = (m: MaterialDraft | null) => {
     setTaking(m)
     setIsOpen(TAKE, true)
@@ -154,7 +187,7 @@ const Materials = ({
       <div className="flex flex-col gap-y-1">
         <Label weight="plus">{t("partner.designs.askMakers.order.materials.label")}</Label>
         <Text size="small" className="text-ui-fg-subtle">
-          {t("partner.designs.askMakers.order.materials.hint")}
+          {t(each ? "partner.designs.askMakers.order.each.hint" : "partner.designs.askMakers.order.materials.hint")}
         </Text>
       </div>
 
@@ -167,8 +200,10 @@ const Materials = ({
               m.source === "jyt" &&
               !!offer &&
               canTakeFromJyt({ inventory_item_id: offer.id, inventory_item: { title: m.name } }, offers, lines)
-            const now = neededFor(m.perPiece, order.pieces)
-            const full = order.purpose === "sample" ? neededFor(m.perPiece, order.full) : 0
+            const now = neededFor(m.perPiece, each ? m.pieces : order.pieces)
+            // In several fabrics only one of them goes on to the full order.
+            const full = order.purpose === "sample" && !each ? neededFor(m.perPiece, order.full) : 0
+            const cost = each ? costOf(m) : null
             return (
               <div key={m.key} className="flex flex-col gap-y-3 px-4 py-3">
                 <div className="flex items-center gap-x-3">
@@ -201,7 +236,23 @@ const Materials = ({
                 </div>
                 {m.on ? (
                   <div className="flex flex-col gap-y-2 pl-7">
-                    <div className="grid grid-cols-2 gap-3">
+                    <div className={each ? "grid grid-cols-2 gap-3 sm:grid-cols-3" : "grid grid-cols-2 gap-3"}>
+                      {each ? (
+                        <div className="flex flex-col gap-y-1">
+                          <Label size="xsmall" htmlFor={`pieces-${m.key}`}>
+                            {t("partner.designs.askMakers.order.each.pieces")}
+                          </Label>
+                          <Input
+                            id={`pieces-${m.key}`}
+                            size="small"
+                            type="number"
+                            inputMode="numeric"
+                            min={1}
+                            value={m.pieces ?? ""}
+                            onChange={(e) => change(m.key, { pieces: e.target.value })}
+                          />
+                        </div>
+                      ) : null}
                       <div className="flex flex-col gap-y-1">
                         <Label size="xsmall" htmlFor={`per-${m.key}`}>
                           {t("partner.designs.askMakers.order.materials.perPiece")}
@@ -245,6 +296,14 @@ const Materials = ({
                           : ""}
                       </Text>
                     ) : null}
+                    {cost ? (
+                      <Text size="xsmall" className="text-ui-fg-subtle" data-testid={`each-cost-${m.key}`}>
+                        {t(cost.more ? "partner.designs.askMakers.order.each.minimum" : "partner.designs.askMakers.order.each.cost", {
+                          metres: cost.billed,
+                          amount: money(cost.total, cost.currency),
+                        })}
+                      </Text>
+                    ) : null}
                     {canTake ? (
                       <Button size="small" variant="secondary" className="w-fit" onClick={() => take(m)}>
                         {t("partner.designs.takeFabric.takeFromJyt")}
@@ -256,6 +315,12 @@ const Materials = ({
             )
           })}
         </div>
+      ) : null}
+
+      {costs.length ? (
+        <Text size="small" data-testid="each-total">
+          {t("partner.designs.askMakers.order.each.total", { amount: money(costs.reduce((n, c) => n + c!.total, 0), costs[0]!.currency) })}
+        </Text>
       ) : null}
 
       <div className="flex flex-wrap gap-2">
@@ -304,7 +369,7 @@ const Materials = ({
                 data={data}
                 item={taking?.inventory_item_id}
                 perPiece={taking?.perPiece}
-                pieces={order.pieces}
+                pieces={each && taking ? taking.pieces : order.pieces}
                 onDone={() => setIsOpen(TAKE, false)}
               />
             ) : (

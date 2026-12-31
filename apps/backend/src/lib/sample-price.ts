@@ -6,8 +6,8 @@
 import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/framework/utils"
 
 import { DESIGN_INQUIRY_MODULE } from "../modules/design_inquiry"
-import { makingIn, pickedFabric } from "../modules/design_inquiry/lib/fabric-options"
-import type { RequestMaterial } from "../modules/design_inquiry/lib/sample"
+import { makingIn, pickedFabric, picksOne } from "../modules/design_inquiry/lib/fabric-options"
+import { type RequestMaterial, piecesIn } from "../modules/design_inquiry/lib/sample"
 import { ORDER_INVENTORY_MODULE } from "../modules/inventory_orders"
 import { jytMaterialConfig, lineHeldQuantity, minimumAttachQuantity, priceJytMaterial, q6, unitCostFor, whyNotOffered } from "../modules/inventory_orders/lib/jyt-material"
 import { r2 } from "../modules/inventory_orders/lib/paise"
@@ -96,7 +96,7 @@ export const fabricWithoutPrice = (p: Pick<SamplePrice, "fabric_not_priced" | "f
 /** Metres of one JYT fabric this sample uses; null when the request does not say. */
 export const sampleMetres = (inquiry: any, itemId: string): number | null => {
   const m = (inquiry?.facets?.materials ?? []).find((x: RequestMaterial) => x.source === "jyt" && x.inventory_item_id === itemId)
-  const metres = q6(Number(m?.metres_per_piece ?? 0) * Number(inquiry?.facets?.quantity ?? 1))
+  const metres = q6(Number(m?.metres_per_piece ?? 0) * piecesIn(m, Number(inquiry?.facets?.quantity ?? 1)))
   return metres > 0 ? metres : null
 }
 
@@ -227,7 +227,7 @@ export async function readSamplePrices(
     const unknown: string[] = []
     for (const m of jytOnly(i, materials)) {
       const itemId = m.inventory_item_id as string
-      const used = q6(Number(m.metres_per_piece ?? 0) * pieces)
+      const used = q6(Number(m.metres_per_piece ?? 0) * piecesIn(m, pieces))
       if (!(used > 0)) {
         unknown.push(m.name)
         continue
@@ -326,7 +326,7 @@ export async function readSamplePrices(
         price.total = unknown.length ? null : price.job.amount + fabric.reduce((s, f) => s + f.amount, 0)
         return price
       }
-      if (!i.pick_one_fabric) {
+      if (!picksOne(i)) {
         out.set(r.id, priceIn(i.facets?.materials ?? [], null))
         continue
       }

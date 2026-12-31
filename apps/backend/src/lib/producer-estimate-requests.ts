@@ -14,6 +14,7 @@ import { readSamplePrices, type SamplePrice } from "./sample-price"
 import { type RunDelivery, readRunDeliveries } from "./producer-parcels"
 import { readFullOrderPrices, readSampleChain } from "./sample-stage"
 import { estimateState } from "../modules/design_inquiry/lib/estimate"
+import { type FabricMode, oneOfEach, picksOne } from "../modules/design_inquiry/lib/fabric-options"
 import { daysIfApproved } from "../modules/design_inquiry/lib/sample"
 import { ORDER_INVENTORY_MODULE } from "../modules/inventory_orders"
 import { viewInspection } from "../modules/inventory_orders/lib/inspection-fee"
@@ -55,7 +56,7 @@ export async function listEstimateRequests(scope: any, designId: string, produce
       design_id: designId,
       inquiries: inquiries
         .filter((i) => i.purpose === "sample" && !i.cancelled_at)
-        .map((i) => ({ ...i, responses: (i.responses ?? []).filter((r: any) => !r.accepted_at || (i.pick_one_fabric && !r.production_run_id)) })),
+        .map((i) => ({ ...i, responses: (i.responses ?? []).filter((r: any) => !r.accepted_at || (picksOne(i) && !r.production_run_id)) })),
     }).catch((e: any) => {
       // The makers' own prices stay on the screen; the sums come back with the stock.
       scope.resolve(ContainerRegistrationKeys.LOGGER)?.warn?.(`[estimate-requests] sample prices not read: ${e?.message ?? e}`)
@@ -175,16 +176,20 @@ export async function listEstimateRequests(scope: any, designId: string, produce
         /** The producer may approve or stop now; otherwise why not, in words. */
         can_decide: !chain.blocked && !chain.approve_blocked,
         /** They may stop without having the sample; going on needs it counted in. */
-        can_stop: !chain.blocked,
+        can_stop: !chain.blocked && !chain.stop_blocked,
         blocked: chain.blocked ?? chain.approve_blocked,
         decision: chain.decision,
+        /** Made in several fabrics: each one, its pieces, and whether they passed. The full order takes one that did. */
+        fabrics: chain.stages.find((s) => s.fabrics)?.fabrics ?? null,
+        /** ... and the one chosen for the full order. */
+        full_order_fabric_id: oneOfEach(chain.stages[0].inquiry) ? chain.stages[0].inquiry.picked_fabric_id ?? null : null,
         full_request_id: became.find((f) => f.sample_of_inquiry_id === i.id)?.id ?? null,
       })
     }
   }
   const photos = await readItemPhotos(
     scope,
-    inquiries.filter((i) => i.pick_one_fabric).flatMap((i) => (i.facets?.materials ?? []).map((m: any) => m.inventory_item_id))
+    inquiries.filter((i) => (i.fabric_mode ?? "all") !== "all").flatMap((i) => (i.facets?.materials ?? []).map((m: any) => m.inventory_item_id))
   )
   const now = new Date()
   return inquiries.map((i) => ({
@@ -198,8 +203,10 @@ export async function listEstimateRequests(scope: any, designId: string, produce
     sample_of_request_id: i.sample_of_inquiry_id ?? null,
     /** JYT's fabric for it: there now, or woven to order. Worked out as this is read. */
     fabric: fabric.get(i.id) ?? [],
+    /** `all` go into the piece, `pick_one` is a choice, `each`: the sample is made once in each (`facets.materials[].pieces`). */
+    fabric_mode: (i.fabric_mode ?? "all") as FabricMode,
     /** On a sample whose fabrics are a choice: what to pick from and what is picked. Null = all of them are used. */
-    fabric_pick: i.pick_one_fabric
+    fabric_pick: picksOne(i)
       ? {
           picked_id: i.picked_fabric_id ?? null,
           picked_at: i.picked_fabric_at ?? null,

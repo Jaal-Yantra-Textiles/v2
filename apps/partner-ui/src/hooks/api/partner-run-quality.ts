@@ -5,6 +5,7 @@ import { sdk } from "../../lib/client"
 import type { JobInspection } from "../../lib/inspection"
 import { queryClient } from "../../lib/query-client"
 import { queryKeysFactory } from "../../lib/query-key-factory"
+import type { SampleFabric } from "./partner-estimate-requests"
 import { partnerProductionRunsQueryKeys, uploadRunFiles } from "./partner-production-runs"
 
 /** GET /partners/production-runs/:id/quality-failures — as its maker, or the producer who hired them. */
@@ -35,6 +36,9 @@ export type RunJobCheck = {
   fault_answer_note?: string | null
   fault_decision?: "maker" | "not_maker" | null
   fault_decision_reason?: string | null
+  /** A sample in several fabrics: the names of those not right, and what the producer wants for them. */
+  failed_fabrics?: string[]
+  failed_remedy?: "redo" | "credit" | null
   notes: string | null
   photos: string[]
   by: "producer" | "jyt"
@@ -59,6 +63,8 @@ export type RunQuality = {
     state: "awaiting_payment" | "with_maker" | "with_jyt_inspection" | "awaiting_check" | "fault_asked" | "fault_with_jyt" | "rework" | "checked" | "cancelled"
     /** Failing a sample asks its maker first. Absent on older servers. */
     is_sample?: boolean
+    /** The sample is made in several fabrics. Absent on older servers. */
+    fabrics?: SampleFabric[]
     /** Until when the maker can answer about a failed sample. */
     fault_answer_by?: string | null
     reworks_used: number
