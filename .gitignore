@@ -50,6 +50,9 @@ apps/**/.yarn/*
 
 .medusa
 
+# Spec pass ledger (apps/backend/scripts/spec-pass-cache.js): per-machine state
+.spec-pass-cache*
+
 # Turborepo task cache
 .turbo/
 apps/**/.turbo/

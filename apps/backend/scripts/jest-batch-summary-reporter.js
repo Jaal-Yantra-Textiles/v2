@@ -36,6 +36,16 @@ class JestBatchSummaryReporter {
         path: r.testFilePath,
         tests: r.testResults.length,
         failed: r.numFailingTests,
+        // For the spec pass ledger (scripts/spec-pass-cache.js): only a file
+        // that loaded, passed at least one test, failed none and needed no
+        // retry is remembered as a pass.
+        passed: r.numPassingTests,
+        pending: r.numPendingTests,
+        todo: r.numTodoTests,
+        retried: r.testResults.filter(
+          (t) => (t.invocations || 1) > 1 || (t.retryReasons || []).length > 0
+        ).length,
+        execError: Boolean(r.testExecError),
       })),
     };
 

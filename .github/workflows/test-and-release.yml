@@ -18,6 +18,14 @@ name: Test and Release
 # • Release (semantic-release) runs after a successful main push, one at a time.
 # A re-run of only the failed jobs (`gh run rerun <id> --failed`) is the default
 # way to retry, not a whole new run.
+# • Spec pass ledger (apps/backend/scripts/spec-pass-cache.js): on a PR and on a
+#   main push, a spec that already PASSED with the same spec file, the same code
+#   and the same test setup is not run again (a re-run, a push that touches only
+#   other tests, docs or the portal). Its passes are kept after every batch, so
+#   a cancelled or red run does not lose them. The smoke set on main always
+#   runs. The nightly full suite never reads the ledger; it only writes to it.
+#   Run everything once: PR label `all-tests`, or `[all-tests]` in the commit
+#   message. Switch it off: repository variable SPEC_PASS_CACHE=off.
 # ─────────────────────────────────────────────────────────────────────────────
 
 on:
@@ -176,10 +184,13 @@ jobs:
     concurrency:
       group: ${{ (github.event_name == 'push' || github.event_name == 'pull_request') && format('tr-test-{0}-{1}', github.ref, matrix.shard) || format('tr-test-run-{0}-{1}', github.run_id, matrix.shard) }}
       cancel-in-progress: ${{ github.event_name == 'push' || github.event_name == 'pull_request' }}
-    # Reading the last green nightly's commit needs actions:read.
+    # Reading the last green nightly's commit needs actions:read. Reading the
+    # PR's labels (the `all-tests` switch of the spec pass ledger) needs
+    # pull-requests:read.
     permissions:
       contents: read
       actions: read
+      pull-requests: read
     strategy:
       # Every shard reports. One red shard must not hide the state of the
       # other seven — that is the whole point of running the suite.
@@ -378,6 +389,30 @@ jobs:
         echo "Running $N integration spec file(s) on this merge:"
         printf '  %s\n' $ALL
         echo "files=$(printf 'apps/backend/%s ' $ALL)" >> "$GITHUB_OUTPUT"
+        # The spec pass ledger never skips these (see the next steps).
+        echo "smoke=$(printf '%s ' $SMOKE)" >> "$GITHUB_OUTPUT"
+
+    # ---- Spec pass ledger -------------------------------------------------
+    # A JSON file: fingerprint → the run a spec passed on. The fingerprint is
+    # the spec file + everything it can depend on + the test setup, so the same
+    # fingerprint means the same result (apps/backend/scripts/spec-pass-cache.js
+    # says exactly what is hashed, and what is not).
+    #
+    # A cache entry cannot be overwritten, so every run attempt saves under its
+    # own key and the restore takes the NEWEST entry with the prefix. Cache
+    # scope decides what a run can see: a PR reads its own earlier runs and
+    # main's; main reads only main's (so a pass on a PR is never trusted on
+    # main). The nightly and manual full runs do NOT restore: they never skip.
+    - name: Restore the spec pass ledger
+      if: github.event_name == 'pull_request' || github.event_name == 'push'
+      # Ledger plumbing must never turn a run red: without it, everything runs.
+      continue-on-error: true
+      uses: actions/cache/restore@v4
+      with:
+        path: .spec-pass-cache
+        key: spec-pass-ledger-v1-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: |
+          spec-pass-ledger-v1-
 
     - name: Run changed specs (PR) / affected specs (main push)
       if: github.event_name == 'pull_request' || github.event_name == 'push'
@@ -387,6 +422,14 @@ jobs:
         DATABASE_URL: postgresql://runner@localhost:5432/postgres
         POSTGRES_USER: runner
         POSTGRES_PASSWORD: runner
+        # Spec pass ledger switches. `vars.SPEC_PASS_CACHE` = off runs everything.
+        SPEC_PASS_CACHE: ${{ vars.SPEC_PASS_CACHE || 'on' }}
+        SPEC_PASS_LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+        SPEC_PASS_COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
+        SPEC_PASS_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        SMOKE: ${{ steps.lean.outputs.smoke }}
+        PR_NUMBER: ${{ github.event.pull_request.number }}
+        GH_TOKEN: ${{ github.token }}
       run: |
         if [ "${{ github.event_name }}" = "push" ]; then
           # Picked above; never empty (the smoke set is always in it).
@@ -424,6 +467,49 @@ jobs:
         echo "Changed unit specs:        ${UNIT:-(none)}"
         echo "Changed integration specs: ${HTTP:-(none)}"
 
+        # ---- Spec pass ledger: drop what already passed on these inputs ----
+        # Labels are read live, so adding `all-tests` and pressing re-run works
+        # (the event's own label list is frozen at the push).
+        if [ -n "$PR_NUMBER" ]; then
+          LIVE=$(gh api "repos/${{ github.repository }}/issues/$PR_NUMBER/labels" --jq '[.[].name]' 2>/dev/null || true)
+          [ -n "$LIVE" ] && export SPEC_PASS_LABELS="$LIVE"
+        fi
+        LEDGER="$GITHUB_WORKSPACE/.spec-pass-cache/ledger.json"
+        PLAN="$RUNNER_TEMP/spec-pass-plan.json"
+        SUMMARY="$RUNNER_TEMP/spec-pass-summary.json"
+        REPORTER="$PWD/scripts/jest-batch-summary-reporter.js"
+        # The smoke set always runs on main: a lean merge run must exercise the
+        # app for real every time, whatever the ledger says (#1187).
+        ALWAYS=""
+        for f in $SMOKE; do ALWAYS="$ALWAYS --always $f"; done
+        # Any ledger problem means "run everything", never "skip".
+        if [ -n "$UNIT" ]; then
+          KEEP=$(node scripts/spec-pass-cache.js filter --ledger "$LEDGER" --plan "$PLAN" $UNIT) || KEEP="$UNIT"
+          UNIT=$(printf '%s ' $KEEP)
+        fi
+        if [ -n "$HTTP" ]; then
+          KEEP=$(node scripts/spec-pass-cache.js filter --ledger "$LEDGER" --plan "$PLAN" $ALWAYS $HTTP) || KEEP="$HTTP"
+          HTTP=$(printf '%s ' $KEEP)
+        fi
+        UNIT="${UNIT% }"; HTTP="${HTTP% }"
+        echo "Unit specs to run:         ${UNIT:-(none)}"
+        echo "Integration specs to run:  ${HTTP:-(none)}"
+        if [ "${{ github.event_name }}" = "push" ] && [ -z "$HTTP" ]; then
+          echo "::error::the lean main run has no integration spec left to run. It must always hold the smoke set."
+          exit 1
+        fi
+        if [ -z "$UNIT" ] && [ -z "$HTTP" ]; then
+          echo "Every changed spec already passed on exactly these inputs (see the notice): nothing to run."
+          exit 0
+        fi
+        # After each jest run, keep its clean passes. Never fails the step.
+        record() {
+          node scripts/spec-pass-cache.js record --ledger "$LEDGER" --plan "$PLAN" --summary "$SUMMARY" || true
+          rm -f "$SUMMARY"
+        }
+        export JEST_BATCH_SUMMARY_FILE="$SUMMARY"
+        FAILED=""
+
         # No `--` before the jest flags. pnpm forwards trailing args to the
         # script either way, but jest treats everything after a literal `--` as
         # a positional testPathPattern — so `-- --runTestsByPath foo.spec.ts`
@@ -437,7 +523,10 @@ jobs:
         # ever running the spec the PR changed.
         if [ -n "$UNIT" ]; then
           echo "::group::unit specs"
-          pnpm test:unit --runTestsByPath $UNIT
+          # A red unit run no longer stops the step here: its passes are kept,
+          # the integration specs still run, and the step fails at the end.
+          pnpm test:unit --reporters=default --reporters="$REPORTER" --runTestsByPath $UNIT || FAILED="$FAILED unit-specs"
+          record
           echo "::endgroup::"
         fi
         # Batch the integration specs. The jest parent leaks heap per spec file
@@ -452,7 +541,6 @@ jobs:
           # Every batch runs even when an earlier one fails: a red first batch
           # used to stop the step and hide the later batches entirely (#3109's
           # transfers spec never ran). The step fails at the end if any did.
-          FAILED=""
           set -- $HTTP
           while [ "$#" -gt 0 ]; do
             CHUNK=""
@@ -463,14 +551,27 @@ jobs:
               n=$((n + 1))
             done
             echo "--- batch:$CHUNK"
-            pnpm test:integration:http:shared --runTestsByPath $CHUNK || FAILED="$FAILED$CHUNK"
+            pnpm test:integration:http:shared --reporters=default --reporters="$REPORTER" --runTestsByPath $CHUNK || FAILED="$FAILED$CHUNK"
+            # Recorded after EACH batch: a run cancelled or timed out later
+            # still keeps the passes of the batches that finished.
+            record
           done
           echo "::endgroup::"
-          if [ -n "$FAILED" ]; then
-            echo "::error::integration batches failed:$FAILED"
-            exit 1
-          fi
         fi
+        if [ -n "$FAILED" ]; then
+          echo "::error::spec batches failed:$FAILED"
+          exit 1
+        fi
+
+    # `always()`: a cancelled or red run keeps the passes it did record. Only
+    # when this run recorded something (the marker file is written on record).
+    - name: Save the spec pass ledger
+      if: always() && (github.event_name == 'pull_request' || github.event_name == 'push') && hashFiles('.spec-pass-cache.dirty') != ''
+      continue-on-error: true
+      uses: actions/cache/save@v4
+      with:
+        path: .spec-pass-cache
+        key: spec-pass-ledger-v1-${{ github.run_id }}-${{ github.run_attempt }}
 
     # ---- nightly (and manual dispatch): the FULL suite ----------------------
     # SHARD_TOTAL is the size of the division, NOT the number of jobs launched —
@@ -498,6 +599,70 @@ jobs:
         SHARD_TOTAL: ${{ github.event.inputs.shard_total || env.SUITE_SHARDS }}
         BATCH_SIZE: ${{ github.event.inputs.batch_size || '' }}
         TEST_FILTER: ${{ github.event.inputs.spec_filter || '' }}
+        # The full suite never SKIPS from the spec pass ledger. It writes the
+        # clean passes of each batch here; the `ledger` job folds the shards'
+        # files into one cache entry that later runs on this branch can read.
+        SPEC_PASS_LEDGER: ${{ github.workspace }}/.spec-pass-cache/ledger.json
+
+    - name: Hand this shard's passes to the ledger job
+      if: always() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && hashFiles('.spec-pass-cache/ledger.json') != ''
+      continue-on-error: true
+      uses: actions/upload-artifact@v4
+      with:
+        name: spec-pass-ledger-${{ matrix.shard }}
+        path: .spec-pass-cache/ledger.json
+        include-hidden-files: true
+        retention-days: 1
+        overwrite: true
+
+  # One cache entry holding every shard's passes from a full run (a cache entry
+  # is written whole, so eight shards cannot each add to the same one). Runs
+  # even when shards are red: the specs that DID pass are still passes.
+  ledger:
+    name: Keep the full run's passes
+    needs: test
+    if: ${{ always() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # A problem here must not make a green nightly read as red: the lean main
+    # run diffs against the last GREEN nightly.
+    continue-on-error: true
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            apps/backend/scripts
+      - name: Restore the spec pass ledger
+        uses: actions/cache/restore@v4
+        with:
+          path: .spec-pass-cache
+          key: spec-pass-ledger-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            spec-pass-ledger-v1-
+      - name: Fetch the shards' passes
+        uses: actions/download-artifact@v4
+        with:
+          pattern: spec-pass-ledger-*
+          path: ${{ runner.temp }}/shard-ledgers
+      - name: Fold them into one ledger
+        id: fold
+        run: |
+          PARTS=$(find "$RUNNER_TEMP/shard-ledgers" -name ledger.json 2>/dev/null | sort)
+          if [ -z "$PARTS" ]; then
+            echo "::notice title=Spec pass ledger::No shard recorded a pass: nothing to keep."
+            exit 0
+          fi
+          node apps/backend/scripts/spec-pass-cache.js merge --ledger "$GITHUB_WORKSPACE/.spec-pass-cache/ledger.json" $PARTS
+          echo "save=true" >> "$GITHUB_OUTPUT"
+      - name: Save the spec pass ledger
+        if: steps.fold.outputs.save == 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: .spec-pass-cache
+          key: spec-pass-ledger-v1-${{ github.run_id }}-${{ github.run_attempt }}
 
   release:
     needs: test
