@@ -5,6 +5,7 @@ import {
   WorkflowResponse,
 } from "@medusajs/framework/workflows-sdk";
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils";
+import { readUsedPerPiece } from "../consumption-logs/lib/read-metres-per-piece";
 import { loadCostConfig } from "../../modules/platform-cost-config/read-config";
 
 // ─── Types ───────────────────────────────────────────────────────────────────
@@ -75,6 +76,11 @@ export type MaterialCostItem = {
    * The total then holds a guess and is never "exact".
    */
   quantity_given?: boolean;
+  /**
+   * The metres come from logs that are in doubt (they do not say what they
+   * measure, or do not fit the plan), so they are used as logged. Never "exact".
+   */
+  quantity_unsure?: boolean;
   /** Per-material commission (line cost × platform_fee_percent). Set when a fee applies. */
   commission?: number;
 };
@@ -477,7 +483,7 @@ export function computeCostBreakdown(input: {
   } else if (
     input.hasExactMaterialCosts &&
     !productionIsEstimated &&
-    materials.every((m) => m.quantity_given !== false)
+    materials.every((m) => m.quantity_given !== false && !m.quantity_unsure)
   ) {
     confidence = "exact";
   } else if (hasAnyRealData || similarDesigns.length > 0 || adminEstimate != null) {
@@ -574,33 +580,16 @@ const getDesignWithInventoryStep = createStep(
       // Link table may not exist yet — fall back to quantity 1 per item
     }
 
-    // Override with actual consumption from committed logs
+    // What a piece really used, from committed logs, wins over the plan. A log of
+    // a whole run is divided by its pieces first (consumption-logs/lib/metres-per-piece).
+    const unsureItemIds: string[] = [];
     try {
-      const consumptionLogService = container.resolve("consumption_log") as any;
-      const [committedLogs] = await consumptionLogService.listAndCountConsumptionLogs(
-        { design_id: input.design_id, is_committed: true },
-        { take: 500 }
-      );
-      if (committedLogs?.length) {
-        // Sum consumed quantity per inventory item across all committed logs
-        const actualQuantityMap: Record<string, number> = {};
-        for (const log of committedLogs) {
-          if (!log.inventory_item_id) continue;
-          actualQuantityMap[log.inventory_item_id] =
-            (actualQuantityMap[log.inventory_item_id] || 0) + Number(log.quantity);
-        }
-        // Override planned with actual where we have consumption data
-        for (const [itemId, qty] of Object.entries(actualQuantityMap)) {
-          if (qty > 0) {
-            plannedQuantityMap[itemId] = qty;
-          }
-        }
+      const used = await readUsedPerPiece(container, input.design_id, plannedQuantityMap);
+      for (const [itemId, piece] of used) {
+        plannedQuantityMap[itemId] = piece.quantity;
+        if (!piece.exact) unsureItemIds.push(itemId);
         // Also add any consumed items not in the planned list
-        for (const itemId of Object.keys(actualQuantityMap)) {
-          if (!inventoryItemIds.includes(itemId) && actualQuantityMap[itemId] > 0) {
-            inventoryItemIds.push(itemId);
-          }
-        }
+        if (!inventoryItemIds.includes(itemId)) inventoryItemIds.push(itemId);
       }
     } catch {
       // Non-fatal — consumption log module may not be available
@@ -625,6 +614,7 @@ const getDesignWithInventoryStep = createStep(
       design,
       inventoryItemIds,
       plannedQuantityMap,
+      unsureItemIds,
       componentItems,
     });
   }
@@ -639,6 +629,7 @@ const getMaterialCostsStep = createStep(
       design_id: string;
       inventoryItemIds: string[];
       plannedQuantityMap: Record<string, number>;
+      unsureItemIds: string[];
       componentItems: Array<{
         component_design_id: string;
         name: string;
@@ -753,6 +744,7 @@ const getMaterialCostsStep = createStep(
           cost,
           quantity,
           quantity_given: quantityGiven,
+          ...(input.unsureItemIds.includes(item.id) ? { quantity_unsure: true } : {}),
           cost_source,
         });
       }
@@ -1101,7 +1093,8 @@ const calculateTotalCostStep = createStep(
         production_cost: round2(productionCost),
         platform_fee: platformFee,
         total_estimated: round2(totalEstimated),
-        confidence: "exact" as ConfidenceLevel,
+        // A log that did not say what it measured makes it an estimate.
+        confidence: (costBreakdown.unsure ? "estimated" : "exact") as ConfidenceLevel,
         breakdown: {
           production_cost_source: "sample_consumption" as ProductionCostSource,
           materials: costBreakdown.items || input.materials,
@@ -1148,6 +1141,7 @@ export const estimateDesignCostWorkflow = createWorkflow(
       design_id: input.design_id,
       inventoryItemIds: designResult.inventoryItemIds as unknown as string[],
       plannedQuantityMap: designResult.plannedQuantityMap as unknown as Record<string, number>,
+      unsureItemIds: designResult.unsureItemIds as unknown as string[],
       componentItems: designResult.componentItems as unknown as Array<{
         component_design_id: string;
         name: string;

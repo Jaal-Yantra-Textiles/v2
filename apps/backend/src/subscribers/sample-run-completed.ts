@@ -1,7 +1,9 @@
+import DesignInventoryLink from "../links/design-inventory-link"
 import { pickEnergyRates } from "../lib/energy-rate-pick"
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
 import type { SubscriberArgs, SubscriberConfig } from "@medusajs/framework"
 import { networkOnly } from "../lib/instance-profile"
+import { type UsedLog, piecesOfRun, usedPerPiece } from "../workflows/consumption-logs/lib/metres-per-piece"
 import { isEstimateSampleRun } from "../workflows/production-runs/lib/sample-run"
 
 const DEFAULT_PRODUCTION_OVERHEAD_PERCENT = 30
@@ -12,6 +14,10 @@ const DEFAULT_PRODUCTION_OVERHEAD_PERCENT = 30
  *
  * Writes to design.estimated_cost, design.material_cost, design.production_cost,
  * and design.cost_breakdown (structured JSON on a proper column).
+ *
+ * All of them are for ONE piece, so what was logged, done or charged for the
+ * whole run is divided by its pieces. A log that does not say which it is
+ * stays as it is and is marked (consumption-logs/lib/metres-per-piece).
  */
 async function sampleRunCompletedHandler({
   event,
@@ -85,6 +91,31 @@ async function sampleRunCompletedHandler({
     // energy_rates module may not be available
   }
 
+  const pieces = piecesOfRun(run) || 1
+  let unsure = false
+  const forOnePiece = (log: UsedLog) => {
+    const qty = Number(log.quantity)
+    if (pieces === 1 || log.quantity_basis === "per_piece") return qty
+    if (log.quantity_basis === "total") return qty / pieces
+    unsure = true
+    return qty
+  }
+
+  const planned: Record<string, number> = {}
+  try {
+    const { data: links } = await query.graph({
+      entity: DesignInventoryLink.entryPoint,
+      fields: ["inventory_item_id", "planned_quantity"],
+      filters: { design_id: designId },
+    })
+    for (const l of links ?? []) if (Number(l.planned_quantity) > 0) planned[l.inventory_item_id] = Number(l.planned_quantity)
+  } catch {
+    // No planned amounts to compare with
+  }
+  const used = usedPerPiece(materialLogs, new Map([[runId, run]]), planned)
+  const loggedFor = (itemId: string) =>
+    materialLogs.filter((l: any) => l.inventory_item_id === itemId).reduce((s: number, l: any) => s + Number(l.quantity), 0)
+
   // Process material logs
   for (const log of materialLogs) {
     let unitCost = Number(log.unit_cost) || 0
@@ -117,12 +148,18 @@ async function sampleRunCompletedHandler({
       }
     }
 
-    const lineTotal = Number(log.quantity) * unitCost
+    const piece = used.get(log.inventory_item_id)
+    if (piece && !piece.exact) unsure = true
+    // Several logs of one item share its figure for one piece in the proportion they were logged.
+    const quantity = piece ? Math.round(((Number(log.quantity) * piece.quantity) / loggedFor(log.inventory_item_id)) * 1e6) / 1e6 : forOnePiece(log)
+    const lineTotal = quantity * unitCost
     materialCost += lineTotal
     items.push({
       inventory_item_id: log.inventory_item_id,
       title,
-      quantity: Number(log.quantity),
+      quantity,
+      logged_quantity: Number(log.quantity),
+      ...(piece && !piece.exact ? { quantity_unsure: true } : {}),
       unit_cost: unitCost,
       line_total: lineTotal,
       cost_source: costSource,
@@ -133,7 +170,7 @@ async function sampleRunCompletedHandler({
   let energyCost = 0
   const energyItems: any[] = []
   for (const log of energyLogs) {
-    const qty = Number(log.quantity)
+    const qty = forOnePiece(log)
     let unitCost = Number(log.unit_cost) || 0
     let costSource = "partner_input"
 
@@ -163,7 +200,7 @@ async function sampleRunCompletedHandler({
   let laborCost = 0
   let laborHours = 0
   for (const log of laborLogs) {
-    const qty = Number(log.quantity)
+    const qty = forOnePiece(log)
     laborHours += qty
     let unitCost = Number(log.unit_cost) || 0
 
@@ -210,10 +247,10 @@ async function sampleRunCompletedHandler({
   let productionCost: number
   let costSource: string
   if (partnerEstimate > 0) {
-    productionCost = partnerEstimate
+    productionCost = run.cost_type === "per_unit" ? partnerEstimate : partnerEstimate / pieces
     costSource = "partner_estimate"
   } else if (serviceCost > 0) {
-    productionCost = serviceCost
+    productionCost = serviceCost / pieces
     costSource = "task_costs"
   } else {
     productionCost = materialCost * (DEFAULT_PRODUCTION_OVERHEAD_PERCENT / 100)
@@ -236,13 +273,16 @@ async function sampleRunCompletedHandler({
         labor_cost_total: laborCost > 0 ? Math.round(laborCost * 100) / 100 : undefined,
         labor_hours: laborHours > 0 ? laborHours : undefined,
         service_costs: serviceCostItems.length > 0 ? serviceCostItems : undefined,
-        service_cost_total: serviceCost > 0 ? Math.round(serviceCost * 100) / 100 : undefined,
+        service_cost_total: serviceCost > 0 ? Math.round((serviceCost / pieces) * 100) / 100 : undefined,
         production_cost_source: costSource,
         production_overhead_percent: costSource === "overhead_percent" ? DEFAULT_PRODUCTION_OVERHEAD_PERCENT : undefined,
         partner_cost_estimate: partnerEstimate > 0 ? partnerEstimate : undefined,
         calculated_at: new Date().toISOString(),
         source: "sample_consumption",
         production_run_id: runId,
+        /** Everything above is for one piece of a run of this many, except `service_costs` and `partner_cost_estimate`, which are as entered. */
+        pieces,
+        unsure: unsure || undefined,
       },
     })
     logger.info(
