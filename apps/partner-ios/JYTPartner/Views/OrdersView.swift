@@ -371,10 +371,18 @@ struct OrderRow: View {
             .font(order.display_id == nil ? .body.weight(.semibold) : .body)
             .lineLimit(1)
           Spacer(minLength: 8)
-          if let total = order.total {
-            Text(formatMoney(total, currencyCode: order.currency_code ?? "INR"))
-              .font(.body.weight(.semibold))
-              .monospacedDigit()
+          if order.total != nil {
+            VStack(alignment: .trailing, spacing: 1) {
+              Text(order.moneyLine.rowValue)
+                .font(.body.weight(.semibold))
+                .monospacedDigit()
+              // A price needs no label; pay that is not the price does.
+              if order.moneyLine.label != "Total" {
+                Text(order.moneyLine.label).font(.caption2).foregroundStyle(.secondary)
+              }
+            }
+            // The name gives way, never the money.
+            .fixedSize()
           }
         }
         HStack(spacing: 6) {

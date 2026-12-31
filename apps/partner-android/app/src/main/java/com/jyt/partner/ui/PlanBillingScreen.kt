@@ -105,7 +105,9 @@ fun PlanBillingScreen(onBack: () -> Unit) {
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         item { PlanCard(subscription) { uri.openUri(PLAN_PAGE_URL) } }
-                        if (offers.isNotEmpty()) item { OffersCard(offers) }
+                        if (offers.isNotEmpty()) item {
+                            OffersCard(offers, bills.firstOrNull()?.currencyCode ?: subscription?.plan?.currencyCode)
+                        }
                         if (bills.isEmpty()) {
                             item {
                                 EmptyState(
@@ -156,13 +158,14 @@ private fun PlanCard(subscription: PartnerSubscription?, onChangePlan: () -> Uni
     }
 }
 
+/** An offer names no currency; it comes off a bill, so it is in the bill's. */
 @Composable
-private fun OffersCard(offers: List<PartnerBillingOffer>) {
+private fun OffersCard(offers: List<PartnerBillingOffer>, currency: String?) {
     SectionCard("Your offers") {
         offers.forEach { o ->
             Column(Modifier.padding(vertical = 4.dp)) {
                 Text(
-                    BillingText.offer(o) { formatCurrency(it, "inr") },
+                    BillingText.offer(o) { formatCurrency(it, currency) },
                     style = JytText.compactSmallPlus,
                     color = JytTheme.colors.fgBase,
                 )

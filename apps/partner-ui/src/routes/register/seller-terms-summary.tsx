@@ -28,7 +28,7 @@ const POINTS: Array<{ title: string; body: string }> = [
   {
     title: "What we charge",
     body:
-      "Sales we collect: 2% for payments and 15% commission, taken from your payout; when a maker ships for you, the 15% is only on your share. Your own payment account: ₹1,000 a month (or your dedicated instance's fee), plus 15% on buyers we bring and on work by makers we onboarded. Shipping through JYT: the courier cost per parcel; the ₹1,000 plan includes 5 parcels a month up to 1 kg each (from 1 January 2027).",
+      "Sales we collect: 2% for payments and 15% commission, taken from your payout; when a maker ships for you, the 15% is only on your share. Your own payment account: ₹2,000 a month (or your dedicated instance's fee), plus 15% on buyers we bring and on work by makers we onboarded. Shipping through JYT: the courier cost per parcel; the ₹2,000 plan includes 5 parcels a month up to 1 kg each (from 1 January 2027).",
   },
   {
     title: "When you get paid",

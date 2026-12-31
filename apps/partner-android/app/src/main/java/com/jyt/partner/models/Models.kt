@@ -2,6 +2,7 @@ package com.jyt.partner.models
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import java.text.SimpleDateFormat
@@ -72,6 +73,8 @@ data class PartnerOrder(
     val email: String? = null,
     val total: Double = 0.0,
     @SerialName("currency_code") val currencyCode: String? = null,
+    /** Design work orders: what the job should pay. Read by [ExpectedPay.from]. */
+    @SerialName("expected_pay") val expectedPay: JsonElement? = null,
     @SerialName("created_at") val createdAt: String? = null,
     /** Present on LIST rows, absent on the detail read. */
     val designs: List<OrderDesignSummary>? = null,

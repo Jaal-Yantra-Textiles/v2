@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Log
 import com.jyt.partner.BuildConfig
 import com.jyt.partner.TokenStore
+import com.jyt.partner.models.currencyCode
 import com.jyt.partner.models.AddDesignMaterialResponse
 import com.jyt.partner.models.CreateProductResponse
 import com.jyt.partner.models.DropshipEnableResponse
@@ -534,6 +535,16 @@ class PartnerApi private constructor(
 
     /** #2732 — monthly bills (open + paid) and billing offers. */
     suspend fun billing(): com.jyt.partner.models.PartnerBillingResponse = get("partners/billing")
+
+    /** The currency a partner types a NEW amount in when the record names none:
+     *  their store's, or INR for a partner without a store. */
+    suspend fun newAmountCurrency(): String = try {
+        currencyCode(partnerStores().firstOrNull()?.defaultCurrency) ?: "INR"
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        "INR"
+    }
 
     suspend fun partnerStores(): List<PartnerStoresResponse.StoreSummary> =
         get<PartnerStoresResponse>("partners/stores").stores
@@ -1309,10 +1320,10 @@ class PartnerApi private constructor(
         postDecoding("partners/assigned-tasks/$taskId/accept")
 
     /** accepted/in_progress → finished. The cost is optional; when given it
-     *  is what the partner-ui's finish drawer records (INR actual cost). */
-    suspend fun finishTask(taskId: String, actualCost: Double? = null): PartnerTaskActionResponse {
+     *  is recorded in [currency], the one the form showed the partner. */
+    suspend fun finishTask(taskId: String, actualCost: Double?, currency: String): PartnerTaskActionResponse {
         val body = if (actualCost != null && actualCost > 0) {
-            FinishTaskBody(actualCost = actualCost, costCurrency = "inr")
+            FinishTaskBody(actualCost = actualCost, costCurrency = currency.lowercase())
         } else {
             FinishTaskBody()
         }

@@ -119,7 +119,8 @@ struct LocalMaterialDraft: Equatable {
   var grade = ""
   var specs: [SpecRow] = []
   var priceText = ""
-  var currency = "inr"
+  /// Empty until the sheet fills in the store's currency.
+  var currency = ""
   var quantityOnHandText = ""
 
   /// Why the draft can't be sent yet, or nil when it can.
@@ -135,6 +136,7 @@ struct LocalMaterialDraft: Equatable {
     if !code.isEmpty, code.count != 3 {
       return "Currency is a 3-letter code, like INR."
     }
+    if Self.nonNegative(priceText) != nil, code.isEmpty { return "Say which currency the price is in, like INR." }
     return nil
   }
 

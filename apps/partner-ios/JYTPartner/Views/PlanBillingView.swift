@@ -43,7 +43,7 @@ struct PlanBillingView: View {
         Section {
           ForEach(activeOffers) { offer in
             VStack(alignment: .leading, spacing: 2) {
-              Text(PlanBilling.offerText(offer))
+              Text(PlanBilling.offerText(offer, currency: bills.first?.currency_code ?? subscription?.plan?.currency_code))
                 .font(.subheadline.weight(.semibold))
               if let reason = offer.reason, !reason.isEmpty {
                 Text(reason)

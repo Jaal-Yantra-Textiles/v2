@@ -55,6 +55,8 @@ struct PartnerTask: Codable, Identifiable, Hashable {
   var metadata: TaskMetadata?
   var subtasks: [PartnerTask]?
   var production_run: TaskProductionRun?
+  /// What the task's cost is in, once someone said.
+  var cost_currency: String?
 
   /// The embedded thread, used when the comments route isn't reachable.
   var metadataComments: [TaskComment] { metadata?.comments ?? [] }
@@ -94,7 +96,7 @@ struct AddTaskCommentBody: Codable {
 }
 
 /// The finish route's optional cost — same fields the partner-ui's finish
-/// drawer sends (actual_cost + inr currency; cost_type stays null = total).
+/// drawer sends (actual_cost + its currency; cost_type stays null = total).
 struct FinishTaskBody: Codable {
   var actual_cost: Double?
   var cost_type: String?

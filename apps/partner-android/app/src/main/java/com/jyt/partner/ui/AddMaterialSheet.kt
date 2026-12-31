@@ -114,6 +114,9 @@ fun AddMaterialSheet(
     var composition by rememberSaveable { mutableStateOf("") }
     var unit by rememberSaveable { mutableStateOf("Meter") }
     var price by rememberSaveable { mutableStateOf("") }
+    // A new price is in the store's currency.
+    var currency by rememberSaveable { mutableStateOf("INR") }
+    LaunchedEffect(Unit) { currency = PartnerApi.get(context).newAmountCurrency() }
     var showMore by rememberSaveable { mutableStateOf(false) }
     var width by rememberSaveable { mutableStateOf("") }
     var weight by rememberSaveable { mutableStateOf("") }
@@ -193,6 +196,7 @@ fun AddMaterialSheet(
                     grade = grade,
                     specifications = specs.map { it.name to it.value },
                     pricePerUnit = price,
+                    currency = currency,
                     quantityOnHand = onHand,
                 )
                 // Check the form BEFORE uploading any photo.
@@ -314,7 +318,7 @@ fun AddMaterialSheet(
                 }
                 JytTextField(
                     price, { price = decimalOnly(it) },
-                    label = { Text("Your price per ${unit.lowercase()} (₹, optional)") },
+                    label = { Text("Your price per ${unit.lowercase()} in $currency (optional)") },
                     supportingText = { Text("Your price is sent for approval. It changes no cost or payment until approved.") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     singleLine = true,

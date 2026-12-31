@@ -82,11 +82,13 @@
 		5A10000000000000000000E3 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 5A10000000000000000000E4 /* PrivacyInfo.xcprivacy */; };
 		5A10000000000000000000D2 /* DemoFixtures.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A10000000000000000000D1 /* DemoFixtures.swift */; };
 		5A29920000000000000101 /* HowItWillSell.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A29920000000000000001 /* HowItWillSell.swift */; };
+		5AE0A1000000000000000106 /* WorkMoney.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5AE0A1000000000000000006 /* WorkMoney.swift */; };
 		5A29920000000000000102 /* ProductEditModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A29920000000000000002 /* ProductEditModels.swift */; };
 		5A29920000000000000103 /* AdvancedProductForm.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A29920000000000000003 /* AdvancedProductForm.swift */; };
 		5A29920000000000000104 /* ProductEditView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A29920000000000000004 /* ProductEditView.swift */; };
 		5A29920000000000000105 /* AdvancedProductCreateView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A29920000000000000005 /* AdvancedProductCreateView.swift */; };
 		5A29920000000000000106 /* HowItWillSellTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A29920000000000000006 /* HowItWillSellTests.swift */; };
+		5AE0A1110000000000000106 /* WorkMoneyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5AE0A1110000000000000006 /* WorkMoneyTests.swift */; };
 		5A29920000000000000107 /* ProductEditModelsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A29920000000000000007 /* ProductEditModelsTests.swift */; };
 		5A29920000000000000108 /* AdvancedProductFormTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A29920000000000000008 /* AdvancedProductFormTests.swift */; };
 		5A2992000000000000010A /* DropshipModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A2992000000000000000A /* DropshipModels.swift */; };
@@ -189,11 +191,13 @@
 		5A10000000000000000000E5 /* JYTPartnerRelease.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = JYTPartnerRelease.entitlements; sourceTree = "<group>"; };
 		5A10000000000000000000D1 /* DemoFixtures.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DemoFixtures.swift; sourceTree = "<group>"; };
 		5A29920000000000000001 /* HowItWillSell.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HowItWillSell.swift; sourceTree = "<group>"; };
+		5AE0A1000000000000000006 /* WorkMoney.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkMoney.swift; sourceTree = "<group>"; };
 		5A29920000000000000002 /* ProductEditModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProductEditModels.swift; sourceTree = "<group>"; };
 		5A29920000000000000003 /* AdvancedProductForm.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdvancedProductForm.swift; sourceTree = "<group>"; };
 		5A29920000000000000004 /* ProductEditView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProductEditView.swift; sourceTree = "<group>"; };
 		5A29920000000000000005 /* AdvancedProductCreateView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdvancedProductCreateView.swift; sourceTree = "<group>"; };
 		5A29920000000000000006 /* HowItWillSellTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HowItWillSellTests.swift; sourceTree = "<group>"; };
+		5AE0A1110000000000000006 /* WorkMoneyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkMoneyTests.swift; sourceTree = "<group>"; };
 		5A29920000000000000007 /* ProductEditModelsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProductEditModelsTests.swift; sourceTree = "<group>"; };
 		5A29920000000000000008 /* AdvancedProductFormTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdvancedProductFormTests.swift; sourceTree = "<group>"; };
 		5A29920000000000000205 /* JYTPartnerTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = JYTPartnerTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -260,6 +264,7 @@
 				5A9000000000000000000F04 /* QuoteModels.swift */,
 				5A9000000000000000001004 /* EnquiryQuoteForm.swift */,
 				5A29920000000000000001 /* HowItWillSell.swift */,
+				5AE0A1000000000000000006 /* WorkMoney.swift */,
 				5A29920000000000000002 /* ProductEditModels.swift */,
 				5A29920000000000000003 /* AdvancedProductForm.swift */,
 				5A2992000000000000000A /* DropshipModels.swift */,
@@ -346,6 +351,7 @@
 			isa = PBXGroup;
 			children = (
 				5A29920000000000000006 /* HowItWillSellTests.swift */,
+				5AE0A1110000000000000006 /* WorkMoneyTests.swift */,
 				5A29920000000000000007 /* ProductEditModelsTests.swift */,
 				5A29920000000000000008 /* AdvancedProductFormTests.swift */,
 				5A2992000000000000000B /* DropshipModelsTests.swift */,
@@ -527,6 +533,7 @@
 				5A9000000000000000001001 /* EnquiryQuoteFormView.swift in Sources */,
 				5A9000000000000000001003 /* EnquiryQuoteForm.swift in Sources */,
 				5A29920000000000000101 /* HowItWillSell.swift in Sources */,
+				5AE0A1000000000000000106 /* WorkMoney.swift in Sources */,
 				5A29920000000000000102 /* ProductEditModels.swift in Sources */,
 				5A29920000000000000103 /* AdvancedProductForm.swift in Sources */,
 				5A29920000000000000104 /* ProductEditView.swift in Sources */,
@@ -548,6 +555,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				5A29920000000000000106 /* HowItWillSellTests.swift in Sources */,
+				5AE0A1110000000000000106 /* WorkMoneyTests.swift in Sources */,
 				5A29920000000000000107 /* ProductEditModelsTests.swift in Sources */,
 				5A29920000000000000108 /* AdvancedProductFormTests.swift in Sources */,
 				5A2992000000000000010B /* DropshipModelsTests.swift in Sources */,
