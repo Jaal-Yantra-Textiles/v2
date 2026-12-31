@@ -35,6 +35,15 @@ describe("where a parcel is", () => {
     expect(own).toMatchObject({ state: "sent", own_courier: true, carrier_name: "City Van", tracking_number: "X-1" })
   })
 
+  it("India Post tells us nothing yet: said so, until the first scan arrives", () => {
+    const post = (status: string) => readParcel(t(), s({ carrier: "india_post", awb: "ZZ1", status }), opts)
+    expect(post("created")).toMatchObject({ tracking_available: false, state: "sent", tracking_number: "ZZ1", can_count_in: true })
+    expect(post("in_transit")).toMatchObject({ tracking_available: true, state: "on_the_way" })
+    expect(readParcel(t(), s({ carrier: "delhivery", status: "created" }), opts).tracking_available).toBe(true)
+    expect(readParcel(t(), s({ own_courier: true }), opts).tracking_available).toBe(false)
+    expect(readParcel(t(), null, opts).tracking_available).toBe(false)
+  })
+
   it("counting in: not while JYT has yet to book it, not twice, not for someone else's box", () => {
     expect(readParcel(t({ status: "draft" }), s({ status: "booking_pending" }), opts)).toMatchObject({ can_count_in: false, problem: "waiting_for_courier" })
     expect(readParcel(t({ status: "delivered", received_quantity: 3 }), s(), opts).can_count_in).toBe(false)
