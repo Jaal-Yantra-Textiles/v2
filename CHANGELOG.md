@@ -1,3 +1,16 @@
+# [13.212.0](https://github.com/Jaal-Yantra-Textiles/v2/compare/v13.211.0...v13.212.0) (2026-12-31)
+
+
+### Bug Fixes
+
+* **makers:** a maker's price for a shirt is their shirt rate, not every stitching rate ([#3213](https://github.com/Jaal-Yantra-Textiles/v2/issues/3213)) ([ae03d3e](https://github.com/Jaal-Yantra-Textiles/v2/commit/ae03d3eb0635b89ddad0f7fab587b607eaa9635e))
+
+
+### Features
+
+* **partner-ui:** activities beside the moodboard on the design page ([#3207](https://github.com/Jaal-Yantra-Textiles/v2/issues/3207)) ([40bb20e](https://github.com/Jaal-Yantra-Textiles/v2/commit/40bb20ee902585d86381cf8b9a00c69d1c3787ae))
+* **partners:** four reminders to a producer, off until a start day is set ([#3212](https://github.com/Jaal-Yantra-Textiles/v2/issues/3212)) ([ed1fd38](https://github.com/Jaal-Yantra-Textiles/v2/commit/ed1fd38865ec8b75d6b78dd412f3edf338ed683e))
+
 # [13.211.0](https://github.com/Jaal-Yantra-Textiles/v2/compare/v13.210.0...v13.211.0) (2026-12-31)
 
 
