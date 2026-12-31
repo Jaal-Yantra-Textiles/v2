@@ -1092,7 +1092,8 @@ const calculateTotalCostStep = createStep(
         production_cost: round2(productionCost),
         platform_fee: platformFee,
         total_estimated: round2(totalEstimated),
-        confidence: "exact" as ConfidenceLevel,
+        // A log that did not say what it measured makes it an estimate.
+        confidence: (costBreakdown.unsure ? "estimated" : "exact") as ConfidenceLevel,
         breakdown: {
           production_cost_source: "sample_consumption" as ProductionCostSource,
           materials: costBreakdown.items || input.materials,

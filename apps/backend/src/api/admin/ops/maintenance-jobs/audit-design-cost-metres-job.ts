@@ -27,7 +27,7 @@ export const auditDesignCostMetresJob: MaintenanceJob = {
   id: ID,
   label: "Find designs priced on a whole run's metres",
   description:
-    "A design's estimated price took the metres logged for a whole run as the metres for ONE piece. Lists each design where that changes something: metres and estimated price before and now, and which logs are doubtful (they do not say what they measure, or a run's total is less than was planned for one piece). REPORTS ONLY AND CHANGES NOTHING, even with dry_run=false. Saved prices stay as they are.",
+    "A design's estimated price took the metres logged for a whole run as the metres for ONE piece. Lists each design where that changes something: metres and estimated price before and now, and which logs are doubtful (they do not say what they measure, or a run's total is less than was planned for one piece). REPORTS ONLY AND CHANGES NOTHING, even with dry_run=false. Also lists designs whose saved price came from a sample run of more than one piece, which may be for all of them. Saved prices stay as they are.",
   params: [{ name: "design_id", type: "string", required: false, description: "Only this design (default: all with committed logs)" }],
   run: async (container, { dry_run, params }): Promise<MaintenanceJobResult> => {
     const parsed = paramsSchema.safeParse(params)
@@ -55,13 +55,27 @@ export const auditDesignCostMetresJob: MaintenanceJob = {
         fields: ["design_id", "inventory_item_id", "planned_quantity"],
         filters: { design_id: designIds },
       }),
-      read({ entity: "design", fields: ["id", "name", "estimated_cost"], filters: { id: designIds } }),
+      read({ entity: "design", fields: ["id", "name", "estimated_cost", "cost_breakdown"], filters: { id: designIds } }),
       loadCostConfig(container as any),
     ])
 
     const changes: MaintenanceChange[] = []
     let doubtful = 0
     for (const design of designs) {
+      // Kept from a sample run before its cost was divided by its pieces; new ones say `pieces`.
+      const kept = design.cost_breakdown
+      const sampleOf = kept?.source === "sample_consumption" && !kept.pieces ? piecesOfRun(runById.get(kept.production_run_id)) : 0
+      if (sampleOf > 1) {
+        changes.push({
+          entity: "design",
+          id: design.id,
+          field: "estimated_cost",
+          before: design.estimated_cost,
+          after: null,
+          note: `${design.name}: the saved price comes from a sample run of ${sampleOf} pieces and may be for all of them (run ${kept.production_run_id}). Set it by hand. Not changed.`,
+        })
+        continue
+      }
       const own = logs.filter((l) => l.design_id === design.id)
       const planned: Record<string, number> = {}
       for (const l of links) {

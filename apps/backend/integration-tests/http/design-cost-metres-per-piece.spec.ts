@@ -7,6 +7,7 @@
  */
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
 
+import sampleRunCompleted from "../../src/subscribers/sample-run-completed"
 import { estimateDesignCostWorkflow } from "../../src/workflows/designs/estimate-design-cost"
 import { createAdminUser, getAuthHeaders } from "../helpers/create-admin-user"
 import { getSharedTestEnv, setupSharedTestSuite } from "./shared-test-setup"
@@ -98,6 +99,75 @@ setupSharedTestSuite(() => {
     await log(none, 3, null, null)
     out = await estimate(none)
     expect(out.breakdown.materials[0]).toMatchObject({ quantity: 3, quantity_unsure: true })
+  })
+
+  describe("the price kept from a sample run of two", () => {
+    const sample = async (design_id: string, over: any = {}) => {
+      const id = await run(design_id, 2)
+      await (getContainer().resolve("production_runs") as any).updateProductionRuns({ id, run_type: "sample", ...over })
+      return id
+    }
+    const complete = async (design_id: string, runId: string) => {
+      await sampleRunCompleted({ event: { data: { id: runId } }, container: getContainer() } as any)
+      return (await api.get(`/admin/designs/${design_id}`, admin)).data.design
+    }
+
+    it("is for one of them: metres, power and what the maker charged", async () => {
+      const id = await design(2)
+      const runId = await sample(id, { partner_cost_estimate: 800, cost_type: "total" })
+      await log(id, 3, "total", runId)
+      await log(id, 1, "total", runId)
+      await (getContainer().resolve("consumption_log") as any).createConsumptionLogs({
+        design_id: id,
+        production_run_id: runId,
+        quantity: 10,
+        quantity_basis: "total",
+        unit_cost: 8,
+        unit_of_measure: "kWh",
+        consumption_type: "energy_electricity",
+        consumed_by: "partner",
+        consumed_at: new Date(),
+        is_committed: true,
+      })
+      const saved = await complete(id, runId)
+      // 2 m at 100, 400 of the 800, 40 of the 80.
+      expect([saved.material_cost, saved.production_cost, saved.estimated_cost].map(Number)).toEqual([200, 400, 640])
+      expect(saved.cost_breakdown).toMatchObject({ pieces: 2, energy_cost_total: 40 })
+      expect(await estimate(id)).toMatchObject({ total_estimated: 640, confidence: "exact" })
+      expect((await audit(id)).result?.changes ?? (await audit(id)).changes).toHaveLength(0)
+    })
+
+    it("takes a price per piece and a figure per piece as they are", async () => {
+      const id = await design(2)
+      const runId = await sample(id, { partner_cost_estimate: 400, cost_type: "per_unit" })
+      await log(id, 2, "per_piece", runId)
+      expect(Number((await complete(id, runId)).estimated_cost)).toBe(600)
+    })
+
+    it("is not called exact when a log does not say what it measured", async () => {
+      const id = await design(2)
+      const runId = await sample(id, { partner_cost_estimate: 800, cost_type: "total" })
+      await log(id, 4, null, runId)
+      expect(Number((await complete(id, runId)).material_cost)).toBe(200)
+      expect((await estimate(id)).confidence).toBe("estimated")
+    })
+
+    it("is listed when it was saved before this", async () => {
+      const id = await design(2)
+      const runId = await sample(id)
+      await log(id, 4, "total", runId)
+      await (getContainer().resolve("design") as any).updateDesigns({
+        id,
+        estimated_cost: 520,
+        material_cost: 400,
+        production_cost: 120,
+        cost_breakdown: { source: "sample_consumption", production_run_id: runId, items: [] },
+      })
+      const report = await audit(id)
+      const [change] = report.result?.changes ?? report.changes
+      expect(change).toMatchObject({ id, field: "estimated_cost", before: 520, after: null })
+      expect(change.note).toMatch(/sample run of 2 pieces/)
+    })
   })
 
   it("reports the price before and now, and changes nothing", async () => {
