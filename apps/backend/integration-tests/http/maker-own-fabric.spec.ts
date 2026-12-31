@@ -145,6 +145,10 @@ setupSharedTestSuite(() => {
     await w.payBill(took.data.bill.id)
     const runId = (await w.jobRow(took.data.job_id)).production_run_id as string
     expect(runId).toBeTruthy()
+    // The activity page: nothing of JYT's to choose, order or send.
+    const plan = (await api.get(`/partners/designs/${t.designId}/plan`, t.producer.headers)).data.plan
+    expect(plan.needs).toEqual([])
+    expect(plan.phases.flatMap((p: any) => p.steps.map((s: any) => s.key)).filter((k: string) => k.startsWith("fabric_"))).toEqual([])
     await w.finishJob(t.maker, runId, 1)
     expect((await t.countIn(runId)).status).toBe(200)
     await w.checkable(took.data.job_id)
