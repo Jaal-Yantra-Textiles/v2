@@ -269,6 +269,48 @@ setupSharedTestSuite(() => {
       expect(stillOwner.data.design.name).toBe("Edited Name")
     })
 
+    it("sizes: the whole list is replaced, the last one can go, and a size that stays keeps its notes", async () => {
+      const { partnerHeaders } = await createPartner(api, "sizes")
+      const designs: any = getContainer().resolve(DESIGN_MODULE)
+      const { data } = await api.post(
+        "/partners/designs",
+        { name: "Sized", size_sets: [{ size_label: "M", measurements: { chest: 96 } }, { size_label: "L", measurements: {} }] },
+        { headers: partnerHeaders }
+      )
+      const id = data.design.id as string
+      const put = (size_sets: any) =>
+        api.put(`/partners/designs/${id}`, { size_sets }, { headers: partnerHeaders, validateStatus: () => true })
+      const read = async () => {
+        const d = (await api.get(`/partners/designs/${id}`, { headers: partnerHeaders })).data.design
+        return {
+          sets: Object.fromEntries((d.size_sets ?? []).map((s: any) => [s.size_label, s.measurements])),
+          older: d.custom_sizes ?? null,
+        }
+      }
+
+      const [m] = await designs.listDesignSizeSets({ design_id: id, size_label: "M" })
+      await designs.updateDesignSizeSets({ id: m.id, metadata: { measurement_unit: "cm" } })
+      expect((await put([{ size_label: "M", measurements: { chest: 97.5 } }, { size_label: "XL", measurements: { hip: 110 } }])).status).toBe(200)
+      expect(await read()).toEqual({ sets: { M: { chest: 97.5 }, XL: { hip: 110 } }, older: null })
+      const rows = await designs.listDesignSizeSets({ design_id: id })
+      expect(Object.fromEntries(rows.map((r: any) => [r.size_label, r.metadata]))).toEqual({ M: { measurement_unit: "cm" }, XL: null })
+
+      // Text is refused, and nothing is lost by the refusal.
+      expect((await put([{ size_label: "M", measurements: { chest: "38 in" } }])).status).toBe(400)
+      expect(Object.keys((await read()).sets).sort()).toEqual(["M", "XL"])
+
+      // Another field alone leaves the sizes be; an empty list takes them all away.
+      await api.put(`/partners/designs/${id}`, { priority: "High" }, { headers: partnerHeaders })
+      expect(Object.keys((await read()).sets)).toHaveLength(2)
+      expect((await put([])).status).toBe(200)
+      expect(await read()).toEqual({ sets: {}, older: null })
+
+      // Also the older map, which every screen falls back to.
+      await designs.updateDesigns({ id, custom_sizes: { S: { chest: "90" } } })
+      expect((await put([])).status).toBe(200)
+      expect(await read()).toEqual({ sets: {}, older: null })
+    })
+
     it("partner deletes own design", async () => {
       const { partnerHeaders } = await createPartner(api, "deleter")
       const created = await api.post(

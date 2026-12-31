@@ -18705,6 +18705,193 @@
             "sizes": {
               "type": "string"
             },
+            "sizesForm": {
+              "type": "object",
+              "properties": {
+                "add": {
+                  "type": "string"
+                },
+                "edit": {
+                  "type": "string"
+                },
+                "heading": {
+                  "type": "string"
+                },
+                "text": {
+                  "type": "string"
+                },
+                "none": {
+                  "type": "string"
+                },
+                "quickLetters": {
+                  "type": "string"
+                },
+                "quickNumbers": {
+                  "type": "string"
+                },
+                "addSize": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "size": {
+                  "type": "string"
+                },
+                "remove": {
+                  "type": "string"
+                },
+                "copy": {
+                  "type": "string"
+                },
+                "copyFrom": {
+                  "type": "string"
+                },
+                "measurements": {
+                  "type": "string"
+                },
+                "addMeasurement": {
+                  "type": "string"
+                },
+                "addNamed": {
+                  "type": "string"
+                },
+                "ownName": {
+                  "type": "string"
+                },
+                "suggest": {
+                  "type": "object",
+                  "properties": {
+                    "chest": {
+                      "type": "string"
+                    },
+                    "length": {
+                      "type": "string"
+                    },
+                    "shoulder": {
+                      "type": "string"
+                    },
+                    "sleeve": {
+                      "type": "string"
+                    },
+                    "waist": {
+                      "type": "string"
+                    },
+                    "hip": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "chest",
+                    "length",
+                    "shoulder",
+                    "sleeve",
+                    "waist",
+                    "hip"
+                  ],
+                  "additionalProperties": false
+                },
+                "note": {
+                  "type": "string"
+                },
+                "sentWork": {
+                  "type": "string"
+                },
+                "sentWorkOlder": {
+                  "type": "string"
+                },
+                "save": {
+                  "type": "string"
+                },
+                "saved": {
+                  "type": "string"
+                },
+                "error": {
+                  "type": "object",
+                  "properties": {
+                    "nameEmpty": {
+                      "type": "string"
+                    },
+                    "nameTwice": {
+                      "type": "string"
+                    },
+                    "number": {
+                      "type": "string"
+                    },
+                    "oldText": {
+                      "type": "string"
+                    },
+                    "measurementTwice": {
+                      "type": "string"
+                    },
+                    "check": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "nameEmpty",
+                    "nameTwice",
+                    "number",
+                    "oldText",
+                    "measurementTwice",
+                    "check"
+                  ],
+                  "additionalProperties": false
+                },
+                "changed": {
+                  "type": "object",
+                  "properties": {
+                    "title": {
+                      "type": "string"
+                    },
+                    "text": {
+                      "type": "string"
+                    },
+                    "load": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "title",
+                    "text",
+                    "load"
+                  ],
+                  "additionalProperties": false
+                },
+                "readFailed": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "add",
+                "edit",
+                "heading",
+                "text",
+                "none",
+                "quickLetters",
+                "quickNumbers",
+                "addSize",
+                "name",
+                "size",
+                "remove",
+                "copy",
+                "copyFrom",
+                "measurements",
+                "addMeasurement",
+                "addNamed",
+                "ownName",
+                "suggest",
+                "note",
+                "sentWork",
+                "sentWorkOlder",
+                "save",
+                "saved",
+                "error",
+                "changed",
+                "readFailed"
+              ],
+              "additionalProperties": false
+            },
             "overdue": {
               "type": "string"
             },
@@ -23103,6 +23290,7 @@
             "notFound",
             "missingId",
             "sizes",
+            "sizesForm",
             "overdue",
             "statusOptions",
             "priorityOptions",

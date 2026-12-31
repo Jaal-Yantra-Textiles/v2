@@ -1,11 +1,12 @@
-import { Badge, Container, Heading, Text } from "@medusajs/ui"
+import { Badge, Button, Container, Heading, Text } from "@medusajs/ui"
 import { useMemo } from "react"
 import { useTranslation } from "react-i18next"
+import { Link } from "react-router-dom"
 
 import { deriveDesignSizes } from "../../../../lib/design-spec"
 
 /**
- * #3 — read-only sizes panel for a design, shared by the standalone design page
+ * #3 — sizes panel for a design (its owner gets a link to change them), shared by the standalone design page
  * and the order → production-run design manager (single + collated).
  *
  * Sizes reach a design in one of two shapes:
@@ -43,6 +44,11 @@ export const DesignSizeSetsSection = ({ design }: { design: any }) => {
         <Badge size="2xsmall" color="blue">
           {sizes.length}
         </Badge>
+        {design?.is_owner === true ? (
+          <Button size="small" variant="secondary" className="ml-auto shrink-0" asChild>
+            <Link to={`/designs/${design.id}/sizes`}>{t("partner.designs.sizesForm.edit")}</Link>
+          </Button>
+        ) : null}
       </div>
       <div className="flex flex-col gap-y-2 px-6 pb-6">
         {sizes.map(({ label, measurements }) => (
