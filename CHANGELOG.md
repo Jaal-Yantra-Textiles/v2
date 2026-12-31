@@ -1,3 +1,11 @@
+# [13.210.0](https://github.com/Jaal-Yantra-Textiles/v2/compare/v13.209.0...v13.210.0) (2026-12-31)
+
+
+### Features
+
+* **partner-ui:** a producer can edit a design's sizes ([#3206](https://github.com/Jaal-Yantra-Textiles/v2/issues/3206)) ([df0407c](https://github.com/Jaal-Yantra-Textiles/v2/commit/df0407c2afeebad3dfd2acd9a2789f7ece39af8f))
+* **mcp:** ask the courier where an order's parcel is, from the admin tools too ([#3211](https://github.com/Jaal-Yantra-Textiles/v2/issues/3211)) ([ad26fe9](https://github.com/Jaal-Yantra-Textiles/v2/commit/ad26fe99c8de13f8cef179edb2854238cbced90a))
+
 # [13.209.0](https://github.com/Jaal-Yantra-Textiles/v2/compare/v13.208.1...v13.209.0) (2026-12-31)
 
 
