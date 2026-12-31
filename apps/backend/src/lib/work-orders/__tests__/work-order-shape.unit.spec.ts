@@ -7,45 +7,45 @@ import {
 
 /**
  * #2262 S0 — a mirror converted to a work_order row and served back must read
- * the SAME to the UI as the mirror did. Fixtures are shaped on real prod mirrors
- * (2026-09-24): order_01KVB3FCA39K975H2N5AHVJ3AD is the per-run one below.
+ * the SAME to the UI as the mirror did. The fixtures have the shape of prod
+ * mirrors; every name, id and figure is invented.
  */
 
 const perRunMirror = {
-  id: "order_01KVB3FCA39K975H2N5AHVJ3AD",
+  id: "order_PERRUN",
   display_id: 26,
   status: "completed",
   currency_code: "inr",
   created_at: "2026-06-17T15:33:54.628Z",
   updated_at: "2026-06-18T15:14:25.927Z",
   canceled_at: null,
-  total: 68850,
+  total: 55800,
   metadata: {
     source: "admin.designs.manual",
     run_type: "production",
-    legacy_id: "prod_run_01KMQ7SFAFV4AV7EJZADNG7D5W",
+    legacy_id: "prod_run_P",
     execution_mode: "in_house",
     source_order_id: null,
     currency_assumed: true,
-    production_run_id: "prod_run_01KMQ7SFAFV4AV7EJZADNG7D5W",
+    production_run_id: "prod_run_P",
   },
   items: [
     {
-      id: "ordli_01KVB3FCA3EK51ZT6R27R73B4H",
-      title: "Bakshi's Design",
+      id: "ordli_P",
+      title: "Test Shirt",
       subtitle: null,
       thumbnail: null,
       quantity: 9,
-      unit_price: 7650,
+      unit_price: 6200,
       metadata: {
         cost_type: "per_unit",
-        design_id: "01KMDCWAKKXQAQGCT3XQGY8MB8",
-        production_run_id: "prod_run_01KMQ7SFAFV4AV7EJZADNG7D5W",
-        legacy_cost_estimate: 7650,
+        design_id: "des_P",
+        production_run_id: "prod_run_P",
+        legacy_cost_estimate: 6200,
       },
     },
   ],
-  production_runs: [{ id: "prod_run_01KMQ7SFAFV4AV7EJZADNG7D5W" }],
+  production_runs: [{ id: "prod_run_P" }],
   inventory_orders: null,
   unified_order_status: { id: "uos_1", partner_status: "completed" },
   unified_order_kind: null,
@@ -67,7 +67,7 @@ const collatedMirror = {
     {
       id: "ordli_A",
       created_at: "2026-09-04T08:35:21.000Z",
-      title: "Oshen — Shawls",
+      title: "Test — Shawls",
       quantity: 2,
       unit_price: 400,
       metadata: { design_id: "des_A", production_run_id: "prod_run_A", cost_type: "total", legacy_cost_estimate: 800 },
@@ -75,7 +75,7 @@ const collatedMirror = {
     {
       id: "ordli_B",
       created_at: "2026-09-04T08:35:22.000Z",
-      title: "Oshen — Scarves",
+      title: "Test — Scarves",
       quantity: 2,
       unit_price: 250,
       metadata: { design_id: "des_B", production_run_id: "prod_run_B", cost_type: "per_unit", legacy_cost_estimate: 250 },
@@ -94,26 +94,26 @@ const inventoryMirror = {
   created_at: "2026-09-08T03:33:30.408Z",
   updated_at: "2026-09-21T09:57:41.186Z",
   canceled_at: null,
-  total: 50100,
-  metadata: { legacy_id: "inv_order_01M1ZH7Y50W37WMGXYP2DM1KAF", is_sample: false },
+  total: 27974,
+  metadata: { legacy_id: "inv_order_01TEST", is_sample: false },
   items: [
     {
       id: "ordli_I1",
       title: "60lea Linen",
-      quantity: 70.6,
-      unit_price: 690,
-      metadata: { inventory_item_id: "iitem_1", legacy_orderline_id: "orderline_1", legacy_unit_price: 690 },
+      quantity: 65.6,
+      unit_price: 410,
+      metadata: { inventory_item_id: "iitem_1", legacy_orderline_id: "orderline_1", legacy_unit_price: 410 },
     },
     {
       id: "ordli_I2",
       title: "Mulberry Silk 3/4",
-      quantity: 1.2,
-      unit_price: 1155,
-      metadata: { inventory_item_id: "iitem_2", legacy_orderline_id: "orderline_2", legacy_unit_price: 1155 },
+      quantity: 1.1,
+      unit_price: 980,
+      metadata: { inventory_item_id: "iitem_2", legacy_orderline_id: "orderline_2", legacy_unit_price: 980 },
     },
   ],
   production_runs: [],
-  inventory_orders: { id: "inv_order_01M1ZH7Y50W37WMGXYP2DM1KAF" },
+  inventory_orders: { id: "inv_order_01TEST" },
   unified_order_status: { partner_status: "finished" },
   unified_order_kind: null,
 }
@@ -135,9 +135,9 @@ describe("work order: mirror → work_order → core-order shape (#2262 S0)", ()
   })
 
   it("inventory order reads the same, including a fractional-metre total", () => {
-    // 70.6 × 690 + 1.2 × 1155 = 48714 + 1386 = 50100 — exact, not 50099.99999
+    // 65.6 × 410 + 1.1 × 980 = 26896 + 1078 = 27974, exact, not 27973.99999
     const served = roundTrip(inventoryMirror)
-    expect(served.total).toBe(50100)
+    expect(served.total).toBe(27974)
     expect(pickWorkOrderContract(served)).toEqual(pickWorkOrderContract(inventoryMirror))
   })
 
@@ -172,8 +172,8 @@ describe("work order: mirror → work_order → core-order shape (#2262 S0)", ()
     it("design line keeps design_id + production_run_id; the run's cost is NOT copied", () => {
       const [line] = fromCoreOrder(perRunMirror, null)!.items!
       expect(line).toMatchObject({
-        design_id: "01KMDCWAKKXQAQGCT3XQGY8MB8",
-        production_run_id: "prod_run_01KMQ7SFAFV4AV7EJZADNG7D5W",
+        design_id: "des_P",
+        production_run_id: "prod_run_P",
         inventory_order_line_id: null,
       })
       expect(line).not.toHaveProperty("metadata")
@@ -192,8 +192,8 @@ describe("work order: mirror → work_order → core-order shape (#2262 S0)", ()
     it("served lines echo ONLY the two keys the UI reads into metadata", () => {
       const served = roundTrip(perRunMirror)
       expect(served.items[0].metadata).toEqual({
-        design_id: "01KMDCWAKKXQAQGCT3XQGY8MB8",
-        production_run_id: "prod_run_01KMQ7SFAFV4AV7EJZADNG7D5W",
+        design_id: "des_P",
+        production_run_id: "prod_run_P",
       })
     })
   })
@@ -207,8 +207,8 @@ describe("work order: mirror → work_order → core-order shape (#2262 S0)", ()
 
     it("per-run: legacy_id + production_run_id point at the run", () => {
       expect(roundTrip(perRunMirror).metadata).toEqual({
-        legacy_id: "prod_run_01KMQ7SFAFV4AV7EJZADNG7D5W",
-        production_run_id: "prod_run_01KMQ7SFAFV4AV7EJZADNG7D5W",
+        legacy_id: "prod_run_P",
+        production_run_id: "prod_run_P",
       })
     })
 
@@ -242,7 +242,7 @@ describe("work order: mirror → work_order → core-order shape (#2262 S0)", ()
 
     it("inventory: legacy_id is the inventory order; its other mirror keys are not carried", () => {
       expect(roundTrip(inventoryMirror).metadata).toEqual({
-        legacy_id: "inv_order_01M1ZH7Y50W37WMGXYP2DM1KAF",
+        legacy_id: "inv_order_01TEST",
       })
     })
 
@@ -268,7 +268,7 @@ describe("work order: mirror → work_order → core-order shape (#2262 S0)", ()
     expect(fromCoreOrder(inventoryMirror, null)!).toMatchObject({
       kind: "inventory",
       collation: "per_run",
-      inventory_order_id: "inv_order_01M1ZH7Y50W37WMGXYP2DM1KAF",
+      inventory_order_id: "inv_order_01TEST",
       production_runs: [],
     })
   })

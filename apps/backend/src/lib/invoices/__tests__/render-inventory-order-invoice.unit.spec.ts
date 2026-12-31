@@ -4,7 +4,7 @@ import { renderInventoryOrderInvoicePdf } from "../render-inventory-order-invoic
 const model = (overrides: Partial<Parameters<typeof buildInventoryOrderInvoiceModel>[0]> = {}) =>
   buildInventoryOrderInvoiceModel({
     order: {
-      id: "inv_order_01M1ZH7Y50W37WMGXYP2DM1KAF",
+      id: "inv_order_01TEST",
       currency_code: "inr",
       order_date: "2026-09-08T00:00:00.000Z",
       expected_delivery_date: "2026-10-08T00:00:00.000Z",
@@ -22,8 +22,8 @@ const model = (overrides: Partial<Parameters<typeof buildInventoryOrderInvoiceMo
       },
     ],
     charges: [{ type: "tax", amount: 2800 }],
-    supplier: { name: "Ghosh and Organic Fashionary", tax_id: "19CZCPG3981P1Z0", tax_id_type: "GSTIN" },
-    billTo: { name: "Ksaman Naturals Pvt Ltd", lines: ["Dharamshala", "IN 176215"] },
+    supplier: { name: "Example Mills", tax_id: "22AAAAA0000A1Z5", tax_id_type: "GSTIN" },
+    billTo: { name: "Example Buyer", lines: ["Exampletown", "IN 000000"] },
     issuedOn: new Date("2026-09-19T00:00:00.000Z"),
     ...(overrides as any),
   })
