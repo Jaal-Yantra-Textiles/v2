@@ -60,7 +60,7 @@ describe("expected pay", () => {
   })
 
   it("a rate given for another garment is not this job's price", () => {
-    const rates = [rate({ price_low: 4500, sample_id: "s_jacket" }), rate({ price_low: 350, sample_id: "s_kurta" })]
+    const rates = [rate({ price_low: 3900, sample_id: "s_jacket" }), rate({ price_low: 350, sample_id: "s_kurta" })]
     const rate_products = new Map([["s_jacket", "Jacket"], ["s_kurta", "Kurta"]])
     expect(pay({ rates, rate_products })).toMatchObject({ basis: "own_rate", amount: 7000 })
     expect(pay({ rates: rates.slice(0, 1), rate_products })).toBeNull()

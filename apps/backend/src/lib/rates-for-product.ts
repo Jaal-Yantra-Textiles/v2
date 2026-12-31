@@ -2,8 +2,8 @@ import { PARTNER_CAPABILITY_MODULE } from "../modules/partner_capability"
 import { normalizeProductType } from "../modules/designs/lib/product-type"
 
 /**
- * A maker's rate can hang on a sample: "stitching, 600" was said of a shirt,
- * "stitching, 4,500" of a jacket. Asked about a shirt, only the shirt's rate is
+ * A maker's rate can hang on a sample: "stitching, 560" was said of a shirt,
+ * "stitching, 3,900" of a jacket. Asked about a shirt, only the shirt's rate is
  * their price. A rate with no sample, or one whose sample names no product, is
  * a general one: it counts where the maker has no rate for that very product.
  */
