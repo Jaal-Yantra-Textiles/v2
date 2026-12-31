@@ -34,7 +34,7 @@ const updateQuoteBriefChoiceStep = createStep(
 
     const { data } = await query.graph({
       entity: "partner_quote_brief_choice",
-      fields: ["id", "partner_id", "rate_id", "sample_ids", "note", "step.option.brief.id", "step.option.brief.status"],
+      fields: ["id", "partner_id", "rate_id", "cost_rate_id", "sample_ids", "note", "step.option.brief.id", "step.option.brief.status"],
       filters: { id: input.choice_id },
     })
     const choice = (data as any[])[0]
@@ -52,6 +52,7 @@ const updateQuoteBriefChoiceStep = createStep(
 
     const patch: Record<string, unknown> = {}
     if (input.rate_id !== undefined) patch.rate_id = input.rate_id
+    if (input.cost_rate_id !== undefined) patch.cost_rate_id = input.cost_rate_id
     if (input.note !== undefined) patch.note = input.note
     if (input.sample_ids !== undefined) patch.sample_ids = input.sample_ids.length ? input.sample_ids : null
 
@@ -59,11 +60,12 @@ const updateQuoteBriefChoiceStep = createStep(
       {
         partner_id: choice.partner_id,
         rate_id: input.rate_id ?? null,
+        cost_rate_id: input.cost_rate_id ?? null,
         sample_ids: input.sample_ids ?? null,
       },
     ])
 
-    const previous = { rate_id: choice.rate_id ?? null, sample_ids: choice.sample_ids ?? null, note: choice.note ?? null }
+    const previous = { rate_id: choice.rate_id ?? null, cost_rate_id: choice.cost_rate_id ?? null, sample_ids: choice.sample_ids ?? null, note: choice.note ?? null }
     if (Object.keys(patch).length) {
       await service.updatePartnerQuoteBriefChoices({ id: choice.id, ...patch })
     }

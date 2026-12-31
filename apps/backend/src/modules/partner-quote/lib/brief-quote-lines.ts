@@ -22,6 +22,10 @@ export type BriefQuoteLine = {
   /** Charged once for the order (a setup, a dye lot): not a piece, so nobody makes or weighs it. */
   charged_once: boolean
   note: string | null
+  /** Typed by staff on the part. */
+  hs_code: string | null
+  handmade_shawl: boolean
+  quoted_unit_weight_grams: number | null
 }
 
 export type BriefQuote = {
@@ -31,6 +35,8 @@ export type BriefQuote = {
   /** What the buyer said about the whole order. */
   message: string | null
 }
+
+type StaffPart = BriefPartLike & { unit_weight_grams?: number | null; hs_code?: string | null; handmade_shawl?: boolean }
 
 const round2 = (n: number) => Math.round(n * 100) / 100
 
@@ -49,14 +55,14 @@ export const linesFromBrief = (view: any): BriefQuote => {
   const to_check: string[] = []
   if (!styles.length) to_check.push("The buyer picked no style, so there are no lines yet.")
 
-  const parts: BriefPartLike[] = shown.flatMap((o: any) => (o.parts ?? []).map((p: any) => ({ ...p, option_id: o.id })))
+  const parts: StaffPart[] = shown.flatMap((o: any) => (o.parts ?? []).map((p: any) => ({ ...p, option_id: o.id })))
   const asked = askedQuestions(view.questions ?? [], parts, styles.map((o: any) => o.id)) as any[]
   const howMany = Number((view.questions ?? []).find((q: any) => q.key === "quantity")?.answer)
 
   const lines: BriefQuoteLine[] = []
   for (const style of styles) {
     const own = parts.filter((p) => p.option_id === style.id && !p.hidden)
-    const pieces: BriefPartLike[] = own.length
+    const pieces: StaffPart[] = own.length
       ? own
       : [readPart({ id: style.id, option_id: style.id, title: style.title, quantity: Number.isInteger(howMany) && howMany > 0 ? howMany : 0 })]
     if (!own.length && !pieces[0].quantity) to_check.push(`${style.title}: the buyer gave no number of pieces.`)
@@ -105,6 +111,9 @@ export const linesFromBrief = (view: any): BriefQuote => {
         agreed_unit_amount: amount,
         charged_once: true,
         note: "Charged once for the order",
+        hs_code: null,
+        handmade_shawl: false,
+        quoted_unit_weight_grams: null,
       })
     }
 
@@ -132,6 +141,9 @@ export const linesFromBrief = (view: any): BriefQuote => {
         agreed_unit_amount: total || null,
         charged_once: false,
         note: [...answered(asked.filter((q) => own.length && q.part_id === part.id)), ...makers].join("\n") || null,
+        hs_code: part.hs_code ?? null,
+        handmade_shawl: !!part.handmade_shawl,
+        quoted_unit_weight_grams: part.unit_weight_grams ?? null,
       })
       mine.forEach((l) => chargeOnce(l, where))
     })

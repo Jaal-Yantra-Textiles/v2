@@ -23,6 +23,13 @@ import { BRIEF_STATUS } from "../page"
 
 const NO_RATE = "__none__"
 
+const KIND_WORDS: Record<string, string> = { sell: "we sell at", maker_cost: "they charge us" }
+/** One rate in a list, with what the number means when staff said so. */
+const rateText = (r: any) =>
+  `${r.technique} · ${String(r.currency_code).toUpperCase()} ${r.price_low}${r.price_high != null ? `–${r.price_high}` : ""} / ${r.unit}${
+    r.kind ? ` · ${KIND_WORDS[r.kind]}` : ""
+  }${r.status === "confirmed" ? "" : ` (${r.status})`}`
+
 /** The choice whose rate is being set, with the step it sits on. */
 export type ChoiceTarget = {
   choice: any
@@ -44,26 +51,23 @@ export const ChoiceRateDrawer = ({
   const { data, isLoading } = usePartnerRates(choice?.partner.id ?? null, !!target)
   const save = useUpdateBriefChoice(briefId)
   const [rateId, setRateId] = useState<string>(NO_RATE)
+  const [costId, setCostId] = useState<string>(NO_RATE)
   const [note, setNote] = useState("")
 
   useEffect(() => {
     if (!choice) return
     setRateId(choice.rate_id ?? NO_RATE)
+    setCostId(choice.cost_rate_id ?? NO_RATE)
     setNote(choice.note ?? "")
   }, [choice?.id])
 
   // A step's technique narrows the list; a fabric step has none, so show all.
   const rates = (data?.rates ?? []).filter(
-    (r) => !target?.technique || r.technique === target.technique || r.id === choice?.rate_id
+    (r) => !target?.technique || r.technique === target.technique || r.id === choice?.rate_id || r.id === choice?.cost_rate_id
   )
-  const fmt = (r: any) =>
-    `${r.technique} · ${String(r.currency_code).toUpperCase()} ${r.price_low}${
-      r.price_high != null ? `–${r.price_high}` : ""
-    } / ${r.unit}${r.status === "confirmed" ? "" : ` (${r.status})`}`
-
   const submit = () =>
     save.mutate(
-      { choiceId: choice.id, rate_id: rateId === NO_RATE ? null : rateId, note: note.trim() || null },
+      { choiceId: choice.id, rate_id: rateId === NO_RATE ? null : rateId, cost_rate_id: costId === NO_RATE ? null : costId, note: note.trim() || null },
       {
         onSuccess: () => {
           toast.success(rateId === NO_RATE ? `${choice.partner.name}: back to "we'll confirm"` : `Rate attached for ${choice.partner.name}`)
@@ -95,9 +99,9 @@ export const ChoiceRateDrawer = ({
               </Select.Trigger>
               <Select.Content>
                 <Select.Item value={NO_RATE}>No rate (we'll confirm)</Select.Item>
-                {rates.map((r) => (
+                {rates.filter((r) => r.kind !== "maker_cost").map((r) => (
                   <Select.Item key={r.id} value={r.id}>
-                    {fmt(r)}
+                    {rateText(r)}
                   </Select.Item>
                 ))}
               </Select.Content>
@@ -108,6 +112,24 @@ export const ChoiceRateDrawer = ({
                 capabilities first.
               </Text>
             )}
+          </div>
+          <div className="flex flex-col gap-y-2">
+            <Label size="small" weight="plus">
+              What they charge us (only staff see this)
+            </Label>
+            <Select size="small" value={costId} onValueChange={setCostId} disabled={isLoading}>
+              <Select.Trigger aria-label="What they charge us">
+                <Select.Value />
+              </Select.Trigger>
+              <Select.Content>
+                <Select.Item value={NO_RATE}>Not known</Select.Item>
+                {rates.filter((r) => r.kind !== "sell").map((r) => (
+                  <Select.Item key={r.id} value={r.id}>
+                    {rateText(r)}
+                  </Select.Item>
+                ))}
+              </Select.Content>
+            </Select>
           </div>
           <div className="flex flex-col gap-y-2">
             <Label size="small" weight="plus">
@@ -166,7 +188,7 @@ export const AddWorkshopDrawer = ({
   const [rateId, setRateId] = useState<string>(NO_RATE)
   const [note, setNote] = useState("")
   const rates = usePartnerRates(partner?.id ?? null, !!partner)
-  const rateOptions = (rates.data?.rates ?? []).filter((r) => !technique || r.technique === technique)
+  const rateOptions = (rates.data?.rates ?? []).filter((r) => r.kind !== "maker_cost" && (!technique || r.technique === technique))
   const add = useAddBriefChoice(briefId)
 
   useEffect(() => {
@@ -207,11 +229,6 @@ export const AddWorkshopDrawer = ({
       }
     )
 
-  const fmt = (r: any) =>
-    `${r.technique} · ${String(r.currency_code).toUpperCase()} ${r.price_low}${
-      r.price_high != null ? `–${r.price_high}` : ""
-    } / ${r.unit}${r.status === "confirmed" ? "" : ` (${r.status})`}`
-
   const PartnerButton = ({ id, name, detail, samples }: { id: string; name: string; detail?: string; samples?: string[] }) => (
     <button
       type="button"
@@ -251,7 +268,8 @@ export const AddWorkshopDrawer = ({
                 <Text size="small" className="text-ui-fg-muted">Searching…</Text>
               ) : suggested.length ? (
                 suggested.map((m) => {
-                  const r = m.rates.find((x) => x.status === "confirmed") ?? m.rates[0]
+                  const sellable = m.rates.filter((x) => x.kind !== "maker_cost")
+                  const r = sellable.find((x) => x.status === "confirmed") ?? sellable[0]
                   return (
                     <PartnerButton
                       key={m.partner.id}
@@ -300,7 +318,7 @@ export const AddWorkshopDrawer = ({
                     <Select.Item value={NO_RATE}>No rate (we'll confirm)</Select.Item>
                     {rateOptions.map((r) => (
                       <Select.Item key={r.id} value={r.id}>
-                        {fmt(r)}
+                        {rateText(r)}
                       </Select.Item>
                     ))}
                   </Select.Content>

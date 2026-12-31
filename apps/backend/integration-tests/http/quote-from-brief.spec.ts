@@ -16,7 +16,8 @@ import { DESIGN_MODULE } from "../../src/modules/designs"
 import { PARTNER_MODULE } from "../../src/modules/partner"
 import { PARTNER_CAPABILITY_MODULE } from "../../src/modules/partner_capability"
 import { PARTNER_QUOTE_MODULE } from "../../src/modules/partner-quote"
-import { depositEnv, giveWebsite, openShop } from "../helpers/buying-request-world"
+import { quoteAmountDue } from "../../src/modules/partner-quote/lib/quote-amount-due"
+import { buyer, depositEnv, giveWebsite, openShop } from "../helpers/buying-request-world"
 import { completeCartFromExternalPayment } from "../../src/api/store/payu/lib/complete-from-external"
 import { createAdminUser, getAuthHeaders } from "../helpers/create-admin-user"
 import { markSystemSessionPaidOutOfBand } from "../helpers/pick-payment-provider"
@@ -342,6 +343,33 @@ setupSharedTestSuite(() => {
         const page = (await ok(get(`/store/b2b/quotes/${revision.token}`, store))).quote
         expect(page).toMatchObject({ quantities_fixed: true, delivery_included: true })
         expect(page.compare.explanation).toBe("The price has not changed since this quote was sent.")
+      } finally {
+        env.restore()
+      }
+    })
+
+    it("🔴 the draft takes off the deposit the buyer paid with a request, as the quote page does", async () => {
+      env.install()
+      try {
+        await giveWebsite(getContainer, seed)
+        await openShop(api, admin.headers, seed)
+        const b = await ready()
+        expect(b.draft.already_paid).toBe(0)
+        const email = `buyer-${b.tag}@example.com`
+        const asha = buyer(api, getContainer, env, seed)
+        const { id } = await asha.sendPaid({ email })
+        // Paid, but no quote answers the request yet: this one would not take it off.
+        expect((await draftOf(b.draft_id)).already_paid).toBe(0)
+        await ok(post("/partners/quotes", mintBody(seed, { buyer_email: email.toUpperCase(), enquiry_id: id }), { headers: seed.headers }))
+        const paid = Number((await asha.depositOf(id)).amount)
+        const draft = await draftOf(b.draft_id)
+        expect([paid > 0, draft.already_paid]).toEqual([true, paid])
+
+        const { token } = await ok(post(`${b.url}/mint`, {}))
+        const { acceptance } = (await ok(get(`/store/b2b/quotes/${token}`, store))).quote
+        const total = Math.round(draft.lines.reduce((s: number, l: any) => s + Number(l.agreed_unit_amount) * l.quantity, 0) * 105) / 100
+        const { deposit_amount, balance_amount } = quoteAmountDue({ total, already_paid: draft.already_paid, deposit_pct: draft.deposit_pct })
+        expect(acceptance).toMatchObject({ total_due: total, already_paid: paid, deposit_amount, balance_amount })
       } finally {
         env.restore()
       }

@@ -31,12 +31,13 @@ export type AdminBrief = Record<string, any> & {
   options: any[]
   questions: any[]
   updates: any[]
+  auto_quote_result: { at: string; quote_id: string | null; reasons: string[] } | null
 }
 
 export type CapabilityMatch = {
   partner: { id: string; name: string; handle?: string }
   evidence: { id: string; title: string; technique: string | null; material: string | null }[]
-  rates: { id: string; unit: string; price_low: number; price_high: number | null; currency_code: string; status: string; stale: boolean }[]
+  rates: { id: string; kind: "maker_cost" | "sell" | null; unit: string; price_low: number; price_high: number | null; currency_code: string; status: string; stale: boolean }[]
   needs_rate: boolean
 }
 
@@ -126,6 +127,8 @@ export type PartnerRate = {
   price_high: number | null
   currency_code: string
   status: string
+  /** What the maker charges us, or what we sell at. Null = not said. */
+  kind: "maker_cost" | "sell" | null
 }
 
 /** One partner's rates (to attach to a brief choice). */
@@ -182,7 +185,7 @@ export const useUpdateBriefChoice = (briefId: string) => {
   return useMutation<
     { brief: AdminBrief },
     FetchError,
-    { choiceId: string; rate_id?: string | null; sample_ids?: string[]; note?: string | null }
+    { choiceId: string; rate_id?: string | null; cost_rate_id?: string | null; sample_ids?: string[]; note?: string | null }
   >({
     mutationFn: ({ choiceId, ...body }) =>
       sdk.client.fetch(`/admin/quote-briefs/${briefId}/choices/${choiceId}`, { method: "POST", body }),

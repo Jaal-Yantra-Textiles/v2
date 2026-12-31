@@ -83,6 +83,14 @@ export const AdminUpdateQuoteBriefReq = z.object({
   /** The deposit for this buyer, put on the quote made from the brief. null = 30%. */
   deposit_pct: z.number().int().min(0).max(100).nullable().optional(),
   balance_trigger: z.enum(["dispatch", "sample_approved", "manual"]).nullable().optional(),
+  buyer_email: z.string().trim().email().nullable().optional(),
+  destination_postal_code: z.string().trim().min(1).max(20).nullable().optional(),
+  destination_city: z.string().trim().min(1).max(120).nullable().optional(),
+  /** Send the quote as soon as the buyer submits, when every check passes. Off by default. */
+  auto_quote: z.boolean().optional(),
+  auto_quote_with_notes: z.boolean().optional(),
+  /** The most it may come to, with GST. It never goes by itself without one. */
+  auto_quote_max_total: z.number().positive().max(100_000_000).nullable().optional(),
   status: z.enum(["draft", "open", "submitted", "sampling", "quoted", "closed"]).optional(),
   quote_id: z.string().optional().nullable(),
 })
@@ -94,11 +102,13 @@ export const AdminUpdateQuoteBriefReq = z.object({
 export const AdminUpdateQuoteBriefChoiceReq = z
   .object({
     rate_id: z.string().min(1).nullable().optional(),
+    /** What this partner charges us. Staff only: it gives the margin and is never shown to the buyer. */
+    cost_rate_id: z.string().min(1).nullable().optional(),
     sample_ids: z.array(z.string().min(1)).optional(),
     note: z.string().nullable().optional(),
   })
-  .refine((b) => b.rate_id !== undefined || b.sample_ids !== undefined || b.note !== undefined, {
-    message: "Send rate_id, sample_ids or note",
+  .refine((b) => b.rate_id !== undefined || b.cost_rate_id !== undefined || b.sample_ids !== undefined || b.note !== undefined, {
+    message: "Send rate_id, cost_rate_id, sample_ids or note",
   })
 export type AdminUpdateQuoteBriefChoiceReqType = z.infer<typeof AdminUpdateQuoteBriefChoiceReq>
 
@@ -123,6 +133,10 @@ const partFields = {
   /** In words: "70 x 200 cm". */
   size: z.string().trim().min(1).max(120).nullable(),
   position: z.number().int().min(0).max(1_000),
+  /** For the quote. The buyer never sees these three. */
+  unit_weight_grams: z.number().int().positive().max(1_000_000).nullable(),
+  hs_code: z.string().trim().regex(/^\d{4,8}$/, "4 to 8 digits").nullable(),
+  handmade_shawl: z.boolean(),
 }
 
 /** Add a part (a kind of piece with its own quantity) to one style of an existing brief. */
@@ -132,6 +146,9 @@ export const AdminAddQuoteBriefPartReq = z.object({
   min_quantity: partFields.min_quantity.optional(),
   size: partFields.size.optional(),
   position: partFields.position.optional(),
+  unit_weight_grams: partFields.unit_weight_grams.optional(),
+  hs_code: partFields.hs_code.optional(),
+  handmade_shawl: partFields.handmade_shawl.optional(),
 })
 export type AdminAddQuoteBriefPartReqType = z.infer<typeof AdminAddQuoteBriefPartReq>
 
@@ -140,7 +157,7 @@ export const AdminUpdateQuoteBriefPartReq = z
   .object({ ...partFields, hidden: z.boolean() })
   .partial()
   .refine((b) => Object.values(b).some((v) => v !== undefined), {
-    message: "Send at least one of title, quantity, min_quantity, size, position, hidden",
+    message: "Send at least one of title, quantity, min_quantity, size, position, unit_weight_grams, hs_code, handmade_shawl, hidden",
   })
 export type AdminUpdateQuoteBriefPartReqType = z.infer<typeof AdminUpdateQuoteBriefPartReq>
 
@@ -252,6 +269,8 @@ export const StoreSubmitQuoteBriefReq = z.object({
   step_included: z.record(z.string(), z.boolean()).optional(),
   /** part id → pieces, on a part where staff let the buyer choose. */
   part_quantities: z.record(z.string(), z.number().int().positive().max(100_000)).optional(),
+  /** `price_version` of the brief the page is showing. */
+  price_version: z.string().max(100).optional(),
   /** true = "Send my brief"; false/omitted = save progress. */
   submit: z.boolean().optional(),
 })

@@ -15,6 +15,8 @@ const PartnerQuoteBriefChoice = model.define("partner_quote_brief_choice", {
 
   partner_id: model.text(),
   rate_id: model.text().nullable(),
+  /** What this maker charges us, for the margin. 🔴 Staff only: never in the buyer's view. */
+  cost_rate_id: model.text().nullable(),
   /** partner_capability_sample ids to show as evidence. */
   sample_ids: model.json().nullable(),
   note: model.text().nullable(),

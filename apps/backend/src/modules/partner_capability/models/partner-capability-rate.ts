@@ -1,5 +1,6 @@
 import { model } from "@medusajs/framework/utils"
 
+import { RATE_KINDS } from "../lib/rate-kind"
 import { RATE_UNITS } from "../lib/techniques"
 
 /**
@@ -18,6 +19,9 @@ const PartnerCapabilityRate = model
 
     /** A slug from lib/techniques.ts — validated on write, never free text. */
     technique: model.text().searchable(),
+
+    /** What the maker charges us, or what we sell at. Set by staff only; null = not said. */
+    kind: model.enum([...RATE_KINDS]).nullable(),
 
     /** Optional evidence: the sample photo this rate was quoted against. */
     sample_id: model.text().nullable(),

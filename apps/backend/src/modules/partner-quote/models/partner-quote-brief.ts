@@ -37,6 +37,9 @@ const PartnerQuoteBrief = model.define("partner_quote_brief", {
   recipient_company: model.text().nullable(),
   /** Decides the /<country>/ prefix of the link. */
   destination_country_code: model.text(),
+  /** Where the order goes, typed by staff. Goes onto the quote. */
+  destination_postal_code: model.text().nullable(),
+  destination_city: model.text().nullable(),
 
   title: model.text(),
   /** Shown at the top of the page, in the lead's voice. */
@@ -58,6 +61,17 @@ const PartnerQuoteBrief = model.define("partner_quote_brief", {
   balance_trigger: model.enum(["dispatch", "sample_approved", "manual"]).nullable(),
   /** GST in percent, given by staff. Null = not said: the page says "tax" and names no number. */
   gst_rate: model.float().nullable(),
+
+  /** Send the quote as soon as the buyer submits, when every rule in `auto-quote-rules` holds. */
+  auto_quote: model.boolean().default(false),
+  /** Send it also when the buyer wrote words of their own. */
+  auto_quote_with_notes: model.boolean().default(false),
+  /** The most such a quote may come to, with GST, in the brief's currency. */
+  auto_quote_max_total: model.bigNumber().nullable(),
+  /** Which prices the buyer's page showed when they last sent the brief. */
+  seen_price_version: model.text().nullable(),
+  /** What happened the last time: `{ at, quote_id, reasons }`. For staff. */
+  auto_quote_result: model.json().nullable(),
 
   /**
    * draft → open (link minted) → submitted (buyer sent answers) → sampling

@@ -13,5 +13,7 @@ const locked =
 export const withDraftLock = locked("quote-draft", 60)
 /** A brief: the buyer saves it, or its quote is filled or sent. */
 export const withBriefLock = locked("quote-brief", 60)
+/** A brief whose quote may send itself. Taken before the three above. */
+export const withAutoQuoteLock = locked("quote-auto", 120)
 /** A sent quote: accepted, taken back, or its products retired. */
 export const withQuoteLock = locked("partner-quote", 60)

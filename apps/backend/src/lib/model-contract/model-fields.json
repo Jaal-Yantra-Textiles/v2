@@ -3944,6 +3944,7 @@
       "currency_code",
       "deleted_at",
       "id",
+      "kind",
       "lead_days",
       "max_qty",
       "metadata",
@@ -4234,6 +4235,10 @@
   "PartnerQuoteBrief (modules/partner-quote/models/partner-quote-brief.ts)": {
     "file": "modules/partner-quote/models/partner-quote-brief.ts",
     "fields": [
+      "auto_quote",
+      "auto_quote_max_total",
+      "auto_quote_result",
+      "auto_quote_with_notes",
       "balance_trigger",
       "buyer_email",
       "created_at",
@@ -4245,7 +4250,9 @@
       "deleted_at",
       "delivery_included",
       "deposit_pct",
+      "destination_city",
       "destination_country_code",
+      "destination_postal_code",
       "expires_at",
       "gst_rate",
       "id",
@@ -4257,10 +4264,12 @@
       "partner_id",
       "questions",
       "quote_id",
+      "raw_auto_quote_max_total",
       "recipient_company",
       "recipient_name",
       "sample_days",
       "sample_quantity",
+      "seen_price_version",
       "status",
       "store_id",
       "submitted_at",
@@ -4274,6 +4283,7 @@
   "PartnerQuoteBriefChoice (modules/partner-quote/models/partner-quote-brief-choice.ts)": {
     "file": "modules/partner-quote/models/partner-quote-brief-choice.ts",
     "fields": [
+      "cost_rate_id",
       "created_at",
       "deleted_at",
       "id",
@@ -4310,7 +4320,9 @@
       "buyer_quantity",
       "created_at",
       "deleted_at",
+      "handmade_shawl",
       "hidden",
+      "hs_code",
       "id",
       "min_quantity",
       "option",
@@ -4318,6 +4330,7 @@
       "quantity",
       "size",
       "title",
+      "unit_weight_grams",
       "updated_at"
     ]
   },

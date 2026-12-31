@@ -12,6 +12,7 @@
  */
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 
+import type { RateKind } from "../modules/partner_capability/lib/rate-kind"
 import { PARTNER_CAPABILITY_MODULE } from "../modules/partner_capability"
 import { getTechnique, TECHNIQUES } from "../modules/partner_capability/lib/techniques"
 import { ratesForProduct } from "./rates-for-product"
@@ -37,6 +38,8 @@ export type CapabilitySearchInput = {
 
 export type RateView = {
   id: string
+  /** What the maker charges us, or what we sell at. Null = not said. For staff. */
+  kind: RateKind | null
   technique: string
   unit: string
   min_qty: number | null
@@ -70,6 +73,7 @@ const toRateView = (r: any, quantity?: number): RateView => {
   const observed = new Date(r.observed_at)
   return {
     id: r.id,
+    kind: r.kind ?? null,
     technique: r.technique,
     unit: r.unit,
     min_qty: r.min_qty ?? null,

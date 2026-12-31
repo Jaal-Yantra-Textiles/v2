@@ -128,7 +128,7 @@ export const PartsCard = ({
   )
 }
 
-const EMPTY = { title: "", quantity: "", size: "", canChange: false, min: "" }
+const EMPTY = { title: "", quantity: "", size: "", canChange: false, min: "", weight: "", hsn: "", handmade: false }
 
 export const PartDrawer = ({ briefId, target, onClose }: { briefId: string; target: PartTarget | null; onClose: () => void }) => {
   const part = target?.part
@@ -145,6 +145,9 @@ export const PartDrawer = ({ briefId, target, onClose }: { briefId: string; targ
             size: part.size ?? "",
             canChange: part.min_quantity != null,
             min: String(part.min_quantity ?? ""),
+            weight: String(part.unit_weight_grams ?? ""),
+            hsn: part.hs_code ?? "",
+            handmade: !!part.handmade_shawl,
           }
         : EMPTY
     )
@@ -153,14 +156,25 @@ export const PartDrawer = ({ briefId, target, onClose }: { briefId: string; targ
   const quantity = wholeNumber(f.quantity)
   const min = f.canChange ? wholeNumber(f.min) : null
   const tooLow = quantity != null && min != null && min > quantity
-  const valid = !!f.title.trim() && quantity != null && (!f.canChange || (min != null && !tooLow))
+  const weight = wholeNumber(f.weight)
+  const weightOk = !f.weight.trim() || weight != null
+  const hsnOk = !f.hsn.trim() || /^\d{4,8}$/.test(f.hsn.trim())
+  const valid = weightOk && hsnOk && !!f.title.trim() && quantity != null && (!f.canChange || (min != null && !tooLow))
 
   const submit = () =>
     save.mutate(
       {
         partId: part?.id,
         optionId: target!.optionId,
-        body: { title: f.title.trim(), quantity, min_quantity: min, size: f.size.trim() || null },
+        body: {
+          title: f.title.trim(),
+          quantity,
+          min_quantity: min,
+          size: f.size.trim() || null,
+          unit_weight_grams: weight,
+          hs_code: f.hsn.trim() || null,
+          handmade_shawl: f.handmade,
+        },
       },
       {
         onSuccess: () => {
@@ -212,6 +226,23 @@ export const PartDrawer = ({ briefId, target, onClose }: { briefId: string; targ
               <Input id="part-min" size="small" inputMode="numeric" aria-invalid={tooLow} value={f.min} onChange={(e) => setF({ ...f, min: e.target.value })} />
             </Field>
           )}
+          <Text size="small" weight="plus" className="border-t pt-4">
+            For the quote. The buyer does not see these.
+          </Text>
+          <div className="grid grid-cols-2 gap-x-4">
+            <Field id="part-weight" label="Weight of one (grams)">
+              <Input id="part-weight" size="small" inputMode="numeric" aria-invalid={!weightOk} value={f.weight} onChange={(e) => setF({ ...f, weight: e.target.value })} />
+            </Field>
+            <Field id="part-hsn" label="HSN">
+              <Input id="part-hsn" size="small" inputMode="numeric" aria-invalid={!hsnOk} value={f.hsn} onChange={(e) => setF({ ...f, hsn: e.target.value })} />
+            </Field>
+          </div>
+          <div className="flex items-start gap-x-3">
+            <Switch id="part-handmade" className="shrink-0" checked={f.handmade} onCheckedChange={(handmade) => setF({ ...f, handmade })} />
+            <Label htmlFor="part-handmade" size="small" weight="plus">
+              Handmade shawl (5% GST at any price)
+            </Label>
+          </div>
         </Drawer.Body>
         <DrawerFooter label={part ? "Save" : "Add part"} pending={save.isPending} disabled={!valid} onClick={submit} />
       </Drawer.Content>

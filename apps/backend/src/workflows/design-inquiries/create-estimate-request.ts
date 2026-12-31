@@ -46,6 +46,7 @@ import {
 import { sizesProblem, withDesignSizes, withSizeText } from "../../modules/design_inquiry/lib/request-details"
 import type DesignInquiryService from "../../modules/design_inquiry/service"
 import { PARTNER_CAPABILITY_MODULE } from "../../modules/partner_capability"
+import { PUBLIC_CARD } from "../../modules/partner_capability/lib/rate-kind"
 import { sendPartnerText } from "../whatsapp/send-partner-text"
 import { grantProspectAccess, grantProspectAccessStep } from "./create-design-inquiry"
 import { withdrawEstimateAcceptanceWorkflow } from "./withdraw-estimate-acceptance"
@@ -334,7 +335,7 @@ const prefillEstimatesStep = createStep(
   ) => {
     const service: any = container.resolve(PARTNER_CAPABILITY_MODULE)
     const all = await service.listPartnerCapabilityRates(
-      { partner_id: input.maker_ids, technique: input.facets.technique, status: "confirmed" },
+      { partner_id: input.maker_ids, technique: input.facets.technique, status: "confirmed", ...PUBLIC_CARD },
       { take: input.maker_ids.length * 50, order: { observed_at: "DESC" } }
     )
     const { data: designs } = await container

@@ -22,6 +22,10 @@ const PartnerQuoteBriefPart = model.define("partner_quote_brief_part", {
   buyer_quantity: model.number().nullable(),
   /** In words, e.g. "70 × 200 cm". */
   size: model.text().nullable(),
+  /** For the quote line. Staff only. */
+  unit_weight_grams: model.number().nullable(),
+  hs_code: model.text().nullable(),
+  handmade_shawl: model.boolean().default(false),
   position: model.number().default(0),
 
   /** Off the buyer's page with its steps and questions, and out of every figure. Nothing is deleted. */

@@ -15,6 +15,8 @@ type MintDraftOptions = {
   freight_override_amount?: number | null
   /** Staff saw that the buyer changed the brief since, and send the draft as it is. */
   brief_changed_ok?: boolean
+  /** Nobody pressed a button: the brief's own switch sent it. */
+  automatic?: boolean
 }
 
 /**
@@ -183,7 +185,7 @@ const mintBriefDraft = async (container: MedusaContainer, draft: any, lines: any
     return await mintQuoteForPartner(
       container,
       { ...body, lines: made.lines },
-      { actor_id: opts.actor_id, brief_id: draft.brief_id, draft_id: draft.id, agreed: made.agreed }
+      { actor_id: opts.actor_id, brief_id: draft.brief_id, draft_id: draft.id, agreed: made.agreed, automatic: opts.automatic }
     )
   } catch (e) {
     // The quote may exist and only a step after it failed. Its products must stay.

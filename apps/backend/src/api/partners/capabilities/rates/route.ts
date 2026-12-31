@@ -10,6 +10,7 @@
 import { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 
 import { PARTNER_CAPABILITY_MODULE } from "../../../../modules/partner_capability"
+import { MAKERS_OWN } from "../../../../modules/partner_capability/lib/rate-kind"
 import { RATE_UNITS, TECHNIQUES } from "../../../../modules/partner_capability/lib/techniques"
 import { createCapabilityRateWorkflow } from "../../../../workflows/partner/capability-rates"
 import { requirePartner } from "../require-partner"
@@ -22,7 +23,7 @@ export const GET = async (req: AuthenticatedMedusaRequest, res: MedusaResponse) 
   const partner = await requirePartner(req)
   const q = ((req as any).validatedQuery || req.query || {}) as PartnerListCapabilityRatesQuery
   const service: any = req.scope.resolve(PARTNER_CAPABILITY_MODULE)
-  const filters: Record<string, unknown> = { partner_id: partner.id }
+  const filters: Record<string, unknown> = { partner_id: partner.id, ...MAKERS_OWN }
   if (q.technique) filters.technique = q.technique
   const [rates, count] = await service.listAndCountPartnerCapabilityRates(filters, {
     order: { technique: "ASC", observed_at: "DESC" },

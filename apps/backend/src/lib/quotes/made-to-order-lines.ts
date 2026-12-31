@@ -5,11 +5,11 @@ import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/frame
 import { createProductsWorkflow, deleteProductsWorkflow, updateProductsWorkflow } from "@medusajs/medusa/core-flows"
 
 import { DESIGN_MODULE } from "../../modules/designs"
-import { decideInGstSlab, isShawlHsCode } from "../../modules/in-gst-tax/lib/slab"
 import { deleteDesignWorkflow } from "../../workflows/designs/delete-design"
 import { applyDesignProductPlan } from "../../workflows/designs/design-product-plan"
 import { confirmHandmadeShawl } from "../gst/handmade-shawls"
 import { resolveProductShippingProfileId } from "../partner-shipping-profile"
+import { madeToOrderProblems, type MadeToOrderLine } from "./line-problems"
 
 /**
  * #2608: the lines of a brief's quote, turned into products at mint.
@@ -22,54 +22,10 @@ import { resolveProductShippingProfileId } from "../partner-shipping-profile"
  * can see what this buyer agreed to pay. They are published all the same,
  * because a cart refuses a draft product.
  */
-export type MadeToOrderLine = {
-  title: string | null
-  size: string | null
-  quantity: number
-  agreed_unit_amount: unknown
-  charged_once: boolean
-  hs_code: string | null
-  handmade_shawl: boolean
-  quoted_unit_weight_grams: number | null
-  note: string | null
-}
-
 const round2 = (n: number) => Math.round(n * 100) / 100
 
 /** A cost weighs nothing, but the delivery rate wants a weight on every line. */
 const NO_WEIGHT_GRAMS = 1
-
-/** What staff must still fill in, in words. */
-export const madeToOrderProblems = (lines: MadeToOrderLine[]): string[] =>
-  lines.flatMap((l, i) => {
-    const name = l.title?.trim() || `Line ${i + 1}`
-    return [
-      ...(l.title?.trim() ? [] : [`${name}: give it a name.`]),
-      ...(Number(l.agreed_unit_amount) > 0 ? [] : [`${name}: fill in the price.`]),
-      ...(Number(l.quantity) > 0 ? [] : [`${name}: fill in the number of pieces.`]),
-      ...(l.charged_once || Number(l.quoted_unit_weight_grams) > 0 ? [] : [`${name}: fill in the weight of one piece.`]),
-      ...(l.handmade_shawl && !isShawlHsCode(l.hs_code) ? [`${name}: a handmade shawl needs HSN 6214 or 6117.`] : []),
-    ]
-  })
-
-/**
- * Where the Indian GST rule gives another rate than staff agreed. A warning on
- * the draft page; the mint decides, from the tax it really gets.
- */
-export const gstProblems = (lines: MadeToOrderLine[], rate: number | null): string[] =>
-  rate == null
-    ? []
-    : lines.flatMap((l) => {
-        if (!(Number(l.agreed_unit_amount) > 0)) return []
-        const real = decideInGstSlab({
-          unit_price: Number(l.agreed_unit_amount),
-          quantity: Number(l.quantity) || 1,
-          is_tax_inclusive: false,
-          hs_code: l.hs_code,
-          handmade_shawl: l.handmade_shawl,
-        }).rate
-        return real === rate ? [] : [`${l.title}: GST is ${real}% for this price and HSN, and ${rate}% was agreed.`]
-      })
 
 /** Does a price stored in this currency already contain GST? The same setting the cart reads. */
 const pricesIncludeGst = async (container: MedusaContainer, currency: string): Promise<boolean> => {

@@ -1,6 +1,7 @@
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 
 import { estimateTotal, pickRate, type RateLike } from "../../modules/design_inquiry/lib/estimate"
+import { MAKERS_OWN } from "../../modules/partner_capability/lib/rate-kind"
 import { isProvenanceRun } from "../../workflows/consumption-logs/lib/reconcile-production-consumption"
 import { resolveApprovalCurrency } from "../../workflows/production-runs/approval-pricing"
 import {
@@ -375,7 +376,7 @@ export async function loadExpectedPay(
             { skip: 0, take: 300, order: { completed_at: "DESC" } }
           ),
           (container.resolve("partner_capability") as any)
-            .listPartnerCapabilityRates({ partner_id: partnerId })
+            .listPartnerCapabilityRates({ partner_id: partnerId, ...MAKERS_OWN })
             .catch(() => []),
         ])
       : [[], []]

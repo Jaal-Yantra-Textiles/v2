@@ -13,6 +13,7 @@ export const GET = async (req: MedusaRequest, res: MedusaResponse) => {
   const service: any = req.scope.resolve(PARTNER_CAPABILITY_MODULE)
   const filters: Record<string, unknown> = { partner_id: req.params.id }
   if (q.technique) filters.technique = q.technique
+  if (q.kind) filters.kind = q.kind
   const [rates, count] = await service.listAndCountPartnerCapabilityRates(filters, {
     order: { technique: "ASC", observed_at: "DESC" },
     take: 200,
