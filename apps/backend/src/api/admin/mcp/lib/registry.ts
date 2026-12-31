@@ -4274,6 +4274,25 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     queryParams: ["q", "limit", "offset"],
     inputSchema: obj({ ...PAGINATION }),
   },
+  {
+    name: "list_partner_notifications",
+    description:
+      "What partners were told, and whether it went out: each message with its words, time and status, newest first. With receiver_id: one partner's bell and phone messages. An email carries an address, not a partner id, so leave receiver_id out and pass trigger_type to see the emails too. The four reminders to a producer are trigger_type producer_nudge_pick_fabric, producer_nudge_price_waiting, producer_nudge_fabric_arrived and producer_nudge_price_ending. Read.",
+    method: "GET",
+    path: "/admin/notifications/custom",
+    queryParams: ["receiver_id", "trigger_type", "channel", "status", "limit", "offset"],
+    defaultQuery: { fields: "id,to,receiver_id,channel,status,trigger_type,resource_type,resource_id,created_at,data" },
+    inputSchema: obj(
+      {
+        receiver_id: STR("Partner id, e.g. 'partner_...'."),
+        trigger_type: STR("Only messages from this event, e.g. 'producer_nudge_price_waiting'."),
+        channel: STR("feed = the bell, push = the phone, email."),
+        status: { type: "string", enum: ["pending", "success", "failure"], description: "Whether it went out." },
+        limit: { type: "integer", description: "Max results (default 20, max 200)." },
+        offset: { type: "integer", description: "Pagination offset." },
+      }
+    ),
+  },
 
   // ===== Email templates ===================================================
   // The outbound email surface: the DB-stored templates the senders render
