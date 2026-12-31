@@ -1143,6 +1143,49 @@ export function PropertiesPanel({ node, allNodes = [], edges = [], flowId, onUpd
           </>
         )
 
+      case "producer_reminders":
+        return (
+          <div>
+            <Label htmlFor="start_date">Start date</Label>
+            <Input
+              id="start_date"
+              type="date"
+              value={/^\d{4}-\d{2}-\d{2}$/.test(options.start_date || "") ? options.start_date : ""}
+              onChange={(e) => updateOption("start_date", e.target.value)}
+            />
+            <Text className="text-xs text-ui-fg-subtle mt-1">
+              Only requests and fabric from this day on (India time) are reminded. Without a start date this node sends nothing.
+            </Text>
+          </div>
+        )
+
+      case "partner_order_email":
+        return (
+          <div className="space-y-3">
+            <div>
+              <Label htmlFor="inventory_order_id">Inventory order</Label>
+              <Input
+                id="inventory_order_id"
+                value={options.inventory_order_id || ""}
+                onChange={(e) => updateOption("inventory_order_id", e.target.value)}
+                placeholder="{{ $trigger.payload.inventory_order_id }}"
+              />
+            </div>
+            <div>
+              <Label htmlFor="partner_id">Partner</Label>
+              <Input
+                id="partner_id"
+                value={options.partner_id || ""}
+                onChange={(e) => updateOption("partner_id", e.target.value)}
+                placeholder="{{ $trigger.payload.partner_id }}"
+              />
+            </div>
+            <Text className="text-xs text-ui-fg-subtle">
+              Sends the order to the partner by email, once per order and partner. Both values come from the event that starts this flow.
+            </Text>
+          </div>
+        )
+
       case "sleep":
         return (
           <div>

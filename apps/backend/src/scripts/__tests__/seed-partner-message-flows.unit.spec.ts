@@ -7,6 +7,7 @@ import {
   PARTNER_ORDER_EMAIL_FLOW_DEF,
   PRODUCER_REMINDERS_FLOW_DEF,
   REMINDERS_CRON,
+  remindersFlowWith,
 } from "../seed-partner-message-flows"
 
 const read = (p: string) => fs.readFileSync(path.join(__dirname, "../..", p), "utf8")
@@ -23,6 +24,18 @@ describe("the producer reminders and partner order email flows", () => {
     expect(REMINDERS_CRON).toMatch(/^\d{1,2} \d{1,2} \* \* \*$/)
     expect(PRODUCER_REMINDERS_FLOW_DEF.operations.map((o) => o.operation_type)).toEqual(["producer_reminders", "log"])
     // No start date in the definition: installed and switched on by mistake, it still sends nothing.
+    expect(PRODUCER_REMINDERS_FLOW_DEF.operations[0].options).toEqual({ start_date: "" })
+  })
+
+  it("reminders: staff can give the start date and the time of night at install; the definition itself is not touched", () => {
+    const set = remindersFlowWith({ start_date: " 2027-01-05 ", cron: "0 16 * * *" })
+    expect(set.operations[0].options).toEqual({ start_date: "2027-01-05" })
+    expect(set.canvas_state.nodes[1].data.options).toEqual({ start_date: "2027-01-05" })
+    expect(set.trigger_config).toEqual({ cron: "0 16 * * *" })
+    expect(set.canvas_state.nodes[0].data.triggerConfig).toEqual({ cron: "0 16 * * *" })
+    expect(set.status).toBe("inactive")
+    expect(remindersFlowWith({})).toEqual(PRODUCER_REMINDERS_FLOW_DEF)
+    expect(remindersFlowWith({ start_date: "", cron: " " })).toEqual(PRODUCER_REMINDERS_FLOW_DEF)
     expect(PRODUCER_REMINDERS_FLOW_DEF.operations[0].options).toEqual({ start_date: "" })
   })
 

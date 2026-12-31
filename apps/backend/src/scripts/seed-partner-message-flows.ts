@@ -107,11 +107,32 @@ export const PARTNER_ORDER_EMAIL_FLOW_DEF = build({
 
 export const PARTNER_MESSAGE_FLOW_DEFS = [PRODUCER_REMINDERS_FLOW_DEF, PARTNER_ORDER_EMAIL_FLOW_DEF]
 
+/** PURE. The reminders flow with a start date and a time of night put in. Left out: as defined (no date, 21:00 India). */
+export function remindersFlowWith(set: { start_date?: string | null; cron?: string | null }) {
+  const def = JSON.parse(JSON.stringify(PRODUCER_REMINDERS_FLOW_DEF)) as typeof PRODUCER_REMINDERS_FLOW_DEF
+  const start = set.start_date?.trim()
+  if (start) {
+    def.operations[0].options = { start_date: start }
+    def.canvas_state.nodes[1].data.options = { start_date: start }
+  }
+  const cron = set.cron?.trim()
+  if (cron) {
+    def.trigger_config = { cron }
+    def.canvas_state.nodes[0].data.triggerConfig = { cron }
+    def.canvas_state.nodes[0].data.label = `Every night (${cron}, server time)`
+  }
+  return def
+}
+
 /** Creates the flows that are not there yet. Returns one line per flow. */
-export async function installPartnerMessageFlows(container: any, dryRun = false): Promise<{ name: string; id: string | null; created: boolean }[]> {
+export async function installPartnerMessageFlows(
+  container: any,
+  dryRun = false,
+  reminders: { start_date?: string | null; cron?: string | null } = {}
+): Promise<{ name: string; id: string | null; created: boolean }[]> {
   const service: any = container.resolve(VISUAL_FLOWS_MODULE)
   const out: { name: string; id: string | null; created: boolean }[] = []
-  for (const def of PARTNER_MESSAGE_FLOW_DEFS) {
+  for (const def of [remindersFlowWith(reminders), PARTNER_ORDER_EMAIL_FLOW_DEF]) {
     const [existing] = await service.listVisualFlows({ name: def.name })
     if (existing) {
       out.push({ name: def.name, id: existing.id, created: false })

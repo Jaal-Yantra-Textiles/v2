@@ -42,7 +42,11 @@ export const partnerOrderEmailOperation: OperationDefinition = {
       if (!inventory_order_id || !partner_id || inventory_order_id.includes("{{") || partner_id.includes("{{")) {
         return { success: false, error: "partner_order_email needs the order and the partner it was sent to" }
       }
-      const { emailOrderToPartner } = await import("../../../lib/partner-order-link.js")
+      // Loaded when the node runs, not with the flow engine. `require`, not
+      // `import("….js")`: that form only resolves in the built server, so the
+      // node would fail in every test that runs a flow for real.
+      // eslint-disable-next-line @typescript-eslint/no-var-requires
+      const { emailOrderToPartner } = require("../../../lib/partner-order-link") as typeof import("../../../lib/partner-order-link")
       const outcome = await emailOrderToPartner(context.container as any, { inventory_order_id, partner_id })
       return { success: true, data: outcome }
     } catch (error: any) {

@@ -37,8 +37,11 @@ export const producerRemindersOperation: OperationDefinition = {
     try {
       const parsed = producerRemindersOptionsSchema.parse(options ?? {})
       const start = parsed.start_date ? String(interpolateVariables(parsed.start_date, context.dataChain) ?? "").trim() : ""
-      // Lazy: the reminders pull in a lot the flow engine does not need to load.
-      const { runProducerNudges, nudgesSince } = await import("../../../lib/producer-nudges.js")
+      // Loaded when the node runs: the reminders pull in a lot the flow engine
+      // does not need. `require`, not `import("….js")`: that form only
+      // resolves in the built server and fails in a test that runs the flow.
+      // eslint-disable-next-line @typescript-eslint/no-var-requires
+      const { runProducerNudges, nudgesSince } = require("../../../lib/producer-nudges") as typeof import("../../../lib/producer-nudges")
       const given = start || process.env.PRODUCER_NUDGES || ""
       if (!nudgesSince(given)) {
         return {
