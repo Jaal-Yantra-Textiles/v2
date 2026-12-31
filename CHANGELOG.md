@@ -1,3 +1,15 @@
+# [13.211.0](https://github.com/Jaal-Yantra-Textiles/v2/compare/v13.210.0...v13.211.0) (2026-12-31)
+
+
+### Bug Fixes
+
+* **designs:** price a design on the metres of one piece, not of the whole run ([#3209](https://github.com/Jaal-Yantra-Textiles/v2/issues/3209)) ([a260390](https://github.com/Jaal-Yantra-Textiles/v2/commit/a260390fc86ad14794ecd2f1d87b3bab7bd96153)), closes [#2753](https://github.com/Jaal-Yantra-Textiles/v2/issues/2753)
+
+
+### Features
+
+* **designs:** what one piece costs, whole-pack prices, and a sample before the full order ([#2753](https://github.com/Jaal-Yantra-Textiles/v2/issues/2753)) ([#3204](https://github.com/Jaal-Yantra-Textiles/v2/issues/3204)) ([f6c82f1](https://github.com/Jaal-Yantra-Textiles/v2/commit/f6c82f1c412813de4199acd8d663187d358f4de6))
+
 # [13.210.0](https://github.com/Jaal-Yantra-Textiles/v2/compare/v13.209.0...v13.210.0) (2026-12-31)
 
 
