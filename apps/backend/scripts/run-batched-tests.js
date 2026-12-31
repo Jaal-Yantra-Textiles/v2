@@ -27,6 +27,8 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
+const specPassCache = require('./spec-pass-cache');
+
 const BACKEND_ROOT = path.join(__dirname, '..');
 const TEST_ROOT = path.join(BACKEND_ROOT, 'integration-tests/http');
 
@@ -178,6 +180,39 @@ if (testFiles.length === 0) {
   process.exit(1);
 }
 
+// Spec pass ledger (scripts/spec-pass-cache.js). This runner NEVER skips a spec
+// from the ledger: the full suite is the safety net. It only WRITES the passes,
+// when SPEC_PASS_LEDGER names a file, so the lean runs on main need not repeat
+// a spec that passed here on the same code. Fingerprints are taken now, before
+// any test can touch the tree. A ledger problem must never fail the suite.
+const ledgerFile = process.env.SPEC_PASS_LEDGER || '';
+const ledgerPlanFile = path.join(os.tmpdir(), `spec-pass-plan-${process.pid}.json`);
+let ledgerReady = false;
+if (ledgerFile) {
+  try {
+    specPassCache.planSpecs({ specs: testFiles, planFile: ledgerPlanFile, cwd: BACKEND_ROOT });
+    ledgerReady = true;
+  } catch (error) {
+    console.log(`⚠️  spec pass ledger: not recording this run (${error.message})`);
+  }
+}
+
+function recordBatchPasses(resultFile, retryCount) {
+  // A batch that only passed on a retry is not a clean pass.
+  if (!ledgerReady || retryCount > 0) return;
+  try {
+    const { added } = specPassCache.recordToFile({
+      ledgerFile,
+      planFile: ledgerPlanFile,
+      summaryFile: resultFile,
+      cwd: BACKEND_ROOT,
+    });
+    console.log(`   ↳ spec pass ledger: ${added} pass(es) recorded`);
+  } catch (error) {
+    console.log(`⚠️  spec pass ledger: could not record this batch (${error.message})`);
+  }
+}
+
 // Statistics
 const stats = {
   totalFiles: testFiles.length,
@@ -264,6 +299,7 @@ async function runBatch(batch, batchNumber, retryCount = 0) {
       stats.batchTimes.push(batchTime);
 
       const summary = readJestSummary(resultFile);
+      recordBatchPasses(resultFile, retryCount);
       fs.rmSync(resultFile, { force: true });
 
       if (summary) {
