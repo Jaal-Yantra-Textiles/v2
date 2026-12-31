@@ -2,8 +2,8 @@
  * What JYT's paid inspection costs a producer (founder, 2026-12-31). PURE.
  *
  * - A sample: 1,000, whatever it costs.
- * - A full order: 5% of the order up to and including 1,00,000, 3% of all of it
- *   above that, and never less than 1,000.
+ * - A full order: 5% of its first 1,00,000 and 3% of the part above, and never
+ *   less than 1,000.
  *
  * "The order" is the makers' price and the fabric, before GST and courier.
  * GST goes on top of the fee. Every sum is in whole paise.
@@ -15,10 +15,10 @@ export const JYT_INSPECTION_GST_BPS = 500
 
 export const INSPECTION_RULE = {
   sample_paise: 1_000_00,
-  /** 5% up to and including this order value… */
+  /** 5% of the order up to this value… */
   low_bps: 500,
   low_up_to_paise: 1_00_000_00,
-  /** …and 3% above it. */
+  /** …and 3% of the part above it. */
   high_bps: 300,
   least_paise: 1_000_00,
   /** Whether the order's value holds JYT's own fee on its fabric. */
@@ -28,7 +28,7 @@ export const INSPECTION_RULE = {
 export type InspectionPrice = {
   /** Makers' price and fabric, before GST and courier; null on a sample. */
   order_value: number | null
-  /** The share taken of the order; null when it is the flat amount of a sample or the least amount. */
+  /** The share taken of the order; null when no single share gives the fee: a sample, the least fee, or an order in both parts. */
   bps: number | null
   fee: number
   gst: number
@@ -44,9 +44,10 @@ const shareOfPaise = (amount: number, bps: number): number => Math.floor((amount
 /** The fee before GST, in paise. `orderPaise` null = a sample. */
 export function inspectionFeePaise(orderPaise: number | null): { fee: number; bps: number | null } {
   if (orderPaise === null) return { fee: INSPECTION_RULE.sample_paise, bps: null }
-  const bps = orderPaise <= INSPECTION_RULE.low_up_to_paise ? INSPECTION_RULE.low_bps : INSPECTION_RULE.high_bps
-  const fee = shareOfPaise(orderPaise, bps)
-  return fee > INSPECTION_RULE.least_paise ? { fee, bps } : { fee: INSPECTION_RULE.least_paise, bps: null }
+  const { low_bps, high_bps, low_up_to_paise, least_paise } = INSPECTION_RULE
+  const above = Math.max(0, orderPaise - low_up_to_paise)
+  const fee = above ? shareOfPaise(low_up_to_paise, low_bps) + shareOfPaise(above, high_bps) : shareOfPaise(orderPaise, low_bps)
+  return fee > least_paise ? { fee, bps: above ? null : low_bps } : { fee: least_paise, bps: null }
 }
 
 /** `order_value` in rupees, or null for a sample. */

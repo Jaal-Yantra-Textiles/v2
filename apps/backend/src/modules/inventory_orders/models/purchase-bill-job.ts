@@ -97,7 +97,7 @@ const PurchaseBillJob = model.define("inventory_purchase_bill_job", {
   inspection_location_id: model.text().nullable(),
   /** Makers' price and fabric before GST; null on a sample. */
   inspection_order_value: model.bigNumber().nullable(),
-  /** Null = the flat amount of a sample, or the least amount. */
+  /** Null = no single share gives the fee: a sample, the least fee, or an order in both parts. */
   inspection_bps: model.number().nullable(),
   inspection_fee_amount: model.bigNumber().nullable(),
   inspection_gst_amount: model.bigNumber().nullable(),

@@ -142,12 +142,12 @@ setupSharedTestSuite(() => {
     expect((await t.billOf(request.id)).job_state).toBe("checked")
   })
 
-  it("above 1,00,000 it is 3% of maker and fabric together, and nothing is rounded away", async () => {
+  it("above 1,00,000 it is 3% of the part above, maker and fabric together, and nothing is rounded away", async () => {
     const t = await world({ stock: 400 })
     // 60 × 700 = 42,000 and 120 m × 660 = 79,200.
     const request = await t.order({}, 60, 700)
     const [{ price }] = (await t.inspection(request.id)).quotes
-    expect(price).toMatchObject({ order_value: 121200, bps: 300, fee: 3636, gst: 181.8 })
+    expect(price).toMatchObject({ order_value: 121200, bps: null, fee: 5636, gst: 281.8 })
     expect(price.fee + price.gst + price.rounding).toBeCloseTo(price.amount, 6)
     const took = await t.accept(request, { payment_mode: "deposit" })
     const { bill } = await w.jobRow(took.data.job_id)
@@ -179,8 +179,8 @@ setupSharedTestSuite(() => {
     const full = (await t.read(request.id)).sample.full_request_id
     const shown = await t.inspection(full)
     expect(shown).toMatchObject({ wanted: false, can_change: true })
-    // 60 × 350 = 21,000 and 120 m × 660 = 79,200 → 1,00,200, so 3%.
-    expect(shown.quotes[0].price).toMatchObject({ order_value: 100200, bps: 300, fee: 3006 })
+    // 60 × 350 = 21,000 and 120 m × 660 = 79,200 → 1,00,200: 5,000 and 3% of 200.
+    expect(shown.quotes[0].price).toMatchObject({ order_value: 100200, bps: null, fee: 5006 })
     expect((await t.act(full, "inspection", { wanted: true })).data.inspection.wanted).toBe(true)
   })
 

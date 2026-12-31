@@ -6267,7 +6267,7 @@
         "amount": "{{amount}} with GST, on the same bill.",
         "about": "With {{name}}: about {{amount}} with GST.",
         "ruleSample": "{{fee}} for a sample, plus {{gst}}% GST.",
-        "ruleOrder": "{{low}}% of the order up to {{upTo}}, {{high}}% above that, at least {{least}}, plus {{gst}}% GST. The order is the maker's price and the fabric.",
+        "ruleOrder": "{{low}}% of the first {{upTo}} and {{high}}% of the part above. At least {{least}}. Plus {{gst}}% GST. The order is the maker's price and the fabric.",
         "exact": "You see the exact amount before you accept a price.",
         "lastMaker": "With several makers, JYT inspects what the last one makes.",
         "deposit": "{{now}} now: half of the making and the inspection. {{balance}} after you check the work.",
