@@ -13,6 +13,7 @@ import { resolveMediaFiles } from "../../api/partners/media-urls"
 import { emailMakerEstimateAsked } from "../../lib/estimate-emails"
 import { ruleOnRequest, samplePriceRule } from "../../modules/inventory_orders/lib/sample-price"
 import { assertMakerOpen } from "../../lib/maker-search"
+import { ratesForProduct } from "../../lib/rates-for-product"
 import { createPartnerNotification } from "../../lib/notifications/create-partner-notification"
 import { PLAN_FEATURE_PRODUCER, partnerHasPlanFeature } from "../../lib/partner-plan-features"
 import {
@@ -27,7 +28,6 @@ import {
   sampleFirstLockKey,
 } from "../../lib/sample-first"
 import { readDesignSizes } from "../../lib/design-sizes"
-import { ratesForProduct } from "../../lib/rates-for-product"
 import { assertStageCanFollow, createStageAfter } from "../../lib/sample-stage"
 import { DESIGN_INQUIRY_MODULE } from "../../modules/design_inquiry"
 import {

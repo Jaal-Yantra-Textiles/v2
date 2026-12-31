@@ -5941,7 +5941,7 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
     inputSchema: obj({
       technique: STR("Technique slug, e.g. 'hand_embroidery', 'block_print', 'stitching'."),
       material: STR("Material, e.g. 'cotton', 'pashmina'."),
-      product_type: STR("Product type, e.g. 'quilt', 'tote'."),
+      product_type: STR("Product type, e.g. 'quilt', 'tote'. With a technique it does not leave makers out: it shows each maker's rate for that product, or their general one."),
       q: STR("Free text over the makers' samples."),
       quantity: INT("Pieces needed — marks which rates fit."),
       limit: INT("Max makers (default 20, max 50)."),

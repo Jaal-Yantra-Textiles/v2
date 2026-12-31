@@ -329,6 +329,7 @@ describe("admin-mcp registry + dispatch", () => {
     it("registers the capability + onboarding writes as sensitive (confirm only)", () => {
       const writes = [
         ["create_partner_capability", "POST", "/admin/partners/:id/capabilities"],
+        ["update_partner_capability", "POST", "/admin/partners/:id/capabilities/:sampleId"],
         [
           "update_partner_onboarding_profile",
           "PUT",
