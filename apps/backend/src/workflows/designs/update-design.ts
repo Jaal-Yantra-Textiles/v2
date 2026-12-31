@@ -79,7 +79,12 @@ export const updateDesignStep = createStep(
     const colorsProvided = "colors" in input || "color_palette" in input;
     const sizeSetsProvided = "size_sets" in input || "custom_sizes" in input;
 
-    const normalizedSizeSets = sizeSetsProvided
+    // An empty list on its own takes every size away. It used to be read as
+    // "nothing given", so the last size could never be removed.
+    const clearsSizes = Array.isArray(size_sets) && !size_sets.length && !Object.keys(custom_sizes ?? {}).length;
+    const normalizedSizeSets = clearsSizes
+      ? []
+      : sizeSetsProvided
       ? (size_sets?.length ? size_sets : convertCustomSizesToSizeSets(custom_sizes))
       : undefined;
     const normalizedColors = colorsProvided
@@ -96,7 +101,7 @@ export const updateDesignStep = createStep(
       {}
     );
 
-    if (normalizedSizeSets?.length) {
+    if (normalizedSizeSets?.length || clearsSizes) {
       updateData.custom_sizes = null;
     } else if (typeof custom_sizes !== "undefined") {
       updateData.custom_sizes = custom_sizes;
@@ -152,16 +157,21 @@ export const updateDesignStep = createStep(
     // Upsert structured size sets only when explicitly provided in the request
     if (sizeSetsProvided && normalizedSizeSets) {
       const existing = await designService.listDesignSizeSets({ design_id: id });
-      if (existing.length) {
-        await designService.deleteDesignSizeSets(existing.map((s) => s.id));
-      }
       if (normalizedSizeSets.length) {
+        // The rows are new; what was noted on a size that stays (its unit) stays with it.
+        const key = (label: string) => String(label).trim().toLowerCase();
+        const notes = new Map(existing.map((s: any) => [key(s.size_label), s.metadata]));
         await designService.createDesignSizeSets(
           normalizedSizeSets.map((s) => ({
             design_id: id,
+            metadata: notes.get(key(s.size_label)) ?? null,
             ...s,
           }))
         );
+      }
+      // Last, so a failed save never leaves the design without the sizes it had.
+      if (existing.length) {
+        await designService.deleteDesignSizeSets(existing.map((s) => s.id));
       }
     }
     return new StepResponse(design, { id, originalData: originalDesign });

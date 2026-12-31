@@ -257,7 +257,7 @@ export const DesignBoardView = ({ design, onShowList }: Props) => {
               <DropdownMenu.Content align="end">
                 <MenuLink to={`${base}/media`}>{t("partner.designs.board.menu.photo")}</MenuLink>
                 <MenuLink to={`${base}/add-inventory`}>{t("partner.designs.board.menu.material")}</MenuLink>
-                <MenuLink to={`${base}/edit`}>{t("partner.designs.board.menu.sizes")}</MenuLink>
+                <MenuLink to={`${base}/sizes`}>{t("partner.designs.board.menu.sizes")}</MenuLink>
                 <MenuLink to={`${base}/edit`}>{t("partner.designs.board.menu.notes")}</MenuLink>
                 <MenuLink to={`${base}/moodboard`}>{t("partner.designs.board.menu.moodboard")}</MenuLink>
                 <DropdownMenu.Item onClick={() => setVersions(true)}>
@@ -365,6 +365,11 @@ export const DesignBoardView = ({ design, onShowList }: Props) => {
               {regions.facts.map((tile) => (
                 <Tile key={tile.key} tile={tile} base={base} />
               ))}
+              {sizes.length ? null : (
+                <Link to={`${base}/sizes`} className={look.tileDashed}>
+                  {t("partner.designs.sizesForm.add")}
+                </Link>
+              )}
             </div>
 
             <div className={look.workHead}>
@@ -496,6 +501,9 @@ const Tile = ({
                 ))}
             </div>
           )}
+          <Btn tone="second" to={`${base}/sizes`} className="mt-1 self-start">
+            {t("partner.designs.sizesForm.edit")}
+          </Btn>
         </div>
       )
     case "notes":

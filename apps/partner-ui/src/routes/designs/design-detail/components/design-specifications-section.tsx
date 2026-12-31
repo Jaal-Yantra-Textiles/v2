@@ -1,6 +1,7 @@
-import { Badge, Container, Heading, Text } from "@medusajs/ui"
+import { Badge, Button, Container, Heading, Text } from "@medusajs/ui"
 import { useMemo } from "react"
 import { useTranslation } from "react-i18next"
+import { Link } from "react-router-dom"
 
 import { PartnerDesign } from "../../../../hooks/api/partner-designs"
 import {
@@ -42,16 +43,25 @@ export const DesignSpecificationsSection = ({ design }: Props) => {
     [design]
   )
 
-  if (!tags.length && !sizes.length && !colors.length) {
+  const isOwner = !!design?.is_owner
+  if (!tags.length && !sizes.length && !colors.length && !isOwner) {
     return null
   }
 
   return (
     <Container className="divide-y p-0">
-      <div className="px-6 py-4">
+      <div className="flex items-center justify-between gap-x-4 px-6 py-4">
         <Heading level="h2">
           {t("partner.designs.detail.specifications")}
         </Heading>
+        {/* Theirs to change only when it is their own design. */}
+        {isOwner ? (
+          <Button size="small" variant="secondary" className="shrink-0" asChild>
+            <Link to={`/designs/${design.id}/sizes`}>
+              {t(sizes.length ? "partner.designs.sizesForm.edit" : "partner.designs.sizesForm.add")}
+            </Link>
+          </Button>
+        ) : null}
       </div>
 
       {tags.length > 0 && (

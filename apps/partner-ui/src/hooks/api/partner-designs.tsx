@@ -183,6 +183,8 @@ export type CreatePartnerDesignPayload = {
   tags?: string[]
   estimated_cost?: number
   designer_notes?: string
+  /** REPLACES the design's sizes: send every one. An empty list takes them all away. */
+  size_sets?: { size_label: string; measurements: Record<string, number> }[]
 }
 
 export const useCreatePartnerDesign = (
