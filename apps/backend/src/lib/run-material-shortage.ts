@@ -18,8 +18,8 @@ import { readRunAllocation } from "./production-run-allocation"
  * Read-only: it reports, it never holds or releases stock (the reservation
  * reconciler does that). It exists because a run can be sent to a maker while
  * the books show none of its cloth there — the parcel arrived, nobody counted
- * it in — and the only trace was one line in an API reply (2026-12-22, Prince
- * Tailors, 4.3 m of Shramdaan denim issued against 0 m counted).
+ * it in — and the only trace was one line in an API reply (2026-12-22, Meridian
+ * Tailors, 4.3 m of Suryaloom denim issued against 0 m counted).
  */
 
 export type MaterialShortageRow = {

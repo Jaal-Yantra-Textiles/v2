@@ -4,7 +4,7 @@
  *
  * ## The production case these tests reproduce
  *
- * Folder `01KZTFAA2TFN5RXFVDMD2RAWZG` (62 images) stopped at 18 completed / 1
+ * Folder `01FAKE00970000000000000097` (62 images) stopped at 18 completed / 1
  * failed when the 02:29→03:06 deploy replaced the ECS task holding the loop.
  * Five hours later the admin still showed a spinning blue "running" bar, the
  * workflow execution still said `invoking`, and the only route that could

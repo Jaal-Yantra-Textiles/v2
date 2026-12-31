@@ -4,7 +4,7 @@
  * `extra_cost` is the per-unit dye / finishing charge. The order's
  * `total_price` already includes it, so a row computed from `price` alone does
  * not sum to the total rendered beneath those rows — with nothing on screen
- * explaining the gap. On the GOF Asia order that gap was ₹8,030 across 73 m.
+ * explaining the gap. On the Neelkala Asia order that gap was ₹8,030 across 73 m.
  *
  * Both fields arrive untyped from the partner API, and either may be null.
  */

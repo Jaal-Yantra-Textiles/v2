@@ -510,7 +510,7 @@ setupSharedTestSuite(() => {
         const storeService: any = container.resolve(Modules.STORE)
         const email = `buyer-other-store-${seed.unique}@jaalyantra.test`
 
-        // Richa (Dec 2026): a customer of the GOF store, quoted by Unique
+        // Meera (Dec 2026): a customer of the Neelkala store, quoted by Example
         // Pashmina. store<->customer is one-to-many, so adopting her into the
         // quoting store fails "Cannot create multiple links".
         const otherStore = await storeService.createStores({ name: `Other ${seed.unique}` })

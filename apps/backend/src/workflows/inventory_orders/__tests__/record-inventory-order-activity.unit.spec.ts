@@ -20,7 +20,7 @@ describe("activity row contract (derived from the model)", () => {
   it("flags the exact row prod refused on 2026-11-29: no occurred_at", () => {
     // Shape the cancel workflow wrote for DTDC AWB 7X118428138.
     const prodRow = {
-      inventory_order_id: "inv_order_01M8DGBJ81JBJ04C7A3ATPR0TV",
+      inventory_order_id: "inv_order_01FAKE01660000000000000166",
       activity_type: "lifecycle_event",
       kind: "shipment_cancelled",
       actor_type: "admin",

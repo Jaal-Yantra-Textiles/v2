@@ -22,7 +22,7 @@ const model = (overrides: Partial<Parameters<typeof buildInventoryOrderInvoiceMo
       },
     ],
     charges: [{ type: "tax", amount: 2800 }],
-    supplier: { name: "Example Mills", tax_id: "22AAAAA0000A1Z5", tax_id_type: "GSTIN" },
+    supplier: { name: "Example Mills", tax_id: "22ABCDE1234F1Z5", tax_id_type: "GSTIN" },
     billTo: { name: "Example Buyer", lines: ["Exampletown", "IN 000000"] },
     issuedOn: new Date("2026-09-19T00:00:00.000Z"),
     ...(overrides as any),

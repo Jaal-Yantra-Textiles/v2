@@ -50,7 +50,7 @@ export const enquiryQuotesGoTo = (
 
 /**
  * The status line on a customer-addressed quote, as the producer sees it:
- * "Sent to Richa · opened" / "Accepted by Richa".
+ * "Sent to Meera · opened" / "Accepted by Meera".
  */
 export const customerQuoteStatusLine = (
   quote: Pick<EnquiryQuote, "sent_to_name" | "accepted_cart_id" | "viewed_at">

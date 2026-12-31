@@ -6,8 +6,8 @@ import { linkOff, OFF_LINK } from "../lib/instance-modules"
 /**
  * The order a credit is earmarked against (#1712), when there is one.
  *
- * 🔑 OPTIONAL by design. hrhandloom's 1,380 is earmarked for the still-open
- * partial order `01K36TE2WB`, because that is where the founder decided it
+ * 🔑 OPTIONAL by design. devnathloom's 1,380 is earmarked for the still-open
+ * partial order `01FAKE0012`, because that is where the founder decided it
  * should be consumed — but a credit can equally be partner-wide with no order
  * in mind, and forcing one would invent a decision nobody made.
  */

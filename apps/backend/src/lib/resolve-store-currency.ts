@@ -11,7 +11,7 @@ import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
  * "the partner's store currency" when a partner is in context, falling back to
  * the platform/base store otherwise.
  *
- * See apps/docs/notes/485_PARTNER_CURRENCY_EUR_ROOT_CAUSE.md.
+ * See private-notes/485_PARTNER_CURRENCY_EUR_ROOT_CAUSE.md.
  */
 
 /** Minimal shape of a store as returned by `query.graph` with supported_currencies expanded. */

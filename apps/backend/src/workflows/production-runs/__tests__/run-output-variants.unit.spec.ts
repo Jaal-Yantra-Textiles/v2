@@ -252,7 +252,7 @@ describe("needsLinePath (#2271)", () => {
 })
 
 /**
- * prod 2026-10-13, run prod_run_01M4R17H46GMJG3P2V9Q34KESJ: a design linked to a
+ * prod 2026-10-13, run prod_run_01FAKE01560000000000000156: a design linked to a
  * published product at the PRODUCT level, its S/M/L variants not linked to the
  * design. Completion minted a `Size: Silk Jacket` variant onto that product,
  * then planned a `Made to order` one for the unsized piece, whose sku came out
@@ -385,8 +385,8 @@ describe("prod 2026-10-13: duplicate sku on a product-level-linked design", () =
     expect(decision).toEqual({ mode: "legacy" })
   })
 
-  describe("an intermediate stage banks nothing (Cherry's apron, 2026-10-19)", () => {
-    // Sharlho stitches, then Embroprint embroiders the SAME pieces: the
+  describe("an intermediate stage banks nothing (Tara's apron, 2026-10-19)", () => {
+    // Devdaru stitches, then Tankaprint embroiders the SAME pieces: the
     // embroidery run waits on the stitching run, under a different parent.
     const priceable = {
       design_product_variant: [],

@@ -98,7 +98,7 @@ describe("planMirrorReprojection", () => {
 
   // #2172 — the create path folds `extra_cost` into the mirrored unit price and
   // the re-projection did not, so the first edit of a dyed order stripped the
-  // whole colour job out of the mirror (₹8,208 on the GOF order).
+  // whole colour job out of the mirror (₹8,208 on the Neelkala order).
   describe("extra_cost (the colour job) rides on the mirrored unit price", () => {
     it("a new line is mirrored at price + extra_cost, not price", () => {
       const lines = [line("l1", "Mulberry Silk 3/4", 12.9, 690, 120)]
@@ -118,7 +118,7 @@ describe("planMirrorReprojection", () => {
     })
 
     it("a mirror item stuck at the BASE rate is recreated at the landed one", () => {
-      // the state the GOF order was actually found in: a prior edit wrote 690.
+      // the state the Neelkala order was actually found in: a prior edit wrote 690.
       const lines = [line("l1", "Mulberry Silk 3/4", 12.9, 690, 120)]
       const items = [item("it1", "Mulberry Silk 3/4", 12.9, 690, "l1")]
       const plan = planMirrorReprojection(lines, items)
@@ -126,7 +126,7 @@ describe("planMirrorReprojection", () => {
       expect(plan.create[0].unit_price).toBe(810)
     })
 
-    it("the whole GOF shortfall: 68.4 dyed metres x 120 = 8208", () => {
+    it("the whole Neelkala shortfall: 68.4 dyed metres x 120 = 8208", () => {
       const lines = [
         line("a", "40 lea Linen", 30, 165, 120),
         line("b", "60lea Linen", 11.4, 255, 120),

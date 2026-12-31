@@ -37,7 +37,7 @@ import { producerStorefrontUrl } from "./quote-producer"
  * whose calling publishable key resolves to a store other than the quote's
  * own, and that guard exists because three stores' keys once all returned 200
  * for the same token (#1439 S15). Verified live on 2026-08-31 against quote
- * `01M1BPV6TM…`: `GET /store/b2b/quotes/<token>` answered **404** under the
+ * `01FAKE0122…`: `GET /store/b2b/quotes/<token>` answered **404** under the
  * house key and **200** under the owning partner store's. So a house link for
  * a partner quote is a 404 dressed as a link, and the buyer link is the only
  * copy of the token.

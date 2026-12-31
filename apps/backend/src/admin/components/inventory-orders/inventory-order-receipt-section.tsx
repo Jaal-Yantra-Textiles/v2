@@ -12,7 +12,7 @@ import { InventoryOrderShortfalls } from "./inventory-order-shortfalls";
  *
  * 🔴 `Delivered` is a CARRIER event. The Shiprocket webhook writes it, it proves
  * a parcel reached a door, and it moves NO stock. Two pashminas sat at
- * `stocked_quantity: 0` at Kiyo Designs for nine days on the strength of an
+ * `stocked_quantity: 0` at Miko Designs for nine days on the strength of an
  * OTP-verified scan, with nothing having failed anywhere.
  *
  * This section is deliberately a SUMMARY: it shows what has been counted and a

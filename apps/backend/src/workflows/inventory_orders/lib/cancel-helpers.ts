@@ -110,7 +110,7 @@ export const sumTypedReceipts = (
  * blind switch to the typed rows nor a sum of the two is safe: a sum would
  * double-count every quantity both records hold (which is most of them), and
  * switching outright makes `already` SMALLER wherever the typed side is the one
- * missing an entry — `inv_order_01K3BAM50H…` has 62 units in the blob and zero
+ * missing an entry — `inv_order_01FAKE0013…` has 62 units in the blob and zero
  * typed rows.
  *
  * `max` is the only combination that cannot regress either reader:

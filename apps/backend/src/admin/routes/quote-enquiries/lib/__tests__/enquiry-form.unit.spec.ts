@@ -93,16 +93,16 @@ describe("toCreateEnquiryBody", () => {
   it("sends the end customer and ship-to, trimmed", () => {
     const body = toCreateEnquiryBody(
       base({
-        forCustomer: " Richa ",
-        forCustomerEmail: " Richa@Example.com ",
+        forCustomer: " Meera ",
+        forCustomerEmail: " Meera@Example.com ",
         forCustomerPhone: " 98450 00000 ",
         shipAddress: " 12 MG Road ",
         shipCity: " Bengaluru ",
         shipPostcode: " 560001 ",
       })
     )
-    expect(body.for_customer_name).toBe("Richa")
-    expect(body.for_customer_email).toBe("richa@example.com")
+    expect(body.for_customer_name).toBe("Meera")
+    expect(body.for_customer_email).toBe("meera@example.com")
     expect(body.for_customer_phone).toBe("98450 00000")
     expect(body.ship_to_address_1).toBe("12 MG Road")
     expect(body.ship_to_city).toBe("Bengaluru")
@@ -113,9 +113,9 @@ describe("toCreateEnquiryBody", () => {
 describe("customer email", () => {
   it("blank is fine (quotes go to the producer); a malformed one is refused", () => {
     expect(validateEnquiryForm(base({ forCustomerEmail: "" }))).toEqual({})
-    expect(validateEnquiryForm(base({ forCustomerEmail: "richa" })).forCustomerEmail).toBeTruthy()
+    expect(validateEnquiryForm(base({ forCustomerEmail: "meera" })).forCustomerEmail).toBeTruthy()
     expect(parseEmail("")).toBeNull()
-    expect(parseEmail("richa@")).toBeUndefined()
+    expect(parseEmail("meera@")).toBeUndefined()
   })
 })
 

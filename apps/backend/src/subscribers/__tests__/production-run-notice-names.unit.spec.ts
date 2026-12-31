@@ -19,7 +19,7 @@ const makeContainer = (opts: { lookupsFail?: boolean } = {}) => ({
         }),
       }
     if (key === "design") return { retrieveDesign: async () => ({ id: "des_1", name: "Indigo Robe" }) }
-    if (key === "partner") return { retrievePartner: async () => ({ id: "part_1", name: "Sharlho" }) }
+    if (key === "partner") return { retrievePartner: async () => ({ id: "part_1", name: "Devdaru" }) }
     return undefined
   },
 })
@@ -42,7 +42,7 @@ describe("run feed notices name the design and partner, and link the run", () =>
     } as any)
     const d = lastData()
     expect(d.title).toBe("Run finished, review it: Indigo Robe")
-    expect(d.description).toContain("Sharlho marked Indigo Robe (1 pcs) as finished.")
+    expect(d.description).toContain("Devdaru marked Indigo Robe (1 pcs) as finished.")
     expect(d.description).toContain('Partner\'s note: "finished"')
     expect(d.description).toContain(
       "Open: https://v3.jaalyantra.com/app/production-runs/prod_run_A"
@@ -56,9 +56,9 @@ describe("run feed notices name the design and partner, and link the run", () =>
       container: makeContainer(),
     } as any)
     const d = lastData()
-    expect(d.title).toBe("Run stalled: Indigo Robe (Sharlho)")
-    expect(d.description).toContain("Indigo Robe (1 pcs) was accepted by Sharlho")
-    expect(d.description).toContain("Sharlho still holds the work")
+    expect(d.title).toBe("Run stalled: Indigo Robe (Devdaru)")
+    expect(d.description).toContain("Indigo Robe (1 pcs) was accepted by Devdaru")
+    expect(d.description).toContain("Devdaru still holds the work")
     expect(d.url).toBe("https://v3.jaalyantra.com/app/production-runs/prod_run_B")
   })
 

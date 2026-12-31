@@ -1,9 +1,9 @@
 import { reverseVoidedShippingChargeJob } from "../reverse-voided-shipping-charge-job"
 
-// GOF #189's real fee row (2026-12-15), trimmed.
+// Neelkala #5026's real fee row (2026-12-15), trimmed.
 const feeRow = () => ({
-  id: "01M9FECG1M71HS89YZT8STRAVV",
-  order_id: "order_189",
+  id: "01FAKE01710000000000000171",
+  order_id: "order_5026",
   currency_code: "inr",
   shipping_amount: 68.94,
   shipping_currency_code: "INR",
@@ -19,7 +19,7 @@ const feeRow = () => ({
         weight_kg: 0.035,
         recorded_at: "2026-12-15T04:46:52.534Z",
         currency_code: "INR",
-        fulfillment_id: "ful_189",
+        fulfillment_id: "ful_5026",
       },
     ],
   },
@@ -36,7 +36,7 @@ const container = (fee: any) => {
   }
 }
 
-const params = { order_id: "order_189", fulfillment_id: "ful_189", awb: "41712510000195", reason: "voided at Delhivery" }
+const params = { order_id: "order_5026", fulfillment_id: "ful_5026", awb: "41712510000195", reason: "voided at Delhivery" }
 
 describe("reverse-voided-shipping-charge", () => {
   it("preview writes nothing and names the line", async () => {
@@ -57,7 +57,7 @@ describe("reverse-voided-shipping-charge", () => {
     expect(u.metadata.shipping_reversals[0]).toMatchObject({ awb: "41712510000195", amount: 68.94, reason: "voided at Delhivery" })
   })
 
-  it("reverses Delhivery AND records the real DTDC cost in one write (#189)", async () => {
+  it("reverses Delhivery AND records the real DTDC cost in one write (#5026)", async () => {
     const c = container(feeRow())
     const r = await reverseVoidedShippingChargeJob.run(c as any, {
       dry_run: false,
@@ -67,7 +67,7 @@ describe("reverse-voided-shipping-charge", () => {
     expect(c.updates).toHaveLength(1)
     const u = c.updates[0]
     expect(u.metadata.shipping_charges).toEqual([
-      expect.objectContaining({ carrier: "dtdc", awb: "7X118428140", amount: 101.47, fulfillment_id: "ful_189" }),
+      expect.objectContaining({ carrier: "dtdc", awb: "7X118428140", amount: 101.47, fulfillment_id: "ful_5026" }),
     ])
     expect(Number(u.shipping_amount)).toBe(101.47)
     expect(u.metadata.shipping_reversals[0]).toMatchObject({ carrier: "delhivery", awb: "41712510000195", amount: 68.94 })

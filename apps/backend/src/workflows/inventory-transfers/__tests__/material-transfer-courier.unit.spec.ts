@@ -36,13 +36,13 @@ describe("courierBookingRefusal", () => {
 
 describe("buildMaterialTransferShipmentInput", () => {
   const destinationAddress = {
-    company: "Shramdaan India Warehouse",
-    address_1: "Bina Barah Road",
+    company: "Suryaloom India Warehouse",
+    address_1: "Blue Lotus Road",
     city: "Deori",
     province: "Madhya Pradesh",
     postal_code: "470226",
     country_code: "in",
-    phone: "6261325019",
+    phone: "9000000105",
   }
 
   it("ships whole pieces prepaid, referenced by the transfer id", () => {
@@ -61,7 +61,7 @@ describe("buildMaterialTransferShipmentInput", () => {
       { name: "Muslin / S", sku: "BUTTERFLY-MUSLIN-S", quantity: 1, unit_price: 0 },
     ])
     expect(out.weight_grams).toBe(300)
-    expect(out.to).toMatchObject({ name: "Shramdaan India Warehouse", pincode: "470226", country: "IN" })
+    expect(out.to).toMatchObject({ name: "Suryaloom India Warehouse", pincode: "470226", country: "IN" })
   })
 
   it("puts fractional metres on one parcel line and keeps the amount in the name", () => {

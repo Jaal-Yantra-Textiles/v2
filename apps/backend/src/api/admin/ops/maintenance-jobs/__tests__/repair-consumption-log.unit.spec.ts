@@ -7,19 +7,19 @@ import { getMaintenanceJob, MAINTENANCE_JOBS } from "../registry"
 /**
  * #1248 — correcting a consumption log, which nothing could do before.
  *
- * The live case: log 01KXQNH5301PBA9H2BF9ZWWAJJ on "Butterfly in muslin" carries
- * location sloc_01KKTXV7…, but 5210-MUSLIN-100S is stocked only at Dharamshala
- * (sloc_01JPAQVG…). The apply job reads a foreign location as partner-held and
+ * The live case: log 01FAKE00800000000000000080 on "Butterfly in muslin" carries
+ * location sloc_01FAKE0033…, but 5210-MUSLIN-100S is stocked only at Dharamshala
+ * (sloc_01FAKE0003…). The apply job reads a foreign location as partner-held and
  * skips it, so 4 m never leaves the books.
  */
 
-const DHARAMSHALA = "sloc_01JPAQVGYJR3CDP2Q2AYV7GRDR"
-const WRONG_LOC = "sloc_01KKTXV7B3EFCNSAK4WD1JQW7A"
+const DHARAMSHALA = "sloc_01FAKE00030000000000000003"
+const WRONG_LOC = "sloc_01FAKE00330000000000000033"
 
 const log = (over: Record<string, any> = {}) => ({
-  id: "01KXQNH5301PBA9H2BF9ZWWAJJ",
-  design_id: "01KWVA4SB9HRWYE9Z7D5P1MAFP",
-  inventory_item_id: "iitem_01K76M7XBNH7K1ER46WAXT7BY6",
+  id: "01FAKE00800000000000000080",
+  design_id: "01FAKE00770000000000000077",
+  inventory_item_id: "iitem_01FAKE00210000000000000021",
   quantity: 4,
   quantity_basis: null,
   location_id: WRONG_LOC,
@@ -34,7 +34,7 @@ describe("planConsumptionLogRepair", () => {
     expect(changes).toEqual([
       {
         entity: "consumption_log",
-        id: "01KXQNH5301PBA9H2BF9ZWWAJJ",
+        id: "01FAKE00800000000000000080",
         field: "location_id",
         before: WRONG_LOC,
         after: DHARAMSHALA,

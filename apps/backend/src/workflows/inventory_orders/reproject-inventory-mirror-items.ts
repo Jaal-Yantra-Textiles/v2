@@ -21,7 +21,7 @@ import { shadowSyncWorkOrder } from "../../lib/work-orders/sync-from-mirror"
  * 🔴 The mirrored unit price is the LANDED one — `price + extra_cost`, via
  * `inventoryLineUnitPrice`. It must be, because that is what the create path
  * writes; a re-projection at the base rate silently strips the colour job out
- * of the mirror on the first line edit (#2172, ₹8,208 on the GOF order).
+ * of the mirror on the first line edit (#2172, ₹8,208 on the Neelkala order).
  */
 
 export interface LiveInventoryLine {

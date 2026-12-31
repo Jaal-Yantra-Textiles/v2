@@ -236,7 +236,7 @@ describe("buildInventoryOrderShipmentInput empty manifests (#2009)", () => {
 })
 
 describe("buildInventoryOrderShipmentInput colour-variant identity (#817 / SKU-repeat fix)", () => {
-  // Mirrors the real order #68: 16 colour variants, no line/metadata SKU, but a
+  // Mirrors the real order #5001: 16 colour variants, no line/metadata SKU, but a
   // real inventory_item SKU + material_name + colour on each line.
   const colourOrder: InventoryOrderForShipment = {
     id: "inv_1",
@@ -394,7 +394,7 @@ describe("declared value override + e-way bill gate", () => {
 })
 
 describe("inventoryShipmentReference (a rebooking needs a fresh carrier reference)", () => {
-  const id = "inv_order_01M92XPR191SQF7QPD1VP38YX7"
+  const id = "inv_order_01FAKE01690000000000000169"
 
   it("sends the bare order id for the first shipment", () => {
     expect(inventoryShipmentReference(id, 0)).toBe(id)

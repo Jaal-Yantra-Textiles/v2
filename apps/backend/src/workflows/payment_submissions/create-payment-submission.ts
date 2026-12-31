@@ -158,7 +158,7 @@ export type CreatePaymentSubmissionInput = {
    * Payout lines sourced from production RUNS directly (#1612).
    *
    * Each entry becomes ONE line claiming the runs it names. Grouping is the
-   * caller's: the seven runs behind retail order #79 are one payout of ₹8,974,
+   * caller's: the seven runs behind retail order #5002 are one payout of ₹8,974,
    * not seven of ₹1,282, because that is how the money actually moved.
    *
    * 🔑 This is the only expression available for a run with `design_id: null`
@@ -1631,7 +1631,7 @@ const validateInventoryOrderLinesStep = createStep(
      * submission, so a second line naming it was refused outright. That was
      * right about the hole it closed, but it assumed one order => one payout.
      * Real payouts arrive in TRANCHES — ₹30,000 of an agreed ₹35,000 was
-     * released on `inv_order_01K76V5J4KKS3EC71D2R2MNJSP`, and recording that
+     * released on `inv_order_01FAKE00220000000000000022`, and recording that
      * honestly made the remaining ₹5,000 unbillable through this route. The
      * only ways out were to overstate the payout or to reject a payment that
      * really happened.
@@ -2022,7 +2022,7 @@ const createSubmissionRecordStep = createStep(
       /**
        * 🔴 Was hardcoded `"inr"`. Every submission ever written was INR, so
        * nothing had exercised the alternative — but the retail payout for
-       * order #79 is derived in USD and settled in rupees, and partners exist
+       * order #5002 is derived in USD and settled in rupees, and partners exist
        * whose own `currency_code` is NULL. Resolved upstream so a caller
        * stating a currency is not silently overridden by a default.
        */

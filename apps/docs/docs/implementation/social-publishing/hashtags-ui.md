@@ -286,4 +286,3 @@ describe("CaptionInputWithSuggestions", () => {
 
 - [Hashtags & Mentions Feature](/docs/implementation/social-publishing/hashtags-mentions)
 - [Hashtags & Mentions Quick Start](/docs/reference/x-twitter/hashtags-quick-start)
-- [Social Posts UI Improvements](/docs/reference/social-api/posts-ui-improvements)

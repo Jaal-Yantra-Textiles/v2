@@ -1,7 +1,7 @@
 /**
  * The send-to-partner rollback must tell a kickoff failure (undo the
  * assignment) from the 23-day wait running out (keep the partner, tell a
- * person). 2026-10-05: the wait expiring unlinked JP Handloom from its order.
+ * person). 2026-10-05: the wait expiring unlinked OM Handloom from its order.
  */
 import { isWaitExpiry, KICKOFF_GRACE_MS } from "../wait-expiry"
 

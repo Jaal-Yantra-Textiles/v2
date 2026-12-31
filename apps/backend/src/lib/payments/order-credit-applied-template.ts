@@ -1,5 +1,5 @@
 /**
- * The `order-credit-applied` email (order #176: a buyer paid part of what she
+ * The `order-credit-applied` email (order #5022: a buyer paid part of what she
  * owed outside the system and it was taken off her order). Same house style
  * as `order-refunded-template.ts`: dark header, textile stripes, cream body.
  *

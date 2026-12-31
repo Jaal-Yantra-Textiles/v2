@@ -154,7 +154,7 @@ npx medusa exec src/scripts/backfill-inventory-unit-cost.ts -- --dry-run
 npx medusa exec src/scripts/backfill-inventory-unit-cost.ts
 
 # Calculate design cost from committed consumption logs
-npx medusa exec src/scripts/calculate-sample-cost.ts -- --design_id=01KE6E3NY88RB64J6D1CCT0E0C
+npx medusa exec src/scripts/calculate-sample-cost.ts -- --design_id=01FAKE00270000000000000027
 npx medusa exec src/scripts/calculate-sample-cost.ts -- --all-samples
 ```
 
@@ -242,7 +242,6 @@ When creating a production run **without explicit assignments** but **with a qua
 
 ## Related
 
-- [Production Run Convergence Plan](./production-run-convergence-plan.md) — Gap analysis and implementation steps
 - [Send-to-Partner Migration Guide](./send-to-partner-migration.md) — In-flight workflow handling
 - [Ad Planning Usage Guide](../../guides/ad-planning/usage-guide.md) — Design-to-cart flow
 - [Partner Portal API Scoping](../partner-portal/api-scoping.md) — Partner endpoint conventions

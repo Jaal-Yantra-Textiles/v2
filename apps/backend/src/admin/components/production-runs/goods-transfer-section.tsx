@@ -37,7 +37,7 @@ import {
  *
  * The routes have existed since #891 S1 and only partner-ui ever grew a
  * surface, so every admin transfer so far — including the live
- * Shramdaan → Dharamshala hop — was booked by hand against the API. That is
+ * Suryaloom → Dharamshala hop — was booked by hand against the API. That is
  * tolerable for a verification run and useless in an incident: when the carrier
  * cancelled that waybill, the row went on saying `in_transit` and there was no
  * screen on which anyone could say otherwise.

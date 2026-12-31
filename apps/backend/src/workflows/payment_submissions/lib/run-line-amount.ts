@@ -4,13 +4,13 @@
  * A run-sourced line pays for one or more completed production runs directly,
  * rather than for a design. It exists because runs minted from a retail order's
  * fulfillment carry `design_id: null` and can never be expressed as a design
- * line — see the seven runs behind order #79.
+ * line — see the seven runs behind order #5002.
  *
  * ## Why the amount is usually explicit
  *
  * `runPayableAmount` derives a run's value from `partner_cost_estimate` and the
  * ORDERED quantity. That works for a dispatched design run. It does not work
- * here: **all seven order-#79 runs carry `partner_cost_estimate: null`**, so the
+ * here: **all seven order-#5002 runs carry `partner_cost_estimate: null`**, so the
  * derivation yields 0 for every one of them. The labour was real, agreed out of
  * band and already paid; the number simply is not on the run.
  *

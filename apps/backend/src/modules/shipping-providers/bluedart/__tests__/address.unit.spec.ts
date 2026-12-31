@@ -12,13 +12,13 @@ import {
 /**
  * Blue Dart caps every name and address line at 30 characters and says nothing
  * when you exceed it — the waybill call returns a bare 400 with an EMPTY body.
- * Both real addresses on order 83 are over the cap, so these are the normal
+ * Both real addresses on order 5003 are over the cap, so these are the normal
  * shape of an Indian address, not contrived edge cases.
  */
 
 // The two addresses that actually failed on prod, 2026-08-14.
-const ORIGIN_83 = "Ram Nagar Road Sharlho Factory , Ward 11" // 40 chars
-const DEST_83 = "A502, Prathna Greens, Sargasan, Gandhinagar" // 43 chars
+const ORIGIN_83 = "Fir Nagar Road Devdaru Factory , Ward 11" // 40 chars
+const DEST_83 = "A101, Example Greens, Testpura, Gandhinagar" // 43 chars
 
 describe("sanitiseBlueDartText", () => {
   it("drops characters outside the accepted set and collapses the gap", () => {
@@ -28,7 +28,7 @@ describe("sanitiseBlueDartText", () => {
   })
 
   it("drops the comma, which the guide leaves ambiguous", () => {
-    expect(sanitiseBlueDartText("A502, Prathna Greens")).toBe("A502 Prathna Greens")
+    expect(sanitiseBlueDartText("A101, Example Greens")).toBe("A101 Example Greens")
   })
 
   it("keeps the punctuation the guide does list", () => {
@@ -61,7 +61,7 @@ describe("blueDartField", () => {
 
 describe("blueDartDigits", () => {
   it("strips everything that is not a digit — Pincode and Mobile are numeric", () => {
-    expect(blueDartDigits("+91 75800-67026", 15)).toBe("917580067026")
+    expect(blueDartDigits("+91 90000-00101", 15)).toBe("919000000101")
     expect(blueDartDigits("176 215", 6)).toBe("176215")
   })
 
@@ -76,9 +76,9 @@ describe("blueDartDigits", () => {
 })
 
 describe("packBlueDartAddress", () => {
-  it("wraps order 83's origin on a word boundary instead of failing", () => {
+  it("wraps order 5003's origin on a word boundary instead of failing", () => {
     const packed = packBlueDartAddress(ORIGIN_83, "Near Nandini Villa")
-    expect(packed.line1).toBe("Ram Nagar Road Sharlho Factory")
+    expect(packed.line1).toBe("Fir Nagar Road Devdaru Factory")
     expect(packed.line2).toBe("Ward 11 Near Nandini Villa")
     expect(packed.line3).toBe("")
     for (const line of [packed.line1, packed.line2, packed.line3]) {
@@ -86,9 +86,9 @@ describe("packBlueDartAddress", () => {
     }
   })
 
-  it("wraps order 83's destination", () => {
+  it("wraps order 5003's destination", () => {
     const packed = packBlueDartAddress(DEST_83, "")
-    expect(packed.line1).toBe("A502 Prathna Greens Sargasan")
+    expect(packed.line1).toBe("A101 Example Greens Testpura")
     expect(packed.line2).toBe("Gandhinagar")
     expect(packed.line1.length).toBeLessThanOrEqual(BLUEDART_TEXT_MAX)
   })
@@ -137,10 +137,10 @@ describe("packBlueDartAddress", () => {
 
 describe("blueDartReference", () => {
   it("makes a Medusa order id legal — 32 chars, lowercase and an underscore", () => {
-    // Order 83's id. Mandatory field, max 20, A-Z0-9 only: it broke all three
+    // Order 5003's id. Mandatory field, max 20, A-Z0-9 only: it broke all three
     // rules at once, which is why every waybill the app ever attempted was
     // rejected with an empty 400.
-    const ref = blueDartReference("order_01KYPCSTQ783ZT1FKM72VHQABS")
+    const ref = blueDartReference("order_01FAKE00870000000000000087")
     expect(ref).toMatch(/^[A-Z0-9]{1,20}$/)
     expect(ref.length).toBe(20)
   })
@@ -148,8 +148,8 @@ describe("blueDartReference", () => {
   it("keeps the TAIL, where the entropy is", () => {
     // "ORDER" is constant across every order; truncating from the front would
     // burn a quarter of the budget and make references collide.
-    const a = blueDartReference("order_01KYPCSTQ783ZT1FKM72VHQABS")
-    const b = blueDartReference("order_01KYPCSTQ783ZT1FKM72VHQZZZ")
+    const a = blueDartReference("order_01FAKE00870000000000000087")
+    const b = blueDartReference("order_01FAKE00880000000000000088")
     expect(a).not.toBe(b)
   })
 
@@ -171,13 +171,13 @@ describe("findBlueDartFieldViolations", () => {
   const ok = {
     Shipper: {
       CustomerName: "JYT",
-      CustomerAddress1: "Ram Nagar Road Sharlho Factory",
+      CustomerAddress1: "Fir Nagar Road Devdaru Factory",
       CustomerPincode: "176215",
       OriginArea: "DHM",
     },
     Consignee: {
-      ConsigneeName: "Chirag Titiya",
-      ConsigneeAddress1: "A502 Prathna Greens Sargasan",
+      ConsigneeName: "Nikhil Shetty",
+      ConsigneeAddress1: "A101 Example Greens Testpura",
       ConsigneePincode: "382421",
     },
     Services: {
@@ -207,7 +207,7 @@ describe("findBlueDartFieldViolations", () => {
       ...ok,
       Services: {
         ...ok.Services,
-        CreditReferenceNo: "order_01KYPCSTQ783ZT1FKM72VHQABS",
+        CreditReferenceNo: "order_01FAKE00870000000000000087",
       },
     }
     const found = findBlueDartFieldViolations(bad)

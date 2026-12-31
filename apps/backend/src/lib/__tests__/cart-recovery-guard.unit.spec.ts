@@ -21,7 +21,7 @@ function container(opts: { cart?: any; ordersBy?: (filters: any) => any[]; fail?
 const cart = {
   id: "cart_A",
   created_at: "2026-12-03T09:00:00Z",
-  email: "Jewelers.Geetha@example.com",
+  email: "Jewelers.Kamala@example.com",
   customer_id: "cus_1",
 }
 
@@ -37,15 +37,15 @@ describe("cart recovery guard", () => {
     const { c, calls } = container({
       cart,
       ordersBy: (f) =>
-        f.email?.includes("jewelers.geetha@example.com") && f.created_at.$gte === "2026-12-03T09:00:00.000Z"
-          ? [{ id: "order_182", display_id: 182, canceled_at: null }]
+        f.email?.includes("jewelers.kamala@example.com") && f.created_at.$gte === "2026-12-03T09:00:00.000Z"
+          ? [{ id: "order_5024", display_id: 5024, canceled_at: null }]
           : [],
     })
     const r = await orderPlacedSinceCart(c, {
-      to: "Jewelers.Geetha@example.com",
+      to: "Jewelers.Kamala@example.com",
       data: { cart_url: "https://v3.jaalyantra.com/r/cart/cart_A" },
     })
-    expect(r).toEqual({ order_id: "order_182", display_id: 182 })
+    expect(r).toEqual({ order_id: "order_5024", display_id: 5024 })
     expect(calls[0]).toMatchObject({ entity: "cart", filters: { id: "cart_A" } })
   })
 

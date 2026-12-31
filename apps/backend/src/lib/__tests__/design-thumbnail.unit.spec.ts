@@ -193,14 +193,14 @@ describe("resolveDesignThumbnail — design.thumbnail_url (#cart-thumbnail)", ()
 
 /**
  * The real prod row for "Tibetan Chupa Style Shirt"
- * (01M2QDA0VWZXX9PK07317PT6WN) after a media-file upload on 2026-09-20 —
+ * (01FAKE01510000000000000151) after a media-file upload on 2026-09-20 —
  * the design on the live €182 Swedish order whose checkout showed a grey
  * placeholder. Kept verbatim so the shape the upload actually writes is
  * pinned, not the shape we assumed it writes.
  */
 describe("resolveDesignThumbnail — the live design-order row", () => {
   const URL =
-    "https://automatic.jaalyantra.com/automatica/fece54202714d4d384684d69674b7523-01M2Y46SSAFFAH8PX3JZCE6JYJ.jpg"
+    "https://automatic.jaalyantra.com/automatica/fece54202714d4d384684d69674b7523-01FAKE01530000000000000153.jpg"
 
   it("resolves the uploaded media file", () => {
     expect(
@@ -208,7 +208,7 @@ describe("resolveDesignThumbnail — the live design-order row", () => {
         thumbnail_url: null,
         media_files: [
           {
-            id: "fece54202714d4d384684d69674b7523-01M2Y46SSAFFAH8PX3JZCE6JYJ.jpg",
+            id: "fece54202714d4d384684d69674b7523-01FAKE01530000000000000153.jpg",
             url: URL,
             isThumbnail: true,
           },

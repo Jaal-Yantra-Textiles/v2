@@ -27,7 +27,7 @@ import { recordTransitLoss, runHandedOverQuantity } from "../../lib/transit-loss
  * therefore stayed banked at the producing partner's location forever, and the
  * customer leg shipped from somewhere the goods were not — which is how a
  * `-1` appears at one location beside a `+1` at another (the 2026-09-10
- * incident on iitem_01M25K1PHQ86CQ0SKVDJ47EMCS).
+ * incident on iitem_01FAKE01400000000000000140).
  *
  * Receipt is deliberately a HUMAN act, not a carrier event. A carrier's
  * "delivered" scan means the box arrived; it does not mean anyone opened it and

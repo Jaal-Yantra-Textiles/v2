@@ -8,8 +8,8 @@ import { model } from "@medusajs/framework/utils"
  * the one place stock could be deducted from. That inference is both too narrow
  * and too fragile — it cannot express stocking at several of our own
  * warehouses, and it breaks outright when a store exists without a partner
- * link (prod carries `Sharhlo Store`, a mis-spelled orphan of the
- * partner-linked `Sharlho Store`, and the resolver now throws `found 2`).
+ * link (prod carries `Devdrau Store`, a mis-spelled orphan of the
+ * partner-linked `Devdaru Store`, and the resolver now throws `found 2`).
  *
  * Ownership decides whether material moves at all, so it is recorded, not
  * derived. One row per stock location; a location with NO row is treated as

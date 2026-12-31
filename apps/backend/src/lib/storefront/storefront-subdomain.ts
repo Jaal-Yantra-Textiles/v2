@@ -4,7 +4,7 @@
  *
  * A DNS label may hold only a-z, 0-9 and "-", must not start or end with "-",
  * and is at most 63 characters. The old rule let "_" and "." through:
- * "partner_chittaranjan-sai" became the shop address, Vercel refused it (and
+ * "partner_narayan-das" became the shop address, Vercel refused it (and
  * the error was swallowed), no certificate was issued, and the shop never
  * loaded (2026-12-10). A "." would instead make a nested name the wildcard
  * certificate does not cover.

@@ -5,8 +5,8 @@ import { stockedLocationRecordFor } from "../partner-run-steps"
  *
  * The incident this exists to prevent:
  *
- *   12:37:28.956  child run completes (partner Sharlho)
- *   12:37:29.087  level created at Sharlho Store Warehouse = 1
+ *   12:37:28.956  child run completes (partner Devdaru)
+ *   12:37:29.087  level created at Devdaru Store Warehouse = 1
  *   14:01:55      fulfillment ships from Dharamshala:  0 - 1 = -1
  *
  * `+1` at the partner and `-1` at the house summed to 0 — a correct TOTAL with
@@ -20,17 +20,17 @@ import { stockedLocationRecordFor } from "../partner-run-steps"
  */
 
 const AT = new Date("2026-09-12T00:00:00.000Z")
-const SHARLHO = "sloc_01KKTXV7B3EFCNSAK4WD1JQW7A"
+const DEVDARU = "sloc_01FAKE00330000000000000033"
 
 describe("stockedLocationRecordFor", () => {
   it("records the location, the banked quantity and when, once goods are banked", () => {
     expect(
       stockedLocationRecordFor(
-        { stocked: true, location_id: SHARLHO, quantity: 1 },
+        { stocked: true, location_id: DEVDARU, quantity: 1 },
         AT
       )
     ).toEqual({
-      stocked_at_location_id: SHARLHO,
+      stocked_at_location_id: DEVDARU,
       stocked_quantity: 1,
       stocked_at: AT,
     })
@@ -40,7 +40,7 @@ describe("stockedLocationRecordFor", () => {
     // A run ordered for 5 that produced 3 good units banks 3. Recording 5 here
     // would restate the ordered figure as stock that exists.
     const record = stockedLocationRecordFor(
-      { stocked: true, location_id: SHARLHO, quantity: 3 },
+      { stocked: true, location_id: DEVDARU, quantity: 3 },
       AT
     )
     expect(record?.stocked_quantity).toBe(3)
@@ -51,7 +51,7 @@ describe("stockedLocationRecordFor", () => {
     // is false. This is a rejected-only run, or an aggregate parent, or a
     // design with no resolvable variant. The run must not claim goods here.
     expect(
-      stockedLocationRecordFor({ stocked: false, location_id: SHARLHO }, AT)
+      stockedLocationRecordFor({ stocked: false, location_id: DEVDARU }, AT)
     ).toBeNull()
   })
 
@@ -75,7 +75,7 @@ describe("stockedLocationRecordFor", () => {
     // returns early on `good_quantity <= 0` — but if it ever did, 0 units at a
     // known location is a fact, and `null` would read as "never recorded".
     const record = stockedLocationRecordFor(
-      { stocked: true, location_id: SHARLHO, quantity: 0 },
+      { stocked: true, location_id: DEVDARU, quantity: 0 },
       AT
     )
     expect(record?.stocked_quantity).toBe(0)

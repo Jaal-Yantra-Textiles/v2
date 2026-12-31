@@ -1,0 +1,28 @@
+name: Personal details
+
+# This repository is public. Fails when a line a pull request ADDS looks like a
+# real Indian mobile number, GSTIN or PAN. No `paths:` filter: the portal, docs
+# and phone apps need it as much as the backend. Reads the diff only and
+# installs nothing, so it takes seconds.
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: personal-details-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  personal-details:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # The checked-out commit is the PR merged into its base, so its first
+      # parent is the base and depth 2 is enough.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - name: No new personal details
+        run: node apps/backend/scripts/check-personal-details.mjs HEAD^1 HEAD

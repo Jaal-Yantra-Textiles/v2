@@ -17,7 +17,7 @@ import {
 jest.setTimeout(180 * 1000)
 
 /**
- * #176 — apply a credit for money the buyer paid outside the system.
+ * #5022 — apply a credit for money the buyer paid outside the system.
  *
  * A deposit order is placed and its deposit captured, so it owes the balance.
  * Preview changes nothing; an apply needs confirm; a credit above what is owed
@@ -57,7 +57,7 @@ setupSharedTestSuite(() => {
         `/store/b2b/quotes/${minted.token}/accept`,
         {
           shipping_address: {
-            first_name: "Rune",
+            first_name: "Lars",
             last_name: "Buyer",
             address_1: "9 Marine Drive",
             city: "Mumbai",

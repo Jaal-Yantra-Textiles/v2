@@ -5,7 +5,7 @@
  *
  * `payable-runs` began with `filter((r) => !!r.design_id)` and everything after
  * it was design-keyed, so a run without a design simply ceased to exist there —
- * no row, no exclusion, no count. The seven runs behind retail order #79 are
+ * no row, no exclusion, no count. The seven runs behind retail order #5002 are
  * exactly that: minted by `order.fulfillment_created` with `design_id: null`,
  * completed and delivered, and never offered for payment by any screen.
  *
@@ -16,7 +16,7 @@
  *
  * ## Grouped by order, because that is the unit the money is agreed in
  *
- * Order #79 is one payment of ₹8,974, not seven of ₹1,282. The group carries
+ * Order #5002 is one payment of ₹8,974, not seven of ₹1,282. The group carries
  * every run id so a caller can send it as a single `run_lines` entry.
  */
 
@@ -53,7 +53,7 @@ const AMOUNT_REASON =
  * PURE.
  *
  * ⚠️ No amount is ever offered. These runs carry `partner_cost_estimate: null`
- * — all seven of order #79's do — so any figure computed here would be a 0
+ * — all seven of order #5002's do — so any figure computed here would be a 0
  * dressed as a price, and 0 passes every `!= null` check downstream (#1563,
  * #1564). The rate was agreed out of band; an operator must state it, and
  * `create` refuses a zero-value run line for the same reason.

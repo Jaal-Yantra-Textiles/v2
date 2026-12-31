@@ -11,7 +11,7 @@ import { ExecArgs } from "@medusajs/framework/types"
  * treated as locked to the order's region. We therefore write straight to the
  * `order_address` rows via the raw PG connection, bypassing that flow guard.
  *
- * Concrete case (#79, order_01KXWHFP132AM0H940WFD2P0XW): the customer is in
+ * Concrete case (#5002, order_01FAKE00810000000000000081): the customer is in
  * Jerusalem, Israel but checked out before an Israel region existed, so the
  * storefront fell back to `um` (US Minor Outlying Islands, a member of the
  * America/USD region). The order is captured in USD and not yet fulfilled — we
@@ -27,9 +27,9 @@ import { ExecArgs } from "@medusajs/framework/types"
  *
  * Usage (prod ships transpiled JS — use the .js extension via ECS run-task,
  * see reference_prod_ecs_run_task_scripts):
- *   ORDER_ID=order_01KXWHFP132AM0H940WFD2P0XW TARGET_COUNTRY=il DRY_RUN=1 \
+ *   ORDER_ID=order_01FAKE00810000000000000081 TARGET_COUNTRY=il DRY_RUN=1 \
  *     npx medusa exec ./src/scripts/backfill-order-address-country.ts
- *   ORDER_ID=order_01KXWHFP132AM0H940WFD2P0XW TARGET_COUNTRY=il \
+ *   ORDER_ID=order_01FAKE00810000000000000081 TARGET_COUNTRY=il \
  *     npx medusa exec ./src/scripts/backfill-order-address-country.ts
  */
 export default async function backfillOrderAddressCountry({

@@ -21,7 +21,7 @@ import { DESIGN_MODULE } from "../../../../../modules/designs"
  * status changed, and the arrival mail this route was built for — resolves its
  * recipient through `design ↔ customer` and returns SILENTLY when there is
  * none: the workflow's `when` guard simply does not fire. Measured on prod
- * 2026-09-20: all five Oshen designs, minted into published products and viewed
+ * 2026-09-20: all five Marlo designs, minted into published products and viewed
  * by the client, carry `customer_id: null`. Every update we believed was going
  * out had been going nowhere.
  *

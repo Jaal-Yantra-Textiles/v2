@@ -38,7 +38,7 @@ const paramsSchema = z.object({
  * sales_channel → partner map (partners/stores are few), then accrues the
  * retail split fee (2% payment gateway + 15% commission) for retail orders that
  * don't already have a `partner_fee`. Provide `order_ids` to target specific
- * orders (e.g. a single #79), or omit to scan up to `limit` orders.
+ * orders (e.g. a single #5002), or omit to scan up to `limit` orders.
  *
  * Idempotent: orders with an existing fee are skipped; canceled orders are
  * skipped (would net to zero). Dry-run previews; apply writes.

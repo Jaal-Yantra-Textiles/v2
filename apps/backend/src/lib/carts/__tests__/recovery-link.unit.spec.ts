@@ -15,7 +15,7 @@ const PARTNER = {
 }
 
 const base = {
-  cart_id: "cart_01M1NE10SYX1HR25H797SDJFHF",
+  cart_id: "cart_01FAKE01250000000000000125",
   country_code: "au",
   fallback_origin: "https://cicilabel.com",
   fallback_country: "in",
@@ -68,7 +68,7 @@ describe("buildCartRecoveryLink", () => {
     const r = buildCartRecoveryLink({ ...base, partner: PARTNER })
 
     expect(r.url).toBe(
-      "https://saransh.cicilabel.com/au/checkout/cart/cart_01M1NE10SYX1HR25H797SDJFHF"
+      "https://saransh.cicilabel.com/au/checkout/cart/cart_01FAKE01250000000000000125"
     )
     expect(r.host_source).toBe("partner")
     expect(r.country_source).toBe("cart")
@@ -78,7 +78,7 @@ describe("buildCartRecoveryLink", () => {
     const r = buildCartRecoveryLink({ ...base, partner: null })
 
     expect(r.url).toBe(
-      "https://cicilabel.com/au/checkout/cart/cart_01M1NE10SYX1HR25H797SDJFHF"
+      "https://cicilabel.com/au/checkout/cart/cart_01FAKE01250000000000000125"
     )
     expect(r.host_source).toBe("fallback")
     // Still the CART's country — the wrong host is survivable, the wrong
@@ -135,7 +135,7 @@ describe("buildCartRecoveryLink", () => {
     })
 
     expect(r.url).toBe(
-      "https://saransh.cicilabel.com/au/checkout/cart/cart_01M1NE10SYX1HR25H797SDJFHF"
+      "https://saransh.cicilabel.com/au/checkout/cart/cart_01FAKE01250000000000000125"
     )
   })
 })

@@ -1,10 +1,11 @@
-# Internal docs
+# Developer docs
 
-Plain markdown for the team. **Not published anywhere.**
+Plain markdown about how the code works. This repository is public, so nothing internal goes here.
 
-- `notes/` — analyses, audits, the platform roadmap (`notes/PLATFORM_ROADMAP_2026_05.md`), root-cause write-ups
 - `docs/implementation`, `docs/reference`, `docs/protocol`, `docs/guides` — implementation notes and internal how-tos
-- `marketing/` — marketing specs
+
+Roadmaps, plans, audits, handoffs and session notes live outside this repository, in the founder's private
+notes. A code comment that says `private-notes/<FILE>.md` points there.
 
 ## Public guides live on the website
 

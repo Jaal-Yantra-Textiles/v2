@@ -359,7 +359,7 @@ export const updateOrderLineSchema = z
      * edit path floored them, so an order could be created holding 5.7 m and
      * then never corrected to 5.8 m: a supplier invoice measured in metres was
      * refused by our own validator, which blamed the number rather than the
-     * rule. GOF invoice GOF/2026-27/007 is 14 lines and every one of them is a
+     * rule. Neelkala invoice Neelkala/2026-27/007 is 14 lines and every one of them is a
      * decimal.
      *
      * 0 is still refused, deliberately: an emptied line is a REMOVAL, and

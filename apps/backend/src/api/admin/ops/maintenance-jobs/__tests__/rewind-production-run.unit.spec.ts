@@ -8,7 +8,7 @@ import { getMaintenanceJob, MAINTENANCE_JOBS } from "../registry"
 /**
  * #1228/#1248 — rewinding a run that was completed without its data.
  *
- * The prod case: prod_run_01KWPVZ4R2PWK6DW1X8X5DKNZE ran accept → start →
+ * The prod case: prod_run_01FAKE00760000000000000076 ran accept → start →
  * finish → complete in 36 seconds with `produced_quantity` null, no consumption
  * logged, and its two dispatch tasks left at `accepted`. Nothing in the
  * platform could put it back.

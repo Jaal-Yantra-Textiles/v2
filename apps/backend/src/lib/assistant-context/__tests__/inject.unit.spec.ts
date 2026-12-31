@@ -98,23 +98,23 @@ describe("assistant-context: formatPriorContext", () => {
     const rows: ContextCacheRow[] = [
       {
         domain: "customers",
-        entity_ids: ["cus_01KS9B"],
+        entity_ids: ["cus_01FAKE0061"],
         entity_resolutions: [
-          { type: "customer", key: "email", value: "delhi@gmail.com", id: "cus_01KS9B" },
+          { type: "customer", key: "email", value: "delhi@gmail.com", id: "cus_01FAKE0061" },
         ],
         summary: "list_customers: 1 customer",
         updated_at: new Date().toISOString(),
       },
     ]
     const result = formatPriorContext(rows)
-    expect(result!).toContain("Known: customer delhi@gmail.com = cus_01KS9B")
+    expect(result!).toContain("Known: customer delhi@gmail.com = cus_01FAKE0061")
   })
 
   it("omits the Known line when there are no resolutions", () => {
     const rows: ContextCacheRow[] = [
       {
         domain: "customers",
-        entity_ids: ["cus_01KS9B"],
+        entity_ids: ["cus_01FAKE0061"],
         summary: "list_customers: 1 customer",
         updated_at: new Date().toISOString(),
       },

@@ -16,7 +16,7 @@ import type {
  *
  * ## What this is for
  *
- * `prod_run_01KP4ZVE3R` — Prince Tailors, Tangaliya Weave Flowy Skirt — was
+ * `prod_run_01FAKE9007` — Meridian Tailors, Tangaliya Weave Flowy Skirt — was
  * completed, produced 2 pieces, and carried `partner_cost_estimate: null` for
  * **four months**. Nobody was hiding it: `payable-runs` lists it, the create
  * grid badges it "no rate" and prints an em dash instead of a 0, and an
@@ -35,7 +35,7 @@ import type {
  * agreed price is a thing two people said to each other; it is not in the
  * database in another shape. `design.estimated_cost` is NOT it — that figure is
  * per finished unit and routinely disagrees with what was agreed (pricing
- * Bakshi's from the design would bill 11,530.80 against the run's 7,650, which
+ * Anand's from the design would bill 11,530.80 against the run's 7,650, which
  * is #1554). It is reported here as a STARTING POINT for the human who types
  * the real number, and is never written anywhere.
  *
@@ -160,7 +160,7 @@ export const auditUnpricedCompletedRunsJob: MaintenanceJob = {
   id: "audit-unpriced-completed-runs",
   label: "Find completed production runs that carry no agreed price",
   description:
-    `Report every COMPLETED production run whose partner_cost_estimate is absent or zero, so finished work with no agreed price stops waiting to be noticed. prod_run_01KP4ZVE3R sat unpriced for four months: nothing hid it — payable-runs lists it and the create grid badges it "no rate" — but all of that is PULL, visible only to someone who already opened that partner's payout screen, and a partner with unpriced work looks exactly like a partner with no work (#1712). 🔴 REPORTS ONLY AND CHANGES NOTHING, even with dry_run=false: a run's agreed price is a thing two people said to each other and is not derivable from anything in the database. design.estimated_cost is NOT it — that figure is per finished unit and routinely disagrees with what was agreed (#1554) — so it is reported beside each row as a STARTING POINT for the human who types the real number, and is written nowhere. PARENT runs are excluded — runs come in parent/child pairs and the CHILD carries the partner and the money, so a parent is partner_id null with no estimate by construction (30 of 39 rows on the first production run were parents). Runs already claimed by a live payout are excluded (a Rejected submission releases its runs), as are provenance runs minted by a retail fulfilment, which are not billable labour (#1606). "No rate recorded" and "a zero was written" are counted separately on purpose: both are unpayable, but a stored 0 means something decided this, and a 0 passes every != null check and renders as a real payout of nothing. Scans up to 'limit' completed runs per call (default 200, max ${MAX_UNPRICED_RUN_SCAN}), newest first, and says so when the cap bites.`,
+    `Report every COMPLETED production run whose partner_cost_estimate is absent or zero, so finished work with no agreed price stops waiting to be noticed. prod_run_01FAKE9007 sat unpriced for four months: nothing hid it — payable-runs lists it and the create grid badges it "no rate" — but all of that is PULL, visible only to someone who already opened that partner's payout screen, and a partner with unpriced work looks exactly like a partner with no work (#1712). 🔴 REPORTS ONLY AND CHANGES NOTHING, even with dry_run=false: a run's agreed price is a thing two people said to each other and is not derivable from anything in the database. design.estimated_cost is NOT it — that figure is per finished unit and routinely disagrees with what was agreed (#1554) — so it is reported beside each row as a STARTING POINT for the human who types the real number, and is written nowhere. PARENT runs are excluded — runs come in parent/child pairs and the CHILD carries the partner and the money, so a parent is partner_id null with no estimate by construction (30 of 39 rows on the first production run were parents). Runs already claimed by a live payout are excluded (a Rejected submission releases its runs), as are provenance runs minted by a retail fulfilment, which are not billable labour (#1606). "No rate recorded" and "a zero was written" are counted separately on purpose: both are unpayable, but a stored 0 means something decided this, and a 0 passes every != null check and renders as a real payout of nothing. Scans up to 'limit' completed runs per call (default 200, max ${MAX_UNPRICED_RUN_SCAN}), newest first, and says so when the cap bites.`,
   params: [
     {
       name: "partner_id",

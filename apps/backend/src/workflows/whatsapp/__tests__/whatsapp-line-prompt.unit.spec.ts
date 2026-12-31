@@ -2,7 +2,7 @@
  * #2216 — the rules that make a generated WhatsApp reply safe to send.
  *
  * The regression these guard is not "the wording got worse". It is a partner
- * receiving a sentence containing `prod_run_01M22Y…` that is one character
+ * receiving a sentence containing `prod_run_01FAKE0133…` that is one character
  * wrong: it looks right, refers to nothing, and nothing downstream can tell it
  * from a real id. Everything here fails CLOSED — the caller then sends the
  * English constant it already had, which is merely plain.
@@ -23,9 +23,9 @@ describe("isLineUsable", () => {
   })
 
   it.each([
-    ["a run id", "Attached to prod_run_01M22YXTZKQXBSD23MZAQBVRTE."],
-    ["an inventory order id", "Waiting on inv_order_01M232123QP7WD4E7NBSNZWJHM."],
-    ["an order line id", "See ordli_01KNP520PWJAES0MWCD6HCW4XC."],
+    ["a run id", "Attached to prod_run_01FAKE01340000000000000134."],
+    ["an inventory order id", "Waiting on inv_order_01FAKE01370000000000000137."],
+    ["an order line id", "See ordli_01FAKE00470000000000000047."],
   ])("refuses a reply carrying %s the model was never given", (_label, text) => {
     expect(containsInventedId(text)).toBe(true)
     expect(isLineUsable(text)).toBe(false)
@@ -71,7 +71,7 @@ describe("allowedNumbersFrom", () => {
   })
 
   it("survives a fact with no digits at all", () => {
-    expect(allowedNumbersFrom([{ label: "Design", value: "Oshen — Shawls" }])).toEqual([])
+    expect(allowedNumbersFrom([{ label: "Design", value: "Marlo — Shawls" }])).toEqual([])
   })
 })
 
@@ -86,7 +86,7 @@ describe("buildLineUserPrompt", () => {
     const prompt = buildLineUserPrompt({
       brief: "They finished the job.",
       facts: [{ label: "Design", value: "Pashmina Inspired Tunic" }],
-      tail: "*Run:* prod_run_01M22YXTZKQXBSD23MZAQBVRTE",
+      tail: "*Run:* prod_run_01FAKE01340000000000000134",
       fallback: "done",
     })
 

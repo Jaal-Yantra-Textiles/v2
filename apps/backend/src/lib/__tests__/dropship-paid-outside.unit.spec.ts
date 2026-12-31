@@ -1,11 +1,11 @@
 import { readPaidOutside } from "../dropship-supplier-pay"
 import { applyPaidOutside } from "../seller-store-settlement"
 
-const WOVEN = "01M5VWNVNR6JSWY1TS8A9BAP14"
+const WOVEN = "01FAKE01580000000000000158"
 
 describe("money paid to a drop-ship maker outside JYT", () => {
-  // The record on Geetha's order #182 (prod, 2026-12-03), verbatim shape.
-  const geetha = {
+  // The record on Kamala's order #5024 (prod, 2026-12-03), verbatim shape.
+  const kamala = {
     supplier_payment: {
       item: "Kantha quilt WOVFAB0159 x1",
       amount: 5664,
@@ -18,11 +18,11 @@ describe("money paid to a drop-ship maker outside JYT", () => {
     },
   }
 
-  it("reads the record on Geetha's order; unstated party = JYT (the cautious reading)", () => {
-    expect(readPaidOutside(geetha, WOVEN)).toEqual([
+  it("reads the record on Kamala's order; unstated party = JYT (the cautious reading)", () => {
+    expect(readPaidOutside(kamala, WOVEN)).toEqual([
       { partner_id: WOVEN, amount: 5664, paid_by_party: "jyt", reference: "CT0ANEEKH5", paid_on: "2026-12-03" },
     ])
-    expect(readPaidOutside(geetha, "someone_else")).toEqual([])
+    expect(readPaidOutside(kamala, "someone_else")).toEqual([])
   })
 
   it("skips non-INR, zero and maker-less records; accepts a list", () => {

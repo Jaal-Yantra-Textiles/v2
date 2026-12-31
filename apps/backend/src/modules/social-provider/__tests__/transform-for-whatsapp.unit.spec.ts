@@ -12,7 +12,7 @@ import {
  * Measured against the real asset host: 1,665,812 B PNG → 180,996 B JPEG.
  */
 
-const CF = "https://automatic.jaalyantra.com/automatica/design-01KTDQ.png"
+const CF = "https://automatic.jaalyantra.com/automatica/design-01FAKE9017.png"
 
 describe("transformForWhatsApp", () => {
   it("states Meta's ceiling as the real one", () => {
@@ -22,7 +22,7 @@ describe("transformForWhatsApp", () => {
   it("rewrites a Cloudflare-backed asset through the resizing path", () => {
     const out = transformForWhatsApp(CF)
     expect(out).toContain("/cdn-cgi/image/")
-    expect(out).toContain("/automatica/design-01KTDQ.png")
+    expect(out).toContain("/automatica/design-01FAKE9017.png")
   })
 
   it("forces jpeg rather than auto — Meta's fetcher does not take webp/avif", () => {

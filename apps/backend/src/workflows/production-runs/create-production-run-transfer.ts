@@ -256,7 +256,7 @@ async function recordTransferActivity(
      * as a chain; new rows carry it themselves.
      */
     replacesTransferId?: string | null
-    /** "#182" for the customer leg, so the timeline line reads. */
+    /** "#5024" for the customer leg, so the timeline line reads. */
     toOrderLabel?: string | null
   }
 ): Promise<void> {

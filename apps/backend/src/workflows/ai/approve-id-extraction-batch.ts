@@ -3,8 +3,8 @@
  *
  * 🔴 This is a SEPARATE act on purpose. The reading workflow never creates a
  * person, however confident the model sounded. In prod the same ID card read
- * five times did not split the name identically (4x "Tarun Debnath", 1x
- * "Tarun"); at one photo a time an operator catches that, at ten a time it
+ * five times did not split the name identically (4x "Manoj Biswas", 1x
+ * "Manoj"); at one photo a time an operator catches that, at ten a time it
  * seeds a roster with wrong names and nothing marks which ones. So the drafts
  * sit until somebody says which are right.
  *
@@ -39,7 +39,7 @@ export type ApproveIdExtractionBatchInput = {
   item_ids?: string[] | null;
   /**
    * Edits keyed by item id, applied over the draft before the person is built.
-   * This is where an operator's correction of "Tarun" to "Tarun Debnath" lands.
+   * This is where an operator's correction of "Manoj" to "Manoj Biswas" lands.
    */
   corrections?: Record<string, Partial<PersonDraft>> | null;
   /** Guard against approving someone else's batch. Filled from auth. */

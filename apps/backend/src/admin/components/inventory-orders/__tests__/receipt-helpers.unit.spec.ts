@@ -12,18 +12,18 @@ import {
 /**
  * The receipt form's arithmetic (#2144).
  *
- * The dated case: the GOF order — 86 m of cloth, ₹69,340 — lands at a partner's
+ * The dated case: the Neelkala order — 86 m of cloth, ₹69,340 — lands at a partner's
  * bench. She keeps what she will cut; the balance goes to our Main Warehouse.
  * One delivery, two destinations, and before this the only way to say it was
  * two receipts, the second claiming against an order the first had closed.
  */
 describe("receipt helpers", () => {
-  const KSAMAN = "sloc_ksaman"
+  const BHARANI = "sloc_bharani"
   const WAREHOUSE = "sloc_main_warehouse"
 
   const view = (over: Partial<ReceiptLineView> = {}): ReceiptLineView => ({
     id: "line_cloth",
-    label: "GOF Cotton",
+    label: "Neelkala Cotton",
     ordered: 86,
     received: 0,
     outstanding: 86,
@@ -36,7 +36,7 @@ describe("receipt helpers", () => {
       const v = toReceiptLineView({
         id: "line_1",
         quantity: 86,
-        material_name: "GOF Cotton",
+        material_name: "Neelkala Cotton",
         line_fulfillments: [{ quantity_delta: 60 }, { quantity_delta: 6 }],
       })
       expect(v.received).toBe(66)
@@ -96,7 +96,7 @@ describe("receipt helpers", () => {
   describe("validateReceipt", () => {
     const split = (a: number, b: number) => ({
       line_cloth: [
-        { key: "a", quantity: String(a), stock_location_id: KSAMAN },
+        { key: "a", quantity: String(a), stock_location_id: BHARANI },
         { key: "b", quantity: String(b), stock_location_id: WAREHOUSE },
       ],
     })
@@ -156,12 +156,12 @@ describe("receipt helpers", () => {
     it("🔴 emits the SAME line twice when it is split across locations", () => {
       const payload = buildReceiptPayload([view()], {
         line_cloth: [
-          { key: "a", quantity: "60", stock_location_id: KSAMAN },
+          { key: "a", quantity: "60", stock_location_id: BHARANI },
           { key: "b", quantity: "26", stock_location_id: WAREHOUSE },
         ],
       })
       expect(payload).toEqual([
-        { order_line_id: "line_cloth", quantity: 60, stock_location_id: KSAMAN },
+        { order_line_id: "line_cloth", quantity: 60, stock_location_id: BHARANI },
         { order_line_id: "line_cloth", quantity: 26, stock_location_id: WAREHOUSE },
       ])
     })
@@ -199,7 +199,7 @@ describe("receipt helpers", () => {
       const lines = [view()]
       const payload = buildReceiptPayload(lines, {
         line_cloth: [
-          { key: "a", quantity: "60", stock_location_id: KSAMAN },
+          { key: "a", quantity: "60", stock_location_id: BHARANI },
           { key: "b", quantity: "26", stock_location_id: WAREHOUSE },
         ],
       })

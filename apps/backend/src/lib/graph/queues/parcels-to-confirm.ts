@@ -9,7 +9,7 @@ import type { NodeItem, SpineContext } from "../types"
  * what sends the buyer the delivered mail (and a sample's "ready to produce"
  * mail). Nothing reads India Post, or any carrier typed in by hand — those
  * parcels sit at "shipped" for ever unless a person marks them delivered
- * (orders #176 and #196, December 2026). This box is where they wait.
+ * (orders #5022 and #5027, December 2026). This box is where they wait.
  *
  * Read-only. Marking delivered stays a person's decision.
  */

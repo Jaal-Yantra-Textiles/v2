@@ -11,7 +11,7 @@ import {
 const base = {
   carrier: "dtdc",
   awb: "7D138870716",
-  order_ref: "#182",
+  order_ref: "#5024",
   to: {
     name: "Priya Sharma",
     phone: "+91 98765 43210",
@@ -22,7 +22,7 @@ const base = {
     pincode: "560001",
     country: "IN",
   },
-  from: { name: "Woven Fabric Studio", address_1: "Plot 4", city: "Dharamshala", state: "HP", pincode: "176215" },
+  from: { name: "Loomcraft Fabric Studio", address_1: "Plot 4", city: "Dharamshala", state: "HP", pincode: "176215" },
   weight_grams: 1500,
   dimensions_cm: { length: 40, width: 30, height: 10 },
   payment_mode: "prepaid" as const,

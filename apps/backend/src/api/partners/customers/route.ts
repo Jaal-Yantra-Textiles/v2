@@ -26,7 +26,7 @@ export const GET = async (
 
   // A store→customer link can outlive its customer (deleted / merged). The
   // join then returns `null` in the list, and the partner quote page's buyer
-  // picker crashed reading `null.email` (Unique Pashmina, 2026-12-20).
+  // picker crashed reading `null.email` (Example Pashmina, 2026-12-20).
   const customers = (((data?.[0] as any)?.customers || []) as any[]).filter(
     (c) => c && c.id
   )

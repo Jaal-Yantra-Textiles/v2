@@ -35,7 +35,7 @@ const paramsSchema = z.object({
  * linked inventory item's raw material, so an order is self-describing without
  * re-traversing line → inventory_item → raw_material. Lines written before that
  * shipped have all three NULL — all ten on
- * `inv_order_01K36TE2WB5BQR1MS6KESXP7Q3` do, which is why that order cannot say
+ * `inv_order_01FAKE00120000000000000012` do, which is why that order cannot say
  * what material any of its lines is for. The 20 Jul 2026 order has them
  * populated, so #817 works; this is a historical population only.
  *
@@ -73,7 +73,7 @@ export const backfillOrderLineMaterialJob: MaintenanceJob = {
   id: "backfill-order-line-material",
   label: "Populate material identity on order lines written before #817",
   description:
-    `color / material_name / raw_material_id are denormalized onto an inventory order line at creation time from the linked inventory item's raw material (#817 S2). Lines created before that have all three NULL, so the order cannot say what material any line is for — all ten lines on inv_order_01K36TE2WB5BQR1MS6KESXP7Q3 are in that state. This copies the values from the module link that has been the source of truth all along, using the SAME lookup the create path uses, so a backfilled line holds exactly what a new one would. It never overwrites a value that is already there (checked per field, and an empty string counts as missing), never writes a null over a null, and never guesses which inventory item a line belongs to. dry_run=true reports; dry_run=false writes and READS BACK every line. Scans up to 'limit' orders (default 200, max ${MAX_MATERIAL_BACKFILL_SCAN}).`,
+    `color / material_name / raw_material_id are denormalized onto an inventory order line at creation time from the linked inventory item's raw material (#817 S2). Lines created before that have all three NULL, so the order cannot say what material any line is for — all ten lines on inv_order_01FAKE00120000000000000012 are in that state. This copies the values from the module link that has been the source of truth all along, using the SAME lookup the create path uses, so a backfilled line holds exactly what a new one would. It never overwrites a value that is already there (checked per field, and an empty string counts as missing), never writes a null over a null, and never guesses which inventory item a line belongs to. dry_run=true reports; dry_run=false writes and READS BACK every line. Scans up to 'limit' orders (default 200, max ${MAX_MATERIAL_BACKFILL_SCAN}).`,
   params: [
     {
       name: "order_id",

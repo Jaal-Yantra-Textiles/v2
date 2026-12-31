@@ -6,7 +6,7 @@ import { cancelOrderRemaining } from "../../../../../lib/payments/cancel-remaini
 /**
  * POST /admin/orders/:id/cancel-remaining  { reason, preview?, confirm? }
  *
- * #149 — the buyer keeps what was made and the rest is cancelled: the deposit
+ * #5016 — the buyer keeps what was made and the rest is cancelled: the deposit
  * schedule's balance becomes `waived`, so nothing asks for it again. Usually
  * after the buyer pressed "Cancel the rest" on their approval page.
  *

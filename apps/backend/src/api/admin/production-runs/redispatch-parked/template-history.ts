@@ -31,7 +31,7 @@ export type RecoveredTemplate = {
   /**
    * The template row actually instantiated. Worth more than the name, because
    * names are NOT unique — prod carries two rows called "Stitching"
-   * (`01JW0Y60…` and `01K5S31S…`) and the three parked runs that used it used
+   * (`01FAKE0009…` and `01FAKE0019…`) and the three parked runs that used it used
    * the second. Dispatch resolves by name, so it can pick the other one.
    */
   template_id: string | null

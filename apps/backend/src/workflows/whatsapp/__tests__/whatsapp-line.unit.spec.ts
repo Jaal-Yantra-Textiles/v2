@@ -70,7 +70,7 @@ describe("phraseLine", () => {
   it("falls back when the model invents an identifier", async () => {
     await withFlag("true", async () => {
       generateTextMock.mockResolvedValue({
-        text: "Job prod_run_01M22YXTZKQXBSD is not yours.",
+        text: "Job prod_run_01FAKE013400000 is not yours.",
       })
 
       expect(await phraseLine({} as any, { spec: spec(), language: "en" })).toBe(

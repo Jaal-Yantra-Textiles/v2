@@ -2,7 +2,7 @@ import { inventoryLevelsToPush } from "../lib/faire-inventory"
 
 const variants = [
   { sku: "BUTTERFLY-LACE-M", available_quantity: 3 },
-  { sku: "CUSTOM-01M40K3Y9ZMZ45BQ4WFTMWE3ZV-L", available_quantity: 0 },
+  { sku: "CUSTOM-01FAKE01550000000000000155-L", available_quantity: 0 },
 ]
 
 describe("inventoryLevelsToPush", () => {
@@ -15,7 +15,7 @@ describe("inventoryLevelsToPush", () => {
   it("pushes every real SKU on an update, zeros included", () => {
     expect(inventoryLevelsToPush(variants, false)).toEqual([
       { sku: "BUTTERFLY-LACE-M", on_hand_quantity: 3 },
-      { sku: "CUSTOM-01M40K3Y9ZMZ45BQ4WFTMWE3ZV-L", on_hand_quantity: 0 },
+      { sku: "CUSTOM-01FAKE01550000000000000155-L", on_hand_quantity: 0 },
     ])
   })
 

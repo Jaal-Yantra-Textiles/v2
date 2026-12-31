@@ -3,9 +3,9 @@ import { planRouteRepair } from "../repair-inventory-order-route-job"
 /**
  * repair-inventory-order-route planner. Pure: no container/DB.
  *
- * The scenario behind it: `inv_order_01KVCT5Z…` stored its ends reversed —
- * from=Dharamshala (ours) / to=Shramdaan (the weaver) for 17.6 m of fabric that
- * was woven at Shramdaan and delivered to Dharamshala. Delivery posted the
+ * The scenario behind it: `inv_order_01FAKE9009…` stored its ends reversed —
+ * from=Dharamshala (ours) / to=Suryaloom (the weaver) for 17.6 m of fabric that
+ * was woven at Suryaloom and delivered to Dharamshala. Delivery posted the
  * stock at the reversed destination, so the material never showed up in our own
  * warehouse. `repair-inventory-order-source` cannot fix this: a reversal is
  * precisely the case where the correct source IS the current destination, which

@@ -21,7 +21,7 @@
  * 🔴 Until this existed the partner surface was WRITE-ONLY: a partner could
  * POST a proposed `tax` and then never see what an admin actually applied. The
  * figure showed in the pending-change banner and vanished the moment it was
- * approved — visible while provisional, invisible once real. The GOF order
+ * approved — visible while provisional, invisible once real. The Neelkala order
  * carried 2,800 of IGST and 60 of packing that its own supplier could not read
  * back off any screen.
  *

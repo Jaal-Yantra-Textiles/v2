@@ -18,7 +18,7 @@ export type SizeSheetRow = {
 
 export type SizeSheetModel = {
   title: string
-  /** e.g. "Prince Tailors · 2 pieces · run prod_run_…" */
+  /** e.g. "Meridian Tailors · 2 pieces · run prod_run_…" */
   subtitle: string | null
   unit_label: string
   columns: string[]

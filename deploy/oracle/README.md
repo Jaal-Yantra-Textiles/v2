@@ -48,7 +48,7 @@ So the database moves onto the box:
 3. It is restored with `--clean`, and the dump is deleted from the bucket and the box.
 
 The first run (2026-11-23) produced a 103 MB dump with 618 tables. It restored with no
-errors, and its 154 non-draft orders and newest order (#158) matched the prod API.
+errors, and its 154 non-draft orders and newest order (#5019) matched the prod API.
 
 ## Backups (nightly, to S3)
 RDS took snapshots for us; on the box that is our job.

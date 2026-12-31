@@ -44,7 +44,7 @@ const edge = (graph: any, key: string) =>
 
 const baseDesign = {
   id: DESIGN_ID,
-  name: "Oshen — Tea Towels",
+  name: "Marlo — Tea Towels",
   status: "Conceptual",
   design_type: "Original",
   partners: [],
@@ -123,7 +123,7 @@ describe("design spine — material on order (#2111)", () => {
     /*
      * A deliberate silence that nothing displays is indistinguishable from the
      * bug this pipeline exists to end — a client told nothing because nobody
-     * noticed. This is the four suppressed Oshen component designs.
+     * noticed. This is the four suppressed Marlo component designs.
      */
     expect(edge(graph, "supply_orders").reason).toContain(
       "No attached order will tell this design's client"

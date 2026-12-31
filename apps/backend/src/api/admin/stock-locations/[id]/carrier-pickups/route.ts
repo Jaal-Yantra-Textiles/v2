@@ -17,7 +17,7 @@ import {
  * A location has to be a registered pickup with a carrier before that carrier
  * will accept a shipment from it — Shiprocket 422s at `addpickup` time, while
  * Delhivery refuses the manifest with "ClientWarehouse matching query does not
- * exist." (the defect behind order #83). The two used to be invisible in
+ * exist." (the defect behind order #5003). The two used to be invisible in
  * different ways: Shiprocket had a route and a widget, Delhivery had neither.
  *
  * One route serving both keeps the admin's mental model simple — "where can I

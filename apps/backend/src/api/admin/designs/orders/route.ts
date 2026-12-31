@@ -165,7 +165,7 @@ export async function GET(
       const lineItem = lineItemById[linkRow.line_item_id];
       // #2595 — a product line's design is the design behind a shop product.
       // Its orders and buyer may be someone else's sale (the Lion shirt's
-      // design is on Kunal's #123), so they never speak for this cart.
+      // design is on Rohan's #5013), so they never speak for this cart.
       const productLine = isProductLine(lineItem?.metadata);
       const baseOrder = productLine ? null : orderByDesignId[linkRow.design_id] || null;
       // Surface the design's work-status (from any linked order) on the row's

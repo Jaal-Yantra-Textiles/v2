@@ -5,7 +5,7 @@ import { fetchChildRunIdsByParent, fetchChildRunIds } from "../run-children"
  *
  * The blob these replace (`order.metadata.superseded_by_run_ids`) decided
  * whether a parent run was offered for payment beside its own child, which is
- * how Sharlho drew three ₹1,200 payouts for two garments (#2026). So the
+ * how Devdaru drew three ₹1,200 payouts for two garments (#2026). So the
  * failure that matters here is not "throws" — it is "returns an empty map and
  * looks like a run that was never split".
  */

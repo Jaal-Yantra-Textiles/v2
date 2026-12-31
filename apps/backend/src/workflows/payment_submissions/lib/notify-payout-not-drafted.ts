@@ -7,7 +7,7 @@ import type { INotificationModuleService } from "@medusajs/types"
  * `autoDraftRunPayout` decides a run IS payable — completed, priced, the
  * partner's, a real job — and then `createPaymentSubmissionWorkflow` refuses
  * it. Until now that produced one `logger.info` ("no draft created — …") in a
- * log nobody reads. Ksaman's runs sat in exactly that state on 2026-10-18: the
+ * log nobody reads. Bharani's runs sat in exactly that state on 2026-10-18: the
  * design was not linked to the partner, the guard said so, and the only reason
  * anyone noticed was that a payout was missing.
  *

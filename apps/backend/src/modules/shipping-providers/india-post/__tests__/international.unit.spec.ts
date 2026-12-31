@@ -136,7 +136,7 @@ describe("duty quotes", () => {
     destination_code: "US", weight_grams: 800, length_cm: 30, breadth_cm: 25, height_cm: 5, declared_value_inr: 12000,
     items: [{ hs_code: "62142010", description: "Handwoven wool shawl", quantity: 1, weight_grams: 800, value_inr: 12000 }],
     sender: { name: "Jaal Yantra Textiles", line1: "Dharamshala Main Road", city: "DHARAMSHALA", state: "HIMACHAL PRADESH", pincode: 176215 },
-    receiver: { name: "UAT", line1: "14317 Bayes Ave", city: "Lakewood", state: "OH", zipcode: "44107" },
+    receiver: { name: "UAT", line1: "100 Sample Ave", city: "Lakewood", state: "OH", zipcode: "44107" },
   }
 
   it("US body uses sp_asbl_value_inr; EU body uses sp_invoice_value_inr and is_ioss", () => {

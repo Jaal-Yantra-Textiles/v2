@@ -18,7 +18,7 @@ describe("resolveSubmissionCurrency", () => {
   })
 
   it("falls back to inr when the partner's currency is null", () => {
-    // hrhandloom's `currency_code` really is NULL on prod.
+    // devnathloom's `currency_code` really is NULL on prod.
     expect(resolveSubmissionCurrency({ partnerCurrency: null })).toBe("inr")
   })
 

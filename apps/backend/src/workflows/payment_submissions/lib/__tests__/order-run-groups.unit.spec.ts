@@ -1,18 +1,18 @@
 import { groupOrderBackedRuns, RunClaimInfo } from "../order-run-groups"
 
-/** The seven runs behind retail order #79, as read from production. */
-const ORDER_79 = "order_01KXWHFP132AM0H940WFD2P0XW"
-const ORDER_79_RUNS = [
-  "prod_run_01KZ3DA8EMPZPS7024E7S94M4P",
-  "prod_run_01KZ3DA8HA2V95V4S41WF8QKK8",
-  "prod_run_01KZ3DA8MSF5YDG4R257WY8J2Q",
-  "prod_run_01KZ3DA8QC7KEP8RYJBC1H8GJ6",
-  "prod_run_01KZ3DA8TV6SR2A90FR1Q1WGWW",
-  "prod_run_01KZ3DAA9AB2PQSN5PKE4AEH2R",
-  "prod_run_01KZ3DAAFPBRCCZEWCNXRZ524Y",
+/** The seven runs behind retail order #5002, as read from production. */
+const ORDER_5002 = "order_01FAKE00810000000000000081"
+const ORDER_5002_RUNS = [
+  "prod_run_01FAKE00900000000000000090",
+  "prod_run_01FAKE00910000000000000091",
+  "prod_run_01FAKE00920000000000000092",
+  "prod_run_01FAKE00930000000000000093",
+  "prod_run_01FAKE00940000000000000094",
+  "prod_run_01FAKE00950000000000000095",
+  "prod_run_01FAKE00960000000000000096",
 ].map((id) => ({
   id,
-  order_id: ORDER_79,
+  order_id: ORDER_5002,
   quantity: 1,
   produced_quantity: 1,
   completed_at: "2026-08-03T08:54:44.436Z",
@@ -21,11 +21,11 @@ const ORDER_79_RUNS = [
 const noClaims = new Map<string, RunClaimInfo>()
 
 describe("groupOrderBackedRuns", () => {
-  it("surfaces order #79's seven runs as ONE payable group", () => {
-    const groups = groupOrderBackedRuns(ORDER_79_RUNS, noClaims)
+  it("surfaces order #5002's seven runs as ONE payable group", () => {
+    const groups = groupOrderBackedRuns(ORDER_5002_RUNS, noClaims)
 
     expect(groups).toHaveLength(1)
-    expect(groups[0].order_id).toBe(ORDER_79)
+    expect(groups[0].order_id).toBe(ORDER_5002)
     expect(groups[0].run_count).toBe(7)
     expect(groups[0].run_ids).toHaveLength(7)
     expect(groups[0].produced_quantity).toBe(7)
@@ -38,7 +38,7 @@ describe("groupOrderBackedRuns", () => {
    * downstream (#1563, #1564).
    */
   it("never offers an amount, and says why", () => {
-    const groups = groupOrderBackedRuns(ORDER_79_RUNS, noClaims)
+    const groups = groupOrderBackedRuns(ORDER_5002_RUNS, noClaims)
 
     expect(groups[0].amount).toBeNull()
     expect(groups[0].amount_reason).toMatch(/must be stated by an operator/)
@@ -61,13 +61,13 @@ describe("groupOrderBackedRuns", () => {
 
   it("reports a fully claimed group as billed", () => {
     const claims = new Map(
-      ORDER_79_RUNS.map((run) => [
+      ORDER_5002_RUNS.map((run) => [
         run.id,
         { submission_id: "sub_1", status: "Paid" },
       ])
     )
 
-    const groups = groupOrderBackedRuns(ORDER_79_RUNS, claims)
+    const groups = groupOrderBackedRuns(ORDER_5002_RUNS, claims)
 
     expect(groups[0].billing_status).toBe("billed")
     expect(groups[0].claimed_by).toBe("sub_1")
@@ -79,11 +79,11 @@ describe("groupOrderBackedRuns", () => {
    */
   it("reports a partly claimed group as partly_billed, not as either extreme", () => {
     const claims = new Map([
-      [ORDER_79_RUNS[0].id, { submission_id: "sub_1", status: "Paid" }],
-      [ORDER_79_RUNS[1].id, { submission_id: "sub_1", status: "Paid" }],
+      [ORDER_5002_RUNS[0].id, { submission_id: "sub_1", status: "Paid" }],
+      [ORDER_5002_RUNS[1].id, { submission_id: "sub_1", status: "Paid" }],
     ])
 
-    const groups = groupOrderBackedRuns(ORDER_79_RUNS, claims)
+    const groups = groupOrderBackedRuns(ORDER_5002_RUNS, claims)
 
     expect(groups[0].billing_status).toBe("partly_billed")
     expect(groups[0].billing_status).not.toBe("billed")
@@ -94,7 +94,7 @@ describe("groupOrderBackedRuns", () => {
     const groups = groupOrderBackedRuns(
       [
         { id: "run_a", order_id: null, produced_quantity: 1 },
-        { id: "run_b", order_id: ORDER_79, produced_quantity: 1 },
+        { id: "run_b", order_id: ORDER_5002, produced_quantity: 1 },
       ],
       noClaims
     )

@@ -379,7 +379,7 @@ describe("the row's two text slots", () => {
 
 describe("palette", () => {
   it("lists each colour and each size with its measurements (was an empty list)", async () => {
-    // Shape of prod design 01KWWJ0S3ZWWNK6YTDSC2AFARQ (Denim Trouser), plus a colour.
+    // Shape of prod design 01FAKE00780000000000000078 (Denim Trouser), plus a colour.
     const query = stubQuery({
       designs: [
         {

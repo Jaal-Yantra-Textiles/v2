@@ -226,7 +226,7 @@ setupSharedTestSuite(() => {
      *
      * A partner's first ever contact is the run-assignment template, so the
      * first thing they tap is "Accept" — and it lands before consent exists.
-     * The gate used to return `consent_requested` and drop it. Ksaman Naturals
+     * The gate used to return `consent_requested` and drop it. Bharani Naturals
      * lost two of three Accepts that way on 2026-09-09; the platform then sent
      * six "no response" reminders over nine days and auto-reassigned one of
      * those runs away from her on 2026-09-18. Nothing errored.

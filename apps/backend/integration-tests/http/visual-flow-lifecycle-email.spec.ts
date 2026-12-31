@@ -281,14 +281,14 @@ setupSharedTestSuite(() => {
 
     it("fingerprint normalises ULID-like ids and truncates", () => {
       // Real Medusa IDs are Crockford base32 ULIDs (e.g.
-      // `01KPET5HBGNH9QXGC0MC8RHR39`) — alphanumeric, not hex — so
+      // `01FAKE00540000000000000054`) — alphanumeric, not hex — so
       // the fingerprint regex must collapse alphanumeric runs, not
       // just hex.
       const fp1 = lifecycleTesting.fingerprint(
-        "Meta error: template 01KPET5HBGNH9QXGC0MC8RHR39 has no header component"
+        "Meta error: template 01FAKE00540000000000000054 has no header component"
       )
       const fp2 = lifecycleTesting.fingerprint(
-        "Meta error: template 01KT8ZDV1BPG37K7VTF0D3T4YD has no header component"
+        "Meta error: template 01FAKE00640000000000000064 has no header component"
       )
       // Both errors describe the same problem with different IDs; the
       // normalised fingerprint should collapse them onto one bucket so

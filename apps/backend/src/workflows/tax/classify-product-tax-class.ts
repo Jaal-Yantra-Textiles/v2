@@ -21,7 +21,7 @@ import { confirmedHandmadeShawls } from "../../modules/in-gst-tax/lib/handmade"
  * conservative — use the MAX variant price. That over-collects on
  * cheap variants but never under-collects, which is the right side
  * of statutory tax liability. Documented in
- * `apps/docs/notes/TAX_NOTES.md`.
+ * `private-notes/TAX_NOTES.md`.
  *
  * Safe to call repeatedly. Only mutates the product when the resolved
  * tax class differs from the current `type_id` AND the current
@@ -52,7 +52,7 @@ export const JYT_MANAGED_TAX_CLASS_VALUES = new Set<string>([
  * Indian GST on woven fabric is 5% at any price — the ₹2,500 split applies to
  * apparel and made-ups (chapters 61–63). Without this, a fabric product whose
  * 12 m pack costs over ₹2,500 took the 18% class for EVERY variant, its
- * per-metre price included (HR Handloom / Tangaliya House, 2026-10-10).
+ * per-metre price included (Devnath Handloom / Tangaliya House, 2026-10-10).
  */
 export const isFabricHsCode = (hsCode: string | null | undefined): boolean => {
   const digits = String(hsCode ?? "").replace(/\D/g, "")

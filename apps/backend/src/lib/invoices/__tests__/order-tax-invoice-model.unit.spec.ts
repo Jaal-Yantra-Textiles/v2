@@ -15,14 +15,14 @@ const SELLER: TaxInvoiceParty = {
   country_code: "in",
 }
 
-// Prod order #148 (2026-10-27): 2 aprons, 5% GST, tax-exclusive design-order
+// Prod order #5015 (2026-10-27): 2 aprons, 5% GST, tax-exclusive design-order
 // price, in-person pickup with no address.
 const input = (over: Partial<OrderTaxInvoiceInput> = {}): OrderTaxInvoiceInput => ({
   invoice_number: "JYT/2026-27/0001",
   invoice_date: "2026-11-09",
   order: {
-    id: "order_148",
-    display_id: 148,
+    id: "order_5015",
+    display_id: 5015,
     created_at: "2026-10-27T11:51:49.622Z",
     currency_code: "inr",
     total: 2399.9955,
@@ -33,7 +33,7 @@ const input = (over: Partial<OrderTaxInvoiceInput> = {}): OrderTaxInvoiceInput =
   ship_to: null,
   lines: [
     {
-      title: "Apron — Cherry",
+      title: "Apron — Tara",
       variant_title: "Black 8-ply Cotton",
       hs_code: "6211",
       quantity: 2,
@@ -47,13 +47,13 @@ const input = (over: Partial<OrderTaxInvoiceInput> = {}): OrderTaxInvoiceInput =
 })
 
 describe("buildOrderTaxInvoiceModel", () => {
-  it("prints order #148 to the paisa, CGST+SGST for a pickup", () => {
+  it("prints order #5015 to the paisa, CGST+SGST for a pickup", () => {
     const m = buildOrderTaxInvoiceModel(input())
 
     expect(m.supply_type).toBe("intra_state")
     expect(m.rows).toHaveLength(1) // the free pickup prints no row
     expect(m.rows[0]).toMatchObject({
-      description: "Apron — Cherry - Black 8-ply Cotton",
+      description: "Apron — Tara - Black 8-ply Cotton",
       hsn: "6211",
       quantity: 2,
       unit_rate: 1142.86,
@@ -114,7 +114,7 @@ describe("buildOrderTaxInvoiceModel", () => {
     )
 
     expect(m.rows.map((r) => r.description)).toEqual([
-      "Apron — Cherry - Black 8-ply Cotton",
+      "Apron — Tara - Black 8-ply Cotton",
       "Standard Shipping",
     ])
     expect(m.totals.grand_total).toBe(2505)
@@ -144,15 +144,15 @@ describe("buildOrderTaxInvoiceModel", () => {
     ).toThrow("order total is 3000")
   })
 
-  // Prod order #123 (2026-11-18): 2 shirts at a GST-exclusive ₹5,000, 5% GST,
+  // Prod order #5013 (2026-11-18): 2 shirts at a GST-exclusive ₹5,000, 5% GST,
   // brought back to the ₹10,000 the buyer paid all-in with a ₹500 credit line.
   // Without the credit the lines add up to 10,500 and the invoice is refused.
-  it("treats an order credit as a discount before tax (order #123)", () => {
+  it("treats an order credit as a discount before tax (order #5013)", () => {
     const m = buildOrderTaxInvoiceModel(
       input({
         order: {
-          id: "order_123",
-          display_id: 123,
+          id: "order_5013",
+          display_id: 5013,
           created_at: "2026-10-03T11:07:08.832Z",
           currency_code: "inr",
           total: 10000,
@@ -209,7 +209,7 @@ describe("resolveSupplyType", () => {
   const DHARAMSHALA: TaxInvoiceParty = SELLER
 
   it("takes the seller's state from the GSTIN, not the warehouse", () => {
-    // Cherry's pickup at Dharamshala, billed under the Delhi GSTIN: inter-state.
+    // Tara's pickup at Dharamshala, billed under the Delhi GSTIN: inter-state.
     const r = resolveSupplyType(DELHI_SELLER, null, null, DHARAMSHALA)
     expect(r.supply_type).toBe("inter_state")
     expect(r.place_of_supply).toBe("Himachal Pradesh (02) - handed over at dispatch")

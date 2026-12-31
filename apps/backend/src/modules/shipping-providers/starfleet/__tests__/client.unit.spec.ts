@@ -28,7 +28,7 @@ const baseInput: CreateShipmentInput = {
     name: "Jaal Yantra Textiles",
     phone: "+919876543210",
     email: "ops@jaalyantra.com",
-    address_1: "House no 86, Street no 8, South Ganesh Nagar",
+    address_1: "House no 10, Street no 1, North Sample Nagar",
     city: "Delhi",
     state: "Delhi",
     pincode: "110092",
@@ -113,7 +113,7 @@ describe("buildPackagePayload", () => {
       },
     })
     expect(pkg.return_location).toEqual({
-      address: "House no 86, Street no 8, South Ganesh Nagar",
+      address: "House no 10, Street no 1, North Sample Nagar",
       zip: "110092",
     })
     expect(pkg.add_on_services).toEqual({ free_domicile: false, signature_pod: false })

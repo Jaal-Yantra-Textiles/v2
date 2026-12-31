@@ -172,7 +172,7 @@ export const CreateEnquiryForm = () => {
                       <Form.Label optional>For their customer</Form.Label>
                       <Form.Hint>When the producer is buying for its own customer.</Form.Hint>
                       <Form.Control>
-                        <Input {...field} placeholder="Richa" />
+                        <Input {...field} placeholder="Meera" />
                       </Form.Control>
                     </Form.Item>
                   )}
@@ -189,7 +189,7 @@ export const CreateEnquiryForm = () => {
                         go to the producer.
                       </Form.Hint>
                       <Form.Control>
-                        <Input {...field} type="email" placeholder="richa@example.com" />
+                        <Input {...field} type="email" placeholder="meera@example.com" />
                       </Form.Control>
                       <Form.ErrorMessage />
                     </Form.Item>

@@ -159,15 +159,15 @@ describe("getInventoryCatalog — the second source (#1662)", () => {
       items: [TRACKED_ITEM],
       products: [PRODUCT_WITH_MIXED_VARIANTS],
       partners: [
-        { id: "partner_1", name: "Sharlho", products: [{ id: "prod_1" }] },
+        { id: "partner_1", name: "Devdaru", products: [{ id: "prod_1" }] },
       ],
     })
 
     const { rows } = await getInventoryCatalog(container)
-    expect(rows.every((r) => r.partner?.name === "Sharlho")).toBe(true)
+    expect(rows.every((r) => r.partner?.name === "Devdaru")).toBe(true)
 
     const { rows: searched } = await getInventoryCatalog(container, {
-      q: "sharlho",
+      q: "devdaru",
     })
     expect(searched).toHaveLength(rows.length)
   })

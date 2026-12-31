@@ -43,7 +43,7 @@ import { releaseRunsAwaitingInventoryOrder } from "../production-runs/lib/releas
  * This is the door that did not exist. `partner-complete-inventory-order` posts
  * stock, but only from `Processing`/`Partial` and only when the PARTNER submits
  * delivered lines. An order the carrier marked `Delivered` — the pashminas at
- * Kiyo — could be received through no door at all, and its level stayed at zero
+ * Miko — could be received through no door at all, and its level stayed at zero
  * with nothing having errored.
  *
  * 🔴 The destination is the ORDER's destination, which for a consignment order
@@ -332,8 +332,8 @@ const signalPartnerWorkflowAfterReceiptStep = createStep(
  * The release used to hang only off `status-changed → Delivered`. An order
  * from a supplier who is not on the platform never reaches `Delivered` — no
  * tracked shipment — so its goods arrive as a count here, the stock posts, and
- * the waiting run stayed parked with nothing having errored (Cherry's aprons:
- * Woven Fabric Studio cloth → Prince's stitching run, 2026-10-29).
+ * the waiting run stayed parked with nothing having errored (Tara's aprons:
+ * Loomcraft Fabric Studio cloth → Meridian's stitching run, 2026-10-29).
  *
  * Only on a FULL receipt, the same rule `resolveUnmetDependencies` applies, so
  * the release and the dispatch guard cannot disagree. A partial receipt leaves
@@ -366,7 +366,7 @@ const releaseWaitingRunsAfterReceiptStep = createStep(
 /**
  * Goods counted in full → the order is Delivered (no partner message). Before
  * this the status stayed at Shipped forever and needed the hand-run
- * `close-received-inventory-orders` job (inv_order_01M896CN6Z7QNYB42GQ70E83GR).
+ * `close-received-inventory-orders` job (inv_order_01FAKE01640000000000000164).
  * Last step, never throws.
  */
 const deliverOnFullReceiptStep = createStep(

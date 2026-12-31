@@ -123,7 +123,7 @@ const shortDate = (value?: string | null) => {
 /**
  * One end of a cancelled → re-booked chain, said in words rather than as an id.
  *
- * 🔑 The raw `gtrf_01KZP7C2SJ…` the section prints is technically the answer and
+ * 🔑 The raw `gtrf_01FAKE9002…` the section prints is technically the answer and
  * practically unreadable — two 26-character ULIDs differing in the middle are
  * the same string to a human eye. Given the transfer we can say what it WAS,
  * which is the thing an operator is actually trying to establish: that the
@@ -149,7 +149,7 @@ const describeTransfer = (
  * The goods-movement block: the lane, the waybill, the chain, the assertion.
  *
  * The activity `summary` already reads as a sentence — "4 units shipped
- * Shramdaan → Dharamshala via Delhivery (AWB 41712510000114)" — so this does
+ * Suryaloom → Dharamshala via Delhivery (AWB 41712510000114)" — so this does
  * not repeat it. It adds what a sentence cannot carry: a clickable waybill, the
  * link to the hop this one replaces, and the fact that a carrier cancellation
  * is an ASSERTION somebody made rather than something we observed.

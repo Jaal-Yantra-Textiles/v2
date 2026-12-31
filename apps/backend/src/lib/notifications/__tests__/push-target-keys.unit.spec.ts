@@ -28,9 +28,9 @@ describe("what a tapped push needs to open the right screen", () => {
 
 describe("bell and push copy for asks that used to be silent", () => {
   it("a quote invite names the producer and the ask, and links to the request", () => {
-    expect(enquiryInviteAppNotice({ id: "enq_1", title: "Pashmina stoles", quantity: 5 }, "Oshen")).toEqual({
+    expect(enquiryInviteAppNotice({ id: "enq_1", title: "Pashmina stoles", quantity: 5 }, "Marlo")).toEqual({
       title: "New buying request",
-      description: "Oshen is looking for 5 × Pashmina stoles. Send them a quote.",
+      description: "Marlo is looking for 5 × Pashmina stoles. Send them a quote.",
       url: "/orders/enquiries/enq_1",
       resource_type: "quote_enquiry",
       resource_id: "enq_1",

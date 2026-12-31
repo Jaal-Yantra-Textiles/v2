@@ -2,7 +2,7 @@ import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
 
 /**
  * A bounce used to be invisible (2026-12-03): Resend reported a hard bounce
- * two seconds after order #182's confirmation went out (a mistyped address), we suppressed the address, and the notification row
+ * two seconds after order #5024's confirmation went out (a mistyped address), we suppressed the address, and the notification row
  * still read "success". Nobody knew a paying customer had no confirmation.
  *
  * Now the bounce is matched to the exact email we sent (Resend's

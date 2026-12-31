@@ -3,11 +3,11 @@ import * as fs from "fs"
 import * as path from "path"
 
 /**
- * Partner "Create fulfillment" with a courier we book (GOF order #189,
- * 2026-12-13). Rahul's Delhivery booking failed twice with Delhivery's generic
+ * Partner "Create fulfillment" with a courier we book (Neelkala order #5026,
+ * 2026-12-13). Arun's Delhivery booking failed twice with Delhivery's generic
  * "An internal Error has occurred": the buyer had no phone. The parcel went
  * out at an estimated 300 g with no box size, and nothing charged the
- * freight to GOF.
+ * freight to Neelkala.
  *
  * What this proves, in the browser:
  *   1. The shipping-method list names the carrier in one short line
@@ -162,7 +162,7 @@ test.describe("Partner fulfilment: courier, parcel weight, pre-booking check @pa
   test("a weight typed in kg or sides in metres turn red, offer the fix, and are refused by the server", async ({ page }) => {
     // 2026-12-15: a partner sent a swatch envelope as 0.035 (meant 35 g) and
     // 31 x 15 x 0.5 cm. The 0.5 cm depth is REAL; only the weight is wrong.
-    await admin(token, "POST", `/admin/orders/${seed.orderId}`, { shipping_address: { phone: "+91 98336 66473" } })
+    await admin(token, "POST", `/admin/orders/${seed.orderId}`, { shipping_address: { phone: "+91 98765 43210" } })
     await openForm(page)
     const parcel = page.getByTestId("fulfillment-parcel")
 
@@ -252,7 +252,7 @@ test.describe("Partner fulfilment: courier, parcel weight, pre-booking check @pa
   })
 
   test("with the phone set, it books at the partner's weight and charges the freight", async ({ page }) => {
-    await admin(token, "POST", `/admin/orders/${seed.orderId}`, { shipping_address: { phone: "+91 98336 66473" } })
+    await admin(token, "POST", `/admin/orders/${seed.orderId}`, { shipping_address: { phone: "+91 98765 43210" } })
 
     await openForm(page)
     await page.getByTestId("parcel-weight").fill("420")

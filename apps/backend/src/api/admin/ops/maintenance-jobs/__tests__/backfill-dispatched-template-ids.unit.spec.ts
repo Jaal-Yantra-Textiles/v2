@@ -13,32 +13,32 @@ describe("deriveDispatchedTemplateIds", () => {
       : { workflow_type: "production_run" },
   })
 
-  it("reads the live case: prod_run_01KYP9VVJ1VMSW1PGVXKGTDSCH → Stitching (Production)", () => {
+  it("reads the live case: prod_run_01FAKE00860000000000000086 → Stitching (Production)", () => {
     const { ids, unidentified } = deriveDispatchedTemplateIds([
       task(null), // the parent production-run task, unstamped
-      task("Stitching", "01K5S31SPKSW31S7XP3TYY296F"),
+      task("Stitching", "01FAKE00190000000000000019"),
     ])
 
-    expect(ids).toEqual(["01K5S31SPKSW31S7XP3TYY296F"])
+    expect(ids).toEqual(["01FAKE00190000000000000019"])
     expect(unidentified).toEqual([])
   })
 
   it("keeps the order the partner works in", () => {
     const { ids } = deriveDispatchedTemplateIds([
-      task("Stitching", "01K5S31SPKSW31S7XP3TYY296F"),
-      task("Quality Check", "01KMQ7R0NQGN50B7PSJZBSE1FQ"),
+      task("Stitching", "01FAKE00190000000000000019"),
+      task("Quality Check", "01FAKE00410000000000000041"),
     ])
 
     expect(ids).toEqual([
-      "01K5S31SPKSW31S7XP3TYY296F",
-      "01KMQ7R0NQGN50B7PSJZBSE1FQ",
+      "01FAKE00190000000000000019",
+      "01FAKE00410000000000000041",
     ])
   })
 
   it("collapses the same template instantiated twice", () => {
     const { ids } = deriveDispatchedTemplateIds([
-      task("Stitching", "01K5S31SPKSW31S7XP3TYY296F"),
-      task("Stitching", "01K5S31SPKSW31S7XP3TYY296F"),
+      task("Stitching", "01FAKE00190000000000000019"),
+      task("Stitching", "01FAKE00190000000000000019"),
     ])
 
     expect(ids).toHaveLength(1)
@@ -55,11 +55,11 @@ describe("deriveDispatchedTemplateIds", () => {
     // The whole reason the job skips rather than records: this run's answer is
     // partial, and half of it is not a smaller truth — it is a wrong one.
     const { ids, unidentified } = deriveDispatchedTemplateIds([
-      task("Stitching", "01K5S31SPKSW31S7XP3TYY296F"),
+      task("Stitching", "01FAKE00190000000000000019"),
       task("Cutting", null),
     ])
 
-    expect(ids).toEqual(["01K5S31SPKSW31S7XP3TYY296F"])
+    expect(ids).toEqual(["01FAKE00190000000000000019"])
     expect(unidentified).toEqual(["Cutting"])
   })
 

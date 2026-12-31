@@ -101,7 +101,7 @@ setupSharedTestSuite(() => {
 
       const designs: any = container().resolve(DESIGN_MODULE)
       const created = await designs.createDesigns({
-        name: `Oshen Scarves ${seed.unique}`,
+        name: `Marlo Scarves ${seed.unique}`,
         description: "A design with no product behind it yet.",
         owner_partner_id: seed.partnerId,
       })

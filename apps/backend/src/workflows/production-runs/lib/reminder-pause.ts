@@ -4,8 +4,8 @@
  * The daily reminder flow nags (and at the cap re-sends to) every run that
  * is sent and not accepted. There was no way to quiet a single run: Chupa
  * embroidery (2026-10-08) had been sent before the order was reversed, and
- * the next reminder would have told Embroprint to start work that must wait
- * for Sharlho's stitching. The only levers were switching the whole flow off
+ * the next reminder would have told Tankaprint to start work that must wait
+ * for Devdaru's stitching. The only levers were switching the whole flow off
  * (every partner) or accepting on the partner's behalf (a false record).
  *
  * Stored on run.metadata so it needs no migration. A pause holds until an

@@ -5,7 +5,7 @@ import {
 import { delhiveryWarehouseNameForLocation } from "../warehouse-name"
 
 /**
- * Regression cover for the defect behind prod order #83 (#891 follow-up).
+ * Regression cover for the defect behind prod order #5003 (#891 follow-up).
  *
  * Delhivery answers a REFUSED manifest with HTTP 200 + `success: false`, so the
  * old code stored an empty waybill and Medusa recorded a fulfillment that looked
@@ -13,8 +13,8 @@ import { delhiveryWarehouseNameForLocation } from "../warehouse-name"
  * detected, and the pickup name both sides use is derived from the location id.
  */
 describe("assertDelhiveryManifestSucceeded", () => {
-  /** The exact body prod order #83's fulfillment carried. */
-  const ORDER_83_BODY = {
+  /** The exact body prod order #5003's fulfillment carried. */
+  const ORDER_5003_BODY = {
     rmk: "ClientWarehouse matching query does not exist.",
     error: true,
     success: false,
@@ -25,22 +25,22 @@ describe("assertDelhiveryManifestSucceeded", () => {
     cash_pickups: 0,
   }
 
-  it("throws on the unregistered-warehouse refusal that broke order #83", () => {
+  it("throws on the unregistered-warehouse refusal that broke order #5003", () => {
     expect(() =>
-      assertDelhiveryManifestSucceeded(ORDER_83_BODY, "warehouse-AYV7GRDR")
+      assertDelhiveryManifestSucceeded(ORDER_5003_BODY, "warehouse-00000003")
     ).toThrow(DelhiveryApiError)
   })
 
   it("names the pickup and the remedy, and tags the cause", () => {
     let caught: any
     try {
-      assertDelhiveryManifestSucceeded(ORDER_83_BODY, "warehouse-AYV7GRDR")
+      assertDelhiveryManifestSucceeded(ORDER_5003_BODY, "warehouse-00000003")
     } catch (e) {
       caught = e
     }
     expect(caught.code).toBe("unregistered_pickup")
     // The operator must be able to act on this without reading the code.
-    expect(caught.message).toContain("warehouse-AYV7GRDR")
+    expect(caught.message).toContain("warehouse-00000003")
     expect(caught.message).toContain("Register")
     expect(caught.message.toLowerCase()).toContain("case-sensitive")
   })
@@ -53,7 +53,7 @@ describe("assertDelhiveryManifestSucceeded", () => {
           upload_wbn: "1234567890",
           packages: [{ status: "Success", waybill: "1234567890", remarks: [] }],
         },
-        "warehouse-A1DT5PM1"
+        "warehouse-00000036"
       )
     ).not.toThrow()
   })
@@ -67,7 +67,7 @@ describe("assertDelhiveryManifestSucceeded", () => {
             { status: "Fail", waybill: "", remarks: ["Pincode not serviceable"] },
           ],
         },
-        "warehouse-A1DT5PM1"
+        "warehouse-00000036"
       )
     ).toThrow(/Pincode not serviceable/)
   })
@@ -93,8 +93,8 @@ describe("assertDelhiveryManifestSucceeded", () => {
 describe("delhiveryWarehouseNameForLocation", () => {
   it("derives a stable name from the last 8 characters of the location id", () => {
     expect(
-      delhiveryWarehouseNameForLocation("sloc_01KM55Y4FKPA3YXQCFA1DT5PM1")
-    ).toBe("warehouse-A1DT5PM1")
+      delhiveryWarehouseNameForLocation("sloc_01FAKE00360000000000000036")
+    ).toBe("warehouse-00000036")
   })
 
   it("matches the Shiprocket nickname scheme for the same location", () => {
@@ -103,7 +103,7 @@ describe("delhiveryWarehouseNameForLocation", () => {
     const {
       pickupNicknameForLocation,
     } = require("../../pickup-locations")
-    const id = "sloc_01JPAQVGYJR3CDP2Q2AYV7GRDR"
+    const id = "sloc_01FAKE00030000000000000003"
     expect(delhiveryWarehouseNameForLocation(id)).toBe(
       pickupNicknameForLocation(id)
     )
@@ -116,7 +116,7 @@ describe("delhiveryWarehouseNameForLocation", () => {
 })
 
 describe("assertDelhiveryManifestSucceeded: the parcel's own reason", () => {
-  it("keeps the package remark when the top-level rmk is Delhivery's generic line (order #189)", () => {
+  it("keeps the package remark when the top-level rmk is Delhivery's generic line (order #5026)", () => {
     const { assertDelhiveryManifestSucceeded } = require("../client")
     expect(() =>
       assertDelhiveryManifestSucceeded({

@@ -36,9 +36,9 @@ jest.mock("../../../hooks/api/payments", () => ({
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const { PartnerCreditsSection } = require("../partner-credits-section")
 
-/** hrhandloom's real credit: 1,380 from being paid 30,000 on a 28,620 payout. */
+/** devnathloom's real credit: 1,380 from being paid 30,000 on a 28,620 payout. */
 const credit = (over: Record<string, any> = {}) => ({
-  id: "01M1EA29VR9H1466JJ0F4FWEPN",
+  id: "01FAKE01230000000000000123",
   amount: 1380,
   currency_code: "inr",
   status: "Open",
@@ -52,13 +52,13 @@ const credit = (over: Record<string, any> = {}) => ({
 })
 
 const payout = (over: Record<string, any> = {}) => ({
-  id: "payout:01M13T9D9A",
+  id: "payout:01FAKE0119",
   kind: "payout" as const,
   status: "Approved",
   amount: 10000,
   currency: "inr",
   occurred_at: "2026-09-01T00:00:00.000Z",
-  submission_id: "01M13T9D9A",
+  submission_id: "01FAKE0119",
   settled_amount: 0,
   credited_amount: 0,
   ...over,
@@ -109,9 +109,9 @@ describe("PartnerCreditsSection (#1712)", () => {
    * no read exposed — a fact the database held and no surface showed.
    */
   it("renders the earmarked order", () => {
-    const html = render([credit({ inventory_order_id: "01K36TE2WB" })])
+    const html = render([credit({ inventory_order_id: "01FAKE0012" })])
     expect(html).toContain("earmarked against order")
-    expect(html).toContain("01K36TE2WB")
+    expect(html).toContain("01FAKE0012")
   })
 
   it("says nothing about an earmark when there is none", () => {
@@ -122,12 +122,12 @@ describe("PartnerCreditsSection (#1712)", () => {
     const html = render([
       credit({
         status: "Applied",
-        applied_to_submission_id: "01M13T9D9A",
+        applied_to_submission_id: "01FAKE0119",
         applied_at: "2026-09-02T00:00:00.000Z",
       }),
     ])
     expect(html).toContain("applied to")
-    expect(html).toContain("01M13T9D9A")
+    expect(html).toContain("01FAKE0119")
     expect(html).toContain("Applied")
   })
 

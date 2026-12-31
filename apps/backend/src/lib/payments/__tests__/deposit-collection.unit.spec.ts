@@ -12,7 +12,7 @@ import { planCartCollection, assertCollectable, manualDepositAmount } from "../d
  * These cases are about MONEY, so each asserts the amount, not just a branch.
  */
 const schedule = (over: Record<string, unknown> = {}) => ({
-  id: "01M0QGQZPDXW85KZZ7G50FD2RG",
+  id: "01FAKE01070000000000000107",
   deposit_amount: "1429.95",
   total_due: "4766.51",
   deposit_status: "pending",
@@ -153,7 +153,7 @@ describe("planCartCollection", () => {
 
 /**
  * A MANUAL deposit (admin's % on a design order) follows the cart total at
- * checkout. Cherry, 2026-10-27: set at 10% while the cart was ₹8,000 pre-GST,
+ * checkout. Tara, 2026-10-27: set at 10% while the cart was ₹8,000 pre-GST,
  * stored ₹800; the cart is ₹8,400 once 5% GST applies, so ₹840 is due.
  */
 describe("planCartCollection — a manual deposit follows the live cart total", () => {
@@ -183,7 +183,7 @@ describe("planCartCollection — a manual deposit follows the live cart total", 
     expect(plan.amount).toBe(800)
   })
 
-  // Cherry, 2026-10-28: a fixed ₹800 agreed on the taxed ₹8,400.
+  // Tara, 2026-10-28: a fixed ₹800 agreed on the taxed ₹8,400.
   it("charges a FIXED manual deposit (no percentage) as stored, whatever the total", () => {
     const plan = planCartCollection({
       cartTotal: 8400,

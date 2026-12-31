@@ -840,7 +840,7 @@ async function handleReviewPayment(
    *
    * It therefore depends entirely on the fallback, and since #1636 the fallback
    * REFUSES when a partner has several payment methods and none is marked
-   * default. That is the point: Sharlho has four bank accounts, one per
+   * default. That is the point: Devdaru has four bank accounts, one per
    * employee, and this path used to resolve them by taking whichever row the
    * link query returned first — approving a payout to an arbitrary person from
    * a chat message. Surface the refusal as a readable reply instead of an

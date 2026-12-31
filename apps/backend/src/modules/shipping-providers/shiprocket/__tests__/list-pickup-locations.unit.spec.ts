@@ -12,11 +12,11 @@ describe("normalizePickupLocation (#435)", () => {
   const fullAddress = {
     id: 76349863,
     pickup_location: "warehouse-AYV7GRDR",
-    address: "Ram Nagar Road, Ward 11",
+    address: "Fir Nagar Road, Ward 11",
     city: "Dharamshala",
     state: "Himachal Pradesh",
     pin_code: "176215",
-    phone: "9767901992",
+    phone: "9000000104",
     status: 1,
   }
 

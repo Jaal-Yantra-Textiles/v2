@@ -48,7 +48,7 @@ import {
  * frozen onto the quote row.
  *
  * When NEITHER level has a weight, this refuses with a 422 naming the variant.
- * That is deliberate and it is the one place this differs from the order-83
+ * That is deliberate and it is the one place this differs from the order-5003
  * fulfilment path, which estimates a weight when none exists. Estimating is fine
  * for an internal retry; it is not fine for a number a buyer decides on. 140 of
  * 183 variants platform-wide have no weight at either level, so this refusal

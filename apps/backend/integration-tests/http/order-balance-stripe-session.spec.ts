@@ -14,7 +14,7 @@ import { PAYMENT_SCHEDULE_MODULE } from "../../src/modules/payment_schedule"
 jest.setTimeout(300 * 1000)
 
 /**
- * Order #101 (Oshen), against REAL Stripe test mode.
+ * Order #5005 (Marlo), against REAL Stripe test mode.
  *
  * 2026-10-18 the balance was raised and its Stripe PaymentIntent minted for
  * 220.34. 2026-10-31 an edit moved the collection to 347.36 and left the
@@ -168,7 +168,7 @@ setupSharedTestSuite(() => {
 
       const orderId = await placedDepositOrder()
       // The fixture deals in INR, which takes the PayU rail (accept-quote).
-      // Order #101 is AUD on the Stripe rail — put this deal on Stripe too.
+      // Order #5005 is AUD on the Stripe rail — put this deal on Stripe too.
       const sched0 = await schedules().findByOrderId(orderId)
       await schedules().updatePaymentSchedules({ id: sched0.id, rail: "stripe" })
 

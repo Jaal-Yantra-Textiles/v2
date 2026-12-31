@@ -38,7 +38,7 @@ import {
 // #342 T3.2 — best-effort projection of production runs onto the core `order`
 // entity (kind=design = "the order↔production_run link exists"; Chunk 6 retired
 // the metadata.kind discriminator). Mirrors the T2 inventory-order recipe; see
-// apps/docs/notes/ORDERS_UNIFICATION_342.md §4 + §5. Failure must never fail the
+// private-notes/ORDERS_UNIFICATION_342.md §4 + §5. Failure must never fail the
 // legacy path, so every entry point swallows errors and reports via logger.warn
 // with the [orders-unification] prefix.
 //
@@ -799,8 +799,8 @@ export const findOpenPartnerWorkOrder = async (
      * A work order minted for a customer's order carries that order's id in
      * `metadata.source_order_id`. It is THAT customer's work order, so only
      * runs of the same customer order may join it. Left unset (stock or
-     * unrelated runs), every customer work order is skipped: the Oshen stock
-     * run became a fifth line on one customer's work order #116 this way.
+     * unrelated runs), every customer work order is skipped: the Marlo stock
+     * run became a fifth line on one customer's work order #5011 this way.
      */
     sourceOrderId?: string | null
   } = {}
@@ -1245,7 +1245,7 @@ export const dualWriteUnifiedRunOrderStep = createStep(
  * (#2030 item 2.1).
  *
  * 🔴 What this replaces: one `projectRunToUnifiedOrder` per child, i.e. one
- * mirror order per child run. That is what minted orders 110 and 111 fifteen
+ * mirror order per child run. That is what minted orders 5009 and 5010 fifteen
  * seconds apart for a single design — three orders for one piece of work is
  * what the partner actually saw, and reading them as three jobs is how ₹1,200
  * nearly got paid a third time (#2026).
@@ -1257,8 +1257,8 @@ export const dualWriteUnifiedRunOrderStep = createStep(
  *      collation of one is not harmless.
  *
  * 🔴 A split NEVER joins the partner's other open work-order (2026-10-14).
- * It used to (#2030 item 2.1): Sharlho's Silk Jacket for a customer became a
- * third line on #128, a 9-day-old stock order of shirts and aprons, under that
+ * It used to (#2030 item 2.1): Devdaru's Silk Jacket for a customer became a
+ * third line on #5014, a 9-day-old stock order of shirts and aprons, under that
  * order's number and date — so it read as old work, not a new job. A new
  * split is a new job and gets its own order. Joining an open order is now
  * only done when an admin asks for it (`produceDesignsAsWorkOrder`,
@@ -1438,11 +1438,11 @@ export const dualWriteChildRunOrdersStep = createStep(
  * nobody has been asked to make anything, a run is only "sold, not yet made"
  * provenance and belongs on no work-order. Dispatch changes that — a partner
  * now has the job, and without an order their portal lists nothing (the four
- * Oshen runs of order #101 sent to Ksaman on 2026-09-25).
+ * Marlo runs of order #5005 sent to Bharani on 2026-09-25).
  *
  * The unit is (customer order, partner): the first run dispatched gets a
  * per-run mirror; each later sibling for the SAME partner joins it, which
- * promotes the mirror to a collated order. So order #101 → one Ksaman order,
+ * promotes the mirror to a collated order. So order #5005 → one Bharani order,
  * four lines. A second partner on the same customer order gets their own.
  *
  * 🔑 Deliberately NOT `findOpenPartnerWorkOrder`: that would pour a customer's
@@ -1504,8 +1504,8 @@ export const projectDispatchedCustomerOrderRun = async (
     // The partner's design page is gated on the design↔partner link.
     // `joinRunsIntoWorkOrder` writes it only for designs NEW to the order, and
     // the per-run projection never does — so the FIRST run of a customer
-    // order (the one that mints the mirror) 404'd for the partner: Oshen Tea
-    // Towels on work order #116. Written here, for every path, idempotently.
+    // order (the one that mints the mirror) 404'd for the partner: Marlo Tea
+    // Towels on work order #5011. Written here, for every path, idempotently.
     const ensureDesignPartnerLink = async () => {
       if (!run.design_id) return
       const remoteLink = container.resolve(ContainerRegistrationKeys.LINK) as Link

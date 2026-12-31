@@ -6720,7 +6720,7 @@ export default defineMiddlewares({
       middlewares: [refuseWorkOrder(r.orderIdFrom)],
     })),
     // #2403 a partner order's fulfilment must not book a carrier by surprise
-    // (GOF #189: the store option booked Delhivery under an admin DTDC booking).
+    // (Neelkala #5026: the store option booked Delhivery under an admin DTDC booking).
     {
       matcher: "/admin/orders/:id/fulfillments",
       method: "POST",
@@ -6772,7 +6772,7 @@ export default defineMiddlewares({
       method: "POST",
       middlewares: [validateAndTransformBody(wrapSchema(sendOrderRefundEmailSchema))],
     },
-    // #176 apply credit: credit line + schedule balance + buyer email; preview changes nothing.
+    // #5022 apply credit: credit line + schedule balance + buyer email; preview changes nothing.
     {
       matcher: "/admin/orders/:id/apply-credit",
       method: "POST",

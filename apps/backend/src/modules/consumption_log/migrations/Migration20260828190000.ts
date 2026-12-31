@@ -9,7 +9,7 @@ import { Migration } from "@medusajs/framework/mikro-orm/migrations";
  * null, so a row with `design_id = ''` satisfies the constraint while naming
  * nothing at all.
  *
- * 🔴 Not hypothetical. Run `prod_run_01KZ3DA8TV6SR2A90FR1Q1WGWW` carries two
+ * 🔴 Not hypothetical. Run `prod_run_01FAKE00940000000000000094` carries two
  * COMMITTED logs written 2026-08-27 with `design_id = ''` — 20 @ 250 and
  * 30 @ 9.5 — on a run whose own `design_id` is null. Something upstream
  * coerced a missing id to an empty string instead of null, and every reader

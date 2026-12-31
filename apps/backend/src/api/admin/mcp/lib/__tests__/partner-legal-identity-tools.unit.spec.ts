@@ -38,7 +38,7 @@ describe("update_partner carries the partner's country and currency", () => {
 
   it("🔴 routes country_code and currency_code as BODY params", () => {
     // Same defect as tax_id: the columns were writable through the PUT, but
-    // the allowlist dropped them and the tool reported success (Shramdaan,
+    // the allowlist dropped them and the tool reported success (Suryaloom,
     // 2026-10-09).
     expect(t().bodyParams).toEqual(
       expect.arrayContaining(["country_code", "currency_code"])

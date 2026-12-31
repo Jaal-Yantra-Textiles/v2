@@ -23,7 +23,7 @@
  * ## Two things this does differently, both deliberate
  *
  * 🔴 **It produces DRAFTS, never people.** The same ID card read five times in
- * prod did not split the name identically — 4x "Tarun Debnath", 1x "Tarun". One
+ * prod did not split the name identically — 4x "Manoj Biswas", 1x "Manoj". One
  * photo at a time, an operator sees that and fixes it. Ten at a time, it seeds
  * a roster with wrong names and nothing marks which. Approval is a separate,
  * human act; see `approveIdExtractionBatchItemsWorkflow`.
@@ -432,7 +432,7 @@ export const idExtractionBatchProcessingWorkflow = createWorkflow(
  *
  * The bell is scoped by `receiver_id = partner.id`. Before this, both feed rows
  * went out with `to: ""` and no receiver at all — written, and invisible to
- * every partner. Measured on prod batch 01M1R4XVAEW82NBDY9TZ4SQY8N: the row
+ * every partner. Measured on prod batch 01FAKE01300000000000000130: the row
  * exists at 06:47:56, and the partner's bell had shown nothing since May.
  */
 /**
@@ -614,7 +614,7 @@ export const idExtractionBatchWorkflow = createWorkflow(
     /**
      * Runs after the background processing resumes this workflow, so the counts
      * it reports are the finished ones. Verified by timestamps on prod batch
-     * 01M1R4XVAEW82NBDY9TZ4SQY8N: created 06:43:35, tenth card read 06:47:50,
+     * 01FAKE01300000000000000130: created 06:43:35, tenth card read 06:47:50,
      * notification 06:47:56 — the async step does hold the continuation.
      */
     const notifyInput = transform({ created, input }, (d) => ({

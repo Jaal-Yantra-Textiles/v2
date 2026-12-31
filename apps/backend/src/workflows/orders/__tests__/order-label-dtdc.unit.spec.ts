@@ -1,6 +1,6 @@
 /**
  * #2745 — booking a customer order with DTDC (first case: a drop-shipped quilt,
- * order #182, collected at the maker's workshop).
+ * order #5024, collected at the maker's workshop).
  *
  * DTDC reads the ship-from ADDRESS inline. The order flow used to register a
  * SHIPROCKET pickup first whatever the carrier, an external call that can fail

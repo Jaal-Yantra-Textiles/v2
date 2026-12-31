@@ -53,7 +53,7 @@ describe("planCloseAsReceived", () => {
     expect(!plan.ok && plan.reason).toContain("reversed by hand")
   })
 
-  describe("a hand-reversed order someone has ruled on (inv_order_01K36TE2WB)", () => {
+  describe("a hand-reversed order someone has ruled on (inv_order_01FAKE0012)", () => {
     const reversed = {
       ...base,
       status: "Partial",
@@ -92,7 +92,7 @@ describe("planCloseAsReceived", () => {
     })
   })
 
-  it("closes a Processing order whose receipts cover every line (HR Handloom bill 573, 2026-11-02)", () => {
+  it("closes a Processing order whose receipts cover every line (Devnath Handloom bill 573, 2026-11-02)", () => {
     const plan = planCloseAsReceived({
       ...base,
       status: "Processing",

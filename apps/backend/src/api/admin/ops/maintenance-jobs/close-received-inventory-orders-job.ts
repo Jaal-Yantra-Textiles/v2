@@ -157,7 +157,7 @@ export const closeReceivedInventoryOrdersJob: MaintenanceJob = {
       // A run that lists this order is only still WAITING while goods are
       // outstanding. Once a real receipt covered every line, that receipt
       // already released it (receive-inventory-order) — refusing then left
-      // inv_order_01M896CN6Z7QNYB42GQ70E83GR stuck at Shipped with 10/10 m in.
+      // inv_order_01FAKE01640000000000000164 stuck at Shipped with 10/10 m in.
       const typedLines = ((order.orderlines ?? []) as any[]).filter(Boolean).map((ol) => ({
         quantity: ol.quantity,
         received: ((ol.line_fulfillments ?? []) as any[]).reduce(

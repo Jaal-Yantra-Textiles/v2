@@ -15,7 +15,7 @@ jest.setTimeout(300 * 1000)
 /**
  * #2480 — the customer invoice after an order edit.
  *
- * The shape this exists for is order #101 (Oshen, 2026-10-31): a 30% deposit
+ * The shape this exists for is order #5005 (Marlo, 2026-10-31): a 30% deposit
  * paid, the balance raised, then an edit added items. The order's pending
  * difference moved; the schedule's balance did not, so the pay link would have
  * charged the old figure. The invoice route moves the schedule to the order,
@@ -208,7 +208,7 @@ setupSharedTestSuite(() => {
     })
 
     /**
-     * Order #101 again, 2026-11-02: the balance collection asked for 347.36 but
+     * Order #5005 again, 2026-11-02: the balance collection asked for 347.36 but
      * its session was minted for the pre-edit 220.34, so the buyer paid 220.34.
      * Reproduced here with a session minted for less than its collection.
      */

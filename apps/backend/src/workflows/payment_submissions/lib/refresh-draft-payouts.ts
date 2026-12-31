@@ -17,7 +17,7 @@ import { splitRetention } from "./run-retention"
  * nothing about that Draft. It kept the old numbers and went on looking
  * authoritative.
  *
- * On production: run `prod_run_01KZWX801S8HBNZ8DYBVNJK5GZ` was drafted at
+ * On production: run `prod_run_01FAKE00980000000000000098` was drafted at
  * ₹1,190/unit, then its rate was corrected to ₹840 total and its produced
  * quantity from 3 to 1. The Draft still said ₹1,190. Nothing in the system
  * disagreed with it, and a reviewer would have approved a figure that no longer

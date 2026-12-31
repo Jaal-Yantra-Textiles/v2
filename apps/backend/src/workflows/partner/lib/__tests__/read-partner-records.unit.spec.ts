@@ -55,12 +55,12 @@ describe("productKind", () => {
   })
 })
 
-// #2249: an Oshen moodboard picture (clipped from another site by the CRM
+// #2249: a Marlo moodboard picture (clipped from another site by the CRM
 // extension) was filed as proof that a robe was made.
 describe("product evidence never carries a moodboard reference image", () => {
   const MOODBOARD =
-    "https://automatic.jaalyantra.com/automatica/moodboard-design-for-oshen-1787541847116-1-01M0RWR026Y3WD6BPPZW9ZTG45.jpeg"
-  const PHOTO = "https://automatic.jaalyantra.com/automatica/DSC05916-2-01KKV2BTZBH2PNHF32522J6Q1N.png"
+    "https://automatic.jaalyantra.com/automatica/moodboard-design-for-marlo-1787541847116-1-01FAKE01080000000000000108.jpeg"
+  const PHOTO = "https://automatic.jaalyantra.com/automatica/DSC05916-2-01FAKE00350000000000000035.png"
 
   it("tells a moodboard clip from a photo", () => {
     expect(isReferenceImage(MOODBOARD)).toBe(true)

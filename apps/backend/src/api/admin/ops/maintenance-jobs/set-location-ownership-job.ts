@@ -12,7 +12,7 @@ import type { MaintenanceChange, MaintenanceJob, MaintenanceJobResult } from "./
  * its single `default_location_id` was the only place a deduction could land.
  * That inference cannot express stocking at several of our own warehouses, and
  * it breaks outright when a store exists with no partner link — prod carries
- * `Sharhlo Store`, a mis-spelled orphan of the partner-linked `Sharlho Store`,
+ * `Devdrau Store`, a mis-spelled orphan of the partner-linked `Devdaru Store`,
  * which is why `resolveBrandLocationId` now throws `found 2`.
  *
  * Two modes:
@@ -110,7 +110,7 @@ export const setLocationOwnershipJob: MaintenanceJob = {
       name: "location_id",
       type: "string",
       required: false,
-      description: "Set just this location, e.g. 'sloc_01JPAQVGYJR3CDP2Q2AYV7GRDR'",
+      description: "Set just this location, e.g. 'sloc_01FAKE00030000000000000003'",
     },
     {
       name: "is_core",

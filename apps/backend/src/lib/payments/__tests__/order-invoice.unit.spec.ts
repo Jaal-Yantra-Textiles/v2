@@ -4,7 +4,7 @@ import {
   planScheduleResync,
 } from "../order-invoice"
 
-// Order #101 (Oshen) on 2026-10-31: deposit 94.43 paid on a 314.77 deal, then
+// Order #5005 (Marlo) on 2026-10-31: deposit 94.43 paid on a 314.77 deal, then
 // an edit raised the order to 441.79 and left the schedule at 220.34.
 const schedule = {
   id: "sched_101",
@@ -74,9 +74,9 @@ describe("planScheduleResync", () => {
 
 describe("buildOrderInvoiceVars", () => {
   const order = {
-    id: "order_101",
-    display_id: 101,
-    email: "oshen@example.com",
+    id: "order_5005",
+    display_id: 5005,
+    email: "marlo@example.com",
     currency_code: "aud",
     shipping_address: { first_name: "Sunda" },
     item_total: 396.82,
@@ -102,7 +102,7 @@ describe("buildOrderInvoiceVars", () => {
     expect(vars.order_total).toContain("441.79")
   })
 
-  it("Rune #176: shows paid NET of refunds and the credit, so the figures add up", () => {
+  it("Lars #5022: shows paid NET of refunds and the credit, so the figures add up", () => {
     const vars = buildOrderInvoiceVars({
       order: {
         ...order,
@@ -135,7 +135,7 @@ describe("buildOrderInvoiceVars", () => {
   })
 })
 
-// Order #101 again, 2026-11-02: the hosted page charged the stale session's
+// Order #5005 again, 2026-11-02: the hosted page charged the stale session's
 // 220.34 against a 347.36 balance, leaving 127.02 owed.
 describe("planScheduleResync — a part-paid balance", () => {
   const partPaid = {

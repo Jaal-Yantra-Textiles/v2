@@ -220,8 +220,8 @@ setupSharedTestSuite(() => {
      * `context.design_id`, which the CLIENT supplies after reading the
      * finished turn's tool output. So two calls inside one turn both saw an
      * empty context, and so did the next turn whenever the client failed to
-     * read the id. Production: `01M1B2RS6ZM6P2HNCD8VZA9TBJ` and
-     * `01M1B2SGY8RH06QBQJYYW44VHX`, same maker, same conversation.
+     * read the id. Production: `01FAKE01200000000000000120` and
+     * `01FAKE01210000000000000121`, same maker, same conversation.
      *
      * ⚠️ Each of these was run against the pre-fix code and FAILED there.
      */

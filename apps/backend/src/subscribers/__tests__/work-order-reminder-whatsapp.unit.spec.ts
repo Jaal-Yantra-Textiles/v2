@@ -25,11 +25,11 @@ const reminderOf = (runId: string) => ({
   name: "production_run.reminder_in_bundle",
   data: {
     production_run_id: runId,
-    partner_id: "partner_shramdaan",
+    partner_id: "partner_suryaloom",
     design_id: `d_${runId}`,
     reminder_kind: "assignment_pending",
     reminder_count: 1,
-    work_order_id: "order_152",
+    work_order_id: "order_5017",
   },
 })
 
@@ -49,7 +49,7 @@ describe("workOrderReminderWhatsapp (#2500)", () => {
       sends++
       await new Promise((r) => setTimeout(r, 20))
       sent = true
-      return { sent: true, via: "text", conversation_id: "c", truncated: false, work_order_id: "order_152", listed: 3 }
+      return { sent: true, via: "text", conversation_id: "c", truncated: false, work_order_id: "order_5017", listed: 3 }
     })
     const { container, emit } = makeContainer()
     await Promise.all(
@@ -69,8 +69,8 @@ describe("workOrderReminderWhatsapp (#2500)", () => {
     await workOrderReminderWhatsapp({ event: reminderOf("run_b"), container } as any)
     const keys = push.mock.calls.map((c) => c[1].idempotency_key)
     expect(new Set(keys).size).toBe(1)
-    expect(keys[0]).toMatch(/^reminder:order_152:assignment_pending:\d{4}-\d{2}-\d{2}:partner_shramdaan$/)
-    expect(push.mock.calls[0][1].url).toBe("/orders/order_152")
+    expect(keys[0]).toMatch(/^reminder:order_5017:assignment_pending:\d{4}-\d{2}-\d{2}:partner_suryaloom$/)
+    expect(push.mock.calls[0][1].url).toBe("/orders/order_5017")
   })
 
   it("falls back to this design's own reminder when the bundle message cannot go out", async () => {
@@ -81,7 +81,7 @@ describe("workOrderReminderWhatsapp (#2500)", () => {
       name: "production_run.reminder_assignment_pending",
       data: {
         production_run_id: "run_b",
-        partner_id: "partner_shramdaan",
+        partner_id: "partner_suryaloom",
         design_id: "d_run_b",
         reminder_kind: "assignment_pending",
         reminder_count: 1,

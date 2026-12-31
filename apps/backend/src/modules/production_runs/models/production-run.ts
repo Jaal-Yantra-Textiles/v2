@@ -166,8 +166,8 @@ const ProductionRun = model.define("production_runs", {
    * PARTNER's location, and the house fulfils from its own. Nothing recorded
    * the hop, so the split was invisible until it went negative:
    *
-   *   12:37:28.956  child run completes (partner Sharlho)
-   *   12:37:29.087  level created at Sharlho Store Warehouse = 1
+   *   12:37:28.956  child run completes (partner Devdaru)
+   *   12:37:29.087  level created at Devdaru Store Warehouse = 1
    *   14:01:55      fulfillment ships from Dharamshala:  0 - 1 = -1
    *
    * A `-1` beside a `+1` elsewhere is a correct TOTAL with a wrong SPLIT —

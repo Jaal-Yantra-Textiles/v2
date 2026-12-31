@@ -1,7 +1,7 @@
 import { declaredValueForShipment } from "../declared-value"
 
 /**
- * Order #83 shipped prepaid and showed as a ₹0 order on the Delhivery dashboard
+ * Order #5003 shipped prepaid and showed as a ₹0 order on the Delhivery dashboard
  * because no declared value was ever sent. 0 is the one value that is certainly
  * wrong, so the fallbacks below matter as much as the happy path.
  */

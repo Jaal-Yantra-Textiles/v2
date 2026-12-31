@@ -19,7 +19,7 @@ const sizeSets = [
   { size_label: "31", measurements: { knee: 25.5, aasan: 12.5, thigh: 27, waist: 31.5, bottom: 18, length: 40 } },
 ]
 const design = {
-  id: "01M46FX",
+  id: "01FAKE9016",
   name: "Denim Trousers — Centre Stitch",
   description: "Handloom indigo-dyed denim trousers.",
   designer_notes: "Centre stitch in WHITE thread. Hide the interlocking. All measurements in inches. Size 34: length 42.",
@@ -38,7 +38,7 @@ describe("size sheet — the model", () => {
     expect(m.rows[1].values).toEqual(["41", "33.5", "13.5", "29", "26.5", "19"])
     expect(m.rows.every((r) => r.quantity === null)).toBe(true)
     expect(m.unit_label).toBe("All measurements in inches")
-    expect(m.reference).toBe("Design 01M46FX")
+    expect(m.reference).toBe("Design 01FAKE9016")
   })
 
   it("a run prints only its own sizes, with the pieces of each", () => {
@@ -140,7 +140,7 @@ describe("size sheet — the PDF", () => {
         colours: [{ name: "Indigo Dyed Handloom Denim, White Thread" }],
         materials: ["4.3 m Handloom Indigo Denim (for this run)"],
         planned_output: [{ size_label: "32", quantity: 1 }, { size_label: "34", quantity: 1 }],
-        subtitle: "Prince Tailors · 2 pieces",
+        subtitle: "Meridian Tailors · 2 pieces",
       })
     )
     expect(Buffer.from(bytes.slice(0, 5)).toString()).toBe("%PDF-")

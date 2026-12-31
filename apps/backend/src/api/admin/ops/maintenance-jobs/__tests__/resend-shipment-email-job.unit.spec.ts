@@ -18,7 +18,7 @@ const FULFILLMENT = {
   shipped_at: "2026-08-08T13:10:05.725Z",
   canceled_at: null,
   labels: [{ tracking_number: "N40878729", tracking_url: "" }],
-  order: { id: "order_79", display_id: 79, email: "buyer@example.com" },
+  order: { id: "order_5002", display_id: 5002, email: "buyer@example.com" },
 }
 
 const containerWith = (fulfillment: any) => ({
@@ -76,7 +76,7 @@ describe("resend-shipment-email", () => {
 
   it("refuses when the order has nobody to email", async () => {
     await expect(
-      run({ ...FULFILLMENT, order: { id: "order_79", email: null } })
+      run({ ...FULFILLMENT, order: { id: "order_5002", email: null } })
     ).rejects.toThrow(/no email address/i)
   })
 

@@ -227,7 +227,7 @@ export async function bookDropshipLabel(
    * The `can_book` check above and the courier call below are seconds apart.
    * Two WhatsApp "Yes" taps arrive as two messages (the webhook dedupes per
    * message id only), and a tap can race the portal's Book button — both read
-   * `can_book: true` and both book a paid waybill. GOF #189 double-booked
+   * `can_book: true` and both book a paid waybill. Neelkala #5026 double-booked
    * exactly this way. So the booking runs under a per-order lock and re-reads
    * the order inside it: the second caller waits, sees the label, and is told
    * "already booked" without calling the courier.

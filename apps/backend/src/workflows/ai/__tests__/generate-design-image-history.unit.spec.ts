@@ -35,7 +35,7 @@ describe("shouldCreateHistoryDesign", () => {
   it("files NOTHING when the caller already named a design", () => {
     expect(
       shouldCreateHistoryDesign({
-        input: { design_id: "01M1EEFGR1AH949RFREWZ6QKVM" },
+        input: { design_id: "01FAKE01240000000000000124" },
         uploadResult: upload,
       })
     ).toBe(false)

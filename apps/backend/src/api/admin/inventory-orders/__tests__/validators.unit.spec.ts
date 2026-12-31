@@ -152,7 +152,7 @@ describe("updateOrderLineSchema — cloth is measured in metres, not whole units
     price: 165,
   })
 
-  // Every line of GOF invoice GOF/2026-27/007 is a decimal. The create path has
+  // Every line of Neelkala invoice Neelkala/2026-27/007 is a decimal. The create path has
   // always accepted these; only the edit path floored them at 1.
   it.each([5.7, 5.6, 5.8, 5.9, 1.2, 0.25])(
     "accepts %s m",

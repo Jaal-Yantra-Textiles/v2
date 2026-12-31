@@ -34,10 +34,10 @@ const label = (carrier: string) =>
  * partner fee row) with a shipping option whose provider is a carrier.
  *
  * Core books that carrier the moment the fulfilment exists, and the freight
- * comes off the partner's payout. On GOF order #189 (2026-12-15) an admin made
+ * comes off the partner's payout. On Neelkala order #5026 (2026-12-15) an admin made
  * the fulfilment to then book DTDC air, and the store's "Standard Shipping"
  * option had already booked Delhivery: two live waybills on one envelope and
- * ₹68.94 Delhivery freight charged to GOF.
+ * ₹68.94 Delhivery freight charged to Neelkala.
  *
  * Refused unless the caller says it means it with
  * `additional_data.allow_carrier_booking: true`. Our own (non-partner) orders

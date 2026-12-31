@@ -580,11 +580,10 @@ Recommend **0 + 1 in parallel** (different parts of the codebase, no overlap), t
 - **Conversion attribution model.** Last-click vs data-driven affects which conversions get credit. Phase 2 stores raw uploads; the model is an account-level setting we don't override. UI surfaces it for visibility only.
 - **Storefront work for GCLID capture.** Phase 0 ships in `assets/analytics.js`. Coordinate with the storefront owner before merging — the change is small but lands on every page-load.
 - **Library choice.** `google-ads-node` (official) vs `google-ads-api` (community). Official is recommended; community lib has nicer ergonomics but lags on new fields. Review at Phase 1 kickoff.
-- **Merchant Center linkage.** PMax Retail requires the Merchant Center account to be linked to the Ads account (`MerchantCenterLink`). The link request is created from the Ads side and **must be approved from the Merchant side** — surface this gate in the campaign-creation wizard. The approval is a separate Merchant API write that pairs with the Phase 2 work in the [Google Merchant Roadmap](../integrations/google-merchant-roadmap.md).
+- **Merchant Center linkage.** PMax Retail requires the Merchant Center account to be linked to the Ads account (`MerchantCenterLink`). The link request is created from the Ads side and **must be approved from the Merchant side** — surface this gate in the campaign-creation wizard. The approval is a separate Merchant API write that pairs with the Phase 2 work in the Google Merchant Roadmap.
 - **Allowlist gates (read in advance).** The Merchant Phase 1b `triggeraction` allowlist is independent of any Google Ads gates but follows a similar form-based application pattern — track both submissions on the same project board so neither becomes the surprise blocker.
 
 ## References
 
 - [Google Merchant Center Integration](../integrations/google-merchant.md) — current Merchant integration, source of OAuth + provider patterns to reuse.
-- [Google Merchant Roadmap](../integrations/google-merchant-roadmap.md) — Merchant gaps; Phase 5 of that roadmap (reports) shares dashboard infra with Phase 5 here.
 - [Meta Ads Integration Plan](./meta-ads-integration.md) — sister channel; reuse audience modeling + dashboard layouts.

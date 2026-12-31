@@ -346,7 +346,7 @@ describe("planShippingFxConversion (#1305)", () => {
     })
 
   it("converts into the order currency and keeps the original for the invoice", () => {
-    // Order 79: a DTDC counter booking billed in INR against a USD order.
+    // Order 5002: a DTDC counter booking billed in INR against a USD order.
     expect(convert()).toEqual({
       amount: 123.32,
       currency_code: "USD",
@@ -403,7 +403,7 @@ describe("the FX ledger round trip (#1305)", () => {
     convertedAt: AT_FX,
   })!
 
-  // Order 79 exactly: a legacy scalar-only row holding the ABANDONED
+  // Order 5002 exactly: a legacy scalar-only row holding the ABANDONED
   // Shiprocket charge, on a USD order.
   const legacyRow = {
     id: "pfee_79",
@@ -432,7 +432,7 @@ describe("the FX ledger round trip (#1305)", () => {
   })
 
   it("REPLACES the abandoned carrier's charge instead of stacking on it", () => {
-    // The legacy line is claimed, not appended to — otherwise order 79 would be
+    // The legacy line is claimed, not appended to — otherwise order 5002 would be
     // billed for both the cancelled Shiprocket booking and the DTDC one.
     const update = planShippingChargeUpsert(legacyRow, {
       fulfillment_id: "ful_79",

@@ -546,7 +546,7 @@ export async function resolveShippingProvider(
   if (id === "starfleet") {
     // Delhivery International ("StarFleet") — OAuth2 password grant. Cross-border
     // only; the pickup warehouse is env-specific (a prod warehouse does not exist
-    // in staging). See apps/docs/notes/STARFLEET_API.md.
+    // in staging). See private-notes/STARFLEET_API.md.
     const username = cfg.username || cfg.email || process.env.STARFLEET_USERNAME
     const password =
       readSecret(cfg, "password", encryption) || process.env.STARFLEET_PASSWORD

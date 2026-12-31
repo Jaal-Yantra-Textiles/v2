@@ -243,7 +243,7 @@ describe("poll-delhivery-tracking", () => {
     expect(mockInventoryRun).toHaveBeenCalledWith({ input: { tracking } })
   })
 
-  it("polls open Delhivery INVENTORY shipments too — GOF's parcel was never polled", async () => {
+  it("polls open Delhivery INVENTORY shipments too — Neelkala's parcel was never polled", async () => {
     // Nov 2026: a supplier parcel booked straight with Delhivery lives in
     // inventory_shipment, not in a core fulfillment. Every push was dropped
     // and the poll only looked at fulfillments, so it stayed "created" after

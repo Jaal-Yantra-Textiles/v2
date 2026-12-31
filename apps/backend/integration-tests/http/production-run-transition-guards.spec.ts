@@ -207,7 +207,7 @@ setupSharedTestSuite(() => {
      * partner's action was lost, they got a raw framework string carrying an
      * internal transaction id, and clicking again did the same thing forever.
      *
-     * The prod case (order_01KVB3FGF448QGZQKWWV0QRN6K) was created 2026-06-17
+     * The prod case (order_01FAKE00700000000000000070) was created 2026-06-17
      * and finished 2026-08-27 — 71 days, seven weeks past the timeout.
      *
      * The fixture stamps a transaction id that resolves to nothing, which is

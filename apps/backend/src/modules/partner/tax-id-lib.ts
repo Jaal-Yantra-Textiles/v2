@@ -230,7 +230,7 @@ export function validateTaxIdentity(input: {
   if (type === "GSTIN" && id && !GSTIN_RE.test(id)) {
     return {
       ok: false,
-      error: `'${id}' is not a valid GSTIN. Expected 15 characters: 2-digit state code, 10-character PAN, entity code, 'Z', checksum (e.g. '21AALCK3037B1Z4'). This is a FORMAT check only — it does not confirm the number is registered.`,
+      error: `'${id}' is not a valid GSTIN. Expected 15 characters: 2-digit state code, 10-character PAN, entity code, 'Z', checksum (e.g. '21ABCDE1234F1Z4'). This is a FORMAT check only — it does not confirm the number is registered.`,
     }
   }
 

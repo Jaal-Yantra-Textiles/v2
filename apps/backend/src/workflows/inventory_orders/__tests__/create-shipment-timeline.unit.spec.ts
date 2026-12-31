@@ -14,12 +14,12 @@ import { FULLFILLED_ORDERS_MODULE } from "../../../modules/fullfilled_orders"
 import { expectValidActivityRow } from "./activity-row-contract"
 
 const ADDRESS = {
-  address_1: "Vankar society",
+  address_1: "Weaver society",
   city: "Bhuj",
   province: "Gujarat",
   postal_code: "370020",
   country_code: "in",
-  phone: "9586757384",
+  phone: "9000000102",
 }
 
 function container(opts: { activityFails?: boolean } = {}) {

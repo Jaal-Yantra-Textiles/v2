@@ -29,7 +29,7 @@ import {
  *    material, type, categories, variant facts). Never from an id or a SKU.
  *
  * Tariff lines used here are listed, with sources, in
- * `apps/docs/notes/PRODUCT_CUSTOMS_FLOW.md`.
+ * `private-notes/PRODUCT_CUSTOMS_FLOW.md`.
  */
 
 // ─── Tariff lines (Indian Customs Tariff / ITC-HS) ──────────────────────────

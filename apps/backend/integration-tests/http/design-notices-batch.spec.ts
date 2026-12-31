@@ -8,7 +8,7 @@ import { DESIGN_MODULE } from "../../src/modules/designs"
 jest.setTimeout(120 * 1000)
 
 /**
- * One email per customer (founder 2026-12-05: Sreeni got two emails for two
+ * One email per customer (founder 2026-12-05: Vikram got two emails for two
  * designs). Attaching two designs to one customer queues two notices; the
  * flush sends ONE design-assigned email naming both.
  */
@@ -55,7 +55,7 @@ setupSharedTestSuite(() => {
 
     it("queues instead of sending, then sends ONE email for the customer's designs", async () => {
       const customers: any = getContainer().resolve(Modules.CUSTOMER)
-      const c = await customers.createCustomers({ email: `batch-${Date.now()}@jyt.test`, first_name: "Sreeni" })
+      const c = await customers.createCustomers({ email: `batch-${Date.now()}@jyt.test`, first_name: "Vikram" })
       const a = await design(`Twill trouser ${Date.now()}`)
       const b = await design(`Tweed shirt ${Date.now()}`)
 

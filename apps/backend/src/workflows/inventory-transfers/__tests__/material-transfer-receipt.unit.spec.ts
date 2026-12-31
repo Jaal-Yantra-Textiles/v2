@@ -1,6 +1,6 @@
 /**
  * Material-transfer receipt (#2144), two defects found on the first real use
- * (#2271, 2026-09-26: 4 units Sharlho → Dharamshala):
+ * (#2271, 2026-09-26: 4 units Devdaru → Dharamshala):
  *
  *  - an accept-all receipt (no received_quantity) reported shortfall = the
  *    whole quantity, though the stock moved and the row stored the right count;

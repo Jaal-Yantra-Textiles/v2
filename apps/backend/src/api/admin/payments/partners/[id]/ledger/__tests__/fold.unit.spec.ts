@@ -206,18 +206,18 @@ describe("foldPartnerLedger", () => {
 /**
  * #1710 — one fact, two homes, no reconciliation.
  *
- * The exact prod shape: partner `01KKB7C2FY…` (Parmar), inventory order
- * `inv_order_01KWAKAZE1…`, submission `01M13T9D9A…` (Approved, INR 28,200 —
+ * The exact prod shape: partner `01FAKE9011…` (Solanki), inventory order
+ * `inv_order_01FAKE0073…`, submission `01FAKE0119…` (Approved, INR 28,200 —
  * the ordered total), and two Completed INR 10,000 payments that linked to the
  * ORDER and never to the partner. The order page read `recorded: 20000`; the
  * partner ledger read `recorded: 0, outstanding: 28200`. That second reading is
  * the one that pays someone twice.
  */
 describe("foldPartnerLedger — money recorded against an order a payout bills (#1710)", () => {
-  const ORDER = "inv_order_01KWAKAZE17CC95XDEY7Q0M8SN"
+  const ORDER = "inv_order_01FAKE00730000000000000073"
 
   const parmarSubmission = {
-    id: "01M13T9D9AGDA3QJYCXEZ942W7",
+    id: "01FAKE01190000000000000119",
     status: "Approved",
     total_amount: 28200,
     currency: "inr",
@@ -226,10 +226,10 @@ describe("foldPartnerLedger — money recorded against an order a payout bills (
 
   const parmarLine = {
     id: "item_1",
-    submission_id: "01M13T9D9AGDA3QJYCXEZ942W7",
+    submission_id: "01FAKE01190000000000000119",
     source_type: "inventory_order",
     inventory_order_id: ORDER,
-    inventory_order_name: "Parmar cotton",
+    inventory_order_name: "Solanki cotton",
   }
 
   /** Both real rows: 11 Jul and 30 Aug, INR 10,000 each, Completed. */
@@ -241,7 +241,7 @@ describe("foldPartnerLedger — money recorded against an order a payout bills (
       payment_type: "Bank",
       payment_date: "2026-07-11T00:00:00.000Z",
       inventory_order_id: ORDER,
-      inventory_order_name: "Parmar cotton",
+      inventory_order_name: "Solanki cotton",
     },
     {
       id: "pay_aug",
@@ -250,7 +250,7 @@ describe("foldPartnerLedger — money recorded against an order a payout bills (
       payment_type: "Bank",
       payment_date: "2026-08-30T00:00:00.000Z",
       inventory_order_id: ORDER,
-      inventory_order_name: "Parmar cotton",
+      inventory_order_name: "Solanki cotton",
     },
   ]
 
@@ -274,11 +274,11 @@ describe("foldPartnerLedger — money recorded against an order a payout bills (
       { rows: [] },
       {
         rows: [{ id: "pay_jul", amount: 10000, status: "Completed" }],
-        attribution: { inventory_order_id: ORDER, inventory_order_name: "Parmar cotton" },
+        attribution: { inventory_order_id: ORDER, inventory_order_name: "Solanki cotton" },
       },
       {
         rows: [{ id: "pay_aug", amount: 10000, status: "Completed" }],
-        attribution: { inventory_order_id: ORDER, inventory_order_name: "Parmar cotton" },
+        attribution: { inventory_order_id: ORDER, inventory_order_name: "Solanki cotton" },
       },
     ])
 
@@ -302,7 +302,7 @@ describe("foldPartnerLedger — money recorded against an order a payout bills (
     ])
     expect(payout.recorded_against![0].via).toBe("inventory_order")
     expect(payout.recorded_against![0].inventory_order_name).toBe(
-      "Parmar cotton"
+      "Solanki cotton"
     )
   })
 
@@ -353,7 +353,7 @@ describe("foldPartnerLedger — money recorded against an order a payout bills (
 
     const payment = entries.find((e) => e.id === "payment:pay_jul")!
     expect(payment.inventory_order_id).toBe(ORDER)
-    expect(payment.inventory_order_name).toBe("Parmar cotton")
+    expect(payment.inventory_order_name).toBe("Solanki cotton")
 
     // The control: a payment with no order stays null rather than inheriting
     // the order of whichever row was folded beside it.
@@ -367,7 +367,7 @@ describe("foldPartnerLedger — money recorded against an order a payout bills (
     // The direct link — the fact a human states. Same money, now matched.
     const { entries, totals } = parmar({
       payments: [
-        { ...orderPayments[0], submission_id: "01M13T9D9AGDA3QJYCXEZ942W7" },
+        { ...orderPayments[0], submission_id: "01FAKE01190000000000000119" },
         orderPayments[1],
       ],
     })
@@ -440,11 +440,11 @@ describe("mergePaymentSources", () => {
 
   it("does not let a null attribution erase a value already present", () => {
     const merged = mergePaymentSources([
-      { rows: [{ id: "p1", inventory_order_name: "Parmar cotton" }] },
+      { rows: [{ id: "p1", inventory_order_name: "Solanki cotton" }] },
       { rows: [{ id: "p1" }], attribution: { inventory_order_name: null } },
     ])
 
-    expect(merged[0].inventory_order_name).toBe("Parmar cotton")
+    expect(merged[0].inventory_order_name).toBe("Solanki cotton")
   })
 
   it("skips rows with no id rather than collapsing them into one", () => {
@@ -456,7 +456,7 @@ describe("mergePaymentSources", () => {
 /**
  * PARTIAL settlement (#1710) — the reading the founder asked for.
  *
- * Parmar's payout is INR 28,200 and INR 20,000 has demonstrably moved. Before
+ * Solanki's payout is INR 28,200 and INR 20,000 has demonstrably moved. Before
  * this, the model had no honest way to say so: `Approved` reports 0 paid and
  * 28,200 outstanding — the reading that pays someone twice — while flipping it
  * to `Paid` would claim 28,200 moved when 8,200 is still owed.
@@ -619,7 +619,7 @@ describe("foldPartnerLedger — a payout settled in PART (#1710)", () => {
 /**
  * Applying a credit to a payout (#1712).
  *
- * hrhandloom's real shape: 1,380 already in their hands from being paid 30,000
+ * devnathloom's real shape: 1,380 already in their hands from being paid 30,000
  * against a 28,620 payout, now named against a later claim.
  */
 describe("foldPartnerLedger — applied credits (#1712)", () => {
@@ -896,7 +896,7 @@ describe("foldPartnerLedger — one payment linked to two payouts (#1712)", () =
 })
 
 describe("foldPartnerLedger — named shares of one payment (#2523)", () => {
-  // HR Handloom, 2026-11-07: one 25,000 payment, an old 16,380 bill and a new
+  // Devnath Handloom, 2026-11-07: one 25,000 payment, an old 16,380 bill and a new
   // 86,743 one. Oldest-first would put 16,380 on the old bill.
   const oldBill = { id: "sub_old", status: "Approved", total_amount: 16380, currency: "inr", submitted_at: "2026-09-01T00:00:00.000Z" }
   const newBill = { id: "sub_new", status: "Pending", total_amount: 86743, currency: "inr", submitted_at: "2026-11-07T00:00:00.000Z" }

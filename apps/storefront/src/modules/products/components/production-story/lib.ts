@@ -260,7 +260,7 @@ export function publicTimeline(
   return condenseJourney(summarizeProductionJourney(story?.runs)?.steps ?? [])
 }
 
-/** How a shopper reads each production stage: "Stitched by Sharlho". */
+/** How a shopper reads each production stage: "Stitched by Devdaru". */
 const STAGE_VERBS: Record<string, string> = {
   supplier: "Fabric from",
   weaving: "Woven by",
@@ -278,7 +278,7 @@ const NOT_MAKING = new Set(["photoshoot"])
 export type CraftedBy = {
   /** "Organic Kala Cotton — Earthy Tones", and who supplied it when known */
   fabrics: { id: string; name: string; supplier: string | null }[]
-  /** "Stitched by" + "Sharlho", in roster order */
+  /** "Stitched by" + "Devdaru", in roster order */
   makers: { id: string; verb: string; name: string }[]
 }
 

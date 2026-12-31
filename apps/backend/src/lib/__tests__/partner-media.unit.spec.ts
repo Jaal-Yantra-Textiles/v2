@@ -50,7 +50,7 @@ describe("helpers", () => {
   })
 
   it("makes folder slugs unique per partner", () => {
-    expect(partnerFolderSlug("01K5RM4ZQ0M2HMWQ120QMSX7AM", "Oshen Tops / Dec", "a1b2c3")).toBe("p-0qmsx7am-oshen-tops-dec-a1b2c3")
+    expect(partnerFolderSlug("01FAKE00180000000000000018", "Marlo Tops / Dec", "a1b2c3")).toBe("p-00000018-marlo-tops-dec-a1b2c3")
     expect(partnerFolderSlug("partner_x", "", "zz")).toBe("p-artner_x-folder-zz")
   })
 

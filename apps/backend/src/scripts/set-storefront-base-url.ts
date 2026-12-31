@@ -11,8 +11,8 @@ import { partnerIsOnSharedProject } from "../modules/deployment/providers/resolv
  * actually SERVES traffic (roadmap #12/#17 — issues #349/#346).
  *
  * VERCEL_PROJECT_PRODUCTION_URL picks an arbitrary attached domain
- * (GOF's canonical came out as the internal cicilabel subdomain even
- * with gof.asia attached). The attach flow now pins the env var for
+ * (Neelkala's canonical came out as the internal cicilabel subdomain even
+ * with neelkala.example attached). The attach flow now pins the env var for
  * new domains (PR #374); this script catches up existing storefronts.
  *
  * Per provisioned partner (vercel_project_id present):

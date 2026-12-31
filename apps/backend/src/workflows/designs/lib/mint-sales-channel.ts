@@ -95,7 +95,7 @@ export async function resolveMintSalesChannel(
      * 🔴 #2477 — a partner whose store is switched off gets no product.
      *
      * `is_disabled` is the flag `disable_store` / `enable_store` flip. Nothing
-     * on the mint path read it, so Sharlho's design was minted into Sharlho's
+     * on the mint path read it, so Devdaru's design was minted into Devdaru's
      * disabled channel (2026-10-12): a draft nobody could sell, needing photos
      * and copy nobody was going to write. Founder rule (2026-10-29): when the
      * partner's store is not live, nothing is minted automatically — the admin

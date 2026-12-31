@@ -113,7 +113,7 @@ export const DELETE = async (req: MedusaRequest, res: MedusaResponse) => {
  * PATCH /admin/payment-submissions/:id — correct the note on a payout (#1611).
  *
  * 🔴 No route could edit a submission's `notes`, and one on production is
- * actively wrong about money: `01M0Y336X9A6DJ9ESZ4HC0RXVM` reads "Billed 7 x
+ * actively wrong about money: `01FAKE01120000000000000112` reads "Billed 7 x
  * 1200 = 8400" while its line and total say ₹10,000, because the line was
  * corrected afterwards through the guarded item route and the sentence
  * describing it could not follow. The real breakdown ended up in the item's

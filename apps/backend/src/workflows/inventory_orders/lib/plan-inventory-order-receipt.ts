@@ -17,7 +17,7 @@
  * 🔴 And the receipt door is closed by the very status the carrier sets:
  * `partner-complete-inventory-order` refuses anything but `Processing`/`Partial`.
  * So an order the carrier marked `Delivered` could never be received at all. The
- * 2 Mill Spun Pashminas at Kiyo Designs — ₹14,000, physically in her hands since
+ * 2 Mill Spun Pashminas at Miko Designs — ₹14,000, physically in her hands since
  * 2026-09-17 — sat at `stocked_quantity: 0` for exactly this reason.
  *
  * This module is the ADMIN receipt: someone at our end asserting what actually
@@ -222,7 +222,7 @@ export function planInventoryOrderReceipt(
     }
 
     // 🔴 Destination resolution, in order. The order's own `to_stock_location`
-    // is the answer for a consignment order — for the Kiyo pashminas it IS the
+    // is the answer for a consignment order — for the Miko pashminas it IS the
     // partner's location, which is exactly the point: the stocking side already
     // intends to post our material at a partner's bench.
     const locationId =

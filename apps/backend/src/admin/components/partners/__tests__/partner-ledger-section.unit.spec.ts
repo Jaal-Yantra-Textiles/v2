@@ -35,15 +35,15 @@ jest.mock("../../../hooks/api/payments", () => ({
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const { PartnerLedgerSection } = require("../partner-ledger-section")
 
-/** The prod shape from #1710: Parmar, INR 28,200 Approved, INR 20,000 moved. */
+/** The prod shape from #1710: Solanki, INR 28,200 Approved, INR 20,000 moved. */
 const payout = (over: Record<string, any> = {}) => ({
-  id: "payout:01M13T9D9A",
+  id: "payout:01FAKE0119",
   kind: "payout" as const,
   status: "Approved",
   amount: 28200,
   currency: "inr",
   occurred_at: "2026-08-28T10:00:00.000Z",
-  submission_id: "01M13T9D9A",
+  submission_id: "01FAKE0119",
   lines: [],
   submitted_at: "2026-08-28T10:00:00.000Z",
   settled_by: null,
@@ -55,8 +55,8 @@ const payout = (over: Record<string, any> = {}) => ({
       payment_type: "Bank",
       payment_date: "2026-07-11T00:00:00.000Z",
       via: "inventory_order",
-      inventory_order_id: "inv_order_01KWAKAZE1",
-      inventory_order_name: "Parmar cotton",
+      inventory_order_id: "inv_order_01FAKE0073",
+      inventory_order_name: "Solanki cotton",
     },
     {
       payment_id: "pay_aug",
@@ -65,8 +65,8 @@ const payout = (over: Record<string, any> = {}) => ({
       payment_type: "Bank",
       payment_date: "2026-08-30T00:00:00.000Z",
       via: "inventory_order",
-      inventory_order_id: "inv_order_01KWAKAZE1",
-      inventory_order_name: "Parmar cotton",
+      inventory_order_id: "inv_order_01FAKE0073",
+      inventory_order_name: "Solanki cotton",
     },
   ],
   recorded_against_total: 20000,
@@ -159,15 +159,15 @@ describe("PartnerLedgerSection — the double-pay warning (#1710)", () => {
             payment_type: "Bank",
             payment_date: "2026-07-11T00:00:00.000Z",
             attachments: [],
-            inventory_order_id: "inv_order_01KWAKAZE1",
-            inventory_order_name: "Parmar cotton",
+            inventory_order_id: "inv_order_01FAKE0073",
+            inventory_order_name: "Solanki cotton",
           },
         ],
         totals({ billed: 0, outstanding: 0, recorded_against_open: 0 })
       )
     )
 
-    expect(html).toMatch(/recorded against Parmar cotton/i)
+    expect(html).toMatch(/recorded against Solanki cotton/i)
     expect(html).toMatch(/no payout attached/i)
   })
 })
@@ -260,7 +260,7 @@ describe("PartnerLedgerSection — a shared payment (#1712)", () => {
           recorded_against: [],
           recorded_against_total: 0,
           settled_amount: 0,
-          settled_shared_with: ["01M13T9OTHER"],
+          settled_shared_with: ["01FAKE900100"],
         }),
       ],
       totals({ paid: 0 })

@@ -38,6 +38,7 @@
     "check:prod-config": "node ./scripts/check-prod-config-parity.mjs",
     "check:prod-build": "node ./scripts/check-prod-build.mjs",
     "check:phantom-imports": "node ./scripts/check-phantom-imports.mjs",
+    "check:personal-details": "node ./scripts/check-personal-details.mjs",
     "e2e:seed": "medusa exec ../../e2e/helpers/e2e-seed.ts",
     "e2e:seed:storefront": "medusa exec ../../e2e/helpers/e2e-storefront-seed.ts",
     "e2e:test": "playwright test --config=../../e2e/playwright.config.ts",

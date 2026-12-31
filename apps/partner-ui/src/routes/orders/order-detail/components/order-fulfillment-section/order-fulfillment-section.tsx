@@ -321,7 +321,7 @@ const Fulfillment = ({
 
   // DTDC files the collection itself the moment the waybill is booked: there is
   // no separate pickup to schedule. They try up to 3 times, then give up ("not
-  // picked: customer could not hand over", #182 on 2026-12-08..10). Say so,
+  // picked: customer could not hand over", #5024 on 2026-12-08..10). Say so,
   // instead of a "Schedule Pickup" button that the carrier would refuse.
   const autoPickupByCarrier =
     (fulfillment as any).data?.carrier === "dtdc" &&

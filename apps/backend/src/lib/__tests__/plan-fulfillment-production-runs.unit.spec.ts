@@ -3,7 +3,7 @@
  * production run. It had NO tests, and it is the function that decides whether
  * a provenance run is minted, an existing one is completed, or nothing happens.
  *
- * Written after the 2026-09-13 Sharlho audit (#2030 item 1), where it minted a
+ * Written after the 2026-09-13 Devdaru audit (#2030 item 1), where it minted a
  * duplicate run for a garment that had already been made and recorded. The last
  * describe block below encodes that shape exactly, so the next reader meets it
  * as an executable statement rather than as five completed runs and a mystery.
@@ -200,7 +200,7 @@ describe("planLineItemRunAction", () => {
   })
 
   /**
-   * 🔴 THE SHARLHO SHAPE (#2030 item 1).
+   * 🔴 THE DEVDARU SHAPE (#2030 item 1).
    *
    * Five runs existed for one design and TWO garments. Four of them did the real
    * work — and every one carried `order_line_item_id: null`, because a run is
@@ -209,7 +209,7 @@ describe("planLineItemRunAction", () => {
    * and 0 of 52 parents carrying one).
    *
    * So the lookup below found nothing, and this function did what it is told to:
-   * it planned a CREATE. The result was `prod_run_01M25T03…` — born `completed`,
+   * it planned a CREATE. The result was `prod_run_01FAKE9014…` — born `completed`,
    * `produced_quantity: 1`, every lifecycle timestamp null, zero activity rows —
    * recording a second time the very jacket a `produced 1 → 2` correction had
    * just accounted for.
@@ -226,9 +226,9 @@ describe("planLineItemRunAction", () => {
       const q = makeQuery({ production_runs: [] })
 
       const plan = await planLineItemRunAction(q, {
-        lineItemId: "ordli_01M25NAT0B8VQCDSD0XWGFHM0A",
-        productId: "prod_01M25K1PBS7XY53REAW6KVX8AW",
-        variantId: "variant_01M25K1PG06AAVWZFVW67CD051",
+        lineItemId: "ordli_01FAKE01430000000000000143",
+        productId: "prod_01FAKE01380000000000000138",
+        variantId: "variant_01FAKE01390000000000000139",
         quantity: 1,
       })
 
@@ -240,7 +240,7 @@ describe("planLineItemRunAction", () => {
         .map(([arg]: any[]) => arg)
         .find((a: any) => a.entity === "production_runs")
       expect(runQuery.filters).toEqual({
-        order_line_item_id: "ordli_01M25NAT0B8VQCDSD0XWGFHM0A",
+        order_line_item_id: "ordli_01FAKE01430000000000000143",
       })
     })
 
@@ -257,8 +257,8 @@ describe("planLineItemRunAction", () => {
       })
       expect(
         await planLineItemRunAction(q, {
-          lineItemId: "ordli_01M25NAT0B8VQCDSD0XWGFHM0A",
-          productId: "prod_01M25K1PBS7XY53REAW6KVX8AW",
+          lineItemId: "ordli_01FAKE01430000000000000143",
+          productId: "prod_01FAKE01380000000000000138",
           quantity: 1,
         })
       ).toBeNull()

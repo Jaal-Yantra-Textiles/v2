@@ -277,7 +277,7 @@ const PeopleSection = ({ productId }: { productId: string }) => {
       {!(team || []).length ? (
         // Only people on the team can be credited. With nobody on it the
         // picker read "Everyone on your team is credited" over an empty list
-        // (Woven Fabric Studio, 2026-12-07) and gave no way forward.
+        // (Loomcraft Fabric Studio, 2026-12-07) and gave no way forward.
         <div className="flex flex-col gap-2 px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
           <Text size="small" className="text-ui-fg-subtle">
             Add the artisans to your team first, then credit them here.

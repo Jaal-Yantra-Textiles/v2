@@ -10,7 +10,7 @@ import { planReminderRollback } from "../emit-production-run-reminder"
  * refused was never a reminder.
  */
 
-const RUN = "prod_run_01KMYY7XVR6XVHW39YXMY6CKX0"
+const RUN = "prod_run_01FAKE00430000000000000043"
 
 const reminderMsg = (over: Record<string, any> = {}) => ({
   status: "sent",
@@ -65,9 +65,9 @@ describe("planReminderRollback", () => {
 
   it("reads the run id off the real prod context shape", () => {
     // Verbatim from a failed prod row: "<run_id>:reminder:<date>".
-    const actual = "prod_run_01KMYY7XVR6XVHW39YXMY6CKX0:reminder:2026-04-25"
+    const actual = "prod_run_01FAKE00430000000000000043:reminder:2026-04-25"
     expect(
       planReminderRollback({ status: "sent", context_type: "production_run", context_id: actual }, "failed")
-    ).toEqual({ production_run_id: "prod_run_01KMYY7XVR6XVHW39YXMY6CKX0" })
+    ).toEqual({ production_run_id: "prod_run_01FAKE00430000000000000043" })
   })
 })

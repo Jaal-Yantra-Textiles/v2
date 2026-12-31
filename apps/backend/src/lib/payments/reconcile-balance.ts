@@ -65,7 +65,7 @@ export const pickOutstandingBalanceCollection = (
  * 🔴 Core marks a collection `completed` the moment its captures reach its
  * amount — so a balance paid in full looks, by status alone, exactly like the
  * deposit's, and `pickOutstandingBalanceCollection` skips it. Reconcile then
- * never saw the payment it exists to record (found by the #101 integration test,
+ * never saw the payment it exists to record (found by the #5005 integration test,
  * 2026-11-03). The deposit is told apart by what it IS — the checkout's
  * collection, linked to the cart — not by its status.
  *
@@ -193,7 +193,7 @@ export async function reconcileBalanceForSchedule(
   /**
    * 🔴 Settle only against a collection raised for THIS balance. The fallback
    * pick above can land on an older balance collection of a different amount —
-   * order #101 (2026-11-02) part-paid 220.34 on a 347.36 collection, and once
+   * order #5005 (2026-11-02) part-paid 220.34 on a 347.36 collection, and once
    * its schedule moved to the 127.02 still owed, that 220.34 would otherwise
    * read as "captured ≥ expected" and close a debt nobody had paid.
    */

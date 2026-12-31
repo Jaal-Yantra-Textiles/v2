@@ -18,28 +18,28 @@ import {
  */
 const CATALOG = [
   {
-    id: "01JSV5QCNDEY73Q3RK1EHSE44K",
+    id: "01FAKE00060000000000000006",
     name: "Sampling",
     category_name: "Pre Production",
   },
   {
-    id: "01KMMTZTEDBQXPMSFDV5N16CE7",
+    id: "01FAKE00400000000000000040",
     name: "Embroidery and Painting",
     category_name: "Pre Production",
   },
   {
-    id: "01KMQ7R0NQGN50B7PSJZBSE1FQ",
+    id: "01FAKE00410000000000000041",
     name: "Quality Check",
     category_name: "Production",
   },
   { id: "ship_1", name: "ship-to-next-location", category_name: null },
   {
-    id: "01JW0Y600VQPWGMCBZXSGNZW67",
+    id: "01FAKE00090000000000000009",
     name: "Stitching",
     category_name: "Pre Production",
   },
   {
-    id: "01K5S31SPKSW31S7XP3TYY296F",
+    id: "01FAKE00190000000000000019",
     name: "Stitching",
     category_name: "Production",
   },
@@ -59,17 +59,17 @@ describe("recoverRunTemplates", () => {
   })
 
   it("recovers the live case: one parked run, one template", () => {
-    // prod_run_01KMYY7XVR6XVHW39YXMY6CKX0 -> Sampling.
+    // prod_run_01FAKE00430000000000000043 -> Sampling.
     const h = recoverRunTemplates([
       task(null),
-      task("Sampling", "01JSV5QCNDEY73Q3RK1EHSE44K"),
+      task("Sampling", "01FAKE00060000000000000006"),
     ])
 
     expect(h.source).toBe("tasks")
     expect(h.templates).toEqual([
       {
         name: "Sampling",
-        template_id: "01JSV5QCNDEY73Q3RK1EHSE44K",
+        template_id: "01FAKE00060000000000000006",
         category_name: null,
       },
     ])
@@ -84,8 +84,8 @@ describe("recoverRunTemplates", () => {
 
   it("keeps the order the partner works in rather than sorting", () => {
     const h = recoverRunTemplates([
-      task("Stitching", "01K5S31SPKSW31S7XP3TYY296F"),
-      task("Embroidery and Painting", "01KMMTZTEDBQXPMSFDV5N16CE7"),
+      task("Stitching", "01FAKE00190000000000000019"),
+      task("Embroidery and Painting", "01FAKE00400000000000000040"),
     ])
 
     expect(h.templates.map((t) => t.name)).toEqual([
@@ -107,8 +107,8 @@ describe("recoverRunTemplates", () => {
   it("keeps two same-named templates apart when their ids differ", () => {
     // Prod really has two rows called "Stitching". They are different processes.
     const h = recoverRunTemplates([
-      task("Stitching", "01JW0Y600VQPWGMCBZXSGNZW67"),
-      task("Stitching", "01K5S31SPKSW31S7XP3TYY296F"),
+      task("Stitching", "01FAKE00090000000000000009"),
+      task("Stitching", "01FAKE00190000000000000019"),
     ])
 
     expect(h.templates).toHaveLength(2)
@@ -135,9 +135,9 @@ describe("recoverRunTemplates", () => {
   describe("the dispatch's own record", () => {
     it("prefers the dispatched ids over archaeology on the tasks", () => {
       const history = recoverRunTemplates(
-        [task("Sampling", "01JSV5QCNDEY73Q3RK1EHSE44K")],
+        [task("Sampling", "01FAKE00060000000000000006")],
         {
-          dispatched_template_ids: ["01K5S31SPKSW31S7XP3TYY296F"],
+          dispatched_template_ids: ["01FAKE00190000000000000019"],
         },
         { catalog: CATALOG }
       )
@@ -146,7 +146,7 @@ describe("recoverRunTemplates", () => {
       expect(history.templates).toEqual([
         {
           name: "Stitching",
-          template_id: "01K5S31SPKSW31S7XP3TYY296F",
+          template_id: "01FAKE00190000000000000019",
           category_name: "Production",
         },
       ])
@@ -156,7 +156,7 @@ describe("recoverRunTemplates", () => {
       // The whole point: task deletion used to lose the answer entirely.
       const history = recoverRunTemplates(
         [],
-        { dispatched_template_ids: ["01KMQ7R0NQGN50B7PSJZBSE1FQ"] },
+        { dispatched_template_ids: ["01FAKE00410000000000000041"] },
         { catalog: CATALOG }
       )
 
@@ -167,7 +167,7 @@ describe("recoverRunTemplates", () => {
     it("says WHICH Stitching, because it stored an id and not a name", () => {
       const history = recoverRunTemplates(
         [],
-        { dispatched_template_ids: ["01JW0Y600VQPWGMCBZXSGNZW67"] },
+        { dispatched_template_ids: ["01FAKE00090000000000000009"] },
         { catalog: CATALOG }
       )
 
@@ -180,7 +180,7 @@ describe("recoverRunTemplates", () => {
         [],
         {
           dispatched_template_ids: [
-            "01KMQ7R0NQGN50B7PSJZBSE1FQ",
+            "01FAKE00410000000000000041",
             "deleted_template",
           ],
         },
@@ -202,7 +202,7 @@ describe("recoverRunTemplates", () => {
         {},
       ]) {
         const history = recoverRunTemplates(
-          [task("Sampling", "01JSV5QCNDEY73Q3RK1EHSE44K")],
+          [task("Sampling", "01FAKE00060000000000000006")],
           run as any,
           { catalog: CATALOG }
         )
@@ -240,7 +240,7 @@ describe("recoverRunTemplates", () => {
   it("flags a recovered name that matches more than one template", () => {
     // Dispatch resolves by NAME, so this one may instantiate the other row.
     const h = recoverRunTemplates(
-      [task("Stitching", "01K5S31SPKSW31S7XP3TYY296F")],
+      [task("Stitching", "01FAKE00190000000000000019")],
       null,
       { catalog: CATALOG }
     )
@@ -265,7 +265,7 @@ describe("recoverRunTemplates", () => {
       // The three parked runs using "Stitching" used the PRODUCTION one. Saying
       // only "Stitching" hides the entire distinction.
       const h = recoverRunTemplates(
-        [task("Stitching", "01K5S31SPKSW31S7XP3TYY296F")],
+        [task("Stitching", "01FAKE00190000000000000019")],
         null,
         { catalog: CATALOG }
       )
@@ -273,7 +273,7 @@ describe("recoverRunTemplates", () => {
       expect(h.templates).toEqual([
         {
           name: "Stitching",
-          template_id: "01K5S31SPKSW31S7XP3TYY296F",
+          template_id: "01FAKE00190000000000000019",
           category_name: "Production",
         },
       ])
@@ -282,8 +282,8 @@ describe("recoverRunTemplates", () => {
     it("distinguishes the two Stitchings by category, not by name", () => {
       const h = recoverRunTemplates(
         [
-          task("Stitching", "01JW0Y600VQPWGMCBZXSGNZW67"),
-          task("Stitching", "01K5S31SPKSW31S7XP3TYY296F"),
+          task("Stitching", "01FAKE00090000000000000009"),
+          task("Stitching", "01FAKE00190000000000000019"),
         ],
         null,
         { catalog: CATALOG }
@@ -323,7 +323,7 @@ describe("recoverRunTemplates", () => {
 
       expect(h.templates[0]).toEqual({
         name: "Sampling",
-        template_id: "01JSV5QCNDEY73Q3RK1EHSE44K",
+        template_id: "01FAKE00060000000000000006",
         category_name: "Pre Production",
       })
     })
@@ -346,7 +346,7 @@ describe("recoverRunTemplates", () => {
     it("claims no ambiguity when no catalogue was loaded, rather than asserting none", () => {
       // With nothing to compare against, "not ambiguous" would be a claim we
       // never checked.
-      const h = recoverRunTemplates([task("Stitching", "01K5S31SPKSW31S7XP3TYY296F")])
+      const h = recoverRunTemplates([task("Stitching", "01FAKE00190000000000000019")])
 
       expect(h.ambiguous_names).toEqual([])
       expect(h.templates[0].category_name).toBeNull()
@@ -468,7 +468,7 @@ describe("resolveDispatchTemplates", () => {
           templates: [
             {
               name: "Stitching",
-              template_id: "01K5S31S",
+              template_id: "01FAKE0019",
               category_name: "Production",
             },
           ],
@@ -480,7 +480,7 @@ describe("resolveDispatchTemplates", () => {
 
       // The name is still carried for display, but `resolved_by: "id"` is what
       // says the ambiguous lookup will not run.
-      expect(r.template_ids).toEqual(["01K5S31S"])
+      expect(r.template_ids).toEqual(["01FAKE0019"])
       expect(r.resolved_by).toBe("id")
     })
 
@@ -508,26 +508,26 @@ describe("resolveDispatchTemplates", () => {
     it("prefers an explicit template_ids over an explicit template_names", () => {
       const r = resolveDispatchTemplates(history(["Sampling"]), {
         explicit: ["Cutting"],
-        explicitIds: ["01K5S31S"],
+        explicitIds: ["01FAKE0019"],
         usePrevious: true,
       })
 
       expect(r).toEqual({
         template_names: [],
-        template_ids: ["01K5S31S"],
+        template_ids: ["01FAKE0019"],
         source: "explicit",
         resolved_by: "id",
       })
     })
 
     it("copies the ids rather than aliasing the caller's array", () => {
-      const ids = ["01K5S31S"]
+      const ids = ["01FAKE0019"]
       const r = resolveDispatchTemplates(history(["Sampling"]), {
         explicitIds: ids,
       })
       r.template_ids.push("injected")
 
-      expect(ids).toEqual(["01K5S31S"])
+      expect(ids).toEqual(["01FAKE0019"])
     })
   })
 })

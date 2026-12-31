@@ -1,7 +1,7 @@
 /**
  * Tell the design's customer that production is finished.
  *
- * Founder 2026-12-19, after closing Sreeni's trouser run from the admin: the
+ * Founder 2026-12-19, after closing Vikram's trouser run from the admin: the
  * "Production complete" email only ever went out when a partner ticked off the
  * LAST TASK in their app. Completing a run from
  * the admin, or with the partner's own Complete button, sent the customer

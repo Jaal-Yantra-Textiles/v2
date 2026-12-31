@@ -7,7 +7,7 @@ import type { INotificationModuleService } from "@medusajs/types"
  * `releaseRunIfReady` returns `no_templates` when every dependency is met and
  * no template selection exists — the cloth has arrived, the work could start,
  * and nothing will happen. Until now that produced one `logger.info` saying
- * "dispatch by hand", in a log nobody reads. The four Oshen runs sat in exactly
+ * "dispatch by hand", in a log nobody reads. The four Marlo runs sat in exactly
  * that state for weeks and the only reason anyone noticed was a question asked
  * by hand.
  *

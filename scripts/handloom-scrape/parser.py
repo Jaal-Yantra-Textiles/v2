@@ -100,7 +100,7 @@ def _extract_mobile(html: str) -> tuple[Optional[str], Optional[str]]:
     """Return (real, masked) mobile.
 
     The portal renders a masked mobile and keeps the real number in an adjacent
-    HTML comment: `<!-- <td...>8295880181</td> --> <td...>91XXXXXXXXXX</td>`.
+    HTML comment: `<!-- <td...>9000000109</td> --> <td...>91XXXXXXXXXX</td>`.
     """
     m = re.search(
         r'Mobile no</td>\s*<!--\s*<td[^>]*>([0-9Xx]+)</td>\s*-->\s*<td[^>]*>([0-9Xx]+)</td>',

@@ -18,12 +18,12 @@ import { fetchChildRunIdsByParent } from "../../production-runs/lib/run-children
  * `partner_cost_estimate`. It came back `payable: true` with no warning
  * alongside its own child, offering the same garment twice.
  *
- * That is not hypothetical. Sharlho's tweed jacket
- * (design `01M09V81MT94NSSZBJCQF79EXR`) drew THREE ₹1,200 payouts for TWO
+ * That is not hypothetical. Devdaru's tweed jacket
+ * (design `01FAKE01010000000000000101`) drew THREE ₹1,200 payouts for TWO
  * garments: the August Medium run, the September Small child run, and the
- * September Small PARENT — whose order `order_01M25MSMWD5YRDM4BMXESZJTEM` was
+ * September Small PARENT — whose order `order_01FAKE01410000000000000141` was
  * canceled 15 seconds after creation carrying
- * `superseded_by_run_ids: ["prod_run_01M25MT34Y8X8ASZMX3X2X9KY7"]`. The screen
+ * `superseded_by_run_ids: ["prod_run_01FAKE01420000000000000142"]`. The screen
  * had the evidence one link away and never looked.
  *
  * ## The signal lives on the ORDER, not the run

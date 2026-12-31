@@ -97,11 +97,11 @@ setupSharedTestSuite(() => {
       expect(paged.data.count).toBe(3)
 
       // ── Folders + move ────────────────────────────────────────────────────
-      const folder = await api.post("/partners/media-folders", { name: "Oshen tops" }, h)
+      const folder = await api.post("/partners/media-folders", { name: "Marlo tops" }, h)
       expect(folder.status).toBe(201)
-      expect(folder.data.folder).toMatchObject({ partner_id: A.id, name: "Oshen tops", path: "/Oshen tops", level: 0 })
+      expect(folder.data.folder).toMatchObject({ partner_id: A.id, name: "Marlo tops", path: "/Marlo tops", level: 0 })
       const sub = await api.post("/partners/media-folders", { name: "Dec", parent_folder_id: folder.data.folder.id }, h)
-      expect(sub.data.folder).toMatchObject({ path: "/Oshen tops/Dec", level: 1 })
+      expect(sub.data.folder).toMatchObject({ path: "/Marlo tops/Dec", level: 1 })
 
       const moved = await api.post(`/partners/media/${front.data.media_file.id}/move`, { folder_id: folder.data.folder.id }, h)
       expect(moved.status).toBe(200)
@@ -123,7 +123,7 @@ setupSharedTestSuite(() => {
       expect(edited.data.media_file).toMatchObject({ alt_text: "Back of the kantha top", tags: ["kantha", "back"] })
 
       // ── Attach to an own design: the URL lands on the design ─────────────
-      const design = await api.post("/partners/designs", { name: "Oshen top", design_type: "Original" }, h)
+      const design = await api.post("/partners/designs", { name: "Marlo top", design_type: "Original" }, h)
       expect(design.status).toBe(201)
       const designId = design.data.design.id
       const att = await api.post(

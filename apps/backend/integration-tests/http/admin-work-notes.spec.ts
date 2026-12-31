@@ -23,7 +23,7 @@ setupSharedTestSuite(() => {
   it("adds a note with a reference, finds it by N-ref, closes it off the board", async () => {
     const created = await api.post(
       "/admin/work-notes",
-      { body: "Ask Sreeni for measurements", due_at: "2026-11-20", kind: "follow_up", node_key: "balances-due" },
+      { body: "Ask Vikram for measurements", due_at: "2026-11-20", kind: "follow_up", node_key: "balances-due" },
       headers
     )
     expect(created.status).toBe(201)
@@ -56,7 +56,7 @@ setupSharedTestSuite(() => {
   it("a note's row on the board can be edited in place and keeps its reference", async () => {
     const { data } = await api.post(
       "/admin/work-notes",
-      { body: "Ask Ksaman to recount the silk", kind: "follow_up", due_at: "2026-12-10", node_key: "goods-to-count" },
+      { body: "Ask Bharani to recount the silk", kind: "follow_up", due_at: "2026-12-10", node_key: "goods-to-count" },
       headers
     )
     const note = data.work_note
@@ -69,12 +69,12 @@ setupSharedTestSuite(() => {
     // What the edit drawer sends: new text, another box, due date cleared.
     const edited = await api.post(
       row.edit.path,
-      { body: "Ksaman: recount silk AND Kala cotton red", kind: "note", due_at: null, node_key: "runs-with-partner", href: "/orders/inventory/x" },
+      { body: "Bharani: recount silk AND Kala cotton red", kind: "note", due_at: null, node_key: "runs-with-partner", href: "/orders/inventory/x" },
       headers
     )
     const after = edited.data.work_note
     expect(after.reference).toBe(note.reference)
-    expect(after.body).toBe("Ksaman: recount silk AND Kala cotton red")
+    expect(after.body).toBe("Bharani: recount silk AND Kala cotton red")
     expect(after.kind).toBe("note")
     expect(after.due_at).toBeNull()
     expect(after.node_key).toBe("runs-with-partner")
@@ -83,7 +83,7 @@ setupSharedTestSuite(() => {
 
     // Read back, not just the response.
     const again = await api.get(`/admin/work-notes/${note.reference}`, headers)
-    expect(again.data.work_note.body).toBe("Ksaman: recount silk AND Kala cotton red")
+    expect(again.data.work_note.body).toBe("Bharani: recount silk AND Kala cotton red")
     expect(again.data.work_note.due_at).toBeNull()
   })
 

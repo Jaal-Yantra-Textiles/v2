@@ -8,7 +8,7 @@ import { getSharedTestEnv, setupSharedTestSuite } from "./shared-test-setup"
 jest.setTimeout(90 * 1000)
 
 /**
- * Amend a design order the buyer has not paid yet (Sreeni Vasan, 2026-11-21:
+ * Amend a design order the buyer has not paid yet (Vikram Nair, 2026-11-21:
  * "add one trouser and a Kashmir wool shirt"). Before this the only way was to
  * cancel and re-issue, killing the link the buyer already had.
  */
@@ -176,7 +176,7 @@ setupSharedTestSuite(() => {
     })
 
     /**
-     * #2566 — Sreeni's order had a 70% deposit set at creation, so it could
+     * #2566 — Vikram's order had a 70% deposit set at creation, so it could
      * not take one more trouser. An UNPAID percentage deposit now follows the
      * new total; a fixed amount still freezes the order.
      */

@@ -16,7 +16,7 @@ jest.setTimeout(90 * 1000)
  *
  * The WhatsApp handler used to stamp `started_at` and emit the event by hand,
  * never running `startProductionRunWorkflow`, so the design never moved. On
- * prod, Ksaman started the Pashmina Inspired Tunic on 2026-09-09 and its
+ * prod, Bharani started the Pashmina Inspired Tunic on 2026-09-09 and its
  * design still read "Conceptual" two weeks later. Partners start work from
  * WhatsApp, so for them the design status simply never advanced.
  */

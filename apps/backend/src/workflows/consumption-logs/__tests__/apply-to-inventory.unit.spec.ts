@@ -71,7 +71,7 @@ describe("planConsumptionApplication", () => {
 
   // #2406 — the partner app stamps its own warehouse on every log. With no
   // level for the item there, the stamp is where they WORK, not where the
-  // cloth came from: Alin's tweed jackets and Sharlho's Ivory coats were cut
+  // cloth came from: Alin's tweed jackets and Devdaru's Ivory coats were cut
   // from our Dharamshala muslin and never came off it.
   it("deducts from where the material is when the stamped location holds none of it", () => {
     const [d] = plan([log({ location_id: "sloc_weaver" })])
@@ -157,11 +157,11 @@ describe("resolveLocationsFromLevels", () => {
   })
 
   it("ignores a zero level, so two levels still resolve to one place", () => {
-    // Denim Trouser's FAB-HAN-IND-001: Dharamshala 17.6, Shramdaan 0.
+    // Denim Trouser's FAB-HAN-IND-001: Dharamshala 17.6, Suryaloom 0.
     expect(
       resolveLocationsFromLevels([
         level("iitem_denim", "sloc_dharamshala", 17.6),
-        level("iitem_denim", "sloc_shramdaan", 0),
+        level("iitem_denim", "sloc_suryaloom", 0),
       ])
     ).toEqual({ iitem_denim: "sloc_dharamshala" })
   })
@@ -638,7 +638,7 @@ describe("quantity_basis", () => {
 /**
  * CONSIGNMENT (#2111) — our cloth on someone else's bench.
  *
- * We buy the pashmina, have it delivered to Kiyo Designs, and Kiyo cuts it
+ * We buy the pashmina, have it delivered to Miko Designs, and Miko cuts it
  * there. The material is ours the whole time it stands in her room, so it has
  * to come off our books when it becomes a garment — even though the building
  * is not ours.
@@ -651,9 +651,9 @@ describe("quantity_basis", () => {
  */
 describe("consignment — material we issued to a partner's location", () => {
   const BRAND = "sloc_dharamshala"
-  const KIYO = "sloc_kiyo"
+  const MIKO = "sloc_miko"
   const PASHMINA = "iitem_pashmina"
-  const RUN = "prod_run_kiyo"
+  const RUN = "prod_run_miko"
 
   const consignedLog = (
     over: Partial<ConsumptionApplyLog> = {}
@@ -670,7 +670,7 @@ describe("consignment — material we issued to a partner's location", () => {
     ...over,
   })
 
-  /** The pashmina sits at Kiyo and nowhere else; only Dharamshala is ours. */
+  /** The pashmina sits at Miko and nowhere else; only Dharamshala is ours. */
   const planAt = (
     logs: ConsumptionApplyLog[],
     issuedLocationKeysByRun?: Record<string, Set<string>>
@@ -679,8 +679,8 @@ describe("consignment — material we issued to a partner's location", () => {
       brandLocationId: BRAND,
       logs,
       brandLevels: {},
-      locationByLog: Object.fromEntries(logs.map((l) => [l.id, KIYO])),
-      levelsAtLocation: { [`${PASHMINA}@${KIYO}`]: 2 },
+      locationByLog: Object.fromEntries(logs.map((l) => [l.id, MIKO])),
+      levelsAtLocation: { [`${PASHMINA}@${MIKO}`]: 2 },
       coreLocationIds: new Set([BRAND]),
       issuedLocationKeysByRun,
     })
@@ -693,13 +693,13 @@ describe("consignment — material we issued to a partner's location", () => {
 
   it("deducts at the partner's location when that run was issued that item there", () => {
     const [d] = planAt([consignedLog()], {
-      [RUN]: new Set([`${PASHMINA}@${KIYO}`]),
+      [RUN]: new Set([`${PASHMINA}@${MIKO}`]),
     })
     expect(d).toEqual({
       action: "apply",
       log_id: "log_1",
       inventory_item_id: PASHMINA,
-      location_id: KIYO,
+      location_id: MIKO,
       quantity: 1,
       before: 2,
       after: 1,
@@ -721,7 +721,7 @@ describe("consignment — material we issued to a partner's location", () => {
 
   it("🔴 refuses a DIFFERENT run standing at the same bench", () => {
     const [d] = planAt([consignedLog({ production_run_id: "prod_run_other" })], {
-      [RUN]: new Set([`${PASHMINA}@${KIYO}`]),
+      [RUN]: new Set([`${PASHMINA}@${MIKO}`]),
     })
     expect(d.action).toBe("skip")
     expect((d as any).reason).toContain("was not issued this item there")
@@ -730,7 +730,7 @@ describe("consignment — material we issued to a partner's location", () => {
   it("🔴 refuses a DIFFERENT item at a bench where something else was issued", () => {
     const [d] = planAt(
       [consignedLog({ inventory_item_id: "iitem_partners_own_silk" })],
-      { [RUN]: new Set([`${PASHMINA}@${KIYO}`]) }
+      { [RUN]: new Set([`${PASHMINA}@${MIKO}`]) }
     )
     expect(d.action).toBe("skip")
     expect((d as any).reason).toContain("was not issued this item there")
@@ -746,7 +746,7 @@ describe("consignment — material we issued to a partner's location", () => {
 
   it("refuses a log with no production run — we never recorded issuing it anything", () => {
     const [d] = planAt([consignedLog({ production_run_id: null })], {
-      [RUN]: new Set([`${PASHMINA}@${KIYO}`]),
+      [RUN]: new Set([`${PASHMINA}@${MIKO}`]),
     })
     expect(d.action).toBe("skip")
     expect((d as any).reason).toContain("not one of our locations")
@@ -757,10 +757,10 @@ describe("consignment — material we issued to a partner's location", () => {
       brandLocationId: BRAND,
       logs: [consignedLog()],
       brandLevels: {},
-      locationByLog: { log_1: KIYO },
+      locationByLog: { log_1: MIKO },
       levelsAtLocation: {},
       coreLocationIds: new Set([BRAND]),
-      issuedLocationKeysByRun: { [RUN]: new Set([`${PASHMINA}@${KIYO}`]) },
+      issuedLocationKeysByRun: { [RUN]: new Set([`${PASHMINA}@${MIKO}`]) },
     })
     expect(d.action).toBe("skip")
     expect((d as any).reason).toContain("no stock level")
@@ -774,14 +774,14 @@ describe("consignment — material we issued to a partner's location", () => {
         consignedLog({ id: "log_2", production_run_id: null }),
       ],
       brandLevels: { [PASHMINA]: 5 },
-      locationByLog: { log_1: KIYO },
-      levelsAtLocation: { [`${PASHMINA}@${KIYO}`]: 2 },
+      locationByLog: { log_1: MIKO },
+      levelsAtLocation: { [`${PASHMINA}@${MIKO}`]: 2 },
       coreLocationIds: new Set([BRAND]),
-      issuedLocationKeysByRun: { [RUN]: new Set([`${PASHMINA}@${KIYO}`]) },
+      issuedLocationKeysByRun: { [RUN]: new Set([`${PASHMINA}@${MIKO}`]) },
     })
     expect(decisions[0]).toMatchObject({
       action: "apply",
-      location_id: KIYO,
+      location_id: MIKO,
       before: 2,
       after: 1,
     })

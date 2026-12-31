@@ -29,7 +29,7 @@ setupSharedTestSuite(() => {
     let partnerId: string
 
     const ADDRESS = {
-      address_1: "Khanyara Road",
+      address_1: "Example Road",
       city: "Dharamshala",
       country_code: "in",
       province: "Himachal Pradesh",

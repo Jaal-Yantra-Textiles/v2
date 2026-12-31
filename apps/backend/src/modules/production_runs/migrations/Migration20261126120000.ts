@@ -1,7 +1,7 @@
 import { Migration } from "@medusajs/framework/mikro-orm/migrations";
 
 /**
- * #2646 / Chirag order #178 — an order-linked run could never be approved.
+ * #2646 / Nikhil order #5023 — an order-linked run could never be approved.
  *
  * #1123 (Migration20260722120000) made `order_line_item_id` unique among
  * active runs. But approving a run creates one CHILD per partner, and each

@@ -29,11 +29,11 @@ describe("buildQuoteBuyerUrl", () => {
   it("composes origin + country + token", () => {
     expect(
       buildQuoteBuyerUrl({
-        origin: "https://unique-pashmina.jaalyantra.com",
+        origin: "https://example-pashmina.jaalyantra.com",
         countryCode: "DE",
         token: "tok_abc",
       })
-    ).toBe("https://unique-pashmina.jaalyantra.com/de/quotes/tok_abc")
+    ).toBe("https://example-pashmina.jaalyantra.com/de/quotes/tok_abc")
   })
 
   it("refuses to build a link with no country segment", () => {
@@ -139,14 +139,14 @@ describe("resolveQuoteBuyerLink", () => {
     const scope = scopeWith([
       {
         id: "part_1",
-        custom_domain: "uniquepashmina.com",
+        custom_domain: "examplepashmina.com",
         custom_domain_verified: true,
-        storefront_domain: "unique-pashmina.jaalyantra.com",
+        storefront_domain: "example-pashmina.jaalyantra.com",
       },
     ])
 
     await expect(resolveQuoteBuyerLink(scope, base)).resolves.toBe(
-      "https://uniquepashmina.com/de/quotes/tok_abc"
+      "https://examplepashmina.com/de/quotes/tok_abc"
     )
   })
 
@@ -159,12 +159,12 @@ describe("resolveQuoteBuyerLink", () => {
         id: "part_1",
         custom_domain: "not-ours-yet.com",
         custom_domain_verified: false,
-        storefront_domain: "unique-pashmina.jaalyantra.com",
+        storefront_domain: "example-pashmina.jaalyantra.com",
       },
     ])
 
     await expect(resolveQuoteBuyerLink(scope, base)).resolves.toBe(
-      "https://unique-pashmina.jaalyantra.com/de/quotes/tok_abc"
+      "https://example-pashmina.jaalyantra.com/de/quotes/tok_abc"
     )
   })
 
@@ -176,20 +176,20 @@ describe("resolveQuoteBuyerLink", () => {
         id: "part_1",
         custom_domain: null,
         custom_domain_verified: false,
-        storefront_domain: "unique-pashmina.jaalyantra.com",
+        storefront_domain: "example-pashmina.jaalyantra.com",
       },
     ])
 
     await expect(
       withHouse(() => resolveQuoteBuyerLink(scope, base))
-    ).resolves.toBe("https://unique-pashmina.jaalyantra.com/de/quotes/tok_abc")
+    ).resolves.toBe("https://example-pashmina.jaalyantra.com/de/quotes/tok_abc")
   })
 
   /**
    * 🔴 Was "falls back to the house storefront". It does not, because that link
    * does not work: `assertQuoteVisibleToCaller` refuses any read whose key
    * resolves to a store other than the quote's own. Verified live against quote
-   * `01M1BPV6TM…` — `GET /store/b2b/quotes/<token>` was **404** under the house
+   * `01FAKE0122…` — `GET /store/b2b/quotes/<token>` was **404** under the house
    * publishable key and **200** under the owning partner store's.
    *
    * Null makes `deliverQuoteEmail` refuse to send and record why. A 404 dressed

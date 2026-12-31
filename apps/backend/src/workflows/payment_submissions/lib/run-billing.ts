@@ -30,7 +30,7 @@ export type RunBillingClaim = {
   /**
    * Units claimed across EVERY live line naming this run (#1596). A run is
    * claimed by quantity now, so "is it billed" has stopped being a yes/no —
-   * `01M0Y336X9A6DJ9ESZ4HC0RXVM`'s run was ordered for 9 and billed for 7.
+   * `01FAKE01120000000000000112`'s run was ordered for 9 and billed for 7.
    */
   claimed_quantity: number
   /**

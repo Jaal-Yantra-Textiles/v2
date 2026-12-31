@@ -24,7 +24,7 @@ import { isSampleProductType } from "./sample-next-steps"
 
 /**
  * #2745 — a producer partner's store sells a SUPPLIER partner's item and the
- * supplier ships it straight to the buyer (first case: order #182, a quilt).
+ * supplier ships it straight to the buyer (first case: order #5024, a quilt).
  *
  * Native Medusa does the work once three things exist:
  *   1. a shipping profile per supplier ("Drop-ship · <supplier>"), which the

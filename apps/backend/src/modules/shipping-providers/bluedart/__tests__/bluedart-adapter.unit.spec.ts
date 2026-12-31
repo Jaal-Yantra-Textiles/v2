@@ -345,8 +345,8 @@ describe("BlueDartProviderAdapter.cancelShipment", () => {
  */
 const PICKUP_ORIGIN = {
   name: "JYT",
-  phone: "7580067026",
-  address_1: "Ram Nagar Road Sharlho Factory , Ward 11",
+  phone: "9000000101",
+  address_1: "Fir Nagar Road Devdaru Factory , Ward 11",
   address_2: "Near Nandini Villa",
   city: "Dhramshala",
   state: "Himachal Nagar",
@@ -415,7 +415,7 @@ describe("BlueDartProviderAdapter.schedulePickup", () => {
     })
     const req = calls[0].body.request
     expect(req.CustomerPincode).toBe("176215")
-    expect(req.CustomerTelephone).toBe("7580067026")
+    expect(req.CustomerTelephone).toBe("9000000101")
     expect(req.CustomerName).toBe("JYT")
     expect(req.ContactPersonName).toBe("JYT")
     // The street, packed to the 30-char cap — never the routing handle.
@@ -423,11 +423,11 @@ describe("BlueDartProviderAdapter.schedulePickup", () => {
     expect(req.CustomerAddress1.length).toBeLessThanOrEqual(30)
     expect(
       [req.CustomerAddress1, req.CustomerAddress2, req.CustomerAddress3].join(" ")
-    ).toContain("Ram Nagar Road")
+    ).toContain("Fir Nagar Road")
   })
 
   /**
-   * The waybill and the pickup must agree on Dox-vs-NonDox. Order 83 went out
+   * The waybill and the pickup must agree on Dox-vs-NonDox. Order 5003 went out
    * with `ProductType: 0` / `DoxNDox: "1"` and DHL Unified reported two
    * garments as `productName: "Documents"`.
    *
@@ -567,7 +567,7 @@ describe("BlueDartClient.trackShipment", () => {
 })
 
 describe("classifyBlueDartScan", () => {
-  // Order 83 sat on this exact scan for three days — booked 2026-08-14, still
+  // Order 5003 sat on this exact scan for three days — booked 2026-08-14, still
   // uncollected on 2026-08-17 — while Blue Dart's own StatusCode read
   // `pre-transit`. Calling it "picked_up" made the timeline an operator reads to
   // answer "has it been collected?" answer yes for a parcel on the shelf.

@@ -171,7 +171,7 @@ const OrderBalanceWidget = ({ data }: DetailWidgetProps<AdminOrder>) => {
   })
 
   /**
-   * #149 — the buyer keeps what was made and the rest is cancelled. Preview
+   * #5016 — the buyer keeps what was made and the rest is cancelled. Preview
    * first (the backend says what is stopped and what the order still shows),
    * then a confirm prompt, then the real call. Nothing is sent to the buyer.
    */

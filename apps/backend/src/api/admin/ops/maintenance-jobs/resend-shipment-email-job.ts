@@ -23,7 +23,7 @@ import type {
  * there is no path to correct it — the shipment already exists, so nothing will
  * emit `shipment.created` again.
  *
- * That is not hypothetical. **Order 79** was marked shipped on 2026-08-08 and
+ * That is not hypothetical. **Order 5002** was marked shipped on 2026-08-08 and
  * its customer was emailed the Shiprocket/SRX waybill. That booking was then
  * cancelled (three failed pickups) and the parcel went out on DTDC `N40878729`,
  * attached on 2026-08-15 — which, on the external-attach path, sent nothing.

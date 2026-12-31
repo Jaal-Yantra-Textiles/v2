@@ -16,9 +16,9 @@ jest.setTimeout(120 * 1000)
  * Since #2306 a design goes into production before its buyer pays, and the
  * partner's work order links to the design. The design-order mutations
  * (attach customer / reprice / cancel) decide "already converted" from the
- * design↔order link, so they refused every change with 409 — on prod, Kunal's
- * ₹10,000 Chupa order could not be attached to him because Sharlho's work
- * order #119 sat on the design. Only a SALE order may block them.
+ * design↔order link, so they refused every change with 409 — on prod, Rohan's
+ * ₹10,000 Chupa order could not be attached to him because Devdaru's work
+ * order #5012 sat on the design. Only a SALE order may block them.
  */
 setupSharedTestSuite(() => {
   describe("design-order mutations ignore work orders on the design", () => {

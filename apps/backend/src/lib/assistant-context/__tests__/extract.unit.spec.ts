@@ -210,7 +210,7 @@ describe("assistant-context: extractContextFromTurn", () => {
         toolName: "list_customers",
         output: {
           customers: [
-            { id: "cus_01KS9B", email: "delhi@gmail.com", first_name: "Delhi" },
+            { id: "cus_01FAKE0061", email: "delhi@gmail.com", first_name: "Delhi" },
           ],
         },
       },
@@ -223,15 +223,15 @@ describe("assistant-context: extractContextFromTurn", () => {
         type: "customer",
         key: "email",
         value: "delhi@gmail.com",
-        id: "cus_01KS9B",
+        id: "cus_01FAKE0061",
       }),
     ])
   })
 
   it("deduplicates resolutions across tools in the same domain", () => {
     const entries = extractContextFromTurn([
-      { toolName: "list_customers", output: { customers: [{ id: "cus_01KS9B", email: "a@b.com" }] } },
-      { toolName: "get_customer", output: { id: "cus_01KS9B", email: "a@b.com" } },
+      { toolName: "list_customers", output: { customers: [{ id: "cus_01FAKE0061", email: "a@b.com" }] } },
+      { toolName: "get_customer", output: { id: "cus_01FAKE0061", email: "a@b.com" } },
     ])
 
     expect(entries).toHaveLength(1)

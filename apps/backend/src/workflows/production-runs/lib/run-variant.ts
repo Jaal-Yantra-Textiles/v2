@@ -66,7 +66,7 @@ export function pickDesignVariant(
  * "this design has two variants and nobody said which" (a refusal).
  *
  * 🔴 #2271. Approval stamps `approved_variant_id` per run (#2094) and nothing
- * here read it. The two approved Sharlho runs carry it with `variant_id: null`,
+ * here read it. The two approved Devdaru runs carry it with `variant_id: null`,
  * so their goods resolved through the design link — correct only while each
  * design has ONE variant. Once a design holds a variant per size, the link is
  * ambiguous and stocking refused a run whose approval had already named the

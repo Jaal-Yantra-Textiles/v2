@@ -11,7 +11,7 @@ import { updateTaxLinesWorkflow } from "@medusajs/medusa/core-flows"
  * The cart is minted already carrying the buyer's country, so a buyer who
  * changes nothing — In Person Pickup, no address typed — checks out with the
  * design line UNTAXED while the shipping method (taxed when it is added) shows
- * GST. Seen on prod order #148 (2026-10-27): ₹2,285.71 charged, ₹0 GST.
+ * GST. Seen on prod order #5015 (2026-10-27): ₹2,285.71 charged, ₹0 GST.
  *
  * Call this after anything that writes a design-order cart's items, price or
  * country through the module service. A cart with no country gets no tax lines

@@ -10,8 +10,8 @@ import { buildProvenance, type ProvenanceFacts } from "../build-provenance"
 
 const facts = (over: ProvenanceFacts = {}): ProvenanceFacts => ({
   partner: {
-    name: "Unique Pashmina",
-    handle: "unique-pashmina",
+    name: "Example Pashmina",
+    handle: "example-pashmina",
     country_code: "IN",
     is_verified: true,
   },
@@ -36,7 +36,7 @@ describe("buildProvenance", () => {
   it("shapes partner, profile and product facts into one row list", () => {
     const res = buildProvenance(facts())
 
-    expect(res.maker_name).toBe("Unique Pashmina")
+    expect(res.maker_name).toBe("Example Pashmina")
     expect(res.maker_story).toBe("Woven on pit looms in the Kashmir valley.")
     expect(keys(facts())).toEqual([
       "maker",

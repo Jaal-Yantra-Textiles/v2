@@ -1,7 +1,7 @@
 import { payoutSettlementBadge } from "../payment-submission-status"
 
 /**
- * The real states the 2026-09-01 reconciliation produced on Prince Tailors.
+ * The real states the 2026-09-01 reconciliation produced on Meridian Tailors.
  */
 describe("payoutSettlementBadge (#1712)", () => {
   it("says 'settled' for a fully-settled payout still awaiting approval", () => {
@@ -12,7 +12,7 @@ describe("payoutSettlementBadge (#1712)", () => {
   })
 
   it("says 'part settled' when only some of the money has arrived", () => {
-    // Parmar: 28,200 billed, 20,000 linked.
+    // Solanki: 28,200 billed, 20,000 linked.
     expect(
       payoutSettlementBadge({ status: "Approved", amount: 28200, settled_amount: 20000 })
     ).toEqual({ label: "part settled", color: "blue" })

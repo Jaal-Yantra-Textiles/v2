@@ -224,7 +224,7 @@ setupSharedTestSuite(() => {
       const resolve = (body: any) =>
         api.post(`/admin/delivery-claims/${claimId}`, body, adminHeaders).catch((e: any) => e.response)
       expect((await resolve({ status: "declined" })).status).toBe(400)
-      const accepted = await resolve({ status: "accepted", note: "Replacement from Sharlho" })
+      const accepted = await resolve({ status: "accepted", note: "Replacement from Devdaru" })
       expect(accepted.status).toBe(200)
       expect(accepted.data.delivery_claim.status).toBe("accepted")
       expect((await resolve({ status: "declined", note: "x" })).status).toBe(400)
@@ -243,12 +243,12 @@ setupSharedTestSuite(() => {
       const src = (await api.get(`/admin/orders/${orderId}/source`, adminHeaders)).data
       expect(src.source).toEqual(expect.objectContaining({ kind: "jyt_store", jyt_brought: true }))
       expect((await api.post(`/admin/orders/${orderId}/source`, {}, adminHeaders).catch((e: any) => e.response)).status).toBe(400)
-      const ref = await api.post(`/admin/orders/${orderId}/source`, { name: "Rune (Melbourne)", note: "friend" }, adminHeaders)
+      const ref = await api.post(`/admin/orders/${orderId}/source`, { name: "Lars (Melbourne)", note: "friend" }, adminHeaders)
       expect(ref.data.source.via).toBe("reference")
       const [{ metadata }] = (await knex.raw(`select metadata from "order" where id = ?`, [orderId])).rows
       expect(metadata.keep_me).toBe("yes")
       expect(metadata.made_to_order_terms).toEqual(expect.objectContaining({ accepted: true }))
-      expect(metadata.acquisition.reference.name).toBe("Rune (Melbourne)")
+      expect(metadata.acquisition.reference.name).toBe("Lars (Melbourne)")
       // convert's own marker is untouched.
       expect(metadata.source).toBe("design-order-convert")
       expect((await api.get(`/admin/orders/${orderId}/source`, adminHeaders)).data.recorded).toBe(true)

@@ -27,7 +27,7 @@ const row = (over: any = {}) => ({
     ok: true,
     ms: 10194,
     error: null,
-    context: "Creating the GOF Asia fabric purchase",
+    context: "Creating the Neelkala Asia fabric purchase",
     ...(over.metadata ?? {}),
   },
   ...(() => {
@@ -51,7 +51,7 @@ describe("summarizeMcpUsage", () => {
     })
 
     it("carries the caller's stated intent", () => {
-      expect(r.context).toBe("Creating the GOF Asia fabric purchase")
+      expect(r.context).toBe("Creating the Neelkala Asia fabric purchase")
     })
 
     it("carries the actor id, not just the actor type", () => {

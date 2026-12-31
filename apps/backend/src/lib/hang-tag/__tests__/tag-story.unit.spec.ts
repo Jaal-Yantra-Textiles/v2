@@ -18,7 +18,7 @@ const story = (over: Partial<ProductionStory> = {}): ProductionStory => ({
     total_logs: 0,
   },
   people: [],
-  partners: [{ id: "p_ksaman", name: "Ksaman Naturals", stage_role: "stitching" }],
+  partners: [{ id: "p_bharani", name: "Bharani Naturals", stage_role: "stitching" }],
   materials: [
     {
       id: "rm_kala",
@@ -27,15 +27,15 @@ const story = (over: Partial<ProductionStory> = {}): ProductionStory => ({
       color: "Red",
       media: null,
       material_type: null,
-      supplier: { id: "p_gof", name: "GOF Asia" },
+      supplier: { id: "p_neelkala", name: "Neelkala Asia" },
     },
   ],
   ...over,
 })
 
 const facts = {
-  p_gof: { lead: "Rahul Ghosh", place: "Islampur, West Bengal" },
-  p_ksaman: { lead: "Geetanjali Sharma", place: "Bhubaneswar, Odisha" },
+  p_neelkala: { lead: "Arun Basu", place: "Islampur, West Bengal" },
+  p_bharani: { lead: "Nandini Verma", place: "Bhubaneswar, Odisha" },
 }
 
 describe("buildTagStory", () => {
@@ -46,21 +46,21 @@ describe("buildTagStory", () => {
       techniques: { rm_kala: "HandSpun + HandWoven" },
     })
     expect(out.text).toBe(
-      "This began in Islampur, West Bengal, where Rahul Ghosh and the GOF Asia team spin and weave cloth by hand. " +
-        "The cloth then travelled to Bhubaneswar, Odisha, where Geetanjali Sharma and the Ksaman Naturals team cut and stitched it."
+      "This began in Islampur, West Bengal, where Arun Basu and the Neelkala Asia team spin and weave cloth by hand. " +
+        "The cloth then travelled to Bhubaneswar, Odisha, where Nandini Verma and the Bharani Naturals team cut and stitched it."
     )
-    expect(out.makers.map((m) => m.id)).toEqual(["p_ksaman"])
-    expect(out.fabrics[0]).toMatchObject({ technique: "HandSpun + HandWoven", supplier: { lead: "Rahul Ghosh" } })
+    expect(out.makers.map((m) => m.id)).toEqual(["p_bharani"])
+    expect(out.fabrics[0]).toMatchObject({ technique: "HandSpun + HandWoven", supplier: { lead: "Arun Basu" } })
   })
 
   it("names a partner without a place rather than guessing one", () => {
     const out = buildTagStory({
       story: story(),
-      partnerFacts: { p_gof: { lead: null, place: null }, p_ksaman: { lead: null, place: null } },
+      partnerFacts: { p_neelkala: { lead: null, place: null }, p_bharani: { lead: null, place: null } },
       techniques: {},
     })
     expect(out.text).toBe(
-      "This began with the GOF Asia team, who make the cloth. Then the Ksaman Naturals team cut and stitched it."
+      "This began with the Neelkala Asia team, who make the cloth. Then the Bharani Naturals team cut and stitched it."
     )
   })
 
@@ -69,17 +69,17 @@ describe("buildTagStory", () => {
     s.materials[0].supplier = null
     const out = buildTagStory({ story: s, partnerFacts: facts, techniques: {} })
     expect(out.fabrics[0].supplier).toBeNull()
-    expect(out.text).toBe("This was made in Bhubaneswar, Odisha by Geetanjali Sharma and the Ksaman Naturals team.")
+    expect(out.text).toBe("This was made in Bhubaneswar, Odisha by Nandini Verma and the Bharani Naturals team.")
   })
 
   it("does not send the cloth on a journey when the fabric house also stitched it", () => {
     const out = buildTagStory({
-      story: story({ partners: [{ id: "p_gof", name: "GOF Asia", stage_role: "stitching" }] }),
+      story: story({ partners: [{ id: "p_neelkala", name: "Neelkala Asia", stage_role: "stitching" }] }),
       partnerFacts: facts,
       techniques: { rm_kala: "HandWoven" },
     })
     expect(out.text).toBe(
-      "This began in Islampur, West Bengal, where Rahul Ghosh and the GOF Asia team weave cloth on the handloom. They also cut and stitched it."
+      "This began in Islampur, West Bengal, where Arun Basu and the Neelkala Asia team weave cloth on the handloom. They also cut and stitched it."
     )
   })
 

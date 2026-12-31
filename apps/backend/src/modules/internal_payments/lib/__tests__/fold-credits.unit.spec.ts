@@ -2,7 +2,7 @@ import { foldPartnerCredits } from "../fold-credits"
 
 describe("foldPartnerCredits (#1712)", () => {
   it("totals only Open credits", () => {
-    // hrhandloom's real case: 1,380 open, plus one already consumed.
+    // devnathloom's real case: 1,380 open, plus one already consumed.
     const folded = foldPartnerCredits([
       { id: "c1", amount: 1380, status: "Open", currency_code: "inr" },
       { id: "c2", amount: 5000, status: "Applied", currency_code: "inr" },

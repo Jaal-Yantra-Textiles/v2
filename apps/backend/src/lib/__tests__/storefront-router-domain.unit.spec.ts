@@ -31,10 +31,10 @@ describe("store router domain status (#2636)", () => {
 
   it("www on the router but the bare domain not yet moved: pending, and says what to set", async () => {
     const s = await describeRouterDomain(
-      ["www.hrhandloom.in", "hrhandloom.in"],
+      ["www.devnathloom.in", "devnathloom.in"],
       fakeDns({
-        "www.hrhandloom.in": { cname: ["mt.cicilabel.com"] },
-        "hrhandloom.in": { a: ["76.76.21.21"] },
+        "www.devnathloom.in": { cname: ["mt.cicilabel.com"] },
+        "devnathloom.in": { a: ["76.76.21.21"] },
       })
     )
     expect(s?.misconfigured).toBe(true)

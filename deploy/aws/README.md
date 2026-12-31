@@ -1,7 +1,7 @@
 # JYT backend on AWS ECS Fargate — runbook
 
-Operational guide for the active Fargate deploy. Architecture + decisions live
-in [PLAN.md](./PLAN.md); this file is the "do the thing" reference.
+Operational guide for the active Fargate deploy. The architecture plan is
+kept outside this public repo; this file is the "do the thing" reference.
 
 > **Status: Phase 0c done.** Configs written; first deploy not yet run.
 > Phase 0b (user-side AWS provisioning) is the next gate.
@@ -12,8 +12,6 @@ in [PLAN.md](./PLAN.md); this file is the "do the thing" reference.
 
 ```
 deploy/aws/
-├── PLAN.md                          ← architecture + decisions
-├── PLAN-lightsail-instance.md       ← prior plan, mothballed
 ├── README.md                        ← this file
 ├── secrets.example.env              ← every var, no values
 ├── .gitignore                       ← keeps secrets.local.env safe

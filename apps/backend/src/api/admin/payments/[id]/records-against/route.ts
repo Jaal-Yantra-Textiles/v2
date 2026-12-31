@@ -32,8 +32,8 @@ import { decideSamePartner, resolvePaymentOwners } from "../settles/same-partner
  * `created_at`, and is the same delete-and-recreate that produced a duplicate
  * 4,500 on Sunny's ledger.
  *
- * 🔴 Measured cost of the gap. `inv_order_01K5QSCSKB4YC40ZSR47RVN80J`
- * (Shramdaan) reads `recorded_total: 0` and `payable-inventory-orders` offers
+ * 🔴 Measured cost of the gap. `inv_order_01FAKE00150000000000000015`
+ * (Suryaloom) reads `recorded_total: 0` and `payable-inventory-orders` offers
  * its full 56,856.94 as freshly billable, while 58,000 has already been paid
  * against it in two unlinked payments. The guard that would warn
  * (`recorded_total`) reads `internal_payments` on the order, and nobody could

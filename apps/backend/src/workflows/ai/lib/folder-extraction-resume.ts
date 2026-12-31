@@ -9,7 +9,7 @@
  * replacement — a deploy — takes it with it. Medusa cannot recover from that:
  * the step is `async: true, backgroundExecution: true`, so the engine sits
  * waiting for a callback from a process that no longer exists. Measured on
- * production 2026-09-02: folder `01KZTFAA2TFN5RXFVDMD2RAWZG` stopped at 18 of
+ * production 2026-09-02: folder `01FAKE00970000000000000097` stopped at 18 of
  * 62 when the 02:29→03:06 deploy replaced the task mid-run, and every one of
  * the five `textile-folder-extraction` executions ever started is still sitting
  * in `invoking`.

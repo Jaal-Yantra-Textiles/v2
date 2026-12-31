@@ -4,7 +4,7 @@
  *
  * Prefilled from what the run was planned to use, so closing a run from a
  * partner's WhatsApp ("done, all cloth used") is one click rather than a
- * separate log-and-commit afterwards (prod 2026-11-04, Prince's denim run).
+ * separate log-and-commit afterwards (prod 2026-11-04, Meridian's denim run).
  * Source order: the run's own allocation (`materials`, what it was SENT), else
  * the design's bill of materials captured on the run (`snapshot.inventory_links`).
  *

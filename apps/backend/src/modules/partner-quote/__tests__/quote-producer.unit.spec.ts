@@ -29,16 +29,16 @@ const scopeWith = (partners: any[], opts: { throws?: boolean } = {}) => ({
 
 const PARTNER = {
   id: "part_1",
-  name: "Unique Pashmina",
-  handle: "unique-pashmina",
+  name: "Example Pashmina",
+  handle: "example-pashmina",
   logo: "https://cdn/logo.png",
   country_code: "IN",
   is_verified: true,
   status: "active",
   workspace_type: "manufacturer",
-  custom_domain: "uniquepashmina.com",
+  custom_domain: "examplepashmina.com",
   custom_domain_verified: true,
-  storefront_domain: "unique-pashmina.jaalyantra.com",
+  storefront_domain: "example-pashmina.jaalyantra.com",
   stores: [{ default_sales_channel_id: "sc_partner" }],
 }
 
@@ -82,12 +82,12 @@ describe("resolveQuoteProducer", () => {
 
     expect(producer).toEqual({
       id: "part_1",
-      name: "Unique Pashmina",
-      handle: "unique-pashmina",
+      name: "Example Pashmina",
+      handle: "example-pashmina",
       logo: "https://cdn/logo.png",
       country_code: "IN",
       is_verified: true,
-      url: "https://uniquepashmina.com",
+      url: "https://examplepashmina.com",
       tags: ["Manufacturer", "Verified maker", "IN", "handloom", "Pashmina"],
       // 🔑 Null here, ALWAYS. The story lives on the product's artisan detail
       // and is attached by `buildQuoteView`, which holds the provenance. A
@@ -143,7 +143,7 @@ describe("resolveQuoteProducer", () => {
 
 describe("producerStorefrontUrl", () => {
   it("prefers a VERIFIED custom domain", () => {
-    expect(producerStorefrontUrl(PARTNER)).toBe("https://uniquepashmina.com")
+    expect(producerStorefrontUrl(PARTNER)).toBe("https://examplepashmina.com")
   })
 
   it("refuses to link an unverified custom domain", () => {
@@ -152,7 +152,7 @@ describe("producerStorefrontUrl", () => {
     // host we do not control.
     expect(
       producerStorefrontUrl({ ...PARTNER, custom_domain_verified: false })
-    ).toBe("https://unique-pashmina.jaalyantra.com")
+    ).toBe("https://example-pashmina.jaalyantra.com")
   })
 
   /**

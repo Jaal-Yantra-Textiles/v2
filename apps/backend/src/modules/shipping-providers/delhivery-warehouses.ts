@@ -2,7 +2,7 @@
  * Delhivery warehouse (pickup point) registration for a stock location.
  *
  * The Delhivery twin of `registerShiprocketPickup` (`./pickup-locations.ts`),
- * and the fix for the defect behind order #83: `POST /api/cmu/create.json`
+ * and the fix for the defect behind order #5003: `POST /api/cmu/create.json`
  * refuses every manifest whose `pickup_location.name` is not a registered
  * warehouse, with `ClientWarehouse matching query does not exist.` Nothing
  * registered warehouses outside of store creation, so **no** existing stock

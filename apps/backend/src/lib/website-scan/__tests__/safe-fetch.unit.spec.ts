@@ -50,7 +50,7 @@ describe("parseScanUrl", () => {
   })
 
   it("adds https:// to a bare domain, which is how operators type it", () => {
-    expect(parseScanUrl("gof.asia").toString()).toBe("https://gof.asia/")
+    expect(parseScanUrl("neelkala.example").toString()).toBe("https://neelkala.example/")
   })
 
   it.each([

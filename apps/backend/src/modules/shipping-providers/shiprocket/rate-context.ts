@@ -50,7 +50,7 @@ const isIndianPincode = (value: string): boolean => /^\d{6}$/.test(value)
  * Unlike `buildShippingEstimate` — which REFUSES when no weight exists, because
  * a quote is a number a buyer decides on — a cart must still be checkout-able,
  * so this estimates. That difference is intentional and is the same split the
- * order-83 fulfilment path already makes.
+ * order-5003 fulfilment path already makes.
  *
  * 🔑 140 of 183 variants platform-wide carry no weight at either level, so the
  * estimate branch is the COMMON path here, not the edge case.

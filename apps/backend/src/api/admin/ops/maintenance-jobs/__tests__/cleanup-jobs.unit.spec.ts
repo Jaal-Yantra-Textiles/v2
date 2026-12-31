@@ -16,7 +16,7 @@ import {
  * platform before these: no admin route, no MCP tool, no job. That was found
  * the ordinary way — verifying a storefront fix against production left four
  * guest carts behind with no way to clear them, and the same sweep turned up
- * order #107, a ₹14,000 inventory purchase order listing as a RETAIL sale
+ * order #5007, a ₹14,000 inventory purchase order listing as a RETAIL sale
  * because the inventory order it mirrors had been deleted.
  *
  * What is tested here is the SELECTION, because on a job that deletes rows the
@@ -178,8 +178,8 @@ describe("delete-orphan-work-order-mirrors — selection", () => {
 
   /**
    * 🔴 The one that matters: a mirror whose execution row is STILL THERE is a
-   * live work order. #108 — a real Shiprocket shipment in transit — is that
-   * row, seven minutes younger than #107 and otherwise identical.
+   * live work order. #5008 — a real Shiprocket shipment in transit — is that
+   * row, seven minutes younger than #5007 and otherwise identical.
    */
   it("🔴 REFUSES a mirror whose execution row still exists", () => {
     expect(skipReason({ status: "pending" }, true, false)).toMatch(
@@ -189,7 +189,7 @@ describe("delete-orphan-work-order-mirrors — selection", () => {
     expect(skipReason({ status: "pending" }, true, true)).toMatch(/still exists/)
   })
 
-  it("retires the orphan — #107's exact shape", () => {
+  it("retires the orphan — #5007's exact shape", () => {
     expect(
       skipReason({ status: "canceled", summary: { paid_total: 0 } }, false, false)
     ).toBeNull()
@@ -245,7 +245,7 @@ describe("both jobs are registered", () => {
  * `metadata` undefined, so the selection rule — correct, and covered by the
  * tests above — was handed nothing to select from, and the job reported
  * "No work-order mirrors found whose execution row is missing." against a
- * production database where #107 was sitting in plain sight.
+ * production database where #5007 was sitting in plain sight.
  *
  * The tests passed because they hand the pure functions rows that ALREADY carry
  * metadata: they test the RULE while the fault was in the READ.
@@ -300,7 +300,7 @@ describe("delete-orphan-work-order-mirrors — it must ASK for metadata", () => 
   }
 
   const orphan = {
-    id: "order_107",
+    id: "order_5007",
     status: "canceled",
     total: 14000,
     metadata: { legacy_id: "inv_order_GONE" },
@@ -315,7 +315,7 @@ describe("delete-orphan-work-order-mirrors — it must ASK for metadata", () => 
     })
 
     expect(c.seen.fields).toContain("metadata")
-    expect(res.changes.map((x) => x.id)).toEqual(["order_107"])
+    expect(res.changes.map((x) => x.id)).toEqual(["order_5007"])
     expect(res.summary).toMatch(/1 orphaned work-order mirror/)
   })
 
@@ -331,7 +331,7 @@ describe("delete-orphan-work-order-mirrors — it must ASK for metadata", () => 
   })
 
   it("still refuses the mirror whose execution row is alive", async () => {
-    const live = { ...orphan, id: "order_108", metadata: { legacy_id: "inv_order_LIVE" } }
+    const live = { ...orphan, id: "order_5008", metadata: { legacy_id: "inv_order_LIVE" } }
     const c = fieldAwareContainer([live], ["inv_order_LIVE"])
     const res = await deleteOrphanWorkOrderMirrorsJob.run(c as any, {
       dry_run: true,

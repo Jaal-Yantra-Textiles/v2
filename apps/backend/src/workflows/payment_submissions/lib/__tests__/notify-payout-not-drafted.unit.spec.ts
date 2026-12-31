@@ -4,7 +4,7 @@ import { notifyPayoutNotDrafted } from "../notify-payout-not-drafted"
  * #2433 — the telling.
  *
  * A priced, completed run whose payout draft was refused produced one
- * `logger.info` and no other trace. Ksaman's payout went missing that way.
+ * `logger.info` and no other trace. Bharani's payout went missing that way.
  */
 
 const notificationService = { createNotifications: jest.fn() }
@@ -16,8 +16,8 @@ const container = {
 }
 
 const NOTICE = {
-  runId: "prod_run_ksaman",
-  partnerId: "partner_ksaman",
+  runId: "prod_run_bharani",
+  partnerId: "partner_bharani",
   designId: "des_robes",
   amount: 4000,
   refusal: "Designs not assigned to this partner: des_robes",
@@ -40,8 +40,8 @@ describe("notifyPayoutNotDrafted", () => {
     expect(arg.channel).toBe("feed")
     expect(arg.template).toBe("admin-ui")
     for (const s of [
-      "prod_run_ksaman",
-      "partner_ksaman",
+      "prod_run_bharani",
+      "partner_bharani",
       "des_robes",
       "4000",
       "Designs not assigned to this partner",
@@ -49,8 +49,8 @@ describe("notifyPayoutNotDrafted", () => {
       expect(arg.data.description).toContain(s)
     }
     expect(arg.data.metadata).toMatchObject({
-      production_run_id: "prod_run_ksaman",
-      partner_id: "partner_ksaman",
+      production_run_id: "prod_run_bharani",
+      partner_id: "partner_bharani",
       design_id: "des_robes",
       amount: 4000,
       reason: "payout_draft_refused",
@@ -75,7 +75,7 @@ describe("notifyPayoutNotDrafted", () => {
     await expect(
       notifyPayoutNotDrafted(broken, NOTICE, { warn })
     ).resolves.toBe(false)
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining("prod_run_ksaman"))
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("prod_run_bharani"))
   })
 
   it("never throws when createNotifications itself rejects", async () => {

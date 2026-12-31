@@ -2,8 +2,8 @@
  * #2286 — the RECEIVING partner confirms a delivery, and sees their stock
  * without a store.
  *
- * The prod case: GOF shipped 70.60 m to Ksaman's warehouse; the carrier marked
- * it Delivered; Ksaman has the cloth and no way to say so. Ksaman has no store,
+ * The prod case: Neelkala shipped 70.60 m to Bharani's warehouse; the carrier marked
+ * it Delivered; Bharani has the cloth and no way to say so. Bharani has no store,
  * so even received stock was invisible to them.
  *
  * The receiver in this spec has NO store — only the typed partner → warehouse
@@ -172,7 +172,7 @@ setupSharedTestSuite(() => {
       expect((await statusOf()).status).toBe("Shipped")
 
       // Counting the missing 0.5 m completes it: Delivered, no hand-run job
-      // needed (inv_order_01M896CN6Z7QNYB42GQ70E83GR sat at Shipped with 10/10 m).
+      // needed (inv_order_01FAKE01640000000000000164 sat at Shipped with 10/10 m).
       const rest = await post(
         `/partners/incoming-deliveries/${order.id}/receive`,
         { lines: [{ order_line_id: linenLine, quantity: 0.5 }], notes: "rest of the linen" },

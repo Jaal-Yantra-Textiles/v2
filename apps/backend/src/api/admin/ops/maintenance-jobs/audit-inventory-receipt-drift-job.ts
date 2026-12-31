@@ -36,7 +36,7 @@ const money = (value: number): string =>
  * `metadata.partner_delivery_history`. The typed rows GOVERN — the workflow's
  * own over-delivery guard computes `remaining` from them.
  *
- * On `inv_order_01K36TE2WB5BQR1MS6KESXP7Q3` they disagree by ₹4,050: 69.5 typed
+ * On `inv_order_01FAKE00120000000000000012` they disagree by ₹4,050: 69.5 typed
  * units against 59.3 in the blob, including a whole 10-unit receipt (₹4,000)
  * the blob never recorded.
  *
@@ -70,7 +70,7 @@ export const auditInventoryReceiptDriftJob: MaintenanceJob = {
   id: "audit-inventory-receipt-drift",
   label: "Find inventory orders whose typed receipts disagree with the metadata blob",
   description:
-    `Compare the typed line_fulfillments receipts on every inventory order against metadata.partner_delivered_lines and metadata.partner_delivery_history, and report where they disagree, what the gap is worth at the line's per-unit price, and how much stock an admin "Deliver" would post today for goods already received. The typed rows govern — the partner workflow's own over-delivery guard reads them — but partner_delivered_lines is OVERWRITTEN on each partner submission while the admin path APPENDS to it, so the blob routinely understates (₹4,050 on inv_order_01K36TE2WB5BQR1MS6KESXP7Q3). 🔴 REPORTS ONLY, ALWAYS: dry_run=false changes nothing. The two sources disagree in BOTH directions, so a blind switch or union is not a repair; and orders carrying a metadata.reversal_note are reported separately because which of their rows are corrected re-entries is not decidable from the record. Scans up to 'limit' orders per call (default 200, max ${MAX_RECEIPT_AUDIT_SCAN}).`,
+    `Compare the typed line_fulfillments receipts on every inventory order against metadata.partner_delivered_lines and metadata.partner_delivery_history, and report where they disagree, what the gap is worth at the line's per-unit price, and how much stock an admin "Deliver" would post today for goods already received. The typed rows govern — the partner workflow's own over-delivery guard reads them — but partner_delivered_lines is OVERWRITTEN on each partner submission while the admin path APPENDS to it, so the blob routinely understates (₹4,050 on inv_order_01FAKE00120000000000000012). 🔴 REPORTS ONLY, ALWAYS: dry_run=false changes nothing. The two sources disagree in BOTH directions, so a blind switch or union is not a repair; and orders carrying a metadata.reversal_note are reported separately because which of their rows are corrected re-entries is not decidable from the record. Scans up to 'limit' orders per call (default 200, max ${MAX_RECEIPT_AUDIT_SCAN}).`,
   params: [
     {
       name: "order_id",

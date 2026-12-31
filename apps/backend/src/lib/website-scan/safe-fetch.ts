@@ -111,7 +111,7 @@ const refused = (address: string) =>
 export const parseScanUrl = (raw: string): URL => {
   let input = String(raw ?? "").trim()
   if (!input) throw new UnsafeUrlError("A website URL is required")
-  // Operators type "gof.asia" — the scheme is the only thing we supply.
+  // Operators type "neelkala.example" — the scheme is the only thing we supply.
   if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(input)) input = `https://${input}`
 
   let url: URL

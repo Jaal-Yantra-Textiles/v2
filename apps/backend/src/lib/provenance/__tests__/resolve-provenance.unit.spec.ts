@@ -21,8 +21,8 @@ import {
 
 const PARTNER = {
   id: "part_1",
-  name: "Unique Pashmina",
-  handle: "unique-pashmina",
+  name: "Example Pashmina",
+  handle: "example-pashmina",
   country_code: "IN",
   is_verified: true,
   workspace_type: "artisan",
@@ -135,7 +135,7 @@ describe("resolveQuoteProvenance", () => {
       { partner_id: "part_1", product_ids: ["prod_a"] }
     )
 
-    expect(res?.maker_name).toBe("Unique Pashmina")
+    expect(res?.maker_name).toBe("Example Pashmina")
     expect(res?.maker_story).toBe("Woven on pit looms in the Kashmir valley.")
     expect(res?.rows.map((r) => r.key)).toEqual([
       "maker",
@@ -255,7 +255,7 @@ describe("resolveQuoteProvenance", () => {
       }) as any,
       { partner_id: "part_1", product_ids: ["prod_a"] }
     )
-    expect(res?.maker_name).toBe("Unique Pashmina")
+    expect(res?.maker_name).toBe("Example Pashmina")
     // …but the one row that is a CLAIM stays gated on is_verified.
     expect(res?.rows.map((r) => r.key)).not.toContain("verified")
   })

@@ -1,6 +1,6 @@
 import { planRunSizeRefresh } from "../refresh-open-run-size-plan-job"
 
-// Shaped like Shramdaan's #152 runs (2026-11-02): dispatched before #2505, so
+// Shaped like Suryaloom's #5017 runs (2026-11-02): dispatched before #2505, so
 // no plan, and snapshotted before #2509, so no color_mode.
 const jacketRun = {
   id: "run_jacket",

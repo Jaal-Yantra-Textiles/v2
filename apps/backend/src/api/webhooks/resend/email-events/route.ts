@@ -117,7 +117,7 @@ async function processResendDeliveryEvent(scope: any, payload: any): Promise<voi
     logger.info(
       `[Resend Events] ${item.reason} ${item.email} → suppressed=${outcome.suppressed} (p:${outcome.persons} c:${outcome.customers} l:${outcome.leads})${outcome.duplicate ? " [dup]" : ""}`
     )
-    // Tell someone. Suppressing the address alone left order #182's bounced
+    // Tell someone. Suppressing the address alone left order #5024's bounced
     // confirmation reading "success" (2026-12-03). A repeat delivery of the
     // same event (duplicate) must not alert twice.
     if (!outcome.duplicate) {

@@ -1,7 +1,7 @@
 import pollDtdcTracking, { config, dtdcPollLane, openDtdcFulfillmentAwbs } from "../poll-dtdc-tracking"
 
 /**
- * #2732 — a drop-ship customer order booked on DTDC (order #182, AWB
+ * #2732 — a drop-ship customer order booked on DTDC (order #5024, AWB
  * 7D138870716) sat at "fulfilled" forever: the DTDC poll only ever looked at
  * inventory-order shipments. These pin that customer-order parcels are polled,
  * that the order sync is asked to email the buyer and close the order, and that
@@ -41,8 +41,8 @@ const containerWith = (fulfillments: any[], inventoryShipments: any[] = []) => {
   return { container, log }
 }
 
-const geetha = {
-  id: "ful_01M9824WYN1MW61V5JX32Q39B7",
+const kamala = {
+  id: "ful_01FAKE01700000000000000170",
   data: { carrier: "dtdc", waybill: "7D138870716", tracking_number: "7D138870716" },
   delivered_at: null,
   canceled_at: null,
@@ -52,7 +52,7 @@ describe("openDtdcFulfillmentAwbs", () => {
   it("picks open DTDC parcels only, case-blind on the carrier", () => {
     expect(
       openDtdcFulfillmentAwbs([
-        geetha,
+        kamala,
         { id: "ful_2", data: { carrier: "DTDC", waybill: " D1 " } },
         { id: "ful_3", data: { carrier: "delhivery", waybill: "X" } },
         { id: "ful_4", data: { carrier: "dtdc" } },
@@ -60,7 +60,7 @@ describe("openDtdcFulfillmentAwbs", () => {
         { id: "ful_6", data: { external_attachment: { carrier: "Dtdc" }, waybill: "D6" } },
       ])
     ).toEqual([
-      ["7D138870716", geetha.id],
+      ["7D138870716", kamala.id],
       ["D1", "ful_2"],
       ["D6", "ful_6"],
     ])
@@ -82,7 +82,7 @@ describe("poll-dtdc-tracking", () => {
     const tracking = { carrier: "dtdc", awb: "7D138870716", current_status: "Picked Up" }
     mockTrack.mockResolvedValue(tracking)
     mockOrderRun.mockResolvedValue({ result: { matched: true, status_changed: true } })
-    const { container } = containerWith([geetha])
+    const { container } = containerWith([kamala])
 
     await pollDtdcTracking(container)
 
@@ -91,7 +91,7 @@ describe("poll-dtdc-tracking", () => {
     expect(mockOrderRun).toHaveBeenCalledWith({
       input: {
         tracking,
-        fulfillment_id: geetha.id,
+        fulfillment_id: kamala.id,
         notify_customer: true,
         complete_when_delivered: true,
       },

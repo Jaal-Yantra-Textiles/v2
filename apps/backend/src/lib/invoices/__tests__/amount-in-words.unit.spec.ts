@@ -11,7 +11,7 @@ describe("wholeNumberToWords — Indian grouping", () => {
     [101, "One Hundred One"],
     [850, "Eight Hundred Fifty"],
     [1000, "One Thousand"],
-    // The GOF invoice this was written for.
+    // The Neelkala invoice this was written for.
     [58850, "Fifty Eight Thousand Eight Hundred Fifty"],
     [55988, "Fifty Five Thousand Nine Hundred Eighty Eight"],
   ])("%s -> %s", (input, expected) => {
@@ -47,7 +47,7 @@ describe("wholeNumberToWords — Indian grouping", () => {
 })
 
 describe("amountInWords", () => {
-  it("spells the GOF grand total the way the supplier wrote it", () => {
+  it("spells the Neelkala grand total the way the supplier wrote it", () => {
     expect(amountInWords(58850)).toBe(
       "Rupees Fifty Eight Thousand Eight Hundred Fifty only"
     )

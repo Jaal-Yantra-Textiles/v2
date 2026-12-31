@@ -208,7 +208,7 @@ describe("deliverDesignOrderEmail", () => {
   it("sends the checkout link to the buyer", async () => {
     const out = await deliverDesignOrderEmail(scopeWith(cart()), {
       cart: cart(),
-      checkoutUrl: "https://sharlho.cicilabel.com/in/checkout/cart/cart_01",
+      checkoutUrl: "https://devdaru.cicilabel.com/in/checkout/cart/cart_01",
     })
 
     expect(out.sent).toBe(true)
@@ -216,7 +216,7 @@ describe("deliverDesignOrderEmail", () => {
     // On mock.calls, not inside the mock — an expect() in a mock is swallowed.
     const [{ input }] = runWorkflow.mock.calls[0]
     expect(input.data.checkout_url).toBe(
-      "https://sharlho.cicilabel.com/in/checkout/cart/cart_01"
+      "https://devdaru.cicilabel.com/in/checkout/cart/cart_01"
     )
   })
 

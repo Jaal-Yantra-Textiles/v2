@@ -53,7 +53,7 @@ export const createPageStep = createStep(
     // Only stamp `published_at` when the page is created in a
     // Published state and the client didn't supply one. Previously
     // we always stamped — which left Draft pages with a publish
-    // date (visible bug example: page 01JQ4HWCE05SD9WKDDNZ9A45KY
+    // date (visible bug example: page 01FAKE00050000000000000005
     // had status=Draft + published_at=2025-03-24).
     const shouldAutoStamp =
       input.status === "Published" &&

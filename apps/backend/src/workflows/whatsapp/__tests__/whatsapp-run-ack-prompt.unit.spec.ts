@@ -9,7 +9,7 @@ import {
 } from "../whatsapp-run-ack-prompt"
 
 const FACTS: RunAckFacts = {
-  runId: "prod_run_01M22YXTZKQXBSD23MZAQBVRTE",
+  runId: "prod_run_01FAKE01340000000000000134",
   designName: "Pashmina Inspired Tunic",
   quantity: 2,
 }
@@ -121,7 +121,7 @@ describe("composeRunAck", () => {
   it("appends the identifiers itself, so they cannot be wrong", () => {
     const out = composeRunAck("Thanks for taking this on.", FACTS)
     expect(out).toContain("Thanks for taking this on.")
-    expect(out).toContain("*Run:* prod_run_01M22YXTZKQXBSD23MZAQBVRTE")
+    expect(out).toContain("*Run:* prod_run_01FAKE01340000000000000134")
     expect(out).toContain("*Design:* Pashmina Inspired Tunic")
   })
 

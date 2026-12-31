@@ -37,7 +37,7 @@ import { bitcoinEmailTemplates } from "../../../../scripts/seed-bitcoin-email-te
  * Reference-data seeds (energy-rates, tax-regions, fx-rates, plans, …) each
  * have bespoke exists/create logic (and seed-plans reads the filesystem, the
  * tax/fx seeds do multi-step money writes) so they need per-seed preview logic —
- * deferred to a follow-up. See SEED_INVENTORY in apps/docs/notes for the full
+ * deferred to a follow-up. See SEED_INVENTORY in private-notes for the full
  * expose/skip/defer map.
  */
 

@@ -768,7 +768,7 @@ class DeploymentService extends MedusaService({ DeploymentAccount }) {
    * Create the DNS records Vercel requires to verify a domain — typically a
    * TXT on `_vercel.<zone>` carrying `vc-domain-verify=<host>,<nonce>`.
    *
-   * 🔴 Two things this got wrong until 2026-10-10 (shramdaan.cicilabel.com
+   * 🔴 Two things this got wrong until 2026-10-10 (suryaloom.cicilabel.com
    * stayed unverified, HTTPS dead):
    *
    * 1. It never received the app container, so `cloudflareCreds()` fell back

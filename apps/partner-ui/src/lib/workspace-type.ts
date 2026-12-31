@@ -19,7 +19,7 @@
  *
  * — could never reach its right-hand side. Verified on prod 2026-09-15: of the
  * 5 partners of 31 who carry a `use_type` at all, the 3 whose blob DISAGREES
- * with the column (GOF, Perennial, Unique Pashmina — all `use_type: "seller"`,
+ * with the column (Neelkala, Evergreen, Example Pashmina — all `use_type: "seller"`,
  * all `workspace_type: "manufacturer"`) are already resolving to manufacturer
  * and have been for as long as the column has existed. The other 2 (Raja
  * Shawls, Saransh Sharma) say `manufacturer` in both, so they cannot differ

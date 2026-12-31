@@ -27,7 +27,7 @@ const PARTNER_STORE = {
   id: "store_01",
   partner: {
     id: "p_01",
-    storefront_domain: "sharlho.cicilabel.com",
+    storefront_domain: "devdaru.cicilabel.com",
     custom_domain: null,
     custom_domain_verified: false,
   },
@@ -49,7 +49,7 @@ describe("resolveCartCheckoutLink", () => {
     const scope = scopeWith(graphFor(CART, PARTNER_STORE))
     const { link } = await resolveCartCheckoutLink(scope, "cart_01")
 
-    expect(link.url).toBe("https://sharlho.cicilabel.com/in/checkout/cart/cart_01")
+    expect(link.url).toBe("https://devdaru.cicilabel.com/in/checkout/cart/cart_01")
     expect(link.host_source).toBe("partner")
     expect(link.country_source).toBe("cart")
   })

@@ -48,7 +48,7 @@ Your analytics system is fully functional and ready to track website visitors!
 <!-- Add to your website's <head> or before </body> -->
 <script 
   src="/analytics.js" 
-  data-website-id="01JM1PEW9H0ES7GGMD173GM2T9"
+  data-website-id="01FAKE00020000000000000002"
   data-api-url="http://localhost:9000"
   defer
 ></script>
@@ -58,7 +58,7 @@ Your analytics system is fully functional and ready to track website visitors!
 ```tsx
 <script 
   src="/analytics.js" 
-  data-website-id="01JM1PEW9H0ES7GGMD173GM2T9"
+  data-website-id="01FAKE00020000000000000002"
   data-api-url="http://localhost:9000"
   defer
 />
@@ -79,7 +79,7 @@ Your analytics system is fully functional and ready to track website visitors!
 ```bash
 POST /web/analytics/track
 {
-  "website_id": "01JM1PEW9H0ES7GGMD173GM2T9",
+  "website_id": "01FAKE00020000000000000002",
   "event_type": "pageview",
   "pathname": "/products",
   "visitor_id": "visitor_xyz",
@@ -90,37 +90,37 @@ POST /web/analytics/track
 ### 2. Query Events (Admin)
 ```bash
 # All events for website
-GET /admin/analytics-events?website_id=01JM1PEW9H0ES7GGMD173GM2T9
+GET /admin/analytics-events?website_id=01FAKE00020000000000000002
 
 # Filter by page
-GET /admin/analytics-events?website_id=01JM1PEW9H0ES7GGMD173GM2T9&pathname=/products
+GET /admin/analytics-events?website_id=01FAKE00020000000000000002&pathname=/products
 
 # Filter by visitor
-GET /admin/analytics-events?website_id=01JM1PEW9H0ES7GGMD173GM2T9&visitor_id=visitor_xyz
+GET /admin/analytics-events?website_id=01FAKE00020000000000000002&visitor_id=visitor_xyz
 ```
 
 ### 3. Get Stats (Admin)
 ```bash
 # Last 30 days
-GET /admin/analytics-events/stats?website_id=01JM1PEW9H0ES7GGMD173GM2T9&days=30
+GET /admin/analytics-events/stats?website_id=01FAKE00020000000000000002&days=30
 
 # Custom date range
-GET /admin/analytics-events/stats?website_id=01JM1PEW9H0ES7GGMD173GM2T9&start_date=2024-01-01&end_date=2024-01-31
+GET /admin/analytics-events/stats?website_id=01FAKE00020000000000000002&start_date=2024-01-01&end_date=2024-01-31
 ```
 
 ### 4. Get Timeseries (Admin)
 ```bash
 # Daily data for charts
-GET /admin/analytics-events/timeseries?website_id=01JM1PEW9H0ES7GGMD173GM2T9&days=30&interval=day
+GET /admin/analytics-events/timeseries?website_id=01FAKE00020000000000000002&days=30&interval=day
 
 # Hourly data
-GET /admin/analytics-events/timeseries?website_id=01JM1PEW9H0ES7GGMD173GM2T9&days=1&interval=hour
+GET /admin/analytics-events/timeseries?website_id=01FAKE00020000000000000002&days=1&interval=hour
 ```
 
 ### 5. Website Analytics Overview (Admin)
 ```bash
 # Get website with analytics
-GET /admin/websites/01JM1PEW9H0ES7GGMD173GM2T9/analytics?days=30
+GET /admin/websites/01FAKE00020000000000000002/analytics?days=30
 ```
 
 ---
@@ -251,12 +251,12 @@ npm run test:integration -- analytics
 3. **Open Browser**:
    - Visit: `http://localhost:3000`
    - Open DevTools → Console
-   - Look for: `[Analytics] Initialized for website: 01JM1PEW9H0ES7GGMD173GM2T9`
+   - Look for: `[Analytics] Initialized for website: 01FAKE00020000000000000002`
    - Navigate between pages
    - Check Network tab for POST to `/web/analytics/track`
 
 4. **View Analytics**:
-   - Go to: `http://localhost:9000/app/websites/01JM1PEW9H0ES7GGMD173GM2T9`
+   - Go to: `http://localhost:9000/app/websites/01FAKE00020000000000000002`
    - Click **Analytics** button
    - See your tracking data! 📊
 
@@ -306,11 +306,11 @@ MEDUSA_BACKEND_URL=http://localhost:9000
 
 ### Website ID
 
-Your website ID: `01JM1PEW9H0ES7GGMD173GM2T9`
+Your website ID: `01FAKE00020000000000000002`
 
 This is used in:
-- Tracking script: `data-website-id="01JM1PEW9H0ES7GGMD173GM2T9"`
-- API queries: `?website_id=01JM1PEW9H0ES7GGMD173GM2T9`
+- Tracking script: `data-website-id="01FAKE00020000000000000002"`
+- API queries: `?website_id=01FAKE00020000000000000002`
 
 ---
 

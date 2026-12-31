@@ -7,7 +7,7 @@
  * introspection could have said so, because a description is prose until
  * something on the other end disagrees with it.
  *
- * Running the two variants owed on `inv_order_01M1ZH7Y50W37WMGXYP2DM1KAF`
+ * Running the two variants owed on `inv_order_01FAKE01320000000000000132`
  * disagreed three times:
  *
  *  1. `add: ["33s"]` — a bare string in `add` is read as the ID of an

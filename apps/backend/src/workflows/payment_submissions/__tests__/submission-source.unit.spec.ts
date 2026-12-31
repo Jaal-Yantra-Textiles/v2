@@ -25,7 +25,7 @@ describe("resolveSubmissionSource", () => {
 
   /**
    * A run-sourced line resolves to its ORDER, not to a run. The line groups
-   * runs on purpose — order #79's seven runs are ONE payout of ₹8,974, not
+   * runs on purpose — order #5002's seven runs are ONE payout of ₹8,974, not
    * seven of ₹1,282 — so the order is what the money is for.
    */
   it("resolves a run line to its order, not to one of its runs", () => {
@@ -33,11 +33,11 @@ describe("resolveSubmissionSource", () => {
       resolveSubmissionSource([
         {
           source_type: "run",
-          order_id: "order_79",
+          order_id: "order_5002",
           production_run_ids: ["run_a", "run_b", "run_c"],
         },
       ])
-    ).toEqual({ source_type: "run", source_id: "order_79" })
+    ).toEqual({ source_type: "run", source_id: "order_5002" })
   })
 
   it("gives a run line with no order a type but no id", () => {
@@ -80,10 +80,10 @@ describe("resolveSubmissionSource", () => {
     it("collapses several lines naming the SAME id to that id", () => {
       expect(
         resolveSubmissionSource([
-          { source_type: "run", order_id: "order_79", production_run_ids: ["a"] },
-          { source_type: "run", order_id: "order_79", production_run_ids: ["b"] },
+          { source_type: "run", order_id: "order_5002", production_run_ids: ["a"] },
+          { source_type: "run", order_id: "order_5002", production_run_ids: ["b"] },
         ])
-      ).toEqual({ source_type: "run", source_id: "order_79" })
+      ).toEqual({ source_type: "run", source_id: "order_5002" })
     })
   })
 
@@ -101,9 +101,9 @@ describe("resolveSubmissionSource", () => {
     it("infers run from production_run_ids alone", () => {
       expect(
         resolveSubmissionSource([
-          { production_run_ids: ["run_a"], order_id: "order_79" },
+          { production_run_ids: ["run_a"], order_id: "order_5002" },
         ])
-      ).toEqual({ source_type: "run", source_id: "order_79" })
+      ).toEqual({ source_type: "run", source_id: "order_5002" })
     })
 
     it("infers design from design_id alone", () => {

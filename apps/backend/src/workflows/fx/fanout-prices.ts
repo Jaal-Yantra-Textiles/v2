@@ -40,7 +40,7 @@ import FxRatesService from "../../modules/fx_rates/service"
  *   Medusa's `Price` model has no `metadata` column (verified). An
  *   earlier draft tried to stash the FX audit fields in `metadata`
  *   and it silently dropped — discovered when the recursion guard
- *   never fired. See apps/docs/notes/FX_AUTO_CONVERSION.md.
+ *   never fired. See private-notes/FX_AUTO_CONVERSION.md.
  *
  * Failure semantics:
  *   Per-currency errors during rate lookup are logged + counted but

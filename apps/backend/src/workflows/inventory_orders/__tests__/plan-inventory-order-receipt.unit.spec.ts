@@ -10,13 +10,13 @@ import {
  * The receipt rule. Pure: no container, no DB.
  *
  * The case that produced it: 2 Mill Spun Pashminas, ₹14,000, physically in
- * Kiyo Designs' hands since 2026-09-17 with an OTP-verified Shiprocket scan and
+ * Miko Designs' hands since 2026-09-17 with an OTP-verified Shiprocket scan and
  * GPS at her door — and `stocked_quantity: 0`, `updated_at` still the second the
  * ORDER was created nine days earlier. Nothing errored. Two triggers, only one
  * fired, and the receipt door was closed by the very status the carrier set.
  */
 describe("planInventoryOrderReceipt", () => {
-  const KIYO = "sloc_kiyo"
+  const MIKO = "sloc_miko"
   const PASHMINA = "iitem_pashmina"
 
   const line = (over: Partial<ReceiptOrderLine> = {}): ReceiptOrderLine => ({
@@ -31,7 +31,7 @@ describe("planInventoryOrderReceipt", () => {
     planInventoryOrderReceipt({
       order_id: "inv_order_1",
       status: "Delivered",
-      destination_location_id: KIYO,
+      destination_location_id: MIKO,
       lines: [line()],
       ...over,
     })
@@ -40,14 +40,14 @@ describe("planInventoryOrderReceipt", () => {
     const result = plan()
     expect(result).toEqual({
       ok: true,
-      destination_location_id: KIYO,
-      destination_location_ids: [KIYO],
+      destination_location_id: MIKO,
+      destination_location_ids: [MIKO],
       lines: [
         {
           order_line_id: "line_1",
           quantity: 2,
           inventory_item_id: PASHMINA,
-          location_id: KIYO,
+          location_id: MIKO,
         },
       ],
     })
@@ -55,7 +55,7 @@ describe("planInventoryOrderReceipt", () => {
 
   it("posts to the ORDER's destination, which on a consignment order is the partner's location", () => {
     const result = plan()
-    expect(result.ok && result.lines[0].location_id).toBe(KIYO)
+    expect(result.ok && result.lines[0].location_id).toBe(MIKO)
   })
 
   it("receives everything outstanding when no lines are given", () => {
@@ -227,8 +227,8 @@ describe("postingsFromPlannedLines", () => {
 /**
  * SPLIT RECEIPTS — one delivery, two destinations (#2144).
  *
- * The case: GOF delivers 86 m of cloth against a consignment order whose
- * destination is Ksaman's bench. She keeps what she will cut; the balance goes
+ * The case: Neelkala delivers 86 m of cloth against a consignment order whose
+ * destination is Bharani's bench. She keeps what she will cut; the balance goes
  * to our Main Warehouse. Both halves ARRIVED — this is not a short delivery and
  * not a return, it is one receipt landing in two places.
  *
@@ -237,9 +237,9 @@ describe("postingsFromPlannedLines", () => {
  * against an order the first had already closed.
  */
 describe("planInventoryOrderReceipt — split destinations", () => {
-  const KSAMAN = "sloc_ksaman"
+  const BHARANI = "sloc_bharani"
   const WAREHOUSE = "sloc_main_warehouse"
-  const CLOTH = "iitem_gof_cloth"
+  const CLOTH = "iitem_neelkala_cloth"
 
   const splitPlan = (
     requested: Array<{
@@ -249,9 +249,9 @@ describe("planInventoryOrderReceipt — split destinations", () => {
     }>
   ) =>
     planInventoryOrderReceipt({
-      order_id: "inv_order_gof",
+      order_id: "inv_order_neelkala",
       status: "Delivered",
-      destination_location_id: KSAMAN,
+      destination_location_id: BHARANI,
       lines: [
         {
           id: "line_cloth",
@@ -265,7 +265,7 @@ describe("planInventoryOrderReceipt — split destinations", () => {
 
   it("🔴 splits one line across two locations — the partner's bench and our warehouse", () => {
     const result = splitPlan([
-      { order_line_id: "line_cloth", quantity: 60, stock_location_id: KSAMAN },
+      { order_line_id: "line_cloth", quantity: 60, stock_location_id: BHARANI },
       { order_line_id: "line_cloth", quantity: 26, stock_location_id: WAREHOUSE },
     ])
 
@@ -275,7 +275,7 @@ describe("planInventoryOrderReceipt — split destinations", () => {
         order_line_id: "line_cloth",
         quantity: 60,
         inventory_item_id: CLOTH,
-        location_id: KSAMAN,
+        location_id: BHARANI,
       },
       {
         order_line_id: "line_cloth",
@@ -290,7 +290,7 @@ describe("planInventoryOrderReceipt — split destinations", () => {
     // 50 + 50 against an 86 m line. Each entry passes on its own; together they
     // are an over-receipt of 14 m, and that is the whole point of the guard.
     const result = splitPlan([
-      { order_line_id: "line_cloth", quantity: 50, stock_location_id: KSAMAN },
+      { order_line_id: "line_cloth", quantity: 50, stock_location_id: BHARANI },
       { order_line_id: "line_cloth", quantity: 50, stock_location_id: WAREHOUSE },
     ])
 
@@ -301,13 +301,13 @@ describe("planInventoryOrderReceipt — split destinations", () => {
 
   it("reports every destination, not just the first", () => {
     const result = splitPlan([
-      { order_line_id: "line_cloth", quantity: 60, stock_location_id: KSAMAN },
+      { order_line_id: "line_cloth", quantity: 60, stock_location_id: BHARANI },
       { order_line_id: "line_cloth", quantity: 26, stock_location_id: WAREHOUSE },
     ])
 
-    expect(result.ok && result.destination_location_ids).toEqual([KSAMAN, WAREHOUSE])
+    expect(result.ok && result.destination_location_ids).toEqual([BHARANI, WAREHOUSE])
     // The singular field still answers, and still names only one of the two.
-    expect(result.ok && result.destination_location_id).toBe(KSAMAN)
+    expect(result.ok && result.destination_location_id).toBe(BHARANI)
   })
 
   it("falls back to the order's destination for a portion that names none", () => {
@@ -317,16 +317,16 @@ describe("planInventoryOrderReceipt — split destinations", () => {
     ])
 
     expect(result.ok && result.lines.map((l) => l.location_id)).toEqual([
-      KSAMAN,
+      BHARANI,
       WAREHOUSE,
     ])
   })
 
   it("a per-portion location beats the receipt-wide override", () => {
     const result = planInventoryOrderReceipt({
-      order_id: "inv_order_gof",
+      order_id: "inv_order_neelkala",
       status: "Delivered",
-      destination_location_id: KSAMAN,
+      destination_location_id: BHARANI,
       location_id: "sloc_override",
       lines: [
         { id: "line_cloth", quantity: 86, received: 0, inventory_item_id: CLOTH },
@@ -347,19 +347,19 @@ describe("planInventoryOrderReceipt — split destinations", () => {
 
   it("🔴 keeps the two halves as SEPARATE postings — one level each, never collapsed", () => {
     const result = splitPlan([
-      { order_line_id: "line_cloth", quantity: 60, stock_location_id: KSAMAN },
+      { order_line_id: "line_cloth", quantity: 60, stock_location_id: BHARANI },
       { order_line_id: "line_cloth", quantity: 26, stock_location_id: WAREHOUSE },
     ])
 
     expect(result.ok && postingsFromPlannedLines(result.lines)).toEqual([
-      { inventory_item_id: CLOTH, location_id: KSAMAN, quantity: 60 },
+      { inventory_item_id: CLOTH, location_id: BHARANI, quantity: 60 },
       { inventory_item_id: CLOTH, location_id: WAREHOUSE, quantity: 26 },
     ])
   })
 
   it("a split receipt leaves the line settled — outstanding falls to zero", () => {
     const result = splitPlan([
-      { order_line_id: "line_cloth", quantity: 60, stock_location_id: KSAMAN },
+      { order_line_id: "line_cloth", quantity: 60, stock_location_id: BHARANI },
       { order_line_id: "line_cloth", quantity: 26, stock_location_id: WAREHOUSE },
     ])
     const received =

@@ -51,7 +51,7 @@ setupSharedTestSuite(() => {
       const created = await stockLocationService.createStockLocations({
         name,
         address: {
-          address_1: "Khanyara Road",
+          address_1: "Example Road",
           city: "Dharamshala",
           country_code: "IN",
           postal_code: "176215",

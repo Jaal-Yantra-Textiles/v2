@@ -1,5 +1,5 @@
 /**
- * #2595 — shop products on a design order. Chirag's order is the case:
+ * #2595 — shop products on a design order. Nikhil's order is the case:
  * the Lion shirt (one of one, from stock), the Tangaliya shirt in M, and a
  * new trouser design.
  *
@@ -76,13 +76,13 @@ describe("productCartLine", () => {
 
   it("a made-to-order line carries NO variant (an empty shelf must not refuse it) but keeps the partner", () => {
     const facts = productLineFacts(
-      { variant_id: "variant_M", price: 4500, fulfil: "make", partner_id: "partner_ksaman", quantity: 2 },
+      { variant_id: "variant_M", price: 4500, fulfil: "make", partner_id: "partner_bharani", quantity: 2 },
       tangaliya
     )
     const line = productCartLine({ design_id: "d_luong", unit_price: 4500, facts })
     expect(line).not.toHaveProperty("variant_id")
     expect(line.quantity).toBe(2)
-    expect(line.metadata).toMatchObject({ fulfil: "make", make_partner_id: "partner_ksaman", product_variant_id: "variant_M" })
+    expect(line.metadata).toMatchObject({ fulfil: "make", make_partner_id: "partner_bharani", product_variant_id: "variant_M" })
   })
 })
 
@@ -124,10 +124,10 @@ describe("runPlanForDesignOrderLine (produce door)", () => {
   it("a made-to-order line goes to ITS partner, with the product on the run", () => {
     expect(
       runPlanForDesignOrderLine(
-        { line_kind: "product", fulfil: "make", product_id: "prod_tws", product_variant_id: "variant_M", make_partner_id: "partner_ksaman" },
+        { line_kind: "product", fulfil: "make", product_id: "prod_tws", product_variant_id: "variant_M", make_partner_id: "partner_bharani" },
         "partner_order"
       )
-    ).toEqual({ make: true, product_id: "prod_tws", variant_id: "variant_M", partner_id: "partner_ksaman" })
+    ).toEqual({ make: true, product_id: "prod_tws", variant_id: "variant_M", partner_id: "partner_bharani" })
   })
   it("falls back to the order's partner when the line names none; design lines behave as before", () => {
     expect(runPlanForDesignOrderLine({ line_kind: "product", fulfil: "make", product_id: "p" }, "partner_order")).toMatchObject({
@@ -143,7 +143,7 @@ describe("runPlanForDesignOrderLine (produce door)", () => {
 })
 
 describe("create body", () => {
-  it("takes product lines with no designs (2 shop shirts) or both (Chirag)", () => {
+  it("takes product lines with no designs (2 shop shirts) or both (Nikhil)", () => {
     expect(
       CreateDesignDraftOrderSchema.safeParse({
         product_lines: [

@@ -57,7 +57,7 @@ describe("orderBillableLimit", () => {
 
 /** Founder, 2026-12-29 (#1712): at most the value of the goods received. */
 describe("orderBillableLimit — goods received (#1712)", () => {
-  // hrhandloom's live order: ₹88,885 ordered, ₹25,620 arrived.
+  // devnathloom's live order: ₹88,885 ordered, ₹25,620 arrived.
   const order = { total_price: 88885, payment_terms: "on_receipt" }
 
   it("is what arrived, not what was ordered", () => {

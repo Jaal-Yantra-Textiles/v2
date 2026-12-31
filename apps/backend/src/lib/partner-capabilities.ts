@@ -8,8 +8,8 @@
  *   2. Does this partner handle physical goods?  → warehouse, carriers
  *
  * They are INDEPENDENT. Most of this platform is both: surveyed on prod
- * 2026-09-15, 12 of the 14 partners who own a store are `manufacturer`. GOF,
- * Perennial and Unique Pashmina each describe themselves as weavers AND run a
+ * 2026-09-15, 12 of the 14 partners who own a store are `manufacturer`. Neelkala,
+ * Evergreen and Example Pashmina each describe themselves as weavers AND run a
  * verified custom domain — they make the goods and they sell them. One enum
  * cannot hold two orthogonal facts, so `workspace_type` is necessarily wrong
  * about one of them for those partners. It is a partner-UI sidebar persona.

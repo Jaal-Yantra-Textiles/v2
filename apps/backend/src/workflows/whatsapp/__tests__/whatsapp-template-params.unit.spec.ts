@@ -23,8 +23,8 @@ import {
  */
 describe("sanitizeTemplateParam", () => {
   it("🔴 collapses the newlines that generated prose always contains", () => {
-    const r = sanitizeTemplateParam("Hi Kiyo,\n\nYour pashmina arrived.\nLet us know.")
-    expect(r.text).toBe("Hi Kiyo, Your pashmina arrived. Let us know.")
+    const r = sanitizeTemplateParam("Hi Miko,\n\nYour pashmina arrived.\nLet us know.")
+    expect(r.text).toBe("Hi Miko, Your pashmina arrived. Let us know.")
     expect(r.text).not.toMatch(/[\n\r]/)
     expect(r.changed).toBe(true)
   })
@@ -34,7 +34,7 @@ describe("sanitizeTemplateParam", () => {
   })
 
   it("🔴 collapses a run of more than 4 spaces", () => {
-    expect(sanitizeTemplateParam("Kiyo      Designs").text).toBe("Kiyo Designs")
+    expect(sanitizeTemplateParam("Miko      Designs").text).toBe("Miko Designs")
   })
 
   it("collapses a carriage return, which a Windows paste brings along", () => {
@@ -42,8 +42,8 @@ describe("sanitizeTemplateParam", () => {
   })
 
   it("strips zero-width and bidi controls rather than sending mojibake", () => {
-    const r = sanitizeTemplateParam("Kiyo​Designs﻿")
-    expect(r.text).toBe("KiyoDesigns")
+    const r = sanitizeTemplateParam("Miko​Designs﻿")
+    expect(r.text).toBe("MikoDesigns")
     expect(r.changed).toBe(true)
   })
 
@@ -52,8 +52,8 @@ describe("sanitizeTemplateParam", () => {
   })
 
   it("leaves an already-clean value untouched and says so", () => {
-    const r = sanitizeTemplateParam("Ksaman Naturals Pvt Ltd")
-    expect(r.text).toBe("Ksaman Naturals Pvt Ltd")
+    const r = sanitizeTemplateParam("Bharani Naturals Pvt Ltd")
+    expect(r.text).toBe("Bharani Naturals Pvt Ltd")
     expect(r.changed).toBe(false)
     expect(r.truncated).toBe(false)
   })
@@ -145,7 +145,7 @@ describe("sanitizeTemplateParams", () => {
  */
 describe("buildOutreachPrompt", () => {
   const facts = {
-    partner_name: "Ksaman Naturals Pvt Ltd",
+    partner_name: "Bharani Naturals Pvt Ltd",
     business_name: "JYT Textiles",
     purpose: "Introduce ourselves and invite them to reply.",
   }
@@ -197,18 +197,18 @@ describe("buildOutreachPrompt", () => {
 describe("fallbackOutreachText", () => {
   it("is always sendable — a missing model must not stop first contact", () => {
     const t = fallbackOutreachText({
-      partner_name: "Ksaman Naturals Pvt Ltd",
+      partner_name: "Bharani Naturals Pvt Ltd",
       business_name: "JYT Textiles",
       purpose: "Introduce ourselves and invite them to reply.",
     })
     expect(t.length).toBeGreaterThan(0)
-    expect(t).toContain("Ksaman Naturals Pvt Ltd")
+    expect(t).toContain("Bharani Naturals Pvt Ltd")
     expect(t).toContain("JYT Textiles")
   })
 
   it("is itself safe to pass as a template parameter", () => {
     const t = fallbackOutreachText({
-      partner_name: "Ksaman\nNaturals",
+      partner_name: "Bharani\nNaturals",
       business_name: "JYT Textiles",
       purpose: "Hello.\n\nReply here.",
     })

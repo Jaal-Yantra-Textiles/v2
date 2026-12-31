@@ -23,10 +23,10 @@ describe("balance link on the shop", () => {
   it("moves an old backend link to the shop, keeps PayU links, null without a schedule", () => {
     expect(
       balancePayUrlFor({
-        id: "01M89C9FT3S84DSX95DB4KCJ75",
-        balance_link_ref: "https://v3.jaalyantra.com/stripe/pay/balance/01M89C9FT3S84DSX95DB4KCJ75",
+        id: "01FAKE01650000000000000165",
+        balance_link_ref: "https://v3.jaalyantra.com/stripe/pay/balance/01FAKE01650000000000000165",
       })
-    ).toBe("https://cicilabel.com/pay/balance/01M89C9FT3S84DSX95DB4KCJ75")
+    ).toBe("https://cicilabel.com/pay/balance/01FAKE01650000000000000165")
     expect(
       balancePayUrlFor({ id: "s2", balance_link_ref: "https://u.payu.in/PAYUMN/abc" })
     ).toBe("https://u.payu.in/PAYUMN/abc")

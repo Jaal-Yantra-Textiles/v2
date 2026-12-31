@@ -6,7 +6,7 @@
  *   POST   /admin/payments/link          { ..., allocations: [...] }
  *   POST   /admin/partners/:id/credits/:creditId/apply
  *
- * HR Handloom, 2026-11-05: 25,000 paid "against the total" of three bills. The
+ * Devnath Handloom, 2026-11-05: 25,000 paid "against the total" of three bills. The
  * fold could already spread a payment oldest-first; these cases prove the
  * routes write a named share, refuse one the payment cannot cover, and that
  * the credit check reads each payout's SHARE rather than the whole payment.

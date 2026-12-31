@@ -242,7 +242,7 @@ export const deliverDesignOrderEmail = async (
   /**
    * #2645 — a deposit order's email says what is due NOW. Read failures fail
    * the send (closed): an email quoting the full total on a deposit order is
-   * #176's overcharge in writing.
+   * #5022's overcharge in writing.
    */
   let deposit: EmailDeposit | null = null
   try {

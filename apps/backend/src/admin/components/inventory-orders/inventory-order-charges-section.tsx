@@ -14,8 +14,8 @@ import {
  *
  * The order detail showed ONE money line — `Total Price`, raw and unformatted —
  * and that column means GOODS. An order carrying tax and freight understated
- * itself on the only screen an operator reads. The GOF order
- * `inv_order_01M1ZH7Y50W37WMGXYP2DM1KAF` carried 2,800 of IGST and 60 of
+ * itself on the only screen an operator reads. The Neelkala order
+ * `inv_order_01FAKE01320000000000000132` carried 2,800 of IGST and 60 of
  * packing against 55,988 of cloth: the page said 55,988 and the partner was
  * owed up to 58,848.
  *

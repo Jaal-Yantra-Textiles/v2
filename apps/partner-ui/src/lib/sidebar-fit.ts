@@ -1,8 +1,8 @@
 /**
  * #2808 — the sidebar fits the partner, through the layout view configuration.
  *
- * Every commerce partner used to get the same long menu. Woven Fabric Studio
- * and Vedavide Clothing (makers that drop-ship for sellers, no JYT store of
+ * Every commerce partner used to get the same long menu. Loomcraft Fabric Studio
+ * and Basil Clothing (makers that drop-ship for sellers, no JYT store of
  * their own) saw "Buy handwoven material", Categories, the Web store pages and
  * Customers, none of which they use.
  *

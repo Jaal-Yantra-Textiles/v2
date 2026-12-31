@@ -214,7 +214,7 @@ const round = (n: number): number => Number(n.toFixed(6))
  *   - more than one → genuinely ambiguous, left unresolved rather than guessed
  *
  * Denim Trouser is the case that proves the first rule earns its keep: it has
- * levels at two locations, and only Dharamshala holds any (Shramdaan is 0), so
+ * levels at two locations, and only Dharamshala holds any (Suryaloom is 0), so
  * it resolves without a tiebreak.
  */
 export function resolveLocationsFromLevels(
@@ -327,7 +327,7 @@ export function planConsumptionApplication(
     // #2406: a stamp at a location that holds no level for this item says where
     // the partner WORKS, not where the cloth came from — the partner app stamps
     // its own warehouse on every log. Refusing those is how our muslin cut into
-    // Sharlho's Ivory coats and Alin's tweed jackets never left Dharamshala.
+    // Devdaru's Ivory coats and Alin's tweed jackets never left Dharamshala.
     if (
       log.location_id &&
       log.location_id !== locationId &&
@@ -463,8 +463,8 @@ export async function resolveCoreLocationIds(
  * The brand store is the one store NOT reachable from any partner.
  *
  * There is no ownership flag on a store or a location, and matching on name is
- * a trap: prod carries legacy duplicates named after partners (`Shramdaan` vs
- * the partner's `Shramdaan India Warehouse`). Partner stores are reachable
+ * a trap: prod carries legacy duplicates named after partners (`Suryaloom` vs
+ * the partner's `Suryaloom India Warehouse`). Partner stores are reachable
  * through the partner↔store link, so the brand store is what's left over.
  *
  * ⚠️ `withDeleted` is not optional here. `deletePartnerWorkflow` SOFT-deletes a

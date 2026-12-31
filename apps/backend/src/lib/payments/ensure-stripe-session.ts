@@ -150,7 +150,7 @@ const UNPAID_SESSION_STATUSES = new Set(["pending", "requires_more", "error"])
  * 🔴 A session's PaymentIntent keeps the amount it was created with. Core's
  * `createOrUpdateOrderPaymentCollectionWorkflow` moves a collection's amount
  * after an order edit but never touches its sessions, so the page showed the
- * new figure and Stripe charged the old one: order #101 (2026-11-02) was
+ * new figure and Stripe charged the old one: order #5005 (2026-11-02) was
  * labelled A$347.36 and charged A$220.34. A stale session must be replaced
  * before anyone is asked to pay against it.
  *

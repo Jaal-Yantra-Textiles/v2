@@ -64,12 +64,12 @@ describe("productionRunActivityRecorder — bundled reminders (#2500)", () => {
       production_run_id: "prod_run_x",
       partner_id: "partner_x",
       reminder_kind: "assignment_pending",
-      work_order_id: "order_152",
+      work_order_id: "order_5017",
     })
     expect(row.activity_type).toBe("reminder_sent")
     expect(row.kind).toBe("assignment_pending")
     expect(row.template_name).toBeNull()
-    expect(row.payload).toMatchObject({ in_bundle: true, work_order_id: "order_152" })
+    expect(row.payload).toMatchObject({ in_bundle: true, work_order_id: "order_5017" })
     expect(createPartnerNotification).not.toHaveBeenCalled()
   })
 

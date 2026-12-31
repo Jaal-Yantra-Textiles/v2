@@ -16,30 +16,30 @@ describe("idExtractionBatchIdFrom", () => {
     expect(
       idExtractionBatchIdFrom("create_id_extraction_batch", {
         message: "Reading started.",
-        batch_id: "01M1R4XVAEW82NBDY9TZ4SQY8N",
+        batch_id: "01FAKE01300000000000000130",
         total_images: 10,
         confirmed: true,
       })
-    ).toBe("01M1R4XVAEW82NBDY9TZ4SQY8N")
+    ).toBe("01FAKE01300000000000000130")
   })
 
   it("reads it through the dispatcher's data envelope", () => {
     expect(
       idExtractionBatchIdFrom("create_id_extraction_batch", {
-        data: { batch_id: "01M1R4XVAEW82NBDY9TZ4SQY8N" },
+        data: { batch_id: "01FAKE01300000000000000130" },
       })
-    ).toBe("01M1R4XVAEW82NBDY9TZ4SQY8N")
+    ).toBe("01FAKE01300000000000000130")
   })
 
   it("ignores every other tool, however similar its payload", () => {
     expect(
       idExtractionBatchIdFrom("add_person_from_id_card", {
-        batch_id: "01M1R4XVAEW82NBDY9TZ4SQY8N",
+        batch_id: "01FAKE01300000000000000130",
       })
     ).toBeNull()
     expect(
       idExtractionBatchIdFrom("approve_id_extraction_batch", {
-        batch_id: "01M1R4XVAEW82NBDY9TZ4SQY8N",
+        batch_id: "01FAKE01300000000000000130",
       })
     ).toBeNull()
   })

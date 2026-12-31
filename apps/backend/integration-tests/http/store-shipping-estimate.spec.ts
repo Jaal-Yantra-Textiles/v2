@@ -12,7 +12,7 @@ jest.setTimeout(120000)
  * shipping weight must produce an error naming the variant, never a quote built
  * on a guessed weight: 11 of 33 variants on prod have no weight today, and a
  * guessed number here is a freight cost a buyer makes a purchasing decision on.
- * The internal fulfilment path does estimate (order 83 hit exactly that), which
+ * The internal fulfilment path does estimate (order 5003 hit exactly that), which
  * is why this route's opposite behaviour needs locking rather than assuming.
  *
  * Carrier rates are not asserted — no live carrier is registered in the test

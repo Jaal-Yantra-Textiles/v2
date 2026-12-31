@@ -114,7 +114,7 @@ export const isBalanceOpen = (s: any): boolean =>
  * 🔴 `balance_status` alone is not that answer. Design orders are minted with
  * `balance_trigger: "manual"`, so nothing ever flips them to `due` — the
  * column keeps saying `not_due` after the goods have been delivered (orders
- * #149 and #176 on 2026-12-06, both delivered weeks earlier). For a manual or
+ * #5016 and #5022 on 2026-12-06, both delivered weeks earlier). For a manual or
  * dispatch trigger, goods that have shipped or arrived mean the balance is
  * due whatever the column says. A sample-release deal waits on the sample
  * approval instead. Read-only: this never writes the status (asking for the

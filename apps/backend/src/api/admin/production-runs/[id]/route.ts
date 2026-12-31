@@ -202,7 +202,7 @@ export const GET = async (req: MedusaRequest, res: MedusaResponse) => {
  * reported at completion, so — unlike the structural fields — they are editable
  * precisely BECAUSE the run is completed. Partners self-report these
  * (`POST /partners/production-runs/:id/complete`) and do over-report:
- * `prod_run_01KYPM4G…` was reported as 9 produced when 3 were made, and there
+ * `prod_run_01FAKE0089…` was reported as 9 produced when 3 were made, and there
  * was no way to correct it short of a direct DB write. Every correction writes
  * an append-only activity row recording who changed what from what, since the
  * number feeds cost-per-unit, the design cost engine, goods-transfer quantities
@@ -429,7 +429,7 @@ export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
 
   /**
    * The per-size/colour split of what was made, corrected after the fact. The
-   * Oshen stock robes were recorded as one Kala cotton RED when the piece is
+   * Marlo stock robes were recorded as one Kala cotton RED when the piece is
    * GREEN, and nothing could say so short of a DB write. Same rule as the
    * completion route: lines must name the run's own sizes/colours and add up
    * to the good units (`runGoodQuantity`, after any produced_quantity

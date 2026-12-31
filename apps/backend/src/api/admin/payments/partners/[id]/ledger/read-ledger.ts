@@ -145,7 +145,7 @@ export const readPartnerLedger = async (
    * payout bills, so it covers every case that can raise a double-pay warning.
    *
    * ⚠️ It does NOT replace 2a: an order with no payout names no line, so only
-   * the partner traversal can find money sitting on it (Parmar's INR 9,800).
+   * the partner traversal can find money sitting on it (Solanki's INR 9,800).
    * The union dedupes by payment id, so running both costs nothing.
    */
   const linedOrderIds = [...orderNames.keys()]
@@ -239,7 +239,7 @@ export const readPartnerLedger = async (
    * method is linked to the partner who owns it. Six of 35 production payments
    * (52,974) carry ONLY that association: no partner link, no order link, no
    * submission link. Five of them map to a partner (47,974), so `recorded`
-   * under-reported by that much and Sharlho's ledger read 46,000 where the
+   * under-reported by that much and Devdaru's ledger read 46,000 where the
    * truth is 54,974.
    *
    * The money was always attributable. The ledger simply had no path to it —

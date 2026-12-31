@@ -60,7 +60,7 @@ export const AddWorkNoteForm = () => {
           <Textarea
             id="work-note-body"
             className="min-h-[100px]"
-            placeholder="Ask Sreeni for measurements"
+            placeholder="Ask Vikram for measurements"
             value={body}
             onChange={(e) => setBody(e.target.value)}
             autoFocus

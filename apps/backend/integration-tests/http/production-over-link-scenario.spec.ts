@@ -7,7 +7,7 @@
  *     points back at the test server);
  *   - JYT: the makers, their runs, the bill, the house ledger, PayU's answer.
  *
- * The Oshen shape: a design, an estimate request to two makers, maker A
+ * The Marlo shape: a design, an estimate request to two makers, maker A
  * prices ₹800 × 6, the instance accepts over the link, pays (house ledger, or
  * PayU), the maker makes it, the instance passes the check, points the pieces
  * at its own warehouse, the maker ships, the instance receives.
@@ -183,7 +183,7 @@ setupSharedTestSuite(() => {
     const upToAccepted = async (w: World, tag: string, acceptBody: Record<string, unknown> = {}) => {
       const d = await link("/link/production/designs", {
         reference_id: `design-${tag}`,
-        name: "Oshen top",
+        name: "Marlo top",
         description: "silk top, 6 pieces",
         design_type: "Original",
         priority: "High",
@@ -254,7 +254,7 @@ setupSharedTestSuite(() => {
       const { designId, request, responseId, billId, jobId } = await upToAccepted(w, "house")
 
       // ── Replays write nothing twice.
-      const d2 = await link("/link/production/designs", { reference_id: "design-house", name: "Oshen top", description: "silk top, 6 pieces", design_type: "Original", priority: "High" })
+      const d2 = await link("/link/production/designs", { reference_id: "design-house", name: "Marlo top", description: "silk top, 6 pieces", design_type: "Original", priority: "High" })
       expect(d2.data).toMatchObject({ replayed: true, design: { id: designId } })
       const r2 = await link("/link/production/estimate-requests", {
         reference_id: "request-house",
@@ -492,12 +492,12 @@ setupSharedTestSuite(() => {
       process.env.JYT_INSTANCE_PROFILE = "store"
       await installStoreEmailTemplates(c)
       delete process.env.JYT_INSTANCE_PROFILE
-      const buyer = `oshen-${Date.now().toString(36)}@buyer.test`
+      const buyer = `marlo-${Date.now().toString(36)}@buyer.test`
       const order = await (c.resolve(Modules.ORDER) as any).createOrders({
         email: buyer,
         currency_code: "inr",
-        items: [{ title: "Oshen top", quantity: 6, unit_price: 4000 }],
-        shipping_address: { first_name: "Oshen", last_name: "B", address_1: "1 Lake Rd", city: "Goa", postal_code: "403001", country_code: "in" },
+        items: [{ title: "Marlo top", quantity: 6, unit_price: 4000 }],
+        shipping_address: { first_name: "Marlo", last_name: "B", address_1: "1 Lake Rd", city: "Goa", postal_code: "403001", country_code: "in" },
       })
 
       const mine = (path: string, body?: any) =>
@@ -530,7 +530,7 @@ setupSharedTestSuite(() => {
       expect(makers.status).toBe(200)
       expect(makers.data.makers.map((m: any) => m.partner.id)).toEqual(expect.arrayContaining([w.makerA.id]))
 
-      const d = await mine("/partners/production/designs", { reference_id: "store-design-1", name: "Oshen top", description: "x", design_type: "Original", priority: "High" })
+      const d = await mine("/partners/production/designs", { reference_id: "store-design-1", name: "Marlo top", description: "x", design_type: "Original", priority: "High" })
       expect(d.status).toBe(201)
       const designId = d.data.design.id as string
       const sent = await mine("/partners/production/estimate-requests", {

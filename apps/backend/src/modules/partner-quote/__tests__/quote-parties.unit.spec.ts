@@ -47,20 +47,20 @@ describe("normaliseTaxId", () => {
 describe("composeSellerParty", () => {
   it("prefers the partner's OWN registration", () => {
     const seller = composeSellerParty({
-      partner: { name: "Unique Pashmina", tax_id: "01ABCDE1234F1Z5", tax_id_type: "gstin" },
+      partner: { name: "Example Pashmina", tax_id: "01ABCDE1234F1Z5", tax_id_type: "gstin" },
       platform: JYT,
       origin_country_code: "in",
     })
 
     expect(seller.source).toBe("partner")
-    expect(seller.legal_name).toBe("Unique Pashmina")
+    expect(seller.legal_name).toBe("Example Pashmina")
     expect(seller.tax_id).toBe("01ABCDE1234F1Z5")
     expect(seller.origin_country_code).toBe("IN")
   })
 
   it("falls back to the platform identity for the origin country", () => {
     const seller = composeSellerParty({
-      partner: { name: "Unique Pashmina", tax_id: null, tax_id_type: null },
+      partner: { name: "Example Pashmina", tax_id: null, tax_id_type: null },
       platform: JYT,
       origin_country_code: "IN",
     })
@@ -74,12 +74,12 @@ describe("composeSellerParty", () => {
     // "Who is selling" and "under which registration" are two facts, and the
     // first is still true when the second is missing.
     const seller = composeSellerParty({
-      partner: { name: "Unique Pashmina", tax_id: "  ", tax_id_type: null },
+      partner: { name: "Example Pashmina", tax_id: "  ", tax_id_type: null },
       platform: null,
       origin_country_code: "IN",
     })
 
-    expect(seller.legal_name).toBe("Unique Pashmina")
+    expect(seller.legal_name).toBe("Example Pashmina")
     expect(seller.tax_id).toBeNull()
     expect(seller.source).toBeNull()
   })

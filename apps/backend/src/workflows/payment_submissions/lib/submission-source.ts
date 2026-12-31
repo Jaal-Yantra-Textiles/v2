@@ -34,7 +34,7 @@ export type SubmissionSource = {
  * The id a line points at, by its own source_type.
  *
  * ⚠️ A run-sourced line resolves to its ORDER, not to a run id. The line
- * deliberately groups runs — order #79's seven runs are ONE payout of ₹8,974,
+ * deliberately groups runs — order #5002's seven runs are ONE payout of ₹8,974,
  * not seven of ₹1,282 — so the order is the thing the money is "for". A line
  * with runs but no order has no single id, and says so.
  */

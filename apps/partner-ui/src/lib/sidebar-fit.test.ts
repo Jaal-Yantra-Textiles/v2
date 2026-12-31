@@ -14,7 +14,7 @@ const hiddenIds = (preset: Record<string, { hidden?: boolean }>) =>
     .sort()
 
 describe("contextual sidebar preset (#2808)", () => {
-  it("Woven / Vedavide (drop-ship maker, no JYT store) hide the store and buying menus", () => {
+  it("Loomcraft / Basil (drop-ship maker, no JYT store) hide the store and buying menus", () => {
     // Both partners' real fields on prod, 2026-12-08.
     const signals = sidebarSignals({
       vercel_linked: false,

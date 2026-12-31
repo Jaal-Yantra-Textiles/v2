@@ -102,7 +102,7 @@ setupSharedTestSuite(() => {
         // The platform region exists BEFORE this partner signs up. partner.created
         // links the region, but the store does not exist yet, so its currency
         // never reached supported_currencies — every newer partner sold in one
-        // currency only (prod: Ksaman, Parvathi = INR only).
+        // currency only (prod: Bharani, Parvathi = INR only).
         const regionRes = await api.post(
           "/admin/regions",
           { name: `Platform Eurozone ${Date.now()}`, currency_code: "eur", countries: ["de"] },

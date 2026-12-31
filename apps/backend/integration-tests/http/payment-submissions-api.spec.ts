@@ -1117,7 +1117,7 @@ setupSharedTestSuite(() => {
      * stubbed query proves the arithmetic and nothing about the link — and
      * `defineLink().entryPoint` is empty in unit tests anyway.
      *
-     * Sharlho drew three ₹1,200 payouts for two garments exactly this way.
+     * Devdaru drew three ₹1,200 payouts for two garments exactly this way.
      */
     describe("a superseded run (#2026)", () => {
       async function mirrorOrderFor(
@@ -1996,7 +1996,7 @@ setupSharedTestSuite(() => {
    * it — and no route could fix it either, since `review` refuses anything that
    * is not Pending or Under_Review. A reviewer would approve a figure that no
    * longer matches the run it came from. This happened on prod:
-   * `prod_run_01KZWX801S8HBNZ8DYBVNJK5GZ` drafted at 1190 and corrected to 840.
+   * `prod_run_01FAKE00980000000000000098` drafted at 1190 and corrected to 840.
    */
   describe("a run correction re-prices its unclaimed Draft", () => {
     /** A completed run plus the Draft payout the subscriber pre-filled from it. */
@@ -2274,7 +2274,7 @@ setupSharedTestSuite(() => {
 
     it("releases a run when its submission was rejected", async () => {
       // A Rejected submission never paid anyone. The exact situation the
-      // Shramdaan correction hit: a payout billed the wrong quantity, was
+      // Suryaloom correction hit: a payout billed the wrong quantity, was
       // rejected, and the replacement has to be allowed to bill the same run.
       const d1 = await createDesign("Rejected Release Design", {
         estimated_cost: 5000,
@@ -2808,7 +2808,7 @@ setupSharedTestSuite(() => {
     /**
      * 🔴 The four-branch method resolution (#1636).
      *
-     * Production motivated every branch: Sharlho has FOUR bank accounts under
+     * Production motivated every branch: Devdaru has FOUR bank accounts under
      * one partner, one per employee, and three of them have been paid at
      * different times. The code this replaces took `methods[0]` — whichever row
      * the link query returned first — so approving without naming a method did
@@ -4928,7 +4928,7 @@ setupSharedTestSuite(() => {
       /**
        * 🔴 The prod shape this warning exists for.
        *
-       * `inv_order_01KKB850WN…` (Parmar): ordered 9,800, receipts 5,800,
+       * `inv_order_01FAKE0028…` (Solanki): ordered 9,800, receipts 5,800,
        * claimed **0**, and INR 9,800 PAID since March 2026. The billable
        * ceiling measures claims against the ordered total and has no term for
        * payments, so the route offered 5,800 of an order already settled in
@@ -4997,7 +4997,7 @@ setupSharedTestSuite(() => {
        * #1710 — stating that an EXISTING payment settles a payout, which is
        * what makes a PARTIAL payout expressible.
        *
-       * Parmar's payout is INR 28,200 with INR 20,000 moved. `Approved` reports
+       * Solanki's payout is INR 28,200 with INR 20,000 moved. `Approved` reports
        * 0 paid and 28,200 outstanding — the reading that pays someone twice;
        * `Paid` would claim 28,200 moved when 8,200 is still owed. Neither is
        * true, and linking is how a human says which.
@@ -5189,7 +5189,7 @@ setupSharedTestSuite(() => {
        * #1737 — stating that an EXISTING payment was recorded against an
        * inventory order. The mirror of `/settles`, one entity over.
        *
-       * 🔴 The measured gap: `inv_order_01K5QSCSK…` on production reads
+       * 🔴 The measured gap: `inv_order_01FAKE0015…` on production reads
        * `recorded_total: 0` and is offered at its full 56,856.94 while 58,000
        * has already been paid against it in two unlinked payments. Nothing
        * could put a payment there — `inventoryOrderIds` writes only at
@@ -5240,7 +5240,7 @@ setupSharedTestSuite(() => {
 
           /**
            * Before: the order has no idea. This is the production state of
-           * `inv_order_01K5QSCSK…` — paid, and reading as untouched.
+           * `inv_order_01FAKE0015…` — paid, and reading as untouched.
            */
           const before = await orderRow(owner.partnerId, orderId)
           expect(before.recorded_total).toBe(0)
@@ -5580,7 +5580,7 @@ setupSharedTestSuite(() => {
       })
 
       /**
-       * #2315 — WHEN a supplier may be paid. The live case: Bhuttico wants the
+       * #2315 — WHEN a supplier may be paid. The live case: Kulvi wants the
        * whole Chupa wool order paid before it ships. Before this, a payout on
        * an undelivered order passed with any typed amount and nothing said
        * whether that was an advance or a mistake.

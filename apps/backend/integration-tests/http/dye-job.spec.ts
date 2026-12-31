@@ -1,7 +1,7 @@
 /**
  * #2766 — a dye job, end to end.
  *
- * The case (2026-12-05): 11.5 m of undyed Cotton Linen 44" went from Ksaman to
+ * The case (2026-12-05): 11.5 m of undyed Cotton Linen 44" went from Bharani to
  * Sahil Rangrez to be dyed black, as a plain transfer; the swap, the dyer's
  * pay and the return were all by hand. Founder 2026-12-09: pay on metres SENT
  * (rate × metres + batch fee), and check the fabric before the dyer is paid.
@@ -77,7 +77,7 @@ setupSharedTestSuite(() => {
       const relogin = await post("/auth/partner/emailpass", { email, password: PASSWORD }, {})
       const dyer = { headers: { Authorization: `Bearer ${relogin.data.token}` } }
 
-      const home = (await post("/admin/stock-locations", { name: `Ksaman ${unique}` })).data.stock_location.id as string
+      const home = (await post("/admin/stock-locations", { name: `Bharani ${unique}` })).data.stock_location.id as string
       const vat = (await post("/admin/stock-locations", { name: `Sahil unit ${unique}` })).data.stock_location.id as string
       await post("/admin/location-ownership", { stock_location_id: home, is_core: true })
       await post("/admin/location-ownership", { stock_location_id: vat, is_core: false })
@@ -86,7 +86,7 @@ setupSharedTestSuite(() => {
         { [PARTNER_MODULE]: { partner_id: dyerId }, [Modules.STOCK_LOCATION]: { stock_location_id: vat } },
       ])
 
-      // The fabric: undyed Cotton Linen in a colour group, 20 m at Ksaman.
+      // The fabric: undyed Cotton Linen in a colour group, 20 m at Bharani.
       const group = (await post("/admin/raw-material-groups", { name: `Cotton Linen 44 ${unique}` })).data.raw_material_group
       const withUndyed = (
         await post(`/admin/raw-material-groups/${group.id}/colors`, { name: `Cotton Linen 44 ${unique}`, color: "Undyed" })

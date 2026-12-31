@@ -23,7 +23,7 @@ describe("buying-request email to a supplier (#2856)", () => {
   it("links straight to the request in the partner portal and shows what was asked", () => {
     const data = enquiryInviteData(
       { id: "qenq_1", title: "5 Pashminas", quantity: 5, details: "Natural colour", destination_country_code: "in" },
-      "Rune Studio",
+      "Lars Studio",
       "Asha",
       "https://partner.jaalyantra.com/",
       new Date("2026-12-11T00:00:00Z")
@@ -32,7 +32,7 @@ describe("buying-request email to a supplier (#2856)", () => {
     const html = Handlebars.compile(ENQUIRY_INVITE_TEMPLATE.html_content)(data)
     const subject = Handlebars.compile(ENQUIRY_INVITE_TEMPLATE.subject)(data)
     expect(subject).toBe("New buying request: 5 Pashminas")
-    expect(html).toContain("Rune Studio is looking to buy")
+    expect(html).toContain("Lars Studio is looking to buy")
     expect(html).toContain("Hi Asha")
     expect(html).toContain(">5<")
     expect(html).toContain("IN")

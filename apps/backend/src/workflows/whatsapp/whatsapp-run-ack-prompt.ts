@@ -5,7 +5,7 @@ import { isLineUsable } from "./whatsapp-line-prompt"
  *
  * What a partner got until now was a constant:
  *
- *     ✅ *Run Accepted:* prod_run_01M22YXTZKQXBSD23MZAQBVRTE
+ *     ✅ *Run Accepted:* prod_run_01FAKE01340000000000000134
  *     *Design:* Pashmina Inspired Tunic
  *     You can now start working on this run.
  *

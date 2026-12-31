@@ -8,7 +8,7 @@ import { isFullyReceived, loadInventoryOrderFinishEvidence } from "./order-finis
  * An inventory order whose goods are counted in full is DONE — its status says so.
  *
  * Before this, a receipt posted the stock and released waiting runs but left the
- * status where it was: inv_order_01M896CN6Z7QNYB42GQ70E83GR (Kethiya silk, Bhagalpur
+ * status where it was: inv_order_01FAKE01640000000000000164 (Kethiya silk, Bhagalpur
  * SHG → Dharamshala, 2026-12) sat at `Shipped` with 10/10 m received, and the only
  * way out was the hand-run `close-received-inventory-orders` job.
  *

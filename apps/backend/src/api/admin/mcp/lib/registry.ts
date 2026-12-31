@@ -228,7 +228,7 @@ const RUN_INVENTORY_DEPENDENCY_PARAM = {
   type: "array" as const,
   items: { type: "string" as const },
   description:
-    "Inventory orders whose GOODS this assignment is waiting on (ids from list_inventory_orders). The child run is created approved but is NOT dispatched — it holds until every listed order is delivered, then releases itself and dispatches its templates.\n\n🔴 MET AT `Delivered`, NEVER AT `Shipped`. `Shipped` only says the goods left the supplier; the partner cannot cut cloth that is in a van. A dependency that cannot be READ counts as UNMET, so a lookup failure stalls the chain rather than releasing work whose materials may not exist.\n\n⚠️ NOT interchangeable with the run-to-run edge. Use this when a SUPPLIER feeds the stage (GOF ships cloth → Kiyo makes the tunic). Use assignment `order` when another PARTNER'S RUN feeds it (weaver → embroiderer) — `depends_on_run_ids` is DERIVED from `order` at approval, or attached afterwards with update_production_run.\n\nDeclaring this on ANY child also defers auto-dispatch for the WHOLE approval batch — sequencing then belongs to start_production_run_dispatch and the release subscribers, deliberately, so nothing starts out of order.",
+    "Inventory orders whose GOODS this assignment is waiting on (ids from list_inventory_orders). The child run is created approved but is NOT dispatched — it holds until every listed order is delivered, then releases itself and dispatches its templates.\n\n🔴 MET AT `Delivered`, NEVER AT `Shipped`. `Shipped` only says the goods left the supplier; the partner cannot cut cloth that is in a van. A dependency that cannot be READ counts as UNMET, so a lookup failure stalls the chain rather than releasing work whose materials may not exist.\n\n⚠️ NOT interchangeable with the run-to-run edge. Use this when a SUPPLIER feeds the stage (Neelkala ships cloth → Miko makes the tunic). Use assignment `order` when another PARTNER'S RUN feeds it (weaver → embroiderer) — `depends_on_run_ids` is DERIVED from `order` at approval, or attached afterwards with update_production_run.\n\nDeclaring this on ANY child also defers auto-dispatch for the WHOLE approval batch — sequencing then belongs to start_production_run_dispatch and the release subscribers, deliberately, so nothing starts out of order.",
 }
 
 export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
@@ -4134,7 +4134,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
   /**
    * Attach the paper behind a payout — the supplier's bill photo, a bank
    * receipt — to an EXISTING payout. Before this, `documents` could only be
-   * set at create time from MCP, so bills that arrived later (HR Handloom
+   * set at create time from MCP, so bills that arrived later (Devnath Handloom
    * 573/577/578, forwarded on WhatsApp 2026-12-18) had nowhere to go but chat.
    * The route appends at any status and cannot touch amounts or status.
    */
@@ -4161,7 +4161,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
             properties: {
               id: STR("Stable id for de-duplication (optional)."),
               url: STR("Document URL (required)."),
-              filename: STR("Optional filename, e.g. 'HR Handloom bill 573.jpg'."),
+              filename: STR("Optional filename, e.g. 'Devnath Handloom bill 573.jpg'."),
               mimeType: STR("Optional MIME type, e.g. 'image/jpeg'."),
             },
             required: ["url"],
@@ -4870,7 +4870,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     path: "/admin/designs/:id/products",
     pathParams: ["id"],
     inputSchema: obj(
-      { id: STR("Design id, e.g. '01KWKHSQ8FDGSKNW4FNY3K5FF0'.") },
+      { id: STR("Design id, e.g. '01FAKE00750000000000000075'.") },
       ["id"]
     ),
     nextSteps: ["get_product", "get_design", "list_production_runs"],
@@ -5988,7 +5988,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
   {
     /**
      * #2480 follow-up. `link_partner_people` links EXISTING persons and nothing
-     * could create one — adding Sharlho's 11 tailors on 2026-11-01 had to go
+     * could create one — adding Devdaru's 11 tailors on 2026-11-01 had to go
      * round the agent surface to the raw API.
      */
     name: "create_person",
@@ -6366,7 +6366,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
   {
     name: "connect_partner_whatsapp",
     description:
-      "Set a partner's WhatsApp number and send the welcome template to start onboarding. Sensitive: requires confirm:true. Pass use_prose:true to send the PROSE carrier for this one call — a sentence written for this partner instead of the fixed welcome — which is how the carrier gets tested on a real number without flipping it on for every new partner. 🔴 REFUSED (409, naming the holder) when ANOTHER partner already has this number — one number belongs to one partner (#2350: Embroprint was once connected to Lucknavi boutique's number and its job alerts went there). Before connecting, compare with list_partner_admins phones and the partner's existing conversation; if they disagree, ask — a message to the wrong phone cannot be recalled.",
+      "Set a partner's WhatsApp number and send the welcome template to start onboarding. Sensitive: requires confirm:true. Pass use_prose:true to send the PROSE carrier for this one call — a sentence written for this partner instead of the fixed welcome — which is how the carrier gets tested on a real number without flipping it on for every new partner. 🔴 REFUSED (409, naming the holder) when ANOTHER partner already has this number — one number belongs to one partner (#2350: Tankaprint was once connected to Chikankala boutique's number and its job alerts went there). Before connecting, compare with list_partner_admins phones and the partner's existing conversation; if they disagree, ask — a message to the wrong phone cannot be recalled.",
     method: "POST",
     path: "/admin/partners/:id/whatsapp-verify",
     pathParams: ["id"],
@@ -6559,7 +6559,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     inputSchema: obj(
       {
         id: STR("Partner id."),
-        url: STR("The partner's website, e.g. 'gof.asia' or 'https://www.jphandloom.com/'. A product page is fine; the whole store is read."),
+        url: STR("The partner's website, e.g. 'neelkala.example' or 'https://www.example.com/'. A product page is fine; the whole store is read."),
       },
       ["id", "url"]
     ),
@@ -7350,7 +7350,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
   /**
    * #2900 — book the courier LATER, at a set date and time. Booking a label
    * (DTDC especially) also files the pickup, so booking before the maker has
-   * packed gets "Not Picked" scans (order #182's AWB failed 3× and was voided).
+   * packed gets "Not Picked" scans (order #5024's AWB failed 3× and was voided).
    * Each booking is a one-shot VISUAL FLOW that calls the
    * `book-order-shipping-label` workflow at `book_at`; it skips an order that
    * already has a live waybill.
@@ -8406,7 +8406,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
       {
         id: STR("Production run id, e.g. 'prod_run_...'."),
         partner_id: STR(
-          "The partner to give the run to, e.g. '01M20A7X...'. May be the partner it was already parked from — that is the ordinary 'they say they will take it now' case. Required."
+          "The partner to give the run to, e.g. '01FAKE9005...'. May be the partner it was already parked from — that is the ordinary 'they say they will take it now' case. Required."
         ),
         note: STR(
           "Why, in a human's words. Recorded on the run's activity feed, so it is what a later session reads when it asks why ownership moved. Max 500 characters."
@@ -10464,7 +10464,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     ],
     inputSchema: obj(
       {
-        title: STR("What the deal is for, e.g. '40 pashmina stoles - Sharlho'."),
+        title: STR("What the deal is for, e.g. '40 pashmina stoles - Devdaru'."),
         stage: STR(
           "'prospecting' (default) | 'sampling' | 'quoted' | 'negotiation' | 'won' | 'lost'."
         ),
@@ -11030,7 +11030,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
         details: STR("Longer description: colours, sizes, deadline."),
         quantity: INT("How many pieces."),
         destination_country_code: STR("ISO-2 country the goods go to."),
-        for_customer_name: STR("When the producer is buying for its own customer: that customer's name (e.g. 'Richa')."),
+        for_customer_name: STR("When the producer is buying for its own customer: that customer's name (e.g. 'Meera')."),
         for_customer_email: STR("The end customer's email. SET IT and every supplier's quote is addressed to this customer: she gets the quote link, accepts and pays the supplier directly (the producer earns via the supplier's payout fee) and the producer cannot accept it. LEAVE IT OUT and quotes go to the producer, who pays the supplier."),
         for_customer_phone: STR("The end customer's phone, for the courier."),
         ship_to_address_1: STR("Street address the goods ship to."),
@@ -12246,7 +12246,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     inputSchema: obj(
       {
         id: STR("Order id, e.g. 'order_...'."),
-        name: STR("Who referred the buyer, e.g. 'Rune (Melbourne)'."),
+        name: STR("Who referred the buyer, e.g. 'Lars (Melbourne)'."),
         note: STR("Optional context."),
       },
       ["id", "name"]
@@ -12404,7 +12404,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     method: "GET",
     path: "/admin/medias/folders/:folderId/review-links",
     pathParams: ["folderId"],
-    inputSchema: obj({ folderId: STR("Media folder id, e.g. '01M9ZE3A…'.") }, ["folderId"]),
+    inputSchema: obj({ folderId: STR("Media folder id, e.g. '01FAKE9006…'.") }, ["folderId"]),
     nextSteps: ["draft_products_from_album_review", "club_album_review_photos", "create_album_review_link"],
   },
   {
@@ -13011,7 +13011,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
   {
     name: "verify_partner_storefront_domain",
     description:
-      "Bring a partner's provisioned storefront subdomain (e.g. shramdaan.cicilabel.com) to VERIFIED on Vercel, so it gets a certificate and serves. Publishes Vercel's `_vercel` TXT challenge in our Cloudflare zone — ADDED beside the other stores' records, never replacing one — then asks Vercel to verify. Sensitive: requires confirm:true. " +
+      "Bring a partner's provisioned storefront subdomain (e.g. suryaloom.cicilabel.com) to VERIFIED on Vercel, so it gets a certificate and serves. Publishes Vercel's `_vercel` TXT challenge in our Cloudflare zone — ADDED beside the other stores' records, never replacing one — then asks Vercel to verify. Sensitive: requires confirm:true. " +
       "Idempotent: a verified domain returns at once. `verified: false` with a TXT `created` or `exists` usually means DNS is still propagating — call again in a few minutes; an hourly job also retries. For a partner's CUSTOM domain use the storefront domain tools instead.",
     method: "POST",
     path: "/admin/partners/:id/storefront/verify-domain",

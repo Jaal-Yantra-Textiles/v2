@@ -90,12 +90,12 @@ Make sure `instagram_basic` and `instagram_content_publish` are included!
 I've created a debug endpoint to help diagnose the issue:
 
 ```bash
-GET /admin/socials/debug-instagram?platform_id=01K9D25PAZHKTQ2ZYE64VRN1F8
+GET /admin/socials/debug-instagram?platform_id=01FAKE00230000000000000023
 ```
 
 **In your browser:**
 ```
-http://localhost:9000/admin/socials/debug-instagram?platform_id=01K9D25PAZHKTQ2ZYE64VRN1F8
+http://localhost:9000/admin/socials/debug-instagram?platform_id=01FAKE00230000000000000023
 ```
 
 This will show:

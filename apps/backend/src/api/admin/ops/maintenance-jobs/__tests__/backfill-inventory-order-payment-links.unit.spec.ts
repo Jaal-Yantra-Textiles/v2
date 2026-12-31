@@ -149,7 +149,7 @@ describe("backfill-inventory-order-payment-links", () => {
   })
 
   it("links the payment to EVERY order a multi-source payout names", async () => {
-    // hrhandloom's real payout: two inventory orders, one submission. Linking
+    // devnathloom's real payout: two inventory orders, one submission. Linking
     // only the first makes the second invisible from its own page again.
     const { container, linkCreate } = makeContainer({
       items: [line(), line({ id: "line_2", inventory_order_id: ORDER_B })],
@@ -239,7 +239,7 @@ describe("backfill-inventory-order-payment-links", () => {
 /**
  * 🔴 The defect the FIRST production dry-run exposed.
  *
- * It reported all four payouts as "no payment record yet" — including GOF,
+ * It reported all four payouts as "no payment record yet" — including Neelkala,
  * whose ₹30,000 payment demonstrably exists. On `query.graph` an unknown
  * relation is silently DROPPED (the key is absent) while a real-but-empty one
  * returns `[]`; reading `data?.[0]?.payments` collapsed those into "none", and

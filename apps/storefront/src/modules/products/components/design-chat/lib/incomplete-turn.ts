@@ -57,7 +57,7 @@ export const sealPendingToolParts = <T,>(m: T): T => {
  * A reply that claims a design was saved when nothing was (#2556).
  *
  * Measured on prod (2026-11-19): asked for "the matching trousers", the model
- * wrote "Design created ✅ Design ID 01M7RRB2…" three turns running without
+ * wrote "Design created ✅ Design ID 01FAKE0161…" three turns running without
  * calling a tool, and that id never existed. Unlike a cut-short turn there is
  * no pending tool part to see — only prose. So read the prose:
  *

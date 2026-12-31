@@ -275,7 +275,7 @@ setupSharedTestSuite(() => {
        *
        * Medusa's pricing module emits no `price.created`, so a path that
        * writes a variant price must ASK for the FX fanout. This door never
-       * did; the five 2026-08-28 Oshen products carry an AUD price only.
+       * did; the five 2026-08-28 Marlo products carry an AUD price only.
        */
       it("asks for the FX fanout so the other currencies get prices", async () => {
         const { api, getContainer } = getSharedTestEnv();

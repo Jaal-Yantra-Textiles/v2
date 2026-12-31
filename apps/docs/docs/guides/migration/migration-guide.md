@@ -309,10 +309,8 @@ A: No, the database schema remains the same.
 
 ## 📚 Additional Resources
 
-- [Unified Workflow Documentation](/docs/reference/status/unified-workflow)
 - API Documentation
 - [Deployment Checklist](/docs/guides/deployment/checklist)
-- [Troubleshooting Guide](/docs/reference/status/unified-workflow#troubleshooting)
 
 ---
 

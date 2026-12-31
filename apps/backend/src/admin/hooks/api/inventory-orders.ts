@@ -725,7 +725,7 @@ export const useReviseProposedNewLine = (
  * 🔴 `Delivered` is a CARRIER event. It comes from the Shiprocket webhook and
  * proves a parcel reached a door; it moves NO stock and means nobody counted
  * what was inside. Until this runs, the level reads 0 however OTP-verified the
- * scan was — which is exactly how two pashminas sat off our books at Kiyo.
+ * scan was — which is exactly how two pashminas sat off our books at Miko.
  *
  * A line may be listed MORE THAN ONCE with different `stock_location_id`s.
  * That is a SPLIT receipt and it is the ordinary consignment case: the partner

@@ -1,7 +1,7 @@
 /**
  * `planPlacedLineItemRunAction` — #1923's lift, as an executable statement.
  *
- * The defect it exists to close: `order_01KNP520PT94BN8SC0JKZ6ZVJ9`, €335.39
+ * The defect it exists to close: `order_01FAKE00460000000000000046`, €335.39
  * captured 2026-04-08, four garments owed, `production_runs: []`. Every one of
  * its five items was a design line with no `product_id`, and the subscriber's
  * `if (!productId) continue` skipped all five. The same condition ALSO held
@@ -55,7 +55,7 @@ const makeQuery = (byKey: Record<string, any[]> = {}) => {
 describe("planPlacedLineItemRunAction", () => {
   describe("🔴 the #1923 lift — a design-only line produces", () => {
     it("creates a run for a line item with NO product and NO variant, resolved by its own link", async () => {
-      // The shape of every item on order_01KNP520…: title-only, design bound
+      // The shape of every item on order_01FAKE0046…: title-only, design bound
       // through the per-item link (#1919).
       const q = makeQuery({ [LINK]: [{ design_id: "des_paid" }] })
 

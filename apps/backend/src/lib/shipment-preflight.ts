@@ -4,7 +4,7 @@ import { MedusaError } from "@medusajs/framework/utils"
  * Check a parcel before we ask a courier to book it.
  *
  * A courier refuses a booking with a missing phone or a malformed pincode, but
- * it says so badly: Delhivery answered order #189 (2026-12-13, no buyer phone)
+ * it says so badly: Delhivery answered order #5026 (2026-12-13, no buyer phone)
  * with "An internal Error has occurred", twice. Checking here first turns that
  * into a sentence the partner can act on, and costs no courier call.
  *

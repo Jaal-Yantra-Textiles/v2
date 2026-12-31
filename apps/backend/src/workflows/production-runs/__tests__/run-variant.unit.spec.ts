@@ -132,7 +132,7 @@ describe("run variant resolution (#2057)", () => {
 
     /**
      * #2271 — approval stamps `approved_variant_id` per run and leaves
-     * `variant_id` null (both approved Sharlho runs on prod). On a design that
+     * `variant_id` null (both approved Devdaru runs on prod). On a design that
      * holds a variant per size the link is ambiguous, so without this the
      * stocking step refused a run whose approval had already named its variant.
      */

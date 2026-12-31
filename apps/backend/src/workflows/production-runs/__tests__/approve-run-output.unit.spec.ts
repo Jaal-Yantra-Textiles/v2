@@ -627,10 +627,10 @@ describe("applyRunApprovals — approving", () => {
   /**
    * 🔴 #2030 item 3 — the RUNS' size reaches the mint.
    *
-   * Order 89's shape: the design states S and M (ambiguous, so the design-level
+   * Order 5004's shape: the design states S and M (ambiguous, so the design-level
    * rule abstains) while the runs that made the garment snapshot [M]. Without
    * this the product minted a variant with no size at all, and the order line
-   * bound to it — which is how order 89 has read "Small" since September while
+   * bound to it — which is how order 5004 has read "Small" since September while
    * every run says Medium.
    */
   it("passes the size the RUNS agree on, beating an ambiguous design", async () => {
@@ -1037,7 +1037,7 @@ describe("applyRunApprovals — dry run", () => {
   })
 
   /**
-   * #2477 — Sharlho's "Ivory wool" (2026-10-12) was minted into a store that
+   * #2477 — Devdaru's "Ivory wool" (2026-10-12) was minted into a store that
    * was switched off. The preview must say so BEFORE the operator approves,
    * as the same `failed` line the real call returns — not report an approval.
    */
@@ -1047,14 +1047,14 @@ describe("applyRunApprovals — dry run", () => {
       completedRun("run_2", "des_h"),
     ])
     stubGraph({
-      des_p: design("des_p", { owner_partner_id: "p_sharlho" }),
+      des_p: design("des_p", { owner_partner_id: "p_devdaru" }),
       des_h: design("des_h"),
     })
     const base = graph.getMockImplementation()!
     graph.mockImplementation(async (args: any) => {
       if (args.entity === "partners") {
         return {
-          data: [{ id: "p_sharlho", stores: [{ id: "st_s", default_sales_channel_id: "sc_s" }] }],
+          data: [{ id: "p_devdaru", stores: [{ id: "st_s", default_sales_channel_id: "sc_s" }] }],
         }
       }
       if (args.entity === "sales_channel") {
@@ -1079,7 +1079,7 @@ describe("applyRunApprovals — dry run", () => {
 
   it("previews an approval when the admin chooses where the product goes", async () => {
     listProductionRuns.mockResolvedValue([completedRun("run_1", "des_p")])
-    stubGraph({ des_p: design("des_p", { owner_partner_id: "p_sharlho" }) })
+    stubGraph({ des_p: design("des_p", { owner_partner_id: "p_devdaru" }) })
 
     const result = await applyRunApprovals(container, {
       runIds: ["run_1"],

@@ -6,7 +6,7 @@ import {
 } from "../sample-next-steps"
 
 jest.mock("../../workflows/feedback/lib/resolve-feedback-store", () => ({
-  resolveFeedbackStoreForOrder: async () => ({ origin: "https://gof.example", store_name: "GOF", source: "partner" }),
+  resolveFeedbackStoreForOrder: async () => ({ origin: "https://neelkala.example", store_name: "Neelkala", source: "partner" }),
 }))
 jest.mock("../partner-plan-features", () => ({
   PLAN_FEATURE_PRODUCER: "producer",
@@ -17,8 +17,8 @@ const base = {
   customer_name: "Asha",
   order_display: "#1042",
   samples: ["Fabric Swatch Set"],
-  store_name: "GOF",
-  store_url: "https://gof.example",
+  store_name: "Neelkala",
+  store_url: "https://neelkala.example",
   portal_url: "https://partner.jaalyantra.com/",
   year: 2026,
 }
@@ -46,7 +46,7 @@ describe("sample next steps (#2732)", () => {
     expect(n).toContain("https://partner.jaalyantra.com/register")
     for (const h of [p, q, n]) {
       expect(h).toContain("Rather buy the finished pieces?")
-      expect(h).toContain("through GOF")
+      expect(h).toContain("through Neelkala")
       expect(h).toContain("#1042")
     }
   })

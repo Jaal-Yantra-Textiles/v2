@@ -8,7 +8,7 @@ import { z } from "@medusajs/framework/zod"
 // `is_tax_inclusive` field MUST be accepted at the partner edge — admin
 // includes it and `.strict()` here would otherwise reject it.
 //
-// See apps/docs/notes/PARTNER_API_PARITY.md for the audit register.
+// See private-notes/PARTNER_API_PARITY.md for the audit register.
 export const PartnerCreateRegionReq = z.object({
   name: z.string().min(1),
   currency_code: z.string().min(1),
@@ -37,7 +37,7 @@ export type PartnerUpdateRegionReqType = z.infer<typeof PartnerUpdateRegionReq>
 // the middleware imports them directly from
 // `@medusajs/medusa/api/admin/regions/validators` so partner inherits
 // admin's full filter set (operator maps, $and/$or, no max-limit cap,
-// etc.) without copying and drifting. See apps/docs/notes/
+// etc.) without copying and drifting. See private-notes/
 // PARTNER_API_PARITY.md and the feedback_mirror_admin_not_invent memory
 // for the rationale.
 

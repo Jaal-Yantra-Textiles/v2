@@ -156,3 +156,8 @@ e2e/screenshots/
 skills-lock.json
 jyt-pinterest-flow-demo.mp4
 apps/**/.env.bak*
+
+# Internal notes, plans and roadmaps are kept outside this public repo.
+apps/docs/notes/
+apps/docs/marketing/
+private-notes/

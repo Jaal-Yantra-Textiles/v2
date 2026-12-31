@@ -57,7 +57,7 @@ const INSURANCE_OPT_OUT = 0
  * shipment. If that order was cancelled, every retry then assigns against a
  * cancelled shipment.
  *
- * Live-verified 2026-08-08 (order 79 → IL): creating with the real order id
+ * Live-verified 2026-08-08 (order 5002 → IL): creating with the real order id
  * returned `{order_id: 1499133560, shipment_id: 1495356234, status: "CANCELED",
  * status_code: 5}` — a carrier order cancelled on 6 Aug — and
  * `/international/courier/assign/awb` refused it with
@@ -407,7 +407,7 @@ export function toRate(v: unknown): number | undefined {
  * International shipping (#1111). Shiprocket exposes a SEPARATE
  * `/v1/external/international/*` namespace (create/serviceability/assign/track);
  * a shipment is international when its destination is outside India. See
- * apps/docs/notes/SHIPROCKET_INTERNATIONAL_API.md for the full contract.
+ * private-notes/SHIPROCKET_INTERNATIONAL_API.md for the full contract.
  */
 
 /**
@@ -1272,7 +1272,7 @@ export class ShiprocketClient implements ShippingProviderClient {
      * candidate (their call, don't silently ship with someone else). Otherwise:
      * recommended first, then every other serviceable courier as a fallback.
      *
-     * Live-verified 2026-08-08 on order 79 → IL: the SAME order body, pickup and
+     * Live-verified 2026-08-08 on order 5002 → IL: the SAME order body, pickup and
      * address assigns fine on `SRX Premium Plus Pro (262)` while the RECOMMENDED
      * `SRX Economy (384)` refuses it — and 384's refusal arrives as
      * `["Delivery pincode is empty","Customer phone is empty"]` on an address
@@ -1378,7 +1378,7 @@ export class ShiprocketClient implements ShippingProviderClient {
     }
     // As on the domestic path, the outer try owns orphan cleanup (#1225): an
     // international assign that no courier accepts is exactly the case that
-    // stranded a carrier order per retry on order 79.
+    // stranded a carrier order per retry on order 5002.
     let assigned: any
     let courier: { id?: string | number; rate?: RateOption } = {}
     try {

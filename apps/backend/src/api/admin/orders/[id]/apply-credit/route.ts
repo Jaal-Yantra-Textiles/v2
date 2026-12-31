@@ -5,7 +5,7 @@ import { applyOrderCredit } from "../../../../../lib/payments/apply-order-credit
 import type { ApplyOrderCreditBody } from "./validators"
 
 /**
- * POST /admin/orders/:id/apply-credit (order #176)
+ * POST /admin/orders/:id/apply-credit (order #5022)
  *
  * Take money the buyer paid outside the system off what she still owes:
  * books a core credit line, lowers the payment schedule's unpaid balance by

@@ -45,7 +45,7 @@ describe("renewalEmailData", () => {
     const d = renewalEmailData(
       sub({ status: "past_due", current_period_end: "2026-12-08T00:00:00Z" }),
       "due",
-      { name: "Woven Fabric Studio", first_name: "Asha" },
+      { name: "Loomcraft Fabric Studio", first_name: "Asha" },
       "https://partner.jaalyantra.com/"
     )
     expect(d.amount).toBe("₹1,000")

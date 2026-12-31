@@ -19,7 +19,7 @@ describe("#2948 extra rows in the one Orders list", () => {
   it("a Ship-for-sellers shipment opens its own screen and counts pieces", () => {
     const row = dropshipRow({
       order_id: "order_1",
-      display_id: 182,
+      display_id: 5024,
       created_at: "2026-12-03T10:00:00Z",
       seller_name: "Cici Label",
       status: "label_booked",
@@ -27,7 +27,7 @@ describe("#2948 extra rows in the one Orders list", () => {
     })
     expect(row).toMatchObject({
       id: "order_1",
-      display_id: 182,
+      display_id: 5024,
       order_kind: "dropship",
       link: "/orders/ship-for-sellers/order_1",
       title: "For Cici Label · 3 pieces",
@@ -49,12 +49,12 @@ describe("#2948 extra rows in the one Orders list", () => {
   })
 
   it("a design not ordered yet opens the design, with its picture", () => {
-    expect(designDraftRow({ id: "d1", name: "Oshen top", created_at: "x" })).toMatchObject({
+    expect(designDraftRow({ id: "d1", name: "Marlo top", created_at: "x" })).toMatchObject({
       order_kind: "design_draft",
       link: "/designs/d1",
-      title: "Oshen top",
+      title: "Marlo top",
       unified_order_status: { partner_status: "not_ordered" },
-      designs: [{ id: "d1", name: "Oshen top", thumbnail: "thumb.jpg" }],
+      designs: [{ id: "d1", name: "Marlo top", thumbnail: "thumb.jpg" }],
     })
   })
 

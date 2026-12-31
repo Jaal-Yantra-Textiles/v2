@@ -10,7 +10,7 @@ import { networkOnly } from "../lib/instance-profile"
  * every design (`produceDesignsAsWorkOrder` emits this once per batch).
  *
  * Before this, each design's dispatch sent its own `jyt_production_run_assigned_v3`
- * template: Shramdaan's 9-design bundle (#152, 2026-11-02) arrived as 9
+ * template: Suryaloom's 9-design bundle (#5017, 2026-11-02) arrived as 9
  * messages in 8 seconds.
  *
  * 🔑 Nobody is left untold. When the bundle message cannot go out (no

@@ -203,7 +203,7 @@ const PREFIX_DOMAINS: ReadonlyArray<readonly [string, AdminToolDomain]> = [
   ["/admin/store-credits", "money"],
   /**
    * WhatsApp conversation history with partners. `partners` rather than
-   * `marketing`: the asks that reach it are "what did we send Sharlho", "did
+   * `marketing`: the asks that reach it are "what did we send Devdaru", "did
    * they ever reply", "what is message 01KPX…" — partner vocabulary, and the
    * domain keywords already carry "whatsapp".
    *
@@ -256,7 +256,7 @@ const PREFIX_DOMAINS: ReadonlyArray<readonly [string, AdminToolDomain]> = [
   ["/admin/people", "partners"],
   // `create_person` / `add_person_types` / `list_person_types` (#2480): the
   // same directory under its other two route prefixes — "add these tailors
-  // under Sharlho" is a partner ask.
+  // under Devdaru" is a partner ask.
   ["/admin/persons", "partners"],
   ["/admin/persontypes", "partners"],
   /**
@@ -398,7 +398,7 @@ const DOMAIN_KEYWORDS: Record<Exclude<AdminToolDomain, "core">, string[]> = {
     "payment", "payments", "payout", "payouts", "invoice", "invoices",
     "revenue", "settle", "settlement", "money", "paid", "unpaid", "balance",
     // What a partner is still OWED, and what they already hold (#1710/#1712).
-    // An operator asks "what can I pay hrhandloom for?" or "does anyone hold a
+    // An operator asks "what can I pay devnathloom for?" or "does anyone hold a
     // credit?" — neither sentence contains a word above, and the ledger is the
     // one read that prevents paying for the same garments twice.
     // Bare "pay" is deliberate: "what can I still PAY this partner for?" is the

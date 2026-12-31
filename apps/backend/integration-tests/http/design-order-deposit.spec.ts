@@ -20,7 +20,7 @@ jest.setTimeout(120 * 1000)
  *
  * A design order takes a deposit through its SAME checkout link: the payment
  * collection checkout creates is for the deposit, not the total, and the
- * storefront is told the split. From Cherry's 10 aprons (2026-10-27), which had
+ * storefront is told the split. From Tara's 10 aprons (2026-10-27), which had
  * no way to take 10% down.
  *
  * Everything runs in ONE `it`: the shared test runner resets the customer
@@ -241,7 +241,7 @@ setupSharedTestSuite(() => {
     })
 
     /**
-     * Cherry, 2026-10-27: the deposit was set while her cart had no address,
+     * Tara, 2026-10-27: the deposit was set while her cart had no address,
      * so before tax. It must follow the total the buyer actually checks out
      * at — 10% of the taxed total, not of the pre-tax one.
      */
@@ -288,7 +288,7 @@ setupSharedTestSuite(() => {
     })
 
     /**
-     * Order #176, 2026-11-26: a 50% deposit charged IN FULL (195, not 97.50).
+     * Order #5022, 2026-11-26: a 50% deposit charged IN FULL (195, not 97.50).
      *
      * The collection was made at the deposit, then a cart update (address,
      * shipping method, region...) made core refresh it to the full total, and
@@ -296,7 +296,7 @@ setupSharedTestSuite(() => {
      * /payment-sessions. Nothing put the deposit back, so the card session
      * was opened for the total. The session route must re-align it.
      */
-    it("keeps the deposit when the cart changes after the collection exists (#176)", async () => {
+    it("keeps the deposit when the cart changes after the collection exists (#5022)", async () => {
       const c = await buildDesignOrder()
       const set = await api.post(
         `/admin/designs/orders/${c.lineItemId}/deposit`,
@@ -352,9 +352,9 @@ setupSharedTestSuite(() => {
 
     /**
      * #2645 item 5b — a QUOTE schedule's deposit is fixed at mint, so the
-     * #176 re-align does not apply to it. Core's reset-to-full-total on a cart
+     * #5022 re-align does not apply to it. Core's reset-to-full-total on a cart
      * update must then make checkout REFUSE, never open a session for the
-     * total. Same premise check as #176: core really reset the collection.
+     * total. Same premise check as #5022: core really reset the collection.
      */
     it("a QUOTE deposit cart refuses after core resets its collection, never charges the total", async () => {
       const c = await buildDesignOrder()

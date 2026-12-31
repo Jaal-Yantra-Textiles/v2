@@ -7,7 +7,7 @@
  * moves the open collection to A$347.36; the buyer pays the A$220.34 the page
  * still shows; the remaining A$127.02 is raised as a NEW collection and paid.
  * Every cent landed, yet the first collection stays `partially_captured`
- * forever and drags the order's payment status with it (order #101).
+ * forever and drags the order's payment status with it (order #5005).
  *
  * The code path is fixed (`ensureStripeSessionForCollection` replaces a stale
  * unpaid session). This judges the rows it left behind.

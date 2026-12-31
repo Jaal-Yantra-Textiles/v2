@@ -239,7 +239,7 @@ return {
   is_sample:              false,
   order_date:             parsed.order_date || new Date().toISOString(),
   expected_delivery_date: parsed.expected_delivery_date || null,
-  stock_location_id:      "sloc_01JEWQM7RPDS5C9QEMBXXXWHP5",
+  stock_location_id:      "sloc_01FAKE00010000000000000001",
   shipping_address:       {},
   quantity:               order_lines.reduce((s, l) => s + l.quantity, 0),
   total_price:            order_lines.reduce((s, l) => s + l.quantity * l.price, 0),

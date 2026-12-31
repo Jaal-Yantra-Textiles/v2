@@ -1,9 +1,9 @@
 import { planReinstate, REVERSAL_REFERENCE, reversalRefId } from "../reinstate-balance-from-credit-line-lib"
 
-// Order #176 as it stands on prod after the 90 AUD "Pricing Error" refund.
+// Order #5022 as it stands on prod after the 90 AUD "Pricing Error" refund.
 const rune = () => ({
   order: {
-    id: "order_176",
+    id: "order_5022",
     status: "pending",
     total: 105,
     credit_lines: [{ id: "ordcl_1", amount: 90, reference: "Pricing Error", reference_id: "pricing_error" }],
@@ -22,7 +22,7 @@ const rune = () => ({
 })
 
 describe("planReinstate", () => {
-  it("#176: total back to 195, deposit = 105 kept, balance 90 owed", () => {
+  it("#5022: total back to 195, deposit = 105 kept, balance 90 owed", () => {
     const p = planReinstate(rune())
     expect(p).toEqual({
       ok: true,

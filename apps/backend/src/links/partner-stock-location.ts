@@ -14,9 +14,9 @@ import StockLocationModule from "@medusajs/medusa/stock-location"
  * all**, so that chain resolved to nothing and their finished goods were never
  * banked — the run completed and the stock simply did not appear.
  *
- * Seven of those seventeen already HAVE a real warehouse row (Kiyo Designs,
- * Basak Handloom, Azmat Handloom, Bhagalpur Silks, bismajan, Le Atelier, Haresh
- * Hemraj Manodhiya) — one of them with a live Shiprocket pickup registration.
+ * Seven of those seventeen already HAVE a real warehouse row (Miko Designs,
+ * Mondal Handloom, Noorani Handloom, Gangatat Silks, sahelian, Studio Atelier, Girish
+ * Mohanlal Vadhera) — one of them with a live Shiprocket pickup registration.
  * The warehouse was never missing; it was unreachable. Minting a second one per
  * partner would have split their stock across two locations, which is a correct
  * total with a wrong split.

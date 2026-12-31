@@ -226,7 +226,7 @@ describe("closeTrackedPayuLink — notify_buyer:false still stops the old full-t
 })
 
 describe("decideDepositRebase", () => {
-  it("#176: 195 collected on a 50% deposit of 195 is an overcharge; planned figures kept", () => {
+  it("#5022: 195 collected on a 50% deposit of 195 is an overcharge; planned figures kept", () => {
     expect(
       decideDepositRebase({ orderTotal: 195, collected: 195, depositPct: 50, fixedDeposit: 97.5 })
     ).toEqual(

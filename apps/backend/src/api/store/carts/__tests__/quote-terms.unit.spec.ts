@@ -11,7 +11,7 @@ const AU_CART = {
   id: "cart_au",
   currency_code: "aud",
   total: 314.77,
-  metadata: { quote_id: "01M1BPV6TMK0SVH32HX6SMQ25Z", partner_id: "p_1" },
+  metadata: { quote_id: "01FAKE01220000000000000122", partner_id: "p_1" },
 }
 
 const AU_SCHEDULE = {
@@ -30,7 +30,7 @@ describe("deriveQuoteCartTerms", () => {
     const terms = deriveQuoteCartTerms(AU_CART, AU_SCHEDULE)
 
     expect(terms.is_quote_cart).toBe(true)
-    expect(terms.quote_id).toBe("01M1BPV6TMK0SVH32HX6SMQ25Z")
+    expect(terms.quote_id).toBe("01FAKE01220000000000000122")
     expect(terms.deposit_due_now).toBe(94.43)
     expect(terms.balance_due_later).toBe(220.34)
     expect(terms.deposit_pct).toBe(30)

@@ -79,8 +79,8 @@ export const MIRROR_LEGACY_ID_PREFIX = {
  * classifier's default hands it to RETAIL. An inventory purchase order starts
  * reading as a customer sale.
  *
- * That is live on production: `order_01M231KWSJGQS2V5AMDBDXGNEH` (#107, ₹14,000)
- * is one of EIGHT retail orders, and `inv_order_01M231KWG9CG5VQJHXCS36T0YH` —
+ * That is live on production: `order_01FAKE01360000000000000136` (#5007, ₹14,000)
+ * is one of EIGHT retail orders, and `inv_order_01FAKE01350000000000000135` —
  * the id its own metadata still names — 404s.
  *
  * The order never stopped saying what it was. #2029 item 5 retired the

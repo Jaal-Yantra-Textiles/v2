@@ -48,11 +48,11 @@ setupSharedTestSuite(() => {
 
     const paused = await api.post(
       `/admin/production-runs/${run.id}/reminders`,
-      { paused: true, reason: "waits for Sharlho's stitching" },
+      { paused: true, reason: "waits for Devdaru's stitching" },
       headers
     )
     expect(paused.status).toBe(200)
-    expect(paused.data.reminders_paused).toMatchObject({ reason: "waits for Sharlho's stitching" })
+    expect(paused.data.reminders_paused).toMatchObject({ reason: "waits for Devdaru's stitching" })
 
     const skipped = await remind(run.id)
     expect(skipped).toMatchObject({ action: "skipped", reason: "reminders_paused" })

@@ -285,7 +285,7 @@ setupSharedTestSuite(() => {
 
     it("updateFulfillment MERGES data — delete is a no-op, null is what clears", async () => {
       // The sibling of the labels rule above, and the OPPOSITE of it. Missing
-      // this cost us order 83 on prod: the cancel flow removed the carrier keys
+      // this cost us order 5003 on prod: the cancel flow removed the carrier keys
       // from the object it passed, the pure unit test asserted they were gone
       // and passed, and the stored row went on advertising a Delhivery AWB that
       // was already dead at the carrier. A pure-function test structurally

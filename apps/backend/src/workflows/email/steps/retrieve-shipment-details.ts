@@ -87,7 +87,7 @@ export const retrieveShipmentDetailsStep = createStep(
 
     // In person (a pickup option): the senders swap "delivered" for "handed over".
     // Only when the parcel did not leave the pickup point's country: a pickup
-    // option on an order shipped abroad is a parcel (order #123, 2026-12-04).
+    // option on an order shipped abroad is a parcel (order #5013, 2026-12-04).
     const pickupOption = await resolvePickupPoint(container, [fulfillment.shipping_option_id])
     const pickup = isLocalHandover(pickupOption, shippingAddress) ? pickupOption : null
 

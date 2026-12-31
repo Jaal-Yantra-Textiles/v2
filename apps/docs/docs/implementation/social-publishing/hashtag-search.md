@@ -114,7 +114,7 @@ User types "#fash"
 
 **Request:**
 ```http
-GET /admin/socials/hashtags?q=fashion&platform=instagram&platform_id=01K9D25PAZHKTQ2ZYE64VRN1F8
+GET /admin/socials/hashtags?q=fashion&platform=instagram&platform_id=01FAKE00230000000000000023
 ```
 
 **Response:**
@@ -212,7 +212,7 @@ import { CaptionInputWithSuggestions } from "./caption-input-with-suggestions"
   onChange={setCaption}
   placeholder="Write your caption..."
   platform="instagram"
-  platformId="01K9D25PAZHKTQ2ZYE64VRN1F8"
+  platformId="01FAKE00230000000000000023"
 />
 ```
 
@@ -224,7 +224,7 @@ import { useHashtagSuggestions } from "../../hooks/api/hashtags"
 const { data } = useHashtagSuggestions(
   "fashion",              // query
   "instagram",            // platform
-  "01K9D25PAZHKTQ2ZYE64VRN1F8",  // platformId
+  "01FAKE00230000000000000023",  // platformId
   true                    // enabled
 )
 ```

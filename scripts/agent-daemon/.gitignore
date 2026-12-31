@@ -5,5 +5,9 @@ package-lock.json
 # Per-run usage telemetry — local only.
 usage-ledger.jsonl
 
+# Run transcripts and the task text: local only, this repo is public.
+*.log
+next-wave-task.txt
+
 # task queue (local runtime state)
 queue/

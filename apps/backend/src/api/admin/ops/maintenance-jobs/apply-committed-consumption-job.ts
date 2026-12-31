@@ -559,7 +559,7 @@ async function resolveLocationByLog(
    * #2406 — the log's OWN location, when it is one of ours and the material is
    * actually stocked there. An admin logging "15 m off Dharamshala" has said
    * exactly where the cloth came from; a design's Preferred location must not
-   * overrule that (it pointed Sharlho's Ivory coats at their own warehouse,
+   * overrule that (it pointed Devdaru's Ivory coats at their own warehouse,
    * which holds none of our tweed, and the deduction silently skipped).
    */
   const ownCoreLocationFor = (l: ConsumptionApplyLog): string | undefined =>

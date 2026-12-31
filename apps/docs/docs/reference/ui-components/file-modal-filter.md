@@ -81,7 +81,7 @@ After this fix, folder filtering should work:
 
 ```typescript
 // This should now work ✅
-useMediaFiles({ folder_id: "01K22AV7J78TPRVD56EDB8D753" })
+useMediaFiles({ folder_id: "01FAKE00110000000000000011" })
 ```
 
 ## Known Limitation: Album Filtering

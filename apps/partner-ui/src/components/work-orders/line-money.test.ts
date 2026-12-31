@@ -2,11 +2,11 @@ import { describe, expect, it } from "vitest"
 import { lineTotal, lineUnitPrice } from "./line-money"
 
 /**
- * The six lines of inv_order_01M1ZH7Y50W37WMGXYP2DM1KAF (GOF Asia, 73 m) with
+ * The six lines of inv_order_01FAKE01320000000000000132 (Neelkala Asia, 73 m) with
  * the ₹120/m dye charge. The order's own total_price is 65,800 — computing
  * these rows from `price` alone yields 57,770, the gap the partner UI showed.
  */
-const GOF_LINES = [
+const Neelkala_LINES = [
   { price: 255, extra_cost: 120, quantity: 12 },
   { price: 285, extra_cost: 120, quantity: 12 },
   { price: 1460, extra_cost: 120, quantity: 11 },
@@ -21,7 +21,7 @@ describe("inventory order line money (#1894)", () => {
   })
 
   it("makes the rows sum to the order total shown beneath them", () => {
-    const sum = GOF_LINES.reduce((acc, l) => acc + lineTotal(l, l.quantity), 0)
+    const sum = Neelkala_LINES.reduce((acc, l) => acc + lineTotal(l, l.quantity), 0)
     expect(sum).toBe(65800)
     // and is not the price-only figure the UI used to render. 57,040 is what
     // this same fixture yields when extra_cost is dropped — asserting against

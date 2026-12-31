@@ -1,7 +1,7 @@
 /**
  * Seed the JYT-managed product_type + the IN tax_region dual-rate
  * setup needed to honour India's apparel/textile GST price-band rule
- * (5% ≤ ₹2,500/piece, 18% above). See `apps/docs/notes/TAX_NOTES.md`
+ * (5% ≤ ₹2,500/piece, 18% above). See `private-notes/TAX_NOTES.md`
  * for context.
  *
  * Two writes, both idempotent:

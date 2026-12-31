@@ -35,7 +35,7 @@ const paramsSchema = z.object({
  * to the typed row, one second after the same figure reached
  * `metadata.partner_delivery_history` — which is jsonb, and kept 11.8.
  *
- * Seen on `inv_order_01K36TE2WB5BQR1MS6KESXP7Q3`, line `01K36TE56Y…` (Kala
+ * Seen on `inv_order_01FAKE00120000000000000012`, line `01FAKE9010…` (Kala
  * cotton white, ₹250/unit): receipt row 12, history 11.8, **and physical stock
  * 11.8**. The stock ledger and the metadata agree; the receipt row is the only
  * thing that is wrong — which is what makes this repairable rather than a

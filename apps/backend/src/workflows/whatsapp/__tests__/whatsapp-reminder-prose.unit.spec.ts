@@ -25,11 +25,11 @@ describe("proseLanguageFor (#2130 — registration language → prose style)", (
 
 describe("buildReminderFacts", () => {
   const base = {
-    partner_name: "Sharlho",
+    partner_name: "Devdaru",
     business_name: "Jaal Yantra Textiles",
     reminder_kind: "idle",
     design_name: "Alpha 60 Top",
-    run_id: "prod_run_01M25XAZZM8BEKDSPHK5MT11G7",
+    run_id: "prod_run_01FAKE01460000000000000146",
     quantity: 1,
     age_label: "6 days",
     language_code: "hi",
@@ -66,7 +66,7 @@ describe("buildReminderFacts", () => {
 
   it("drops facts we do not have rather than inventing a placeholder", () => {
     const facts = buildReminderFacts({
-      partner_name: "Sharlho",
+      partner_name: "Devdaru",
       business_name: "Jaal Yantra Textiles",
       reminder_kind: "idle",
     })

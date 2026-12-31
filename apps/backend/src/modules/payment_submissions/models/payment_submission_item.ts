@@ -30,7 +30,7 @@ const PaymentSubmissionItem = model.define("payment_submission_item", {
    * `variant_id` and `order_line_item_id` — but nothing wrote the order onto
    * the PAYOUT, so a payout could not be traced back to the order that caused
    * it (#1598). Denormalised here rather than re-derived from the runs, since
-   * a reader asking "what did order #79 cost us in labour" should not have to
+   * a reader asking "what did order #5002 cost us in labour" should not have to
    * fan out through every run to find out.
    */
   order_id: model.text().nullable(),

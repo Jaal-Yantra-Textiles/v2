@@ -10,7 +10,7 @@ import { checkOrphanStoreDeletable, type OrphanStoreFacts } from "../delete-orph
 
 const orphan: OrphanStoreFacts = {
   store_id: "store_stray",
-  store_name: "Sharhlo Store",
+  store_name: "Devdrau Store",
   has_partner: false,
   product_count: 0,
   order_count: 0,

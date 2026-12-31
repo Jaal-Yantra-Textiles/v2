@@ -161,7 +161,7 @@ export function classifyDhlStatus(
   if (/cancel/.test(d)) return "cancelled"
   // Registering a pickup is a REQUEST for a courier, not a collection. Blue
   // Dart emits "PICKUP HAS BEEN REGISTERED" the moment the booking lands and
-  // keeps emitting it until someone physically collects — order 83 sat on that
+  // keeps emitting it until someone physically collects — order 5003 sat on that
   // scan for three days while the SAME payload's statusCode read `pre-transit`.
   // The old `/pickup has been/` branch was written for this exact string and
   // called it `picked_up`, so the timeline an operator reads to answer "has the

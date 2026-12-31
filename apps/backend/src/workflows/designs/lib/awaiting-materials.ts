@@ -20,9 +20,9 @@ import { PRODUCTION_RUNS_MODULE } from "../../../modules/production_runs"
 export type AwaitingMaterialsLine = {
   /** The piece as the buyer's order names it. */
   design: string
-  /** Who is weaving the cloth, e.g. "Shramdaan". De-duplicated, in order. */
+  /** Who is weaving the cloth, e.g. "Suryaloom". De-duplicated, in order. */
   suppliers: string[]
-  /** Who stitches it once the cloth lands, e.g. "Prince Tailors". */
+  /** Who stitches it once the cloth lands, e.g. "Meridian Tailors". */
   maker: string | null
 }
 

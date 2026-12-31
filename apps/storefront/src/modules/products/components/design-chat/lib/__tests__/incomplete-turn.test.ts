@@ -151,8 +151,8 @@ describe("sealPendingToolParts", () => {
 // #2556 — prod transcript, 2026-11-19. The real kurta design and the trousers
 // id the model made up (it 404s on prod).
 describe("claimsUnsavedDesign", () => {
-  const KURTA = "01M7RRA9XAFNZE94DNGHEGZHDZ"
-  const FAKE = "01M7RRB2QXK8YVJZQF3N4G6H9T"
+  const KURTA = "01FAKE01600000000000000160"
+  const FAKE = "01FAKE01610000000000000161"
   const reply = (text: string, extra: any[] = []) => ({
     role: "assistant",
     parts: [{ type: "step-start" }, { type: "text", text }, ...extra],
@@ -188,7 +188,7 @@ describe("claimsUnsavedDesign", () => {
 
   it("ignores fabric ids, which share the id shape", () => {
     expect(
-      claimsUnsavedDesign(reply("Off White Linen — 100% Linen, id 01JW0YV5ZQ10AEC46VTFAS8QWE"), [KURTA])
+      claimsUnsavedDesign(reply("Off White Linen — 100% Linen, id 01FAKE00100000000000000010"), [KURTA])
     ).toBe(false)
   })
 

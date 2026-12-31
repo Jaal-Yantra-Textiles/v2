@@ -12,7 +12,7 @@ import { isPayuProviderId } from "../../../../lib/payments/is-payu-provider"
  * That made the webhook useless as a safety net for checkout: when the
  * buyer's redirect back also failed (a partner store's `/api/payu/success`
  * reached the backend without a publishable key), PayU captured ₹6,574.44 and
- * no order was ever made. Order #182 had to be completed by hand.
+ * no order was ever made. Order #5024 had to be completed by hand.
  */
 export const CHECKOUT_SESSION_PREFIX = "payses_"
 

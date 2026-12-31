@@ -12,7 +12,7 @@ import { sdk } from "../lib/config"
  * before a carrier accepts a shipment from it, and until now that was only
  * visible for one of the two carriers: Delhivery had no surface at all, which is
  * why every location was unregistered and every Delhivery fulfillment failed
- * with "ClientWarehouse matching query does not exist." (order #83).
+ * with "ClientWarehouse matching query does not exist." (order #5003).
  *
  * "Where can I ship this location's goods from?" is one question, so it gets one
  * card listing every carrier rather than a stack of per-carrier widgets.

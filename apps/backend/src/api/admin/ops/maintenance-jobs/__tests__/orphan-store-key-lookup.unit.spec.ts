@@ -45,7 +45,7 @@ const makeContainer = (over: Record<string, any> = {}) => {
       listStores: jest.fn(async () => [
         {
           id: "store_1",
-          name: "Sharhlo Store",
+          name: "Devdrau Store",
           deleted_at: "2026-08-20T23:14:28.901Z",
           default_sales_channel_id: "sc_1",
           default_location_id: "loc_1",
@@ -89,7 +89,7 @@ describe("restore-orphan-store — counting the keys linked to a channel", () =>
     })
 
     expect(result.applied).toBe(false)
-    expect(result.summary).toContain("Would restore store Sharhlo Store")
+    expect(result.summary).toContain("Would restore store Devdrau Store")
   })
 
   it("resolves the link through Query, never the api_key module service", async () => {

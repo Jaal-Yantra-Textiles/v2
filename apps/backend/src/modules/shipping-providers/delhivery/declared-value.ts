@@ -3,7 +3,7 @@
  *
  * We never sent one, so every manifest was created with a value of 0 — visible
  * on the Delhivery dashboard as a ₹0 order (found on the first real prepaid
- * shipment, order #83). That is not cosmetic: the declared value is what a
+ * shipment, order #5003). That is not cosmetic: the declared value is what a
  * damage/loss claim pays out against, and it is what appears on the shipping
  * label and in reconciliation.
  *

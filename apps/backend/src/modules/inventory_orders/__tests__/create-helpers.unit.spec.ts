@@ -173,7 +173,7 @@ describe("buildInventoryLineLinkPairs (#778 C3)", () => {
 /**
  * #1613 scope item 4 — the historical population of the #817 S2 columns.
  *
- * All ten lines on `inv_order_01K36TE2WB5BQR1MS6KESXP7Q3` are NULL on colour,
+ * All ten lines on `inv_order_01FAKE00120000000000000012` are NULL on colour,
  * material name and raw material id, so that order cannot say what material any
  * of its lines is for. The values were always recoverable through the module
  * link; the lines predate the code that copies them.

@@ -71,7 +71,7 @@ export default async function seedPartnerPageFixtures({ container }: ExecArgs) {
       expected_delivery_date: oneWeek,
       order_date: new Date(today.getTime() - 18 * 86400_000),
       shipping_address: {
-        company: "Le Atelier · Paris",
+        company: "Studio Atelier · Paris",
         address_1: "8 Rue de Sevigne",
         city: "Paris",
         country_code: "fr",

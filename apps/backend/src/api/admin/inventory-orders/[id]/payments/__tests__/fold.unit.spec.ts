@@ -30,7 +30,7 @@ describe("foldOrderPayouts", () => {
   })
 
   it("bills this order its own LINE, not the submission total", () => {
-    // hrhandloom's real payout: two inventory orders on one submission,
+    // devnathloom's real payout: two inventory orders on one submission,
     // 25,670 + 3,000 = 28,670. The order showing 28,670 would be a lie.
     const { payouts, billed } = foldOrderPayouts(
       [{ id: "line_1", submission_id: "sub_1", amount: 25670 }],

@@ -74,7 +74,7 @@ export type PayableInventoryOrder = {
    * 🔴 The ceiling above measures claims against the ordered total. It has no
    * term for payments at all — so an order we have already paid in full, but
    * never billed, is offered as freshly payable. That is real on prod:
-   * `inv_order_01KKB850WN…` has INR 9,800 recorded since March, INR 0 claimed,
+   * `inv_order_01FAKE0028…` has INR 9,800 recorded since March, INR 0 claimed,
    * and this route offered INR 5,800 of it.
    *
    * ⚠️ Reported, never subtracted. A payment on an order is not necessarily an
@@ -259,7 +259,7 @@ export const listPayableInventoryOrders = async (
        * order the same goods could therefore be billed again and again until
        * claims reached the ordered total.
        *
-       * Live on production: hrhandloom's `inv_order_01K36TE2WB` had receipts
+       * Live on production: devnathloom's `inv_order_01FAKE0012` had receipts
        * 25,620 already claimed at 25,670, and this route still offered another
        * 25,620 — roughly 63,215 of re-billable headroom against goods that do
        * not exist. The operator reading it concluded supply was unpaid.

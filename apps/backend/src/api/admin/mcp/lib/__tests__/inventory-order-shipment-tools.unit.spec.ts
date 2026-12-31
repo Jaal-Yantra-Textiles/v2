@@ -1,8 +1,8 @@
 /**
  * Inventory-order courier booking and colour grouping over MCP.
  *
- * Until these rows existed, every inventory-order shipment (Bhuttico wool,
- * Bhagalpur samples, HR Handloom Kala Cotton — 2026-10-04/05) was booked by
+ * Until these rows existed, every inventory-order shipment (Kulvi wool,
+ * Bhagalpur samples, Devnath Handloom Kala Cotton — 2026-10-04/05) was booked by
  * hand with curl, and grouping colours had to go round the MCP because
  * `add_inventory_raw_material` dropped `group_id`.
  *
@@ -59,7 +59,7 @@ describe("inventory-order shipment + colour-group tools", () => {
   })
 
   it("cancels a shipment by id, behind the dangerous rail", () => {
-    // 2026-10-09: HR Handloom's failed pickup (AWB 4867629825960) had no
+    // 2026-10-09: Devnath Handloom's failed pickup (AWB 4867629825960) had no
     // cancel anywhere but the Shiprocket dashboard.
     const d = byName("cancel_inventory_order_shipment")!
     expect(d.path).toBe("/admin/inventory-orders/:id/shipments/:shipmentId/cancel")
@@ -94,7 +94,7 @@ describe("inventory-order shipment + colour-group tools", () => {
   })
 
   it("keeps group_id when a raw material is created", () => {
-    // Seen 2026-10-05: HR Handloom's Kala Cotton colours came back group_id null.
+    // Seen 2026-10-05: Devnath Handloom's Kala Cotton colours came back group_id null.
     const parsed = rawMaterialSchema.parse({
       rawMaterialData: { name: "Kala Cotton Beige", composition: "100% cotton", group_id: "grp_1" },
     })

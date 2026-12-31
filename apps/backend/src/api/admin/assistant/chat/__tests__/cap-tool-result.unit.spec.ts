@@ -17,7 +17,7 @@ const bigChanges = (n: number) =>
   Array.from({ length: n }, (_, i) => ({
     entity: "inventory_level",
     id: `iitem_${String(i).padStart(26, "0")}@sloc_${String(i).padStart(26, "0")}`,
-    field: `stocked_quantity (log 01KXQNH53${String(i).padStart(17, "0")})`,
+    field: `stocked_quantity (log 01FAKE0080${String(i).padStart(17, "0")})`,
     before: 100 + i,
     after: 99 + i,
   }))

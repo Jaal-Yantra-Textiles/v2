@@ -145,7 +145,7 @@ describe("unansweredRequiredGroups", () => {
    * BUY-IT-AS-IS path. Holding that button would strand the customer behind a
    * question the page never asks.
    *
-   * Modelled on a real live product, `prod_01KMHTK1T1BQ7KWKYWY1NR5RYZ`: a
+   * Modelled on a real live product, `prod_01FAKE00390000000000000039`: a
    * handwoven muslin with 1 colour + 7 option groups, two of them required
    * (dyeing method, dye colour). Found by sweeping production for the blast
    * radius of this very change.

@@ -2,10 +2,10 @@ import { findKitBatchOwnershipProblem, KitBatchOwnershipInput } from "../ownersh
 import { PartnerBatchVariantInventoryItemsSchema } from "../validators"
 
 const base = (): KitBatchOwnershipInput => ({
-  product: { variantIds: ["variant_pack"], salesChannelIds: ["sc_gof"] },
-  storeSalesChannelId: "sc_gof",
-  storeLocationIds: ["sloc_gof"],
-  items: [{ id: "iitem_metre", locationIds: ["sloc_gof"] }],
+  product: { variantIds: ["variant_pack"], salesChannelIds: ["sc_neelkala"] },
+  storeSalesChannelId: "sc_neelkala",
+  storeLocationIds: ["sloc_neelkala"],
+  items: [{ id: "iitem_metre", locationIds: ["sloc_neelkala"] }],
   rows: [{ variant_id: "variant_pack", inventory_item_id: "iitem_metre" }],
 })
 

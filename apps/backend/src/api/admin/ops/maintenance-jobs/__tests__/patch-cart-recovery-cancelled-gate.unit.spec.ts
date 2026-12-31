@@ -155,7 +155,7 @@ describe("summarizePatch", () => {
 
 /**
  * 🔴 2026-10-28: the operation row was patched, the canvas copy was not, and
- * the canvas copy is what the executor runs — Cherry's cancelled design order
+ * the canvas copy is what the executor runs — Tara's cancelled design order
  * was mailed anyway. The canvas node must be patched too.
  */
 describe("patchCanvasClassify", () => {

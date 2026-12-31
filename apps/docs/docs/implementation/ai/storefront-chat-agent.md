@@ -107,7 +107,6 @@ Docs the brand-knowledge corpus references:
 
 - [`media/design-to-product`](../../guides/media/design-to-product.md)
 - [`designs/send-to-partner-migration`](../designs/send-to-partner-migration.md)
-- [`designs/production-run-convergence-plan`](../designs/production-run-convergence-plan.md)
 - [`protocol/design/cici-label`](../../protocol/design/cici-label.md)
 
 Agent answer for "how do I do a custom design?":

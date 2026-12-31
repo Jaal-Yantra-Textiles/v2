@@ -66,7 +66,7 @@ describe("pickCheckoutCountry", () => {
   })
 
   it("the live case: an Australian buyer on an INR cart stays on /in/, reported", () => {
-    // Kunal's cart shape — an EU/AU buyer on the India region. The link must
+    // Rohan's cart shape — an EU/AU buyer on the India region. The link must
     // not get WORSE than it was while the real fix (order in their currency)
     // is still being built.
     const picked = pickCheckoutCountry({ buyerCountry: "au", regionCountries: ["in"] })

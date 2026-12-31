@@ -73,7 +73,7 @@ const isFinishedForRollback = async (container: any, orderId: string | undefined
  * Before this, an order nobody had finished in 23 days was silently UNLINKED:
  * the partner lost it from their portal while it still read "Processing" in
  * the admin, and the only trace was a feed item saying "Failed to send order".
- * 2026-10-05: JP Handloom's sample `inv_order_01M2AK0ET8005WDMWKSENX4PV2`
+ * 2026-10-05: OM Handloom's sample `inv_order_01FAKE01470000000000000147`
  * (sent 12 Sep, courier pickup failing for 10 days) lost its partner exactly
  * 23 days after it was sent.
  *

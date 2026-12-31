@@ -1,7 +1,7 @@
 /**
  * Inventory-order line update persistence — core vs non-core.
  *
- * Motivated by a prod incident (inv_order_…M8SN / core order display #68): a
+ * Motivated by a prod incident (inv_order_…000073 / core order display #5001): a
  * single "Edit Order Lines" save wiped ALL of an inventory order's lines while
  * the core mirror order kept its original items. This spec pins the actual
  * data behaviour on both sides so the regression can't recur silently:
@@ -246,7 +246,7 @@ setupSharedTestSuite(() => {
       // Core mirror: NO LONGER drifts. The update workflow now re-projects the
       // mirror's items to match the live lines, so it follows the inventory
       // order down to zero instead of stranding the original three (this is the
-      // systemic fix for the prod #68 "core kept old items" divergence).
+      // systemic fix for the prod #5001 "core kept old items" divergence).
       const core = await fetchCoreItems(unifiedId!)
       expect(core.items).toHaveLength(0)
     })

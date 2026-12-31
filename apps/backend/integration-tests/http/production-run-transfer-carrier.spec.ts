@@ -82,7 +82,7 @@ setupSharedTestSuite(() => {
         tracking_url: "https://track.example/1234567890",
         label_url: "https://labels.example/1234567890.pdf",
         status: "picked_up",
-        pickup_location_name: "Shramdaan",
+        pickup_location_name: "Suryaloom",
         pickup_scheduled_date: "2026-08-29",
         provider_refs: { account: "SHOULD-NOT-LEAVE-THE-SERVER" },
         ...overrides,

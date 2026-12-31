@@ -57,8 +57,8 @@ setupSharedTestSuite(() => {
         return p
       }
 
-      const mill = await partnerWith("GOF Asia", ["Rahul", "Ghosh"], "Islampur", "West Bengal")
-      const tailor = await partnerWith("Ksaman Naturals", ["Geetanjali", "Sharma"], "Bhubaneswar", "Odisha")
+      const mill = await partnerWith("Neelkala Asia", ["Arun", "Basu"], "Islampur", "West Bengal")
+      const tailor = await partnerWith("Bharani Naturals", ["Nandini", "Verma"], "Bhubaneswar", "Odisha")
 
       // Fabric: an inventory item carrying a raw material with its technique
       const item = (
@@ -152,15 +152,15 @@ setupSharedTestSuite(() => {
       const story = res.data.product.story
       expect(story).not.toBeNull()
       expect(story.text).toBe(
-        "This began in Islampur, West Bengal, where Rahul Ghosh and the GOF Asia team spin and weave cloth by hand. " +
-          "The cloth then travelled to Bhubaneswar, Odisha, where Geetanjali Sharma and the Ksaman Naturals team cut and stitched it."
+        "This began in Islampur, West Bengal, where Arun Basu and the Neelkala Asia team spin and weave cloth by hand. " +
+          "The cloth then travelled to Bhubaneswar, Odisha, where Nandini Verma and the Bharani Naturals team cut and stitched it."
       )
       expect(story.fabrics).toEqual([
         expect.objectContaining({
           name: "33s Kala Cotton",
           composition: "100% Kala Cotton",
           technique: "HandSpun + HandWoven",
-          supplier: expect.objectContaining({ name: "GOF Asia", lead: "Rahul Ghosh", place: "Islampur, West Bengal" }),
+          supplier: expect.objectContaining({ name: "Neelkala Asia", lead: "Arun Basu", place: "Islampur, West Bengal" }),
         }),
       ])
       // Printed for customers: nothing commercial on it.
@@ -189,14 +189,14 @@ setupSharedTestSuite(() => {
 
       const created = await api.post(
         "/admin/hang-tag-settings/brands",
-        { config: { brand_name: "Oshen", logo_url: "https://example.com/oshen.jpg" } },
+        { config: { brand_name: "Marlo", logo_url: "https://example.com/marlo.jpg" } },
         adminHeaders
       )
       expect(created.status).toBe(201)
       const brand = created.data.brand
       // Our QR opens OUR storefront, and the design name is internal: both off.
       expect(brand.config).toMatchObject({
-        brand_name: "Oshen",
+        brand_name: "Marlo",
         show_story: true,
         show_care: true,
         show_mrp: true,
@@ -209,14 +209,14 @@ setupSharedTestSuite(() => {
         { config: { care_text: "Hand wash cold." } },
         adminHeaders
       )
-      expect(updated.data.brand.config).toMatchObject({ brand_name: "Oshen", care_text: "Hand wash cold." })
+      expect(updated.data.brand.config).toMatchObject({ brand_name: "Marlo", care_text: "Hand wash cold." })
 
       const list = await api.get("/admin/hang-tag-settings/brands", adminHeaders)
       expect(list.data.brands.map((b: any) => b.id)).toContain(brand.id)
 
       // A brand is not the default config: the default stays ours.
       const def = await api.get("/admin/hang-tag-settings", adminHeaders)
-      expect(def.data.config.brand_name).not.toBe("Oshen")
+      expect(def.data.config.brand_name).not.toBe("Marlo")
 
       await api.delete(`/admin/hang-tag-settings/brands/${brand.id}`, adminHeaders)
       const gone = await api

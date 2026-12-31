@@ -140,12 +140,12 @@ describe("a quote addressed to the producer's customer", () => {
   })
 
   it("says who it went to and whether they opened or accepted it", () => {
-    expect(customerQuoteStatusLine({ sent_to_name: "Richa", accepted_cart_id: null, viewed_at: null })).toBe(
-      "Sent to Richa · not opened yet"
+    expect(customerQuoteStatusLine({ sent_to_name: "Meera", accepted_cart_id: null, viewed_at: null })).toBe(
+      "Sent to Meera · not opened yet"
     )
     expect(
-      customerQuoteStatusLine({ sent_to_name: "Richa", accepted_cart_id: null, viewed_at: "2026-12-21T10:00:00Z" })
-    ).toBe("Sent to Richa · opened")
+      customerQuoteStatusLine({ sent_to_name: "Meera", accepted_cart_id: null, viewed_at: "2026-12-21T10:00:00Z" })
+    ).toBe("Sent to Meera · opened")
     expect(customerQuoteStatusLine({ sent_to_name: null, accepted_cart_id: "cart_1", viewed_at: null })).toBe(
       "Accepted by your customer"
     )
@@ -153,7 +153,7 @@ describe("a quote addressed to the producer's customer", () => {
 
   it("the request says where quotes go: server first, else the customer email", () => {
     expect(enquiryQuotesGoTo({ quotes_go_to: "customer", for_customer_email: null })).toBe("customer")
-    expect(enquiryQuotesGoTo({ for_customer_email: "richa@example.com" })).toBe("customer")
+    expect(enquiryQuotesGoTo({ for_customer_email: "meera@example.com" })).toBe("customer")
     expect(enquiryQuotesGoTo({ for_customer_email: "  " })).toBe("producer")
     expect(enquiryQuotesGoTo({})).toBe("producer")
   })

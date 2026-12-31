@@ -22,7 +22,7 @@ const { retrieveCart } = await import("../cart")
 
 /**
  * A cart the store API still returns after checkout must read as "no cart".
- * Order #149 (2026-10-28): an abandoned-cart link left the completed cart in
+ * Order #5016 (2026-10-28): an abandoned-cart link left the completed cart in
  * the buyer's cookie, and every remove 500'd with "already completed".
  */
 describe("retrieveCart", () => {

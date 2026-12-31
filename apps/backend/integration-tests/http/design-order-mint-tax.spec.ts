@@ -14,9 +14,9 @@ jest.setTimeout(90 * 1000)
 /**
  * A design order minted with the buyer's country is TAXED at mint.
  *
- * 🔴 Prod #148 (2026-10-27): the cart was created through the cart module,
+ * 🔴 Prod #5015 (2026-10-27): the cart was created through the cart module,
  * which writes no tax lines, and checkout only recomputes them when the buyer
- * changes a tax-relevant address field. Cherry picked In Person Pickup, typed
+ * changes a tax-relevant address field. Tara picked In Person Pickup, typed
  * no address, and paid ₹2,285.71 with ₹0 GST — while the shipping method,
  * taxed when it was added, carried a 5% GST line. The cart is read back with
  * NO store-side address update, which is exactly the path she took.
@@ -122,7 +122,7 @@ setupSharedTestSuite(() => {
       expect(Number(repriced.total)).toBeCloseTo(2100, 2)
     })
 
-    // Cherry, 2026-10-28: ₹800 down agreed on an ₹8,400 order — not 10%.
+    // Tara, 2026-10-28: ₹800 down agreed on an ₹8,400 order — not 10%.
     it("replaces an unpaid 10% deposit with a fixed ₹800", async () => {
       const res = await api.post(
         "/admin/designs/draft-order",
@@ -155,7 +155,7 @@ setupSharedTestSuite(() => {
       })
     })
 
-    // Prod #148: placed untaxed at ₹2,285.71, paid that, buyer then paid ₹2,400.
+    // Prod #5015: placed untaxed at ₹2,285.71, paid that, buyer then paid ₹2,400.
     it("adds the missing GST to a placed design order and records the gap as received", async () => {
       const container = getContainer()
       const orderModule: any = container.resolve(Modules.ORDER)
@@ -165,9 +165,9 @@ setupSharedTestSuite(() => {
           currency_code: "inr",
           status: "pending",
           email: "cherry@example.com",
-          shipping_address: { first_name: "Cherry", last_name: "M", country_code: "in" },
+          shipping_address: { first_name: "Tara", last_name: "M", country_code: "in" },
           metadata: { source: "design-order" },
-          items: [{ title: "Apron — Cherry", quantity: 1, unit_price: 2285.71 }],
+          items: [{ title: "Apron — Tara", quantity: 1, unit_price: 2285.71 }],
         },
       ])
       const { result: pc }: any = await createOrderPaymentCollectionWorkflow(container).run({

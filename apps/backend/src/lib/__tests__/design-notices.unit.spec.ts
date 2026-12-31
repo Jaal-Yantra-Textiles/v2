@@ -28,18 +28,18 @@ describe("design notices — one email per customer", () => {
   it("groups a customer's notices by kind into one send, once the group has been quiet", () => {
     const now = new Date("2026-12-05T10:05:00Z")
     const rows = [
-      // Sreeni: two designs assigned seconds apart → ONE email
-      row("1", "sreeni", "assigned", "trouser", "2026-12-05T10:00:00Z"),
-      row("2", "sreeni", "assigned", "shirt", "2026-12-05T10:00:05Z"),
-      // Sreeni production started is a different email
-      row("3", "sreeni", "production_started", "blazer", "2026-12-05T10:01:00Z"),
-      // Rune: still collecting (newest only 20 s old)
+      // Vikram: two designs assigned seconds apart → ONE email
+      row("1", "vikram", "assigned", "trouser", "2026-12-05T10:00:00Z"),
+      row("2", "vikram", "assigned", "shirt", "2026-12-05T10:00:05Z"),
+      // Vikram production started is a different email
+      row("3", "vikram", "production_started", "blazer", "2026-12-05T10:01:00Z"),
+      // Lars: still collecting (newest only 20 s old)
       row("4", "rune", "production_started", "kethiya", "2026-12-05T10:02:00Z"),
       row("5", "rune", "production_started", "denim", "2026-12-05T10:04:40Z"),
     ]
     const ready = readyNoticeGroups(rows, now, 60_000)
     const key = (g: any) => `${g.customer_id}:${g.kind}`
-    expect(ready.map(key).sort()).toEqual(["sreeni:assigned", "sreeni:production_started"])
+    expect(ready.map(key).sort()).toEqual(["vikram:assigned", "vikram:production_started"])
     const assigned = ready.find((g) => g.kind === "assigned")!
     expect(assigned.designs.map((d) => d.design_id)).toEqual(["trouser", "shirt"])
   })

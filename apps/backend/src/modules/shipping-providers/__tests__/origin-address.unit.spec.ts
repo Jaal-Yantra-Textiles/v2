@@ -11,14 +11,14 @@ const LOCATION = {
   id: "sloc_1",
   name: "warehouse-AYV7GRDR",
   address: {
-    address_1: "Ram Nagar Road Sharlho Factory , Ward 11",
+    address_1: "Fir Nagar Road Devdaru Factory , Ward 11",
     address_2: "Near Nandini Villa",
     company: "JYT",
     city: "Dhramshala",
     province: "Himachal Nagar",
     postal_code: "176215",
     country_code: "in",
-    phone: "7580067026",
+    phone: "9000000101",
   },
 }
 
@@ -26,8 +26,8 @@ describe("originAddressFromLocation", () => {
   it("maps a complete stock location onto a shipment address", () => {
     expect(originAddressFromLocation(LOCATION)).toEqual({
       name: "JYT",
-      phone: "7580067026",
-      address_1: "Ram Nagar Road Sharlho Factory , Ward 11",
+      phone: "9000000101",
+      address_1: "Fir Nagar Road Devdaru Factory , Ward 11",
       address_2: "Near Nandini Villa",
       city: "Dhramshala",
       state: "Himachal Nagar",

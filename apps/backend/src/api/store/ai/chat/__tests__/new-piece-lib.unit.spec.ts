@@ -9,7 +9,7 @@ const started = {
   design_token: "dt1.01M7TROUSERS0000000000000AA.cus_1.sig",
   name: "Trousers",
   product_type: "trousers",
-  previous_design_id: "01M7RRA9XAFNZE94DNGHEGZHDZ",
+  previous_design_id: "01FAKE01600000000000000160",
   open_designs: 2,
 }
 const startAction: ServerTurnAction = { tool: "start_new_design", output: started, decidedBy: "words" }
@@ -17,7 +17,7 @@ const switchAction: ServerTurnAction = {
   tool: "switch_design",
   decidedBy: "judgment",
   output: {
-    design_id: "01M7RRA9XAFNZE94DNGHEGZHDZ",
+    design_id: "01FAKE01600000000000000160",
     design_token: "dt1.kurta",
     name: "Unlined & Unhurried Kurta",
     product_type: "kurta",

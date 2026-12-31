@@ -4,7 +4,7 @@ import { ORDER_APPROVAL_MODULE } from "../../modules/order-approval"
 import { PAYMENT_SCHEDULE_MODULE } from "../../modules/payment_schedule"
 
 /**
- * #149 — the buyer keeps what was made and the rest is cancelled: stop asking
+ * #5016 — the buyer keeps what was made and the rest is cancelled: stop asking
  * for the balance.
  *
  * The order total is NOT touched here. An order edit (or a refund) is what

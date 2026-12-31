@@ -384,7 +384,7 @@ export const POST = async (
  * store does not exist yet at that moment, so the currency half of that
  * workflow had nothing to extend. The store is then made here with one
  * currency, and the repair paths skip the partner because the LINK exists.
- * Every partner since sold in rupees only (prod 2026-12-08: Ksaman, Parvathi).
+ * Every partner since sold in rupees only (prod 2026-12-08: Bharani, Parvathi).
  *
  * Now that the store exists, run the same propagation scoped to this partner.
  * It adds each region's currency (never the default) and skips links that are

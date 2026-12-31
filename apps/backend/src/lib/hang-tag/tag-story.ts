@@ -58,7 +58,7 @@ const clean = (v: string | null | undefined) => {
   return t.length ? t : null
 }
 
-/** "the GOF Asia team" / "Rahul Ghosh and the GOF Asia team" */
+/** "the Neelkala Asia team" / "Arun Basu and the Neelkala Asia team" */
 function whoPhrase(p: TagPartner): string {
   const name = clean(p.name)
   const team = name ? `the ${name} team` : "the team"

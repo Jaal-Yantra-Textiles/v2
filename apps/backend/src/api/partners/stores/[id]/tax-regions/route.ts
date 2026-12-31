@@ -34,7 +34,7 @@ export const GET = async (
   // only thing we add on top — it OVERRIDES any user-supplied
   // country_code filter so a partner can't escape their scope.
   //
-  // See apps/docs/notes/PARTNER_API_PARITY.md and the
+  // See private-notes/PARTNER_API_PARITY.md and the
   // feedback_mirror_admin_not_invent memory for why we mirror admin
   // rather than rolling our own filter pipeline.
   const filterableFields = (req as any).filterableFields ?? {}

@@ -11,7 +11,7 @@ import { ORDER_INVENTORY_MODULE } from "../../../modules/inventory_orders"
  * booking) built their rows by hand and left it out, so MikroORM refused every
  * one ("Value for InventoryOrderActivity.occurred_at is required, 'undefined'
  * found") and the try/catch around each call swallowed it. On prod the two
- * DTDC cancels on inv_order_01M8DGBJ81JBJ04C7A3ATPR0TV (2026-11-29) left no
+ * DTDC cancels on inv_order_01FAKE01660000000000000166 (2026-11-29) left no
  * timeline entry for exactly this reason. One writer that always stamps the
  * time, and always logs the real error, closes that class of bug.
  *

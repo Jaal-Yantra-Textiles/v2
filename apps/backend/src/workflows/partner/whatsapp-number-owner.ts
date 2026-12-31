@@ -8,9 +8,9 @@ import { digitsOnly, phoneMatches } from "../whatsapp/whatsapp-phone"
  * Inbound messages are routed by matching the sender against
  * `partner.whatsapp_number`, so a number stored on two partners makes every
  * outbound alert for either go to the same phone and every reply from it act for
- * whichever partner the match finds first. On 2026-10-05 Embroprint was
- * connected to Lucknavi boutique's number: two Embroprint job alerts reached
- * Lucknavi's owner, and the real Embroprint got neither. Nothing refused it.
+ * whichever partner the match finds first. On 2026-10-05 Tankaprint was
+ * connected to Chikankala boutique's number: two Tankaprint job alerts reached
+ * Chikankala's owner, and the real Tankaprint got neither. Nothing refused it.
  */
 
 export type WhatsappNumberHolder = {

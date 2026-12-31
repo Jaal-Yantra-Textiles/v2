@@ -10,7 +10,7 @@ import type { MaintenanceChange, MaintenanceJob, MaintenanceJobResult } from "./
  * An order edit grew an open collection after the buyer's payment page was
  * already showing the old amount; the buyer paid that, the rest was raised as
  * a second collection and paid too. The order is paid in full, yet the first
- * collection sits `partially_captured` and so does the order (#101: A$441.79
+ * collection sits `partially_captured` and so does the order (#5005: A$441.79
  * captured against A$441.79 owed, shown as part paid).
  *
  * Only ever touches an order whose net captures across every collection cover
@@ -37,7 +37,7 @@ export const settleOverstatedPaymentCollectionsJob: MaintenanceJob = {
   id: "settle-overstated-payment-collections",
   label: "Settle overstated payment collections",
   description:
-    "Find orders that are paid in full but still show as part paid because one payment collection asks for more than it captured — an order edit grew that collection after the buyer's payment page already showed the old amount, and the difference was collected through a second collection (#2583, order #101). For each such order, sets the overstated collection's amount to what it actually captured (net of refunds) and marks it completed. ONLY when the order's captures across ALL its collections already cover the order total — a part-captured collection on an order that still owes money is a real debt and is never touched. Moves no money, captures nothing, emails nobody. Safe to re-run.",
+    "Find orders that are paid in full but still show as part paid because one payment collection asks for more than it captured — an order edit grew that collection after the buyer's payment page already showed the old amount, and the difference was collected through a second collection (#2583, order #5005). For each such order, sets the overstated collection's amount to what it actually captured (net of refunds) and marks it completed. ONLY when the order's captures across ALL its collections already cover the order total — a part-captured collection on an order that still owes money is a real debt and is never touched. Moves no money, captures nothing, emails nobody. Safe to re-run.",
   params: [
     {
       name: "order_id",

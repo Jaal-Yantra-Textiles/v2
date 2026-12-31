@@ -90,7 +90,7 @@ export const ReconciliationTab = () => {
         },
       }),
       /**
-       * 🔴 Was a truncated ULID — `01K4PJMNMNRG...` — repeated down the column.
+       * 🔴 Was a truncated ULID — `01FAKE001400...` — repeated down the column.
        * This is the screen where a discrepancy is chased, and a column of
        * indistinguishable ids is the least useful place to be told nothing
        * (#1622). Name and link now; the id is still the title attribute.

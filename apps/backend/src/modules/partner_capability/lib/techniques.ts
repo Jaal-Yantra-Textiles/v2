@@ -104,7 +104,7 @@ export const normalizeTechnique = (input: unknown): string | null => {
  * actually did that kind of work on it (#2606).
  *
  * A sample's free-text technique can describe the CLOTH rather than the
- * partner's work. Prince Tailors' "Tangaliya cotton skirt" (actions: stitch)
+ * partner's work. Meridian Tailors' "Tangaliya cotton skirt" (actions: stitch)
  * mapped to handloom_weaving and they surfaced as a weaver. When the sample
  * says what the partner did and that contradicts the technique's action, the
  * slug is null — the words stay in `technique` and `q` still finds them.

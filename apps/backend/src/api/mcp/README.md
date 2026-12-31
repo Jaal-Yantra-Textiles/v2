@@ -154,7 +154,7 @@ create_cart → add_line_item* → update_cart (email + address)
 ```
 
 Architecture, the full route table, and how to author new tools:
-`apps/docs/notes/STORE_MCP_SERVER_GUIDE.md`.
+`private-notes/STORE_MCP_SERVER_GUIDE.md`.
 
 ## Configuration
 

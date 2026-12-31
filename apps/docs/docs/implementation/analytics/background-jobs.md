@@ -60,7 +60,7 @@ Aggregates yesterday's raw analytics events into the `analytics_daily_stats` tab
 
 ```typescript
 {
-  website_id: "01JM1PEW9H0ES7GGMD173GM2T9",
+  website_id: "01FAKE00020000000000000002",
   date: "2024-01-15",
   total_pageviews: 1247,
   total_custom_events: 89,
@@ -84,7 +84,7 @@ Aggregates yesterday's raw analytics events into the `analytics_daily_stats` tab
 ```
 [Analytics Job] Starting daily aggregation...
 [Analytics Job] Aggregating data for 2024-01-15
-[Analytics Job] ✅ Aggregated 1247 events for website 01JM1PEW9H0ES7GGMD173GM2T9
+[Analytics Job] ✅ Aggregated 1247 events for website 01FAKE00020000000000000002
 [Analytics Job] ✅ Daily aggregation completed for 1 website(s)
 ```
 

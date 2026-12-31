@@ -408,7 +408,7 @@ export default function CheckoutShippingSection({
                   {/*
                     🔴 `break-words`. The card is a fixed `w-[180px] shrink-0`,
                     and an option name can carry a ULID — "Quoted freight —
-                    01M0Q0AK64DQVYJR8G4CTFW75S". With the default
+                    01FAKE01030000000000000103". With the default
                     `overflow-wrap: normal` that is ONE unbreakable token, so it
                     rendered straight out of the card and over its neighbour:
                     the box measured 180px wide with a 258px scrollWidth.

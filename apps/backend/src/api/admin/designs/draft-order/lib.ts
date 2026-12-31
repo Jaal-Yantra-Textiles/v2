@@ -175,7 +175,7 @@ export const createDesignDraftOrder = async (
   /**
    * #2645 — the deposit goes on BEFORE the link and the email. Both price off
    * the schedule, so a schedule opened afterwards would leave the buyer's first
-   * link asking for the full total and the first email quoting it (#176's
+   * link asking for the full total and the first email quoting it (#5022's
    * overcharge, by PayU).
    *
    * 🔴 If the deposit is refused (e.g. a fixed amount not below the real

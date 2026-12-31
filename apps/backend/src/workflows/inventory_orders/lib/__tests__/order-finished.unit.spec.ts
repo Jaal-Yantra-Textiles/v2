@@ -66,7 +66,7 @@ describe("assessInventoryOrderFinished", () => {
 describe("areGoodsFinished — may the partner's workflow be ended?", () => {
   const line = (quantity: number, received: number) => ({ id: "l", quantity, received })
 
-  it("a paid 100% advance with nothing shipped is NOT finished (Bhuttico wool, 2026-10-04)", () => {
+  it("a paid 100% advance with nothing shipped is NOT finished (Kulvi wool, 2026-10-04)", () => {
     expect(
       areGoodsFinished({ status: "Processing", metadata: {}, lines: [line(10, 0)] })
     ).toBe(false)

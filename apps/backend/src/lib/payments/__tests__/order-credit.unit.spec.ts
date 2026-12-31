@@ -16,7 +16,7 @@ jest.mock("../../../modules/partner_billing/resolve-retail-partner", () => ({
 import { renderCreditEmail } from "../apply-order-credit"
 
 /**
- * Order #176: A$180 deposit order, A$90 deposit paid, A$90 balance not due.
+ * Order #5022: A$180 deposit order, A$90 deposit paid, A$90 balance not due.
  * The buyer paid A$30 by bank transfer; she should now owe A$60.
  */
 const schedule = {
@@ -28,7 +28,7 @@ const schedule = {
   balance_status: "not_due",
   balance_trigger: "manual",
 }
-const order = { id: "order_176", status: "pending", pending_difference: 90 }
+const order = { id: "order_5022", status: "pending", pending_difference: 90 }
 
 describe("planOrderCredit", () => {
   it("takes the credit off what is owed and lowers the schedule balance and total", () => {
@@ -110,8 +110,8 @@ describe("planOrderCredit", () => {
 
 describe("buildCreditEmailVars", () => {
   const o = {
-    id: "order_176",
-    display_id: 176,
+    id: "order_5022",
+    display_id: 5022,
     email: "buyer@example.com",
     currency_code: "aud",
     customer: { first_name: "Mira" },
@@ -129,7 +129,7 @@ describe("buildCreditEmailVars", () => {
     })
     expect(vars).toMatchObject({
       customer_first_name: "Mira",
-      order_display_id: "#176",
+      order_display_id: "#5022",
       currency_upper: "AUD",
       credit_amount: "A$30.00",
       reason: "Paid A$30 directly by bank transfer",
@@ -163,7 +163,7 @@ describe("buildCreditEmailVars", () => {
       note: "Thanks for sending it over.",
     })
     const out = renderCreditEmail({ subject: ORDER_CREDIT_APPLIED_SUBJECT, html: ORDER_CREDIT_APPLIED_HTML }, vars)
-    expect(out.subject).toBe("We've taken A$30.00 off order #176")
+    expect(out.subject).toBe("We've taken A$30.00 off order #5022")
     expect(out.html).toContain("A$30.00 (AUD)")
     expect(out.html).toContain("Paid A$30 directly by bank transfer")
     expect(out.html).toContain("Thanks for sending it over.")

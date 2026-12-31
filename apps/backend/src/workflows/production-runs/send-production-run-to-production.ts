@@ -69,7 +69,7 @@ export type SendProductionRunToProductionInput = {
    * `production_run.sent_to_partner`. Only the activity recorder listens to
    * it: the WhatsApp flow and the partner push both listen to
    * `sent_to_partner` alone, so a bundle of 9 designs no longer sends the
-   * partner 9 WhatsApps in 8 seconds (Shramdaan, order #152, 2026-11-02).
+   * partner 9 WhatsApps in 8 seconds (Suryaloom, order #5017, 2026-11-02).
    */
   in_bundle?: boolean
 }

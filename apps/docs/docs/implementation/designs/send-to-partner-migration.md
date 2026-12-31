@@ -188,7 +188,7 @@ await createProductionRunWorkflow(scope).run({
 
 ### Step 4 — Move to new Production Run system
 
-Once the [Convergence Plan](./production-run-convergence-plan.md) is implemented (lifecycle workflow, partner milestone endpoints, consumption logs, media), the production run system fully replaces everything send-to-partner did.
+Once the Convergence Plan is implemented (lifecycle workflow, partner milestone endpoints, consumption logs, media), the production run system fully replaces everything send-to-partner did.
 
 At this point, remove the old code:
 
@@ -296,5 +296,3 @@ WHERE metadata->>'workflow_type' = 'partner_design_assignment'
 ## Related
 
 - [Design Production Lifecycle](./design-production-lifecycle.md) — Overview and retirement recommendation
-- [Production Run Convergence Plan](./production-run-convergence-plan.md) — Gap analysis and implementation steps
-- [Production Status and Next Steps](../../reference/status/production-status.md) — Current implementation status

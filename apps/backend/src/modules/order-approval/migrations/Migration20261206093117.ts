@@ -1,7 +1,7 @@
 import { Migration } from "@medusajs/framework/mikro-orm/migrations";
 
 /**
- * #149 — a buyer can answer "keep what's made, cancel the rest". Widens the
+ * #5016 — a buyer can answer "keep what's made, cancel the rest". Widens the
  * status check; no row changes.
  */
 export class Migration20261206093117 extends Migration {

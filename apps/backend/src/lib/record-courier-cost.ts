@@ -13,7 +13,7 @@ import { resolveShippingProvider } from "../modules/shipping-providers/resolver"
  * The label path ("Generate label") already records freight from the carrier's
  * quote. This path never did: a partner on "JYT takes the payment" who shipped
  * by the store's Delhivery option paid only commission, and the freight was
- * ours (found on GOF order #189, 2026-12-13).
+ * ours (found on Neelkala order #5026, 2026-12-13).
  *
  * Delhivery's booking reply has no price, so the cost is its rate card for the
  * same lane and the weight we declared. Idempotent: the ledger upserts by

@@ -32,7 +32,7 @@ describe("decideApproval — answerable once, a reason to reject", () => {
     })
   })
 
-  // #149 — "keep what's made, cancel the rest" is its own answer, no reason needed.
+  // #5016 — "keep what's made, cancel the rest" is its own answer, no reason needed.
   it("records a cancel-the-rest request, reason optional", () => {
     expect(
       decideApproval({ approval: pending, decision: "cancel_requested", reason: "", now })

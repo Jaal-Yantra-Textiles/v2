@@ -161,7 +161,7 @@ setupSharedTestSuite(() => {
 
     const makeCustomer = async (tag: string) => {
       const customers: any = getContainer().resolve(Modules.CUSTOMER)
-      return customers.createCustomers({ email: `buyer-${tag}-${Date.now()}@jyt.test`, first_name: "Sreeni" })
+      return customers.createCustomers({ email: `buyer-${tag}-${Date.now()}@jyt.test`, first_name: "Vikram" })
     }
 
     beforeAll(async () => {

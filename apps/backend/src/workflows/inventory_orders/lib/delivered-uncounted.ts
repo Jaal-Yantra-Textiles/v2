@@ -14,7 +14,7 @@ import { pickInventoryOrderDestinations } from "./order-destination"
  * presses Dispatch) has none — so when the courier delivers it, the order
  * turns `Delivered` and drops out of every list while its stock is still 0.
  * On 2026-12-22 that hid two parcels delivered on 19 Dec: 41 units from
- * Shramdaan at Prince Tailors and 79 m from Bhagalpur SHG (Rs 45,600), and a
+ * Suryaloom at Meridian Tailors and 79 m from a weavers' group (Rs 45,600), and a
  * production run was sent against cloth the books said was not there.
  *
  * `Delivered` is a carrier event and moves no stock; only a receipt does.

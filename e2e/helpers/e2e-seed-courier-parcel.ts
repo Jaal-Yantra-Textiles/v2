@@ -12,7 +12,7 @@ import {
 import * as path from "path"
 
 /**
- * Fixture for `partner-fulfillment-courier-parcel.spec.ts` (GOF order #189,
+ * Fixture for `partner-fulfillment-courier-parcel.spec.ts` (Neelkala order #5026,
  * 2026-12-13): a partner whose OWN warehouse (PIN 742304) offers
  *   - "Standard Shipping"  → Delhivery, booked on our account
  *   - "Domestic Shipping · E2E" → manual (the partner books the courier)
@@ -46,7 +46,7 @@ export default async function seedCourierParcel({ container }: ExecArgs) {
   const authModule: any = container.resolve(Modules.AUTH)
   const email = `e2e-courier-${stamp}@jyt.test`
   const partner = await partnerModule.createPartners({
-    name: "E2E Ghosh Swatch Studio",
+    name: "E2E Basu Swatch Studio",
     handle: `e2e-courier-${stamp}`,
     status: "active",
     is_verified: true,
@@ -60,7 +60,7 @@ export default async function seedCourierParcel({ container }: ExecArgs) {
       termsAcceptance(SUPPLY_TERMS_VERSION, { "user-agent": "e2e-seed" }, null)
     ),
   })
-  await partnerModule.createPartnerAdmins({ email, first_name: "Rahul", last_name: "E2E", role: "admin", partner_id: partner.id })
+  await partnerModule.createPartnerAdmins({ email, first_name: "Arun", last_name: "E2E", role: "admin", partner_id: partner.id })
   // Through the emailpass provider itself, so the hash is whatever it verifies.
   const reg: any = await authModule.register("emailpass", { body: { email, password: PASSWORD } } as any)
   if (!reg?.success) throw new Error(`E2E courier seed: register failed: ${reg?.error}`)
@@ -79,7 +79,7 @@ export default async function seedCourierParcel({ container }: ExecArgs) {
       city: "Bishnupur",
       postal_code: "742304",
       country_code: "in",
-      phone: "8621938090",
+      phone: "9000000106",
     },
   })
   const salesChannelModule: any = container.resolve(Modules.SALES_CHANNEL)
@@ -99,7 +99,7 @@ export default async function seedCourierParcel({ container }: ExecArgs) {
   })
   await link.create({ partner: { partner_id: partner.id }, store: { store_id: store.id } })
 
-  // ── Shipping: one zone (India), three options like GOF's ──
+  // ── Shipping: one zone (India), three options like Neelkala's ──
   const fulfillmentModule: any = container.resolve(Modules.FULFILLMENT)
   const fset = await fulfillmentModule.createFulfillmentSets({
     name: `E2E Courier Shipping ${stamp}`,
@@ -132,7 +132,7 @@ export default async function seedCourierParcel({ container }: ExecArgs) {
   const standard = options.find((o: any) => o.name === "Standard Shipping")
   const selfShip = options.find((o: any) => o.name.startsWith("Domestic"))
 
-  // ── A swatch set with NO weight (GOF's was an estimate) ──
+  // ── A swatch set with NO weight (Neelkala's was an estimate) ──
   const productModule: any = container.resolve(Modules.PRODUCT)
   const product = await productModule.createProducts({
     title: `E2E Swatch Set ${stamp}`,
@@ -154,11 +154,11 @@ export default async function seedCourierParcel({ container }: ExecArgs) {
     sales_channel_id: channel.id,
     email: "e2e-buyer@jyt.test",
     shipping_address: {
-      first_name: "Richa",
+      first_name: "Meera",
       last_name: "E2E",
-      address_1: "Nirman Residency, B-705",
+      address_1: "Example House, A-101",
       city: "Mumbai",
-      postal_code: "400093",
+      postal_code: "400001",
       country_code: "in",
       phone: "",
     },

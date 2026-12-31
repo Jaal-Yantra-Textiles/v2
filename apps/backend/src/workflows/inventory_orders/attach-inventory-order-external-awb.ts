@@ -9,7 +9,7 @@ import { recordInventoryOrderActivity } from "./lib/record-inventory-order-activ
  * order — the inventory-side twin of POST /admin/orders/:id/external-awb.
  *
  * Booked on the carrier's portal or by hand because our booking could not
- * (HR Handloom, DTDC 7D138870713, 2026-10-14: DTDC could not allocate a pickup
+ * (Devnath Handloom, DTDC 7D138870713, 2026-10-14: DTDC could not allocate a pickup
  * hub for Bhuj until plugin 0.3.1), the parcel still has to show on the order:
  * as an inventory_shipment row linked to it — what the admin and partner UIs
  * list and the tracking sync follows — plus the metadata.shipment mirror older

@@ -11,7 +11,7 @@ jest.setTimeout(90 * 1000)
  * CREATE time from the linked inventory item's raw material. Lines written
  * before that shipped hold NULL in all three, so the order cannot say what
  * material any of its lines is for — all ten lines on
- * `inv_order_01K36TE2WB5BQR1MS6KESXP7Q3` are in exactly that state.
+ * `inv_order_01FAKE00120000000000000012` are in exactly that state.
  *
  * ## Why this drives the real job rather than asserting a clean dry run
  *

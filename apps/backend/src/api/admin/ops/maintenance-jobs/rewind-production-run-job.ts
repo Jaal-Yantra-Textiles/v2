@@ -137,7 +137,7 @@ export const rewindProductionRunJob: MaintenanceJob = {
       name: "production_run_id",
       type: "string",
       required: true,
-      description: "The run to rewind, e.g. 'prod_run_01KWPVZ4R2PWK6DW1X8X5DKNZE'",
+      description: "The run to rewind, e.g. 'prod_run_01FAKE00760000000000000076'",
     },
     {
       name: "to_status",

@@ -55,7 +55,7 @@ export async function POST(
      * 🔑 #2030 item 3 — the operator's size, when the design cannot decide.
      *
      * A design stating S and M is genuinely ambiguous, so the minter abstains
-     * and produces a variant with no size — which is how order 89 came to be
+     * and produces a variant with no size — which is how order 5004 came to be
      * bound to a sizeless placeholder someone later relabelled "Small". The
      * admin now ASKS which size this product is for and sends the answer here.
      *
@@ -258,7 +258,7 @@ export async function POST(
      * that writes a variant price has to ASK for the fanout. This door never
      * did: `create-product-from-design` writes a ONE-element price array, so
      * every design approved here has been listed in a single currency and
-     * reads as unavailable in every other region. The five 2026-08-28 Oshen
+     * reads as unavailable in every other region. The five 2026-08-28 Marlo
      * products carry an AUD price only.
      *
      * The sibling door (`approve-run-output`, #1914) already asks; this is the

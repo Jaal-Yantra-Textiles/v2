@@ -29,7 +29,7 @@ const Message = model.define("messaging_message", {
      *
      * Meta retains the bytes ~30 days, so an id is a 30-day claim on the
      * photograph while the URL beside it lives five minutes. Ten photographs
-     * from Bhagalpur Handloom SHG were nearly lost because this column did not
+     * from Gangatat Handloom SHG were nearly lost because this column did not
      * exist: the id was recoverable only by regexing `mid=` out of a URL that
      * Meta is free to reshape at any time.
      */
@@ -51,7 +51,7 @@ const Message = model.define("messaging_message", {
      * row with nothing in this column.
      *
      * It exists because a photograph of cloth cannot be identified from the
-     * cloth: six of GOF's eight invoice colours appear on two different
+     * cloth: six of Neelkala's eight invoice colours appear on two different
      * materials, so colour alone never decides which material a swatch belongs
      * to. The filename is the only channel by which the sender can TELL us,
      * short of a caption per photo.

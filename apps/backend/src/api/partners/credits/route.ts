@@ -11,7 +11,7 @@ import { getPartnerFromAuthContext } from "../helpers"
 /**
  * GET /partners/credits — what this partner already holds (#1712).
  *
- * 🔴 The partner-facing half. hrhandloom holds INR 1,380 they were paid beyond
+ * 🔴 The partner-facing half. devnathloom holds INR 1,380 they were paid beyond
  * any payout, and until this route existed the only record of it was a chat
  * transcript — invisible to the person whose money it is.
  *

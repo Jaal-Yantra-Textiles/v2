@@ -123,7 +123,7 @@ export function carrierDisplayName(carrier: unknown): string {
  * Scrub a carrier-supplied string before it goes on a public page.
  *
  * Carrier scan text is free text, and some carriers put the receiver in it
- * ("Delivered to RAHUL KUMAR (self) 98xxxxxx12"). We keep the event, drop
+ * ("Delivered to ARUN KUMAR (self) 98xxxxxx12"). We keep the event, drop
  * anything after "to"/"by" on a delivery line, and redact emails and long
  * digit runs (phones). Pincodes (6 digits) survive — they are hub-level.
  */

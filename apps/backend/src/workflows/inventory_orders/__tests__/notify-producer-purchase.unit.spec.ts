@@ -63,10 +63,10 @@ describe("composeProducerPurchaseNotice (the words)", () => {
 
   it("a replacement names the supplier and the try", () => {
     const n = composeProducerPurchaseNotice(
-      { kind: "replacement_ordered", replacement_id: "inv_order_2", supplier_name: "HR Handloom", try_number: 2 },
+      { kind: "replacement_ordered", replacement_id: "inv_order_2", supplier_name: "Devnath Handloom", try_number: 2 },
       ctx
     )
-    expect(n.whatsapp).toContain("from HR Handloom")
+    expect(n.whatsapp).toContain("from Devnath Handloom")
     expect(n.whatsapp).toContain("try 2 of 2")
   })
 })

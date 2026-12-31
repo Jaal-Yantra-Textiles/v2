@@ -12,7 +12,7 @@ import type { BalanceSchedule } from "./balance-collection"
  * ## Why a resync exists
  *
  * The schedule records the split agreed at checkout. An order edit afterwards
- * (order #101, 2026-10-31: two robes, two tunics added) moves the ORDER's total
+ * (order #5005, 2026-10-31: two robes, two tunics added) moves the ORDER's total
  * and pending difference but leaves the schedule's `balance_amount` where it
  * was. The balance workflow then refuses — correctly — because the two
  * disagree, and the hosted pay page would look for a collection of the OLD
@@ -42,7 +42,7 @@ export type ScheduleResyncPlan =
  * collection — anything else (an extra capture elsewhere, a refund) is a state
  * this does not reason about.
  *
- * A part-paid balance is the one extra case it does: order #101 (2026-11-02)
+ * A part-paid balance is the one extra case it does: order #5005 (2026-11-02)
  * paid 220.34 of a 347.36 balance because the Stripe session still carried the
  * pre-edit amount. The schedule's balance then moves to what is still owed, so
  * the next charge is the remainder and nothing already received is asked for
@@ -221,7 +221,7 @@ export function buildOrderInvoiceVars(input: {
   })
 
   /**
-   * 🔴 `summary.paid_total` is GROSS: Rune's order #176 showed "Paid A$195" on
+   * 🔴 `summary.paid_total` is GROSS: Lars's order #5022 showed "Paid A$195" on
    * an A$165 order with A$60 still due, because A$90 had been refunded. The
    * buyer reads that as being overcharged. Show what was paid and kept.
    */

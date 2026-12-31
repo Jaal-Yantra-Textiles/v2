@@ -8,7 +8,7 @@ jest.setTimeout(90 * 1000)
 
 // Wire-contract parity tests for partner regions vs admin regions.
 //
-// See apps/docs/notes/PARTNER_API_PARITY.md for the audit register and
+// See private-notes/PARTNER_API_PARITY.md for the audit register and
 // the rule that partner routes must mirror admin's envelope and
 // resource shape (partner may add enrichment fields like
 // `payment_providers` but never new top-level envelope keys).

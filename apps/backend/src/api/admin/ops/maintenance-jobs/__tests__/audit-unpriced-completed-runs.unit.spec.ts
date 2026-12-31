@@ -6,7 +6,7 @@ import {
 import { runPayableOffer } from "../../../../../workflows/production-runs/lib/run-payable"
 
 /**
- * #1712 defect 5 — `prod_run_01KP4ZVE3R` was completed, produced 2 pieces and
+ * #1712 defect 5 — `prod_run_01FAKE9007` was completed, produced 2 pieces and
  * carried no price for four months. Nothing hid it; nothing reported it either.
  * These cover the one decision the report makes: does this run carry a price,
  * and if not, which kind of absence is it.
@@ -93,7 +93,7 @@ describe("assessRunPricing", () => {
    */
   it("reports the Flowy Skirt shape as unpriced", () => {
     const flowySkirt = {
-      id: "prod_run_01KP4ZVE3R",
+      id: "prod_run_01FAKE9007",
       partner_cost_estimate: null,
       cost_type: "total" as const,
       quantity: 2,
@@ -138,7 +138,7 @@ describe("daysSinceCompletion", () => {
 describe("hasPartnerOwner", () => {
   it("keeps a child run, which carries the partner and the money", () => {
     expect(
-      hasPartnerOwner({ partner_id: "01K5RM4ZQ0M2HMWQ120QMSX7AM" })
+      hasPartnerOwner({ partner_id: "01FAKE00180000000000000018" })
     ).toBe(true)
   })
 
@@ -161,7 +161,7 @@ describe("hasPartnerOwner", () => {
   it("splits the Cotton Dreams pair the way payable-runs does", () => {
     const parent = { partner_id: null, partner_cost_estimate: null }
     const child = {
-      partner_id: "01K5RM4ZQ0M2HMWQ120QMSX7AM",
+      partner_id: "01FAKE00180000000000000018",
       partner_cost_estimate: null,
     }
     expect([parent, child].filter(hasPartnerOwner)).toEqual([child])

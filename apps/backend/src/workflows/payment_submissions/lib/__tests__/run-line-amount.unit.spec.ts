@@ -1,14 +1,14 @@
 import { resolveRunLineAmount } from "../run-line-amount"
 
-/** The seven runs behind retail order #79, as read from production. */
-const ORDER_79_RUNS = [
-  "prod_run_01KZ3DA8EMPZPS7024E7S94M4P",
-  "prod_run_01KZ3DA8HA2V95V4S41WF8QKK8",
-  "prod_run_01KZ3DA8MSF5YDG4R257WY8J2Q",
-  "prod_run_01KZ3DA8QC7KEP8RYJBC1H8GJ6",
-  "prod_run_01KZ3DA8TV6SR2A90FR1Q1WGWW",
-  "prod_run_01KZ3DAA9AB2PQSN5PKE4AEH2R",
-  "prod_run_01KZ3DAAFPBRCCZEWCNXRZ524Y",
+/** The seven runs behind retail order #5002, as read from production. */
+const ORDER_5002_RUNS = [
+  "prod_run_01FAKE00900000000000000090",
+  "prod_run_01FAKE00910000000000000091",
+  "prod_run_01FAKE00920000000000000092",
+  "prod_run_01FAKE00930000000000000093",
+  "prod_run_01FAKE00940000000000000094",
+  "prod_run_01FAKE00950000000000000095",
+  "prod_run_01FAKE00960000000000000096",
 ].map((id) => ({
   id,
   quantity: 1,
@@ -18,8 +18,8 @@ const ORDER_79_RUNS = [
 }))
 
 describe("resolveRunLineAmount", () => {
-  it("bills the order #79 payout as one line claiming all seven runs", () => {
-    const line = resolveRunLineAmount({ runs: ORDER_79_RUNS, amount: 8974 })
+  it("bills the order #5002 payout as one line claiming all seven runs", () => {
+    const line = resolveRunLineAmount({ runs: ORDER_5002_RUNS, amount: 8974 })
 
     expect(line.amount).toBe(8974)
     expect(line.quantity).toBe(7)
@@ -37,7 +37,7 @@ describe("resolveRunLineAmount", () => {
   it("REFUSES to write a zero line when the runs carry no cost", () => {
     expect(() =>
       resolveRunLineAmount({
-        runs: ORDER_79_RUNS,
+        runs: ORDER_5002_RUNS,
         deriveAmount: () => 0,
       })
     ).toThrow(/must bill a positive amount/)
@@ -45,13 +45,13 @@ describe("resolveRunLineAmount", () => {
 
   it("names the runs in the refusal so an operator knows what to price", () => {
     expect(() =>
-      resolveRunLineAmount({ runs: ORDER_79_RUNS, deriveAmount: () => 0 })
-    ).toThrow(/prod_run_01KZ3DA8EMPZPS7024E7S94M4P/)
+      resolveRunLineAmount({ runs: ORDER_5002_RUNS, deriveAmount: () => 0 })
+    ).toThrow(/prod_run_01FAKE00900000000000000090/)
   })
 
   it("refuses a negative explicit amount", () => {
     expect(() =>
-      resolveRunLineAmount({ runs: ORDER_79_RUNS, amount: -100 })
+      resolveRunLineAmount({ runs: ORDER_5002_RUNS, amount: -100 })
     ).toThrow(/must bill a positive amount/)
   })
 
@@ -134,7 +134,7 @@ describe("resolveRunLineAmount", () => {
 
   it("rounds an explicit amount to paise", () => {
     const line = resolveRunLineAmount({
-      runs: ORDER_79_RUNS,
+      runs: ORDER_5002_RUNS,
       amount: 8973.567,
     })
 

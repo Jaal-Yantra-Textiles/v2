@@ -173,8 +173,8 @@ setupSharedTestSuite(() => {
 
     // ─── #2350 — one WhatsApp number belongs to one partner ───
     //
-    // 2026-10-05 Embroprint was connected to Lucknavi boutique's number and two
-    // Embroprint job alerts reached Lucknavi's owner. Every write path must now
+    // 2026-10-05 Tankaprint was connected to Chikankala boutique's number and two
+    // Tankaprint job alerts reached Chikankala's owner. Every write path must now
     // refuse a number another partner holds — before saving it, and before any
     // WhatsApp (welcome / OTP) is sent to it.
     describe("a number another partner already holds (#2350)", () => {

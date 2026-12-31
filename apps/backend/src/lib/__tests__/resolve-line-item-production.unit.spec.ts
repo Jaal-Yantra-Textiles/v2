@@ -20,10 +20,10 @@ describe("isOwnedProvenanceRun", () => {
     // fulfilled line resolves to a design, stamping design_backed alongside the
     // marker. The old `design_id == null` requirement excluded them, so they
     // were never quantity-adjusted and never voided on cancellation.
-    // Real shape from prod: prod_run_01KZJJX9ZT… on design 01KWWJ0S3Z….
+    // Real shape from prod: prod_run_01FAKE9015… on design 01FAKE0078….
     expect(
       isOwnedProvenanceRun({
-        design_id: "01KWWJ0S3ZWWNK6YTDSC2AFARQ",
+        design_id: "01FAKE00780000000000000078",
         metadata: { source: MARKER, design_backed: true, is_custom_design: true },
       } as any)
     ).toBe(true)
@@ -32,7 +32,7 @@ describe("isOwnedProvenanceRun", () => {
   it("does NOT match a real design work-order", () => {
     expect(
       isOwnedProvenanceRun({
-        design_id: "01KWWJ0S3ZWWNK6YTDSC2AFARQ",
+        design_id: "01FAKE00780000000000000078",
         metadata: { source: "designs-produce-no-customer" },
       } as any)
     ).toBe(false)

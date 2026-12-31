@@ -2,7 +2,7 @@
  * #2595 — a design order can carry a SHOP PRODUCT (one variant) beside its
  * design lines, instead of minting a design to hold something we already sell.
  *
- * Chirag's order (cart_01M848BJNG33HRZNFFCD1WFXN1) is the case: two shirts we
+ * Nikhil's order (cart_01FAKE01630000000000000163) is the case: two shirts we
  * already list plus one new trouser. Going through designs only, the Lion shirt
  * was refused (its design was locked by another buyer's completed order), the
  * Tangaliya shirt went out named after its design ("Luong Shirt"), no size was

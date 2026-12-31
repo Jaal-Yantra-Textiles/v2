@@ -13,7 +13,7 @@ jest.setTimeout(120 * 1000)
 /**
  * The buyer of a design order owns the design (founder 2026-12-05) — the
  * design ↔ customer link is how production emails find their recipient, and
- * Rune's order #176 never wrote it. Needs a booted runtime: link entryPoints
+ * Lars's order #5022 never wrote it. Needs a booted runtime: link entryPoints
  * are empty in a unit test.
  */
 setupSharedTestSuite(() => {

@@ -55,7 +55,7 @@ export type PreviewScopeLine = { design_id: string; quantity: number | null }
 export type PreviewScope = {
   /** The designs, in work-order line order, each once. */
   lines: PreviewScopeLine[]
-  /** "Bundle #152" for an order; null for a single design. */
+  /** "Bundle #5017" for an order; null for a single design. */
   label: string | null
   /** The order's partner, when it has one. */
   partner_id: string | null

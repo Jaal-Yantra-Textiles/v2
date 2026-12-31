@@ -6,7 +6,7 @@
  * 31 partners on prod, so 26 of them could never be found — including every
  * partner we actually transact with. And the reply was:
  *
- *     Partner "sharlho" not found.
+ *     Partner "devdaru" not found.
  *
  * which reads as *this partner does not exist*, not *I only looked at five
  * rows*. An admin on WhatsApp had no way to tell the difference.

@@ -321,7 +321,7 @@ setupSharedTestSuite(() => {
 
     /**
      * #2401 — a piece the partner sold offline is not in their warehouse.
-     * Sharlho's Ivory run sold all 10 offline and closing it banked +10 anyway.
+     * Devdaru's Ivory run sold all 10 offline and closing it banked +10 anyway.
      */
     it("banks made − sold at the close, and a later sale comes off that stock", async () => {
       const name = `InvStock Sold Design ${Date.now()}`

@@ -32,13 +32,13 @@ const queryReturning = (apiKeys: any[]) => ({
 
 const partner = (over: any = {}) => ({
   id: "partner_1",
-  name: "Sharlho",
-  handle: "sharlho",
+  name: "Devdaru",
+  handle: "devdaru",
   metadata: {},
   stores: [
     {
       id: "store_1",
-      name: "Sharlho Store",
+      name: "Devdaru Store",
       default_sales_channel_id: "sc_live",
       default_region_id: "reg_1",
     },
@@ -114,22 +114,22 @@ describe("resolveStorefrontForPartner", () => {
 
 describe("hostToCandidates", () => {
   it("lowercases, strips the port and strips a leading www.", () => {
-    expect(hostToCandidates("WWW.Sharlho.com:3000")).toEqual({
-      host: "sharlho.com",
+    expect(hostToCandidates("WWW.Devdaru.com:3000")).toEqual({
+      host: "devdaru.com",
       subdomain: null,
     })
   })
 
   it("extracts the first label as a subdomain only when there are 3+ labels", () => {
-    expect(hostToCandidates("sharlho.cicilabel.com").subdomain).toBe("sharlho")
-    expect(hostToCandidates("sharlho.com").subdomain).toBeNull()
+    expect(hostToCandidates("devdaru.cicilabel.com").subdomain).toBe("devdaru")
+    expect(hostToCandidates("devdaru.com").subdomain).toBeNull()
   })
 
   it("treats an apex custom domain as having no subdomain", () => {
-    // Otherwise `uniquepashmina.com` would look for a partner handled
-    // "uniquepashmina" via the subdomain path and match by accident.
-    expect(hostToCandidates("uniquepashmina.com")).toEqual({
-      host: "uniquepashmina.com",
+    // Otherwise `examplepashmina.com` would look for a partner handled
+    // "examplepashmina" via the subdomain path and match by accident.
+    expect(hostToCandidates("examplepashmina.com")).toEqual({
+      host: "examplepashmina.com",
       subdomain: null,
     })
   })

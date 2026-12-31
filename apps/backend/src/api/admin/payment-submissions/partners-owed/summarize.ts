@@ -24,7 +24,7 @@
  *     type the figure. Counted as `needs_price` too.
  *   - goods orders whose RECORDED payments already cover the offer (#2815) —
  *     paid outside the system, payment never matched to a bill. Counting them
- *     put Basak (₹11,750) and Parmar (₹5,800) on the list though both were
+ *     put Mondal (₹11,750) and Solanki (₹5,800) on the list though both were
  *     paid. Valued beside the total as `goods_possibly_prepaid_amount`.
  *   - anything under ₹1 (`OWED_DUST`) — rounding left over by a bill
  *     (₹6,600.06 billed, ₹6,600 paid) is not a partner to pay.

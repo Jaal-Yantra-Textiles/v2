@@ -1,5 +1,5 @@
 /**
- * A Delhivery shipment for an inventory order (GOF → Dharamshala, 2026-11-25):
+ * A Delhivery shipment for an inventory order (Neelkala → Dharamshala, 2026-11-25):
  * the label said "Inventory item ₹0.00", no label reached the partner and no
  * pickup was booked. Pinned here against the Delhivery stub, which — like the
  * real API — refuses a manifest whose warehouse is not in Delhivery's registry.
@@ -41,12 +41,12 @@ setupSharedTestSuite(() => {
     const item = await api.post("/admin/inventory-items", { title: "40s+60s 6PLY White HandWoven 36in" }, headers)
     const to = await api.post(
       "/admin/stock-locations",
-      { name: "Dharamshala", address: { address_1: "Ram Nagar Road", city: "Dharamshala", province: "HP", postal_code: "176215", country_code: "in", phone: "7580067026" } },
+      { name: "Dharamshala", address: { address_1: "Fir Nagar Road", city: "Dharamshala", province: "HP", postal_code: "176215", country_code: "in", phone: "9000000101" } },
       headers
     )
     const from = await api.post(
       "/admin/stock-locations",
-      { name: "GOF Warehouse", address: { address_1: "Chak Mandal Para", city: "Domkal", province: "WB", postal_code: "742304", country_code: "in", phone: "9998887771" } },
+      { name: "Neelkala Warehouse", address: { address_1: "Test Mandal Para", city: "Domkal", province: "WB", postal_code: "742304", country_code: "in", phone: "9000000110" } },
       headers
     )
     const res = await api.post(

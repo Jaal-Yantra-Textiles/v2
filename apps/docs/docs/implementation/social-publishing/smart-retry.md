@@ -231,7 +231,7 @@ status: allPlatformsSucceeded ? "posted" : "failed"
 {
   "success": false,
   "post": {
-    "id": "01KA8MNE2DT1E31F8Z3TJHF96E",
+    "id": "01FAKE00260000000000000026",
     "status": "failed",
     "error_message": "facebook: Facebook photo upload failed: 400 - Missing or invalid image file"
   },
@@ -257,7 +257,7 @@ status: allPlatformsSucceeded ? "posted" : "failed"
 {
   "success": true,
   "post": {
-    "id": "01KA8MNE2DT1E31F8Z3TJHF96E",
+    "id": "01FAKE00260000000000000026",
     "status": "posted",
     "error_message": null
   },

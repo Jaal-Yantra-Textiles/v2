@@ -162,7 +162,7 @@ export const resolveUnmetDependencies = async (
  * one from the assignment `order` between SIBLINGS, and those split the pieces
  * (A makes 5, B makes the other 5 after A), so A's pieces are finished goods.
  * An edge attached afterwards to a run under another parent is a later stage
- * on the SAME pieces (Sharlho stitches Cherry's apron, then Embroprint
+ * on the SAME pieces (Devdaru stitches Tara's apron, then Tankaprint
  * embroiders it, 2026-10-19). Only the second makes this run an intermediate
  * stage: completing it pays the partner, commits its material and releases
  * the next stage, but must not mint a product or bank stock. The final stage

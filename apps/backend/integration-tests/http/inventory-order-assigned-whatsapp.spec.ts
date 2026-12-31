@@ -88,7 +88,7 @@ setupSharedTestSuite(() => {
         {
           name: `Kala Weaver ${unique}`,
           handle: `kala-weaver-${unique}`,
-          admin: { email, first_name: "Haresh", last_name: "Test" },
+          admin: { email, first_name: "Girish", last_name: "Test" },
         },
         { headers: { Authorization: `Bearer ${login.data.token}` }, ...ok }
       )
@@ -100,7 +100,7 @@ setupSharedTestSuite(() => {
       const conversation = await messaging.createMessagingConversations({
         partner_id: partnerId,
         phone_number: phone,
-        title: "Haresh",
+        title: "Girish",
         metadata: { language: "hi" },
       })
 
@@ -158,7 +158,7 @@ setupSharedTestSuite(() => {
       expect(tmpl?.args[0]).toBe("jyt_partner_message_v1")
       expect(tmpl?.args[1]).toBe("hi")
       const param: string = tmpl?.args[2][0].parameters[0].text
-      expect(param).toContain("Namaste Haresh ji")
+      expect(param).toContain("Namaste Girish ji")
       expect(param).toContain("1. Red Dyed Kala Cotton — 10 m @ ₹300/m")
       expect(param).toContain("Kul: 10 m, ₹3,000")
       expect(param).toContain("Note: Please send photos.")

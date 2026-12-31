@@ -141,7 +141,7 @@ export type BuildInventoryShipmentOpts = {
    * How many shipments this order already has (cancelled ones included). A
    * rebooking must send the carrier a NEW reference: Delhivery keeps every
    * waybill ever made under an order id and refused a third booking of
-   * inv_order_01M92XPR… with "An internal Error has occurred" (2026-12-12).
+   * inv_order_01FAKE0169… with "An internal Error has occurred" (2026-12-12).
    */
   priorShipmentCount?: number
   weightGrams?: number

@@ -15,8 +15,8 @@
  * Only `assign_inventory_order_partner` was registered. Its description sold it
  * as "what makes the order appear in that partner's portal and in their
  * payables" — all true, and silent about the half that matters. So an agent
- * asked to give GOF an order used it, every view showed the order as assigned,
- * and GOF was never told. That is the state `inv_order_01M1ZH7Y50W37WMGXYP2DM1KAF`
+ * asked to give Neelkala an order used it, every view showed the order as assigned,
+ * and Neelkala was never told. That is the state `inv_order_01FAKE01320000000000000132`
  * sat in: `notified: false`, correct-looking everywhere.
  *
  * A capability whose only door is the inert half of a pair is worse than a

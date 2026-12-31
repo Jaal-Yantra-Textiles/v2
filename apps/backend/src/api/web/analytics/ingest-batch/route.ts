@@ -9,7 +9,7 @@
  * stays identical to the per-request `/web/analytics/track` path.
  *
  * Design note: this is useful even before the worker exists and keeps the edge
- * offload reversible — see apps/docs/notes/525_MODULE_AUDIT_AND_CF_VISITOR_OFFLOAD.md
+ * offload reversible — see private-notes/525_MODULE_AUDIT_AND_CF_VISITOR_OFFLOAD.md
  * @module API/Web/Analytics
  */
 import type { MedusaRequest, MedusaResponse } from "@medusajs/framework/http";

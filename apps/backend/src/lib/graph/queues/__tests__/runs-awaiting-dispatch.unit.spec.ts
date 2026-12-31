@@ -60,8 +60,8 @@ describe("classifyAwaitingDispatch", () => {
       expect(
         classifyAwaitingDispatch({
           run: run({
-            id: "prod_run_01M1NRXRPG8YEX737CQNR5ZTYT",
-            order_line_item_id: "ordli_01M1NRXM305YZV7X7KHYR4MSXM",
+            id: "prod_run_01FAKE01290000000000000129",
+            order_line_item_id: "ordli_01FAKE01280000000000000128",
             dispatch_template_ids: null,
             dispatch_template_names: null,
           }),
@@ -159,7 +159,7 @@ describe("classifyAwaitingDispatch", () => {
 
     it("🔴 ready with templates is STUCK, not fine — measured on prod", () => {
       /*
-       * prod_run_01M2RV80NQJRKKHJE4S99FQ4QG, 2026-09-21. Approved, idle,
+       * prod_run_01FAKE01520000000000000152, 2026-09-21. Approved, idle,
        * carrying dispatch_template_ids, depending on an inventory order
        * delivered 2026-09-17 — the dependency attached on 2026-09-20, three
        * days after the only event that could have released it.
@@ -171,12 +171,12 @@ describe("classifyAwaitingDispatch", () => {
       expect(
         classifyAwaitingDispatch({
           run: run({
-            id: "prod_run_01M2RV80NQJRKKHJE4S99FQ4QG",
+            id: "prod_run_01FAKE01520000000000000152",
             role: "stitching",
-            dispatch_template_ids: ["01JSV5QCNDEY73Q3RK1EHSE44K"],
+            dispatch_template_ids: ["01FAKE00060000000000000006"],
             dispatch_state: "idle",
             depends_on_inventory_order_ids: [
-              "inv_order_01M232123QP7WD4E7NBSNZWJHM",
+              "inv_order_01FAKE01370000000000000137",
             ],
           }),
           unmetReason: null,

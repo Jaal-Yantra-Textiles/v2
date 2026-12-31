@@ -98,7 +98,7 @@ export const describePaymentLine = (
       return {
         kind,
         label: "Production runs",
-        // The grouping is the point: order #79's seven runs are ONE payout,
+        // The grouping is the point: order #5002's seven runs are ONE payout,
         // so the line says how many runs it covers rather than naming one.
         title:
           line.design_name ||

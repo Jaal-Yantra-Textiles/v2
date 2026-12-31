@@ -5,7 +5,7 @@ import { model } from "@medusajs/framework/utils"
  *
  * ## Why this record has to exist
  *
- * hrhandloom was paid INR 30,000 against a payout worth 28,620. The ledger
+ * devnathloom was paid INR 30,000 against a payout worth 28,620. The ledger
  * reports `paid: 28,670` and `recorded: 0` — the surplus **1,380 is visible
  * nowhere at all**, because `foldPartnerLedger` clamps `settled_amount` to the
  * payout's own value (`Math.min(settledRaw, submissionAmount)`) and a payment

@@ -1,6 +1,6 @@
 /**
  * Brief extras follow the buyer across styles, and a per-colour extra is
- * charged once for the order, not once per stole (Richa's brief, #2608).
+ * charged once for the order, not once per stole (Meera's brief, #2608).
  *
  * Run:
  *   pnpm test:integration:http:shared ./integration-tests/http/quote-brief-extras-carry

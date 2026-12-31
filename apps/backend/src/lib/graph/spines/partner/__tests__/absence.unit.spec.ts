@@ -95,8 +95,8 @@ describe("the configured-but-broken pair", () => {
   })
 
   it("flags a claimed domain that does not resolve", () => {
-    expect(domainUnverified("hrhandloom.in", false)).toBe(true)
-    expect(domainUnverified("hrhandloom.in", true)).toBe(false)
+    expect(domainUnverified("devnathloom.in", false)).toBe(true)
+    expect(domainUnverified("devnathloom.in", true)).toBe(false)
     expect(domainUnverified(null, false)).toBe(false)
   })
 })

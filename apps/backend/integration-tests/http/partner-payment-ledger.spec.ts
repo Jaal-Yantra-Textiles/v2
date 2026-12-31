@@ -150,7 +150,7 @@ setupSharedTestSuite(() => {
    * method belongs to a partner. Six of 35 production payments (52,974) carry
    * ONLY that association: no partner link, no order link, no submission link.
    * The ledger read the other three and reported nothing for money that was
-   * always attributable — Sharlho's page said 46,000 where the truth was 54,974.
+   * always attributable — Devdaru's page said 46,000 where the truth was 54,974.
    *
    * This has to be an integration test for the same reason as the rest of this
    * file: the question is whether the READ reaches the money, and a link that

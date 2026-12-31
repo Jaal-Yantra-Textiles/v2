@@ -119,7 +119,7 @@ describe("the store email set: branding", () => {
 
   it("every template compiles and renders with the store's name, address and colour", () => {
     for (const t of STORE_EMAIL_TEMPLATES) {
-      const out = render(t, { order_display_id: 182, order_id: "182", customer_first_name: "Asha" })
+      const out = render(t, { order_display_id: 5024, order_id: "5024", customer_first_name: "Asha" })
       expect(out.html).toContain("Sila Studio")
       expect(out.html).toContain("https://sila.you")
       expect(out.html).toContain("#7a2e1d")
@@ -133,13 +133,13 @@ describe("the store email set: branding", () => {
     const t = STORE_EMAIL_TEMPLATES.find((x) => x.template_key === "order-placed")!
     const out = render(t, {
       customer_first_name: "Asha",
-      order_display_id: "#182",
+      order_display_id: "#5024",
       order_total: "₹8,000.00",
       items: [{ title: "Silk top", variant: "M", quantity: 1, line_total: "₹8,000.00", thumbnail: null }],
       payment: { paid: "₹8,000.00", method: "UPI via PayU", balance_due: null },
       delivery: { address_lines: ["Asha K", "Mumbai"], pickup: null, made_to_order: false },
     })
-    expect(out.subject).toBe("Thank you for your order #182 · Sila Studio")
+    expect(out.subject).toBe("Thank you for your order #5024 · Sila Studio")
     expect(out.html).toContain("Hi Asha,")
     expect(out.html).toContain("Silk top")
     expect(out.html).toContain("UPI via PayU")
@@ -149,12 +149,12 @@ describe("the store email set: branding", () => {
     const t = STORE_EMAIL_TEMPLATES.find((x) => x.template_key === "order-shipment-created")!
     const out = render(t, {
       customer_name: "Asha K",
-      order_id: 182,
+      order_id: 5024,
       tracking_links: [{ url: "https://track.example/7D1", label: "7D1" }],
       tracking_numbers: ["7D1"],
       items: [{ title: "Silk top", quantity: 1 }],
     })
-    expect(out.subject).toBe("Your order #182 is on its way")
+    expect(out.subject).toBe("Your order #5024 is on its way")
     expect(out.html).toContain('href="https://track.example/7D1"')
     expect(out.html).not.toContain("##")
   })

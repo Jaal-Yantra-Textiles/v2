@@ -10,7 +10,7 @@ import { Migration } from "@medusajs/framework/mikro-orm/migrations";
  * us produced rows indistinguishable from unnamed ones.
  *
  * That name is the only way a sender can say WHICH material a swatch is of.
- * Colour cannot: six of the eight colours on GOF invoice GOF/2026-27/007
+ * Colour cannot: six of the eight colours on Neelkala invoice Neelkala/2026-27/007
  * appear on two different cloths.
  *
  * 🔑 Hand-written rather than generated. `db:generate` diffs the model against

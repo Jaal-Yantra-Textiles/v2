@@ -9,7 +9,7 @@ import type { MaintenanceChange, MaintenanceJob, MaintenanceJobResult } from "./
 /**
  * #3004 — samples that a maker ships for a seller, switched on BEFORE samples
  * had their own profile, sit on the maker's goods profile: courier in the
- * maker's country only, so nobody abroad can order them (order #196, a swatch
+ * maker's country only, so nobody abroad can order them (order #5027, a swatch
  * set to Slovenia, was placed by hand on 2026-12-22).
  *
  * This re-saves each such product through the same code the seller's "ships

@@ -170,7 +170,7 @@ setupSharedTestSuite(({ api, getContainer }) => {
       const unique = Date.now()
       const payload = {
         partner: {
-          name: `JP Handloom ${unique}`,
+          name: `OM Handloom ${unique}`,
           // no handle on purpose
         },
         admin: {
@@ -183,7 +183,7 @@ setupSharedTestSuite(({ api, getContainer }) => {
       const res = await api.post("/admin/partners", payload, adminHeaders)
 
       expect(res.status).toBe(201)
-      expect(res.data.partner.handle).toBe(`partner_jp-handloom-${unique}`)
+      expect(res.data.partner.handle).toBe(`partner_om-handloom-${unique}`)
     })
 
     test("POST /admin/partners with a duplicate admin email returns 422, not a 500", async () => {

@@ -7,7 +7,7 @@ import { Migration } from "@medusajs/framework/mikro-orm/migrations";
  *
  * ## Why the existing two values could not cover it
  *
- * **Runs.** The seven runs behind retail order #79 were minted from
+ * **Runs.** The seven runs behind retail order #5002 were minted from
  * `order.fulfillment_created` and carry `design_id: null`. They are not
  * design-backed and never will be, so no `design` line can express them —
  * which is why `payable-runs`, whose first act is
@@ -60,7 +60,7 @@ export class Migration20260828120000 extends Migration {
 
     /**
      * The commissioning retail order, for a run-sourced line. Denormalised
-     * rather than re-derived through the runs, so that "what did order #79 cost
+     * rather than re-derived through the runs, so that "what did order #5002 cost
      * us in labour" is one query — the traceability gap #1598 is about.
      */
     this.addSql(`alter table if exists "payment_submission_item" add column if not exists "order_id" text null;`);

@@ -10,7 +10,7 @@ import { projectRunToUnifiedOrder } from "../workflows/production-runs/dual-writ
  * The link-only backfill (`backfill-unified-order-links.ts`) intentionally left
  * pre-T2 rows that were never dual-written as legacy-only — the prod run on
  * 2026-06-14 reported a COMBINED `noBackref=90` across inventory_orders +
- * production_runs. Those rows (e.g. partner GOF's inventory order, and any
+ * production_runs. Those rows (e.g. partner Neelkala's inventory order, and any
  * pre-T3.2 design run) don't appear under the unified `/orders` surface because
  * they have no core `order`. This script mints the missing projection for each,
  * reusing each kind's create-path projector so semantics match exactly:

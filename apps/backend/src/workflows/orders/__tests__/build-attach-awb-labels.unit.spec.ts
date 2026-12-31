@@ -25,7 +25,7 @@ describe("buildAttachAwbLabels (#1195)", () => {
     // #1305: re-supplying an AWB is how a tracking or label URL that arrived
     // late gets recorded. Returning a bare `{id}` kept the old (usually empty)
     // URLs while the caller saw a 200 and `data.tracking_url` updated — so the
-    // label row and `data` disagreed permanently. Order 79 is the proof.
+    // label row and `data` disagreed permanently. Order 5002 is the proof.
     expect(
       buildAttachAwbLabels(
         [{ id: "fulab_1", tracking_number: "AWB123" }],

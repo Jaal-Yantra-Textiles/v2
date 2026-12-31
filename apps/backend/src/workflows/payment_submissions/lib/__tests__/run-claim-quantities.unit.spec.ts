@@ -11,7 +11,7 @@ import {
  * The founder's case: a partner finishes 1 of 10, bills it, then bills the
  * remaining 9 later at a different price. Under the old whole-run claim the
  * second bill was refused outright, which is what made reject-and-replace the
- * only way to correct a claim — `01M0Y336X9A6DJ9ESZ4HC0RXVM` reached
+ * only way to correct a claim — `01FAKE01120000000000000112` reached
  * "produced 7 of 9" by rejecting the whole prior claim twice (3 → 4 → 7), and
  * survived only because 4 and 7 were at the same rate.
  *
@@ -46,7 +46,7 @@ describe("foldRunClaimTallies (#1596)", () => {
   })
 
   it("treats a line over SEVERAL runs as claiming each one whole", () => {
-    // The line's quantity is their sum — order #79's ₹8,974 / qty 7 covers
+    // The line's quantity is their sum — order #5002's ₹8,974 / qty 7 covers
     // seven runs — so splitting it back out per run would be an invention.
     const tallies = foldRunClaimTallies([live(["run_a", "run_b"], 7)])
 

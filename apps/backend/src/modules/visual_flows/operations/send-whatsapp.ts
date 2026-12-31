@@ -441,7 +441,7 @@ export const sendWhatsAppOperation: OperationDefinition = {
         // the onboarding handler and a backfill script, so it is only ever as
         // correct as the last time one of those ran.
         //
-        // The cost of that ordering, measured on Sharlho: they tapped हिंदी on
+        // The cost of that ordering, measured on Devdaru: they tapped हिंदी on
         // 2026-04-23, the conversation still records `language: "hi"` today,
         // and we sent them 229 of 235 reminders in English because one admin
         // row said "en". Their own answer was outranked by a stale mirror of
@@ -541,8 +541,8 @@ export const sendWhatsAppOperation: OperationDefinition = {
 
         // ── #2130: a prose carrier writes its own body ──────────────────────
         //
-        // A reminder today reads "Sharlho · Alpha 60 Top · prod_run_01M25… · 1
-        // · 1" — the same shape every morning. Sharlho got 235 of them and
+        // A reminder today reads "Devdaru · Alpha 60 Top · prod_run_01M25… · 1
+        // · 1" — the same shape every morning. Devdaru got 235 of them and
         // replied twelve times in five months. When the caller supplies facts
         // and the template is a one-variable prose carrier, the sentence is
         // written for this partner and this moment instead.

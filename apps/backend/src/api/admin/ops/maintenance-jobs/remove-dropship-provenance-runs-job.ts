@@ -17,7 +17,7 @@ import type { MaintenanceJob, MaintenanceJobResult } from "./registry"
  * On a drop-ship order that is the seller, who made nothing: the maker shipped
  * their own stock and is paid through the drop-ship ledger. The payouts screen
  * then offered the seller an unpriced "order run" for their own sale (order
- * #182, 2026-12-07).
+ * #5024, 2026-12-07).
  *
  * A run is removed only when EVERY live fulfilment of its line shipped from a
  * drop-ship point, and no live payout line names it. Soft delete; nothing else

@@ -407,7 +407,7 @@ export async function handleIncomingMessage(
      * This gate returns before the media branch below ever runs, so the row
      * keeps the `lookaside.fbsbx.com` URL it was created with — 401 without a
      * bearer token, and dead about five minutes later. On 2026-08-25 ten
-     * photographs from Bhagalpur Handloom SHG arrived in a two-second burst
+     * photographs from Gangatat Handloom SHG arrived in a two-second burst
      * twenty-eight seconds before consent was recorded, and every one became
      * an unfixable broken thumbnail. Nothing errored.
      *
@@ -435,7 +435,7 @@ export async function handleIncomingMessage(
      * FIRST thing they ever tap is "Accept" — and it lands here, before
      * consent exists, and this gate returns without running it.
      *
-     * Measured on prod: Ksaman Naturals tapped Accept on three runs on
+     * Measured on prod: Bharani Naturals tapped Accept on three runs on
      * 2026-09-09. Two landed pre-consent (09:40:22 and 09:40:39) and were
      * discarded; the third, at 12:23 once consent was recorded, worked. The
      * platform then sent six "you have not responded" reminders over nine days
@@ -1475,7 +1475,7 @@ export function runIdFromContextId(
  * 🔴 `pending_run_id` is ONE SLOT per conversation. Meta forbids variables
  * inside template QUICK_REPLY buttons, so the tap carries only its title and
  * the run has to come from state we kept — and the next assignment template
- * overwrites that state. Ksaman Naturals got two 69 seconds apart on
+ * overwrites that state. Bharani Naturals got two 69 seconds apart on
  * 2026-09-09; every later tap, on either template, resolved to the newer run.
  *
  * But WhatsApp tells us what she tapped: the webhook carries `context.id`, the
@@ -1971,7 +1971,7 @@ async function handleStart(
    * `Conceptual` (→ `In_Development`, or `Sample_Production` for a sample
    * run), and the unified work-order's in_progress mirror. Partners start
    * work from WhatsApp, so on prod a started run left its design reading
-   * "Conceptual" (Ksaman's Pashmina Inspired Tunic, started 2026-09-09).
+   * "Conceptual" (Bharani's Pashmina Inspired Tunic, started 2026-09-09).
    *
    * The workflow's own validation is the policy the portal uses
    * (`assertCanStartWork`: in_progress, not already started) plus the

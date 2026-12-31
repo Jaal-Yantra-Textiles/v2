@@ -15,7 +15,7 @@ import { AdminDesign, useApproveDesign } from "../../hooks/api/designs"
  * What this replaces: a plain "Approve?" confirm. A design with two sizes
  * minted a variant called `CUSTOM-<design_id>`, with no size anywhere on it,
  * and nothing said so. Someone then added the real sizes by hand minutes later
- * and relabelled that placeholder — which is how order 89's line has read
+ * and relabelled that placeholder — which is how order 5004's line has read
  * "Small" ever since while every run that made it says Medium.
  *
  * The rule this encodes: approving without a size stays POSSIBLE, because some
@@ -96,7 +96,7 @@ export const ApproveDesignDialog = ({
               <Text size="xsmall" className="text-ui-fg-subtle mt-1">
                 The product will list one variant with no size
                 (<code>CUSTOM-{design.id}</code>). Orders for it cannot say which
-                size was made — which is the defect that made order 89 read the
+                size was made — which is the defect that made order 5004 read the
                 wrong size. Add size sets to the design first if this garment has
                 one.
               </Text>

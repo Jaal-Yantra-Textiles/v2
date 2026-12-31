@@ -335,7 +335,7 @@ export function assertDelhiveryManifestSucceeded(
 
   // Both, package first: the top-level `rmk` is often Delhivery's generic
   // "An internal Error has occurred", and the parcel's own remark carries the
-  // reason (order #189 showed only the generic line).
+  // reason (order #5026 showed only the generic line).
   const packageRemark = String(
     (Array.isArray(failed?.remarks) ? failed.remarks.join("; ") : failed?.remarks) ?? ""
   ).trim()
@@ -635,7 +635,7 @@ export class DelhiveryClient {
 
     // Delhivery reports a REFUSED manifest as HTTP 200 with `success: false`
     // (and the reason in `rmk`), so a status check alone lets a failure through
-    // as if it had worked — that is exactly how order #83 came to hold a
+    // as if it had worked — that is exactly how order #5003 came to hold a
     // fulfillment with an empty waybill. Treat the body as the source of truth.
     const body = await res.json()
     assertDelhiveryManifestSucceeded(body, shipment.pickup_location_name)

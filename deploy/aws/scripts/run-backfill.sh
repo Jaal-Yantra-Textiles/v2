@@ -233,7 +233,7 @@ add_env ORDER_IDS               "${ORDER_IDS:-}"
 # repair-stuck-parent-production-runs: force-complete specific (incl.
 # already-cancelled) parents the default stuck-status scan skips.
 add_env FORCE_RUN_IDS            "${FORCE_RUN_IDS:-}"
-# 0A region/fanout backfill knobs — see apps/docs/notes/PLATFORM_0A_RUNBOOK.md.
+# 0A region/fanout backfill knobs — see private-notes/PLATFORM_0A_RUNBOOK.md.
 add_env REGION_IDS               "${REGION_IDS:-}"
 add_env PARTNER_IDS              "${PARTNER_IDS:-}"
 add_env CONCURRENCY              "${CONCURRENCY:-}"

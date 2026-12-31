@@ -3,7 +3,7 @@
  *
  * The prompt already tells the model to call `start_new_design` when the maker
  * asks for a second piece. On prod (2026-11-19) it did not: three times in a
- * row it wrote "Design created ✅ Design ID 01M7RRB2…" without calling any
+ * row it wrote "Design created ✅ Design ID 01FAKE0161…" without calling any
  * tool, and that id never existed. The model only sees its OWN earlier text
  * (tool calls are stripped from history), and that text is full of "Design
  * created ✅" lines, so it copies them.

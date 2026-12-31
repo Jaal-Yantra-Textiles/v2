@@ -20,8 +20,8 @@ describe("resync-product-partner-landing-url — buildProductLandingUrl", () => 
     expect(buildProductLandingUrl("https://acme.cicilabel.com", "tee")).toBe(
       "https://acme.cicilabel.com/products/tee"
     )
-    expect(buildProductLandingUrl("https://gof.asia///", "tee")).toBe(
-      "https://gof.asia/products/tee"
+    expect(buildProductLandingUrl("https://neelkala.example///", "tee")).toBe(
+      "https://neelkala.example/products/tee"
     )
   })
 

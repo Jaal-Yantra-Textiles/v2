@@ -10,9 +10,9 @@ import {
  * its category instead of quietly becoming a third ambiguous row.
  */
 const CATALOG = [
-  { id: "01JW0Y60", name: "Stitching", category_name: "Pre Production" },
-  { id: "01K5S31S", name: "Stitching", category_name: "Production" },
-  { id: "01JW0Y61", name: "Sampling", category_name: "Pre Production" },
+  { id: "01FAKE0009", name: "Stitching", category_name: "Pre Production" },
+  { id: "01FAKE0019", name: "Stitching", category_name: "Production" },
+  { id: "01FAKE9008", name: "Sampling", category_name: "Pre Production" },
 ]
 
 describe("resolveUniqueTemplateName", () => {
@@ -34,14 +34,14 @@ describe("resolveUniqueTemplateName", () => {
     // which one to pick, which is the original problem with extra steps.
     expect(r.name).toBe("Sampling (Production)")
     expect(r.qualified).toBe(true)
-    expect(r.collided_with.map((t) => t.id)).toEqual(["01JW0Y61"])
+    expect(r.collided_with.map((t) => t.id)).toEqual(["01FAKE9008"])
   })
 
   it("falls back to a counter when the qualified form is ALSO taken", () => {
     const r = resolveUniqueTemplateName("Stitching", "Production", [
       ...CATALOG,
       {
-        id: "01K5S31T",
+        id: "01FAKE9031",
         name: "Stitching (Production)",
         category_name: "Production",
       },
@@ -72,7 +72,7 @@ describe("resolveUniqueTemplateName", () => {
       "Sampling",
       "Pre Production",
       CATALOG,
-      "01JW0Y61"
+      "01FAKE9008"
     )
 
     expect(r.name).toBe("Sampling")
@@ -84,7 +84,7 @@ describe("resolveUniqueTemplateName", () => {
       "Sampling",
       "Production",
       CATALOG,
-      "01K5S31S"
+      "01FAKE0019"
     )
 
     expect(r.name).toBe("Sampling (Production)")

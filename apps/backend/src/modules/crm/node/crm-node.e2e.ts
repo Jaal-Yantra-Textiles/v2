@@ -76,7 +76,7 @@ async function main() {
   ok("retrieve by id round-trips through the node", fetched.id === co.id && fetched.name === "Bhujodi Weaves");
 
   const person = await svc.createCrmPeople({
-    first_name: "Champa", last_name: "Ben", email: "champa@bhujodi.in", company_id: co.id,
+    first_name: "Champa", last_name: "Ben", email: "champa@example.com", company_id: co.id,
   });
   const [people, pCount] = await svc.listAndCountCrmPeople({ company_id: co.id }, { take: 20 });
   ok(`list people by company_id → 1 (got ${pCount})`, pCount === 1 && people[0].id === person.id);
@@ -97,7 +97,7 @@ async function main() {
   );
   await svc.deleteCrmPeople(person.id);
   ok("delete removed the person", (await svc.listAndCountCrmPeople({ company_id: co.id }))[1] === 0);
-  const reused = await svc.createCrmPeople({ first_name: "New", last_name: "Owner", email: "champa@bhujodi.in" });
+  const reused = await svc.createCrmPeople({ first_name: "New", last_name: "Owner", email: "champa@example.com" });
   ok("unique email freed on delete (reusable through the node)", !!reused.id);
 
   // ── cleanup ───────────────────────────────────────────────────────────────────

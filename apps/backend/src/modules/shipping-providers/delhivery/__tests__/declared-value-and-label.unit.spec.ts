@@ -12,7 +12,7 @@ const base = {
   reference_id: "inv_order_1",
   payment_mode: "prepaid",
   pickup_location_name: "warehouse-YP63ZDXB",
-  to: { name: "Dharamshala", phone: "7580067026", address_1: "Ram Nagar", city: "Dharamshala", pincode: "176215", state: "HP", country: "IN" },
+  to: { name: "Dharamshala", phone: "9000000101", address_1: "Fir Nagar", city: "Dharamshala", pincode: "176215", state: "HP", country: "IN" },
   weight_grams: 5000,
 } as const
 

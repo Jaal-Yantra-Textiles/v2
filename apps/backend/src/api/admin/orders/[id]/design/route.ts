@@ -20,7 +20,7 @@ export async function GET(
    * This route answered from `design_order` alone and returned
    * `{ design: null, designs: [] }` when it held no row — for an order whose
    * every line item resolves to a design through `product_design`. On prod,
-   * order #101 (nine garments, deposit paid) reported NO designs while each of
+   * order #5005 (nine garments, deposit paid) reported NO designs while each of
    * its four lines pointed at a design-created product.
    *
    * That is not a cosmetic read. `produce_order_designs` names this route as

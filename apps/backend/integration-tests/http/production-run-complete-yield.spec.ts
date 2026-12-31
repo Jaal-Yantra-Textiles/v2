@@ -469,7 +469,7 @@ setupSharedTestSuite(() => {
 
       await advanceToFinished(runId, partnerHeaders)
 
-      // The partner over-reports: claims all 9 were made (prod_run_01KYPM4G…).
+      // The partner over-reports: claims all 9 were made (prod_run_01FAKE0089…).
       await api.post(
         `/partners/production-runs/${runId}/complete`,
         { produced_quantity: 9 },

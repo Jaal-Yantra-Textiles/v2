@@ -163,7 +163,7 @@ export type PartnerEnquiry = {
   quantity: number | null
   /** ISO-2, lower case. */
   destination_country_code: string | null
-  /** The producer's own customer the goods are for (e.g. "Richa"). */
+  /** The producer's own customer the goods are for (e.g. "Meera"). */
   for_customer_name?: string | null
   /**
    * Set = the supplier's quote goes to this customer, who buys from the

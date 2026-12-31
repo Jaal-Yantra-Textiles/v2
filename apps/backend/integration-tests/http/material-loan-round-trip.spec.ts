@@ -1,8 +1,8 @@
 /**
  * Material ON LOAN to a run: out to the partner, used, the rest comes home.
  *
- * The case (2026-12-01): dye bought for Dharamshala goes to Ksaman for one
- * painting run. Ksaman uses some; the rest must come back. Before this, the
+ * The case (2026-12-01): dye bought for Dharamshala goes to Bharani for one
+ * painting run. Bharani uses some; the rest must come back. Before this, the
  * return was a second transfer someone had to remember, with a quantity
  * someone had to work out by hand.
  */

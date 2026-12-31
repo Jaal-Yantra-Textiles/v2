@@ -24,8 +24,8 @@ import type { MaintenanceChange, MaintenanceJob, MaintenanceJobResult } from "./
  * gated to Pending/Processing besides, so a Shipped/Delivered order has no
  * repair path at all today.
  *
- * Found via `inv_order_01KVCT5Z…` (17.6 m FAB-HAN-IND-001): stored
- * from=Dharamshala / to=Shramdaan when the fabric was woven at Shramdaan and
+ * Found via `inv_order_01FAKE9009…` (17.6 m FAB-HAN-IND-001): stored
+ * from=Dharamshala / to=Suryaloom when the fabric was woven at Suryaloom and
  * delivered to Dharamshala. Delivery posted the stock at the reversed
  * destination, so the material sat at the partner's location and never appeared
  * in our own warehouse.

@@ -23,7 +23,7 @@ describe("planAlbumDrafts (#2909)", () => {
   ]
 
   it("one draft per answered piece; unanswered and already-drafted are skipped", () => {
-    const plan = planAlbumDrafts("Kashmir shoot", cards, { price_from: "none", partner_name: "Unique Pashmina" })
+    const plan = planAlbumDrafts("Kashmir shoot", cards, { price_from: "none", partner_name: "Example Pashmina" })
     expect(plan.map((p) => [p.piece, p.skipped ?? "make"])).toEqual([
       [1, "make"],
       [2, "not_answered"],
@@ -36,7 +36,7 @@ describe("planAlbumDrafts (#2909)", () => {
     expect(first.description).toContain("Spinning: Hand-spun.")
     expect(first.description).toContain("₹4,000–₹5,500")
     expect(first.description).toContain("Kani border")
-    expect(first.description).toContain("Unique Pashmina")
+    expect(first.description).toContain("Example Pashmina")
     expect(plan[2].product_id).toBe("prod_old")
   })
 
@@ -87,7 +87,7 @@ describe("planAlbumDrafts for a fabric link", () => {
   ]
 
   it("a fabric draft carries fibre, width, metres and the per-metre price, in words and typed", () => {
-    const plan = planAlbumDrafts("Weaver fabrics", cards, { price_from: "none", kind: "fabric", partner_name: "HR Handloom" })
+    const plan = planAlbumDrafts("Weaver fabrics", cards, { price_from: "none", kind: "fabric", partner_name: "Devnath Handloom" })
     const first = plan[0]
     expect(first.title).toBe("Weaver fabrics · Fabric 1")
     expect(first.kind).toBe("fabric")
@@ -108,7 +108,7 @@ describe("planAlbumDrafts for a fabric link", () => {
       "Partner's price: ₹450 per metre.",
       "Smallest length sold: 2 m.",
       "Partner's note: woven border",
-      "Details from HR Handloom.",
+      "Details from Devnath Handloom.",
     ])
     expect(first.description).not.toContain("per piece")
     expect(plan[1].skipped).toBe("not_answered")

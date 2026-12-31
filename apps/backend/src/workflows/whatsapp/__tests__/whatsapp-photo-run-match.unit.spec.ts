@@ -7,7 +7,7 @@ import {
 
 const runs = [
   { id: "prod_run_A", design: "Luong Shirt" },
-  { id: "prod_run_B", design: "Oshen Robe", description: "cotton and silk robe" },
+  { id: "prod_run_B", design: "Marlo Robe", description: "cotton and silk robe" },
 ]
 const pick = (c: string, confidence: number) => ({ type: "choice" as const, choice: c, confidence, probabilities: {} })
 

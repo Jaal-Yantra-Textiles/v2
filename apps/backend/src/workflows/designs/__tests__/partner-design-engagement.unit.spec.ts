@@ -6,7 +6,7 @@ import {
 import { buildPartnerDesignView } from "../list-partner-designs"
 
 /**
- * Fixture: partner Sharlho as production actually has them (2026-09).
+ * Fixture: partner Devdaru as production actually has them (2026-09).
  * 34 linked designs, 18 with no run of their own. The two named designs below
  * are the real rows that make the distinction load-bearing:
  *
@@ -15,7 +15,7 @@ import { buildPartnerDesignView } from "../list-partner-designs"
  *                       link row stayed. This must NOT read as assigned.
  *  - `Butterfly shirt`— Superseded, linked, no run at all → shared.
  */
-const SHARLHO = "01K4PJMNMNRGMK0ZXMKBBDZDGD"
+const DEVDARU = "01FAKE00140000000000000014"
 const OTHER_PARTNER = "01K0000000OTHERPARTNER000"
 
 const design = (id: string, over: Record<string, any> = {}) => ({
@@ -39,14 +39,14 @@ const run = (over: Record<string, any> = {}) => ({
 })
 
 // The real prod rows.
-const LHAMHO_JACKET = "01K5RGXG0WZN3W47A1HCTW5HR6"
-const BUTTERFLY_SHIRT = "01K5RH3VYKQBQSWR54EHNFERD2"
+const LHAMHO_JACKET = "01FAKE00160000000000000016"
+const BUTTERFLY_SHIRT = "01FAKE00170000000000000017"
 const ASSIGNED_DESIGN = "01K5ASSIGNEDDESIGN0000000"
-const OWNED_DESIGN = "01K5OWNEDBYSHARLHO0000000"
+const OWNED_DESIGN = "01K5OWNEDBYDEVDARU0000000"
 
 describe("isRunOwnedByPartner", () => {
   it("counts a run whose partner_id is the partner", () => {
-    expect(isRunOwnedByPartner(run({ partner_id: SHARLHO }), SHARLHO)).toBe(true)
+    expect(isRunOwnedByPartner(run({ partner_id: DEVDARU }), DEVDARU)).toBe(true)
   })
 
   it("does NOT count an in-house run with a null partner_id (Lhamho Jacket)", () => {
@@ -57,13 +57,13 @@ describe("isRunOwnedByPartner", () => {
           partner_id: null,
           execution_mode: "in_house",
         }),
-        SHARLHO
+        DEVDARU
       )
     ).toBe(false)
   })
 
   it("does NOT count another partner's run", () => {
-    expect(isRunOwnedByPartner(run({ partner_id: OTHER_PARTNER }), SHARLHO)).toBe(false)
+    expect(isRunOwnedByPartner(run({ partner_id: OTHER_PARTNER }), DEVDARU)).toBe(false)
   })
 
   it("does NOT count a run merely outsourced TO the partner via sub_partner_id", () => {
@@ -71,8 +71,8 @@ describe("isRunOwnedByPartner", () => {
     // partner-facing derivation keys on partner_id. See the module docblock.
     expect(
       isRunOwnedByPartner(
-        run({ partner_id: OTHER_PARTNER, execution_mode: "outsourced", sub_partner_id: SHARLHO }),
-        SHARLHO
+        run({ partner_id: OTHER_PARTNER, execution_mode: "outsourced", sub_partner_id: DEVDARU }),
+        DEVDARU
       )
     ).toBe(false)
   })
@@ -82,12 +82,12 @@ describe("isRunOwnedByPartner", () => {
     // ever dropped from the field list, an absent key must not silently turn
     // every design "shared" — while an explicit null (in-house) still must not
     // count. undefined !== null.
-    expect(isRunOwnedByPartner({ design_id: "d1" }, SHARLHO)).toBe(true)
-    expect(isRunOwnedByPartner({ design_id: "d1", partner_id: null }, SHARLHO)).toBe(false)
+    expect(isRunOwnedByPartner({ design_id: "d1" }, DEVDARU)).toBe(true)
+    expect(isRunOwnedByPartner({ design_id: "d1", partner_id: null }, DEVDARU)).toBe(false)
   })
 
   it("does not treat an empty-string partner_id as a match", () => {
-    expect(isRunOwnedByPartner(run({ partner_id: "" }), SHARLHO)).toBe(false)
+    expect(isRunOwnedByPartner(run({ partner_id: "" }), DEVDARU)).toBe(false)
     expect(isRunOwnedByPartner(run({ partner_id: null }), "")).toBe(false)
   })
 })
@@ -95,34 +95,34 @@ describe("isRunOwnedByPartner", () => {
 describe("partnerRunsForDesign", () => {
   const runs = [
     run({ id: "r_inhouse", design_id: LHAMHO_JACKET, partner_id: null, execution_mode: "in_house" }),
-    run({ id: "r_mine", design_id: ASSIGNED_DESIGN, partner_id: SHARLHO }),
+    run({ id: "r_mine", design_id: ASSIGNED_DESIGN, partner_id: DEVDARU }),
     run({ id: "r_other", design_id: ASSIGNED_DESIGN, partner_id: OTHER_PARTNER }),
   ]
 
   it("returns only this partner's runs for the design", () => {
-    expect(partnerRunsForDesign(runs, ASSIGNED_DESIGN, SHARLHO).map((r) => r.id)).toEqual([
+    expect(partnerRunsForDesign(runs, ASSIGNED_DESIGN, DEVDARU).map((r) => r.id)).toEqual([
       "r_mine",
     ])
   })
 
   it("returns nothing for a design whose only run went in-house", () => {
-    expect(partnerRunsForDesign(runs, LHAMHO_JACKET, SHARLHO)).toEqual([])
+    expect(partnerRunsForDesign(runs, LHAMHO_JACKET, DEVDARU)).toEqual([])
   })
 
   it("does not cross designs", () => {
-    expect(partnerRunsForDesign(runs, BUTTERFLY_SHIRT, SHARLHO)).toEqual([])
+    expect(partnerRunsForDesign(runs, BUTTERFLY_SHIRT, DEVDARU)).toEqual([])
   })
 })
 
 describe("derivePartnerEngagement", () => {
   const runs = [
     run({ id: "r_inhouse", design_id: LHAMHO_JACKET, partner_id: null, execution_mode: "in_house" }),
-    run({ id: "r_mine", design_id: ASSIGNED_DESIGN, partner_id: SHARLHO }),
+    run({ id: "r_mine", design_id: ASSIGNED_DESIGN, partner_id: DEVDARU }),
     run({ id: "r_other", design_id: ASSIGNED_DESIGN, partner_id: OTHER_PARTNER }),
   ]
 
   it("assigned: the partner holds a run on the design", () => {
-    expect(derivePartnerEngagement(design(ASSIGNED_DESIGN), SHARLHO, runs)).toEqual({
+    expect(derivePartnerEngagement(design(ASSIGNED_DESIGN), DEVDARU, runs)).toEqual({
       engagement: "assigned",
       has_partner_run: true,
       partner_run_count: 1,
@@ -131,14 +131,14 @@ describe("derivePartnerEngagement", () => {
 
   it("shared: linked only, no run at all (Butterfly shirt, Superseded)", () => {
     expect(
-      derivePartnerEngagement(design(BUTTERFLY_SHIRT, { status: "Superseded" }), SHARLHO, runs)
+      derivePartnerEngagement(design(BUTTERFLY_SHIRT, { status: "Superseded" }), DEVDARU, runs)
     ).toEqual({ engagement: "shared", has_partner_run: false, partner_run_count: 0 })
   })
 
   it("shared: the run on this design went in-house (Lhamho Jacket)", () => {
     // The failure this whole change exists to prevent: a run EXISTS on the
     // design, so a naive `runs.some(r => r.design_id === id)` says assigned.
-    expect(derivePartnerEngagement(design(LHAMHO_JACKET), SHARLHO, runs)).toEqual({
+    expect(derivePartnerEngagement(design(LHAMHO_JACKET), DEVDARU, runs)).toEqual({
       engagement: "shared",
       has_partner_run: false,
       partner_run_count: 0,
@@ -148,19 +148,19 @@ describe("derivePartnerEngagement", () => {
   it("owned: the partner created it — never 'shared with you'", () => {
     expect(
       derivePartnerEngagement(
-        design(OWNED_DESIGN, { owner_partner_id: SHARLHO }),
-        SHARLHO,
+        design(OWNED_DESIGN, { owner_partner_id: DEVDARU }),
+        DEVDARU,
         runs
       )
     ).toEqual({ engagement: "owned", has_partner_run: false, partner_run_count: 0 })
   })
 
   it("owned AND run: ownership labels it, the run fact is reported separately", () => {
-    const owned = design(OWNED_DESIGN, { owner_partner_id: SHARLHO })
+    const owned = design(OWNED_DESIGN, { owner_partner_id: DEVDARU })
     expect(
-      derivePartnerEngagement(owned, SHARLHO, [
+      derivePartnerEngagement(owned, DEVDARU, [
         ...runs,
-        run({ id: "r_owned", design_id: OWNED_DESIGN, partner_id: SHARLHO }),
+        run({ id: "r_owned", design_id: OWNED_DESIGN, partner_id: DEVDARU }),
       ])
     ).toEqual({ engagement: "owned", has_partner_run: true, partner_run_count: 1 })
   })
@@ -169,7 +169,7 @@ describe("derivePartnerEngagement", () => {
     expect(
       derivePartnerEngagement(
         design(ASSIGNED_DESIGN, { owner_partner_id: OTHER_PARTNER }),
-        SHARLHO,
+        DEVDARU,
         runs
       ).engagement
     ).toBe("assigned")
@@ -179,11 +179,11 @@ describe("derivePartnerEngagement", () => {
 describe("buildPartnerDesignView exposes the engagement on the response", () => {
   const runs = [
     run({ id: "r_inhouse", design_id: LHAMHO_JACKET, partner_id: null, execution_mode: "in_house" }),
-    run({ id: "r_mine", design_id: ASSIGNED_DESIGN, partner_id: SHARLHO, status: "in_progress", started_at: "2026-05-02T00:00:00.000Z" }),
+    run({ id: "r_mine", design_id: ASSIGNED_DESIGN, partner_id: DEVDARU, status: "in_progress", started_at: "2026-05-02T00:00:00.000Z" }),
   ]
 
   const view = (d: any) =>
-    buildPartnerDesignView({ design: d, partner: { id: SHARLHO } }, SHARLHO, runs) as any
+    buildPartnerDesignView({ design: d, partner: { id: DEVDARU } }, DEVDARU, runs) as any
 
   it("labels an assigned design and keeps its lifecycle status", () => {
     const v = view(design(ASSIGNED_DESIGN))
@@ -201,7 +201,7 @@ describe("buildPartnerDesignView exposes the engagement on the response", () => 
   })
 
   it("labels a self-created design owned, with is_owner still true", () => {
-    const v = view(design(OWNED_DESIGN, { owner_partner_id: SHARLHO }))
+    const v = view(design(OWNED_DESIGN, { owner_partner_id: DEVDARU }))
     expect(v.partner_engagement).toBe("owned")
     expect(v.is_owner).toBe(true)
   })

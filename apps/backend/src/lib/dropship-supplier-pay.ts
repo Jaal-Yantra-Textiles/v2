@@ -183,7 +183,7 @@ export function readSupplierPaySnapshot(orderMetadata: any): SupplierPaySnapshot
 
 /**
  * Money already paid to a drop-ship maker OUTSIDE JYT for this order, e.g. a
- * bank transfer made before the drop-ship flow existed (Geetha #182: Woven was
+ * bank transfer made before the drop-ship flow existed (Kamala #5024: Woven was
  * paid ₹5,664 directly on 2026-12-03). Stored on the order as
  * `metadata.supplier_payment`, one record or a list.
  *

@@ -169,34 +169,34 @@ describe("validateTaxIdentity", () => {
     return v
   }
 
-  it("accepts the real GSTIN we recorded for Ksaman Naturals", () => {
-    const v = ok(validateTaxIdentity({ tax_id: "21AALCK3037B1Z4", tax_id_type: "GSTIN" }))
-    expect(v.tax_id).toBe("21AALCK3037B1Z4")
+  it("accepts a well-formed GSTIN", () => {
+    const v = ok(validateTaxIdentity({ tax_id: "21ABCDE1234F1Z4", tax_id_type: "GSTIN" }))
+    expect(v.tax_id).toBe("21ABCDE1234F1Z4")
     expect(v.tax_id_type).toBe("GSTIN")
   })
 
   it("normalises case and whitespace, so one registration cannot become two", () => {
-    const v = ok(validateTaxIdentity({ tax_id: "  21aalck3037b1z4 ", tax_id_type: " gstin " }))
-    expect(v.tax_id).toBe("21AALCK3037B1Z4")
+    const v = ok(validateTaxIdentity({ tax_id: "  21abcde1234f1z4 ", tax_id_type: " gstin " }))
+    expect(v.tax_id).toBe("21ABCDE1234F1Z4")
     expect(v.tax_id_type).toBe("GSTIN")
   })
 
   it("🔴 refuses a number with no type — nothing says what it is", () => {
-    const v = bad(validateTaxIdentity({ tax_id: "21AALCK3037B1Z4" }))
+    const v = bad(validateTaxIdentity({ tax_id: "21ABCDE1234F1Z4" }))
     expect(v.error).toMatch(/tax_id_type is required/)
   })
 
   it("🔴 refuses a GSTIN of the wrong length", () => {
-    expect(bad(validateTaxIdentity({ tax_id: "21AALCK3037B1Z", tax_id_type: "GSTIN" })).error).toMatch(/not a valid GSTIN/)
-    expect(bad(validateTaxIdentity({ tax_id: "21AALCK3037B1Z44", tax_id_type: "GSTIN" })).error).toMatch(/not a valid GSTIN/)
+    expect(bad(validateTaxIdentity({ tax_id: "21ABCDE1234F1Z", tax_id_type: "GSTIN" })).error).toMatch(/not a valid GSTIN/)
+    expect(bad(validateTaxIdentity({ tax_id: "21ABCDE1234F1Z44", tax_id_type: "GSTIN" })).error).toMatch(/not a valid GSTIN/)
   })
 
   it("🔴 refuses a GSTIN without 'Z' in position 14", () => {
-    bad(validateTaxIdentity({ tax_id: "21AALCK3037B1X4", tax_id_type: "GSTIN" }))
+    bad(validateTaxIdentity({ tax_id: "21ABCDE1234F1X4", tax_id_type: "GSTIN" }))
   })
 
   it("🔴 refuses a GSTIN whose state code is not digits", () => {
-    bad(validateTaxIdentity({ tax_id: "2AAALCK3037B1Z4", tax_id_type: "GSTIN" }))
+    bad(validateTaxIdentity({ tax_id: "2AABCDE1234F1Z4", tax_id_type: "GSTIN" }))
   })
 
   it("refuses free text pretending to be a GSTIN", () => {
@@ -205,8 +205,8 @@ describe("validateTaxIdentity", () => {
   })
 
   it("validates a PAN when the type says PAN", () => {
-    ok(validateTaxIdentity({ tax_id: "AALCK3037B", tax_id_type: "PAN" }))
-    bad(validateTaxIdentity({ tax_id: "AALCK3037", tax_id_type: "PAN" }))
+    ok(validateTaxIdentity({ tax_id: "ABCDE1234F", tax_id_type: "PAN" }))
+    bad(validateTaxIdentity({ tax_id: "ABCDE1234", tax_id_type: "PAN" }))
   })
 
   it("does not second-guess a type it has no format for", () => {
@@ -230,6 +230,6 @@ describe("validateTaxIdentity", () => {
 
   it("refuses a non-string rather than coercing it", () => {
     bad(validateTaxIdentity({ tax_id: 21 as any, tax_id_type: "GSTIN" }))
-    bad(validateTaxIdentity({ tax_id: "21AALCK3037B1Z4", tax_id_type: 1 as any }))
+    bad(validateTaxIdentity({ tax_id: "21ABCDE1234F1Z4", tax_id_type: 1 as any }))
   })
 })

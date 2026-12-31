@@ -8,7 +8,7 @@ import type SocialsService from "../modules/socials/service"
  * Diagnostic: dump a visual flow's operations + latest execution logs.
  *
  * Run:
- *   FLOW_ID=vflow_01KPG0PYBWPH66K0P1SWFNYJ9X npx medusa exec ./src/scripts/inspect-visual-flow.ts
+ *   FLOW_ID=vflow_01FAKE00550000000000000055 npx medusa exec ./src/scripts/inspect-visual-flow.ts
  */
 export default async function inspectVisualFlow({ container }: ExecArgs) {
   const logger = container.resolve(ContainerRegistrationKeys.LOGGER)

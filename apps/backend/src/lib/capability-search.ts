@@ -149,9 +149,9 @@ export const searchCapabilities = async (
     )
     // A rate can't prove a material on its own. With no material/product/q
     // filter a rate is enough; with one, the partner must ALSO have a sample
-    // matching that filter — on any technique. Seen on prod 2026-11-24: GOF
+    // matching that filter — on any technique. Seen on prod 2026-11-24: Neelkala
     // has a handloom-weaving rate (8-ply cotton, invoiced) but its cotton
-    // sample carries no technique, so "weaving + cotton" dropped GOF.
+    // sample carries no technique, so "weaving + cotton" dropped Neelkala.
     const techniqueOnly = !input.material && !input.product_type && !input.q
     let admit = missing
     if (missing.length && !techniqueOnly) {

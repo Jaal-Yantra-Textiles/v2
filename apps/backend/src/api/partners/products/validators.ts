@@ -58,7 +58,7 @@ const HEX = /^#?([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/
  * The columns a saved row comes back with. A form that loads the spec and
  * sends its rows back unchanged carries them too, and `.strict()` refused the
  * whole save over them: "Unrecognized fields: 'id, spec_id, created_at,
- * updated_at, deleted_at'" (Woven Fabric Studio, 2026-12-07). Rows REPLACE
+ * updated_at, deleted_at'" (Loomcraft Fabric Studio, 2026-12-07). Rows REPLACE
  * what is stored, so these say nothing the save needs. Dropped before the
  * strict check, which still catches a misspelled key.
  */
@@ -196,7 +196,7 @@ export const PartnerProductSpecReq = z
       .max(3650)
       .nullable()
       .optional(),
-    // 80: a natural-dye maker's swatch card runs ~70 numbered shades (GOF).
+    // 80: a natural-dye maker's swatch card runs ~70 numbered shades (Neelkala).
     colors: z.array(PartnerProductSpecColorReq).max(80).optional(),
     fields: z.array(PartnerProductSpecFieldReq).max(40).optional(),
     // Replaces wholesale when present, exactly like colors/fields.

@@ -43,7 +43,7 @@ describe("deriveFulfillmentState (#437)", () => {
   })
 })
 
-describe("deriveFulfillmentState — DTDC pre-pickup wording (Geetha #182)", () => {
+describe("deriveFulfillmentState — DTDC pre-pickup wording (Kamala #5024)", () => {
   it.each([
     "Not Picked",
     "NOT PICKED",

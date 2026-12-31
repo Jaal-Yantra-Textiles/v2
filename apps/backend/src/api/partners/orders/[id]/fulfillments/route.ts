@@ -19,7 +19,7 @@ export const POST = async (
 
   // The shipping method the partner picked in the form. It was dropped here,
   // so core always used the buyer's option: choosing "self-ship" still booked
-  // Delhivery (order #189, 2026-12-13). Honour it, but only an option of the
+  // Delhivery (order #5026, 2026-12-13). Honour it, but only an option of the
   // partner's OWN store; another store's option (or ours) is "not found".
   const shippingOptionId: string | undefined =
     typeof body.shipping_option_id === "string" && body.shipping_option_id ? body.shipping_option_id : undefined

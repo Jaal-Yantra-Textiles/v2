@@ -290,7 +290,7 @@ export function buildOrderTaxInvoiceModel(
     push("charge", charge.name, "", 1, charge.total, charge.tax_total, charge.tax_rate)
   }
 
-  // An order credit (e.g. the ₹500 that made order #123's ₹10,000 GST-inclusive)
+  // An order credit (e.g. the ₹500 that made order #5013's ₹10,000 GST-inclusive)
   // is a discount at the time of supply, so under GST it reduces the taxable
   // value, and the tax with it. Scale every row by the same share rather than
   // printing "₹500 GST, less ₹500 credit", which would declare tax that was

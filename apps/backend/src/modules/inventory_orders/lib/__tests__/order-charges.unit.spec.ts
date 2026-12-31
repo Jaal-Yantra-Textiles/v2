@@ -76,8 +76,8 @@ describe("orderPayableCeiling", () => {
     ).toBe(4200)
   })
 
-  /** `inv_order_01K5QSCSK…`: goods, freight on top, and the remainder written off. */
-  it("reproduces the Shramdaan order once shipping and the write-off are counted", () => {
+  /** `inv_order_01FAKE0015…`: goods, freight on top, and the remainder written off. */
+  it("reproduces the Suryaloom order once shipping and the write-off are counted", () => {
     expect(
       orderPayableCeiling({ total_price: 56869 }, [
         { type: "shipping", amount: 1960 },

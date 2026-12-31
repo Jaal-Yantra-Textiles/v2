@@ -12,7 +12,7 @@ jest.mock("../../workflows/designs/deliver-deposit-received-email", () => ({
 import markDepositPaidOnOrderPlaced from "../order-placed-mark-deposit"
 
 /**
- * A MANUAL deposit was set before tax was known (Cherry: ₹8,000 pre-GST, ₹800
+ * A MANUAL deposit was set before tax was known (Tara: ₹8,000 pre-GST, ₹800
  * stored). On placement the schedule is re-based on the order, so the balance
  * it later asks for is exactly what the order reports outstanding.
  */
@@ -145,7 +145,7 @@ describe("#2568 deposit-received email", () => {
 })
 
 /**
- * #176 / #2645 — a 50% deposit charged IN FULL (195 AUD, not 97.50). The
+ * #5022 / #2645 — a 50% deposit charged IN FULL (195 AUD, not 97.50). The
  * re-base used to write 195 in as "the deposit" and balance 0, hiding it.
  */
 describe("#2645 — a collection that is not the planned deposit is flagged, not re-based", () => {

@@ -1,7 +1,7 @@
 import { bounceAlert, flagBouncedNotification } from "../flag-bounced-notification"
 
 /**
- * 2026-12-03 — order #182's confirmation hard-bounced (a mistyped address); we suppressed the address and the row still
+ * 2026-12-03 — order #5024's confirmation hard-bounced (a mistyped address); we suppressed the address and the row still
  * read "success", so nobody knew she had no confirmation.
  */
 const logger = { warn: jest.fn(), info: jest.fn() }
@@ -53,7 +53,7 @@ describe("bounceAlert", () => {
 })
 
 describe("flagBouncedNotification", () => {
-  it("marks the exact sent email failed and alerts the admin feed (the order #182 case)", async () => {
+  it("marks the exact sent email failed and alerts the admin feed (the order #5024 case)", async () => {
     const t = scopeWith([sentConfirmation])
     const out = await flagBouncedNotification(t.scope, {
       email_id: "01a23b6d-9189-7cd9-b436-3353bdfe6dc4",

@@ -20,9 +20,9 @@ const makeContainer = (shipment: any, opts: { activityFails?: boolean } = {}) =>
   const updated: any[] = []
   const warn = jest.fn()
   const order = {
-    id: "inv_order_01M8DGBJ81JBJ04C7A3ATPR0TV",
+    id: "inv_order_01FAKE01660000000000000166",
     metadata: {},
-    partner: { id: "partner_1", name: "Lucknavi" },
+    partner: { id: "partner_1", name: "Chikankala" },
     inventory_shipments: [shipment],
   }
   const services: Record<string, any> = {
@@ -93,7 +93,7 @@ describe("cancelInventoryOrderShipment", () => {
       cancelled_by: "admin@x.com",
       previous_status: "booking_pending",
       was_booked: false,
-      partner_name: "Lucknavi",
+      partner_name: "Chikankala",
       notes: "fragile",
       weight_grams: 900,
       order_id: t.order.id,
@@ -112,7 +112,7 @@ describe("cancelInventoryOrderShipment", () => {
     const out = await cancelInventoryOrderShipment(t.container, { orderId: t.order.id, shipmentId: "ishp_ip" })
     expect(out.status).toBe("cancelled")
     expect(t.updated[0]).toMatchObject({ id: "ishp_ip", status: "cancelled" })
-    expect(t.warn).toHaveBeenCalledWith(expect.stringContaining("shipment_cancelled on inv_order_01M8DGBJ81JBJ04C7A3ATPR0TV NOT recorded"))
+    expect(t.warn).toHaveBeenCalledWith(expect.stringContaining("shipment_cancelled on inv_order_01FAKE01660000000000000166 NOT recorded"))
     expect(t.warn).toHaveBeenCalledWith(expect.stringContaining("NOT sent to admin@jaalyantra.com: Resend down"))
   })
 })

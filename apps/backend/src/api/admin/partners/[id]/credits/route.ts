@@ -16,7 +16,7 @@ import { foldPartnerCredits } from "../../../../../modules/internal_payments/lib
  *
  * 🔴 Why this route exists at all: `foldPartnerLedger` clamps `settled_amount`
  * to each payout's own value, so an overpayment is invisible on every screen.
- * hrhandloom was paid 30,000 against a payout worth 28,620 and the ledger reads
+ * devnathloom was paid 30,000 against a payout worth 28,620 and the ledger reads
  * `paid: 28,670`, `recorded: 0`. The surplus existed only in a chat transcript.
  *
  * ⚠️ Reads are scoped BY partner through the link, never by a column — there is
@@ -44,7 +44,7 @@ export const GET = async (req: MedusaRequest, res: MedusaResponse) => {
    * inventory_order→credit — and until this existed NO read exposed the
    * second. `partner_credit.*` selects columns, and the earmark is a link, so
    * the returned row simply had no such field: "this 1,380 is earmarked
-   * against order 01K36TE2WB" was a fact the database held and no surface
+   * against order 01FAKE0012" was a fact the database held and no surface
    * showed. The same shape as the 1,380 itself was, one level down.
    *
    * Read through the LINK'S ENTRY POINT, filtered by the credit ids we already

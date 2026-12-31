@@ -5,7 +5,7 @@ import { ADMIN_MCP_TOOLS } from "../registry"
  * `website.theme`. Before these tools, no admin surface could write it: the
  * partner's own login was the only door, `update_partner`'s `logo` never
  * reaches the storefront nav, and `PUT /admin/websites/:id` strips `theme`.
- * Found setting up Shramdaan's storefront (#2061, 2026-10-10).
+ * Found setting up Suryaloom's storefront (#2061, 2026-10-10).
  */
 const tool = (name: string) => {
   const found = (ADMIN_MCP_TOOLS as any[]).find((t) => t.name === name)

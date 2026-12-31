@@ -62,7 +62,7 @@ test.describe("White-label hang tags (#2541)", () => {
 
     await page.getByRole("button", { name: "Add brand" }).click()
     const drawer = page.getByRole("dialog")
-    await drawer.getByPlaceholder("Oshen").fill(brandName)
+    await drawer.getByPlaceholder("Marlo").fill(brandName)
     const [created] = await Promise.all([
       page.waitForResponse(
         (r) => r.url().includes("/admin/hang-tag-settings/brands") && r.request().method() === "POST"

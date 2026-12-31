@@ -25,7 +25,7 @@ const IdExtractionBatchItem = model.define("id_extraction_batch_item", {
    * What the model read. A DRAFT — never a person.
    *
    * 🔴 The same ID card read five times did not split the name identically
-   * (4x "Tarun Debnath", 1x "Tarun"). At ten photos a run, creating people
+   * (4x "Manoj Biswas", 1x "Manoj"). At ten photos a run, creating people
    * directly would quietly seed a roster with wrong names and no way to tell
    * which were wrong. Approval is a separate, human act.
    */

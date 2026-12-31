@@ -7,7 +7,7 @@ import { DESIGN_MODULE } from "../../src/modules/designs"
 jest.setTimeout(120 * 1000)
 
 /**
- * Founder 2026-12-19, Sreeni's trouser: the run was completed from the ADMIN
+ * Founder 2026-12-19, Vikram's trouser: the run was completed from the ADMIN
  * and the customer never got "Production complete" — only the partner's
  * last-task path sent it. Every completion now queues it, once per order line,
  * and the admin can see or (re)send it at /notify-customer.
@@ -49,7 +49,7 @@ setupSharedTestSuite(() => {
       let customerId: string | null = null
       if (withCustomer) {
         const customers: any = getContainer().resolve(Modules.CUSTOMER)
-        const c = await customers.createCustomers({ email: `sreeni-${unique}@jyt.test`, first_name: "Sreeni" })
+        const c = await customers.createCustomers({ email: `vikram-${unique}@jyt.test`, first_name: "Vikram" })
         customerId = c.id
         const r = await api.post(`/admin/designs/${designId}/customer`, { customer_id: c.id }, adminHeaders)
         expect(r.status).toBeLessThan(300)
@@ -100,7 +100,7 @@ setupSharedTestSuite(() => {
       // The admin view agrees, and asking again does not queue a second one.
       const view = await api.get(`/admin/production-runs/${runId}/notify-customer`, adminHeaders)
       expect(["already_queued", "already_sent"]).toContain(view.data.notice.status)
-      expect(view.data.notice.customer.email).toMatch(/^sreeni-/)
+      expect(view.data.notice.customer.email).toMatch(/^vikram-/)
 
       const again = await api.post(`/admin/production-runs/${runId}/notify-customer`, {}, adminHeaders)
       expect(["already_queued", "already_sent"]).toContain(again.data.notice.status)

@@ -35,13 +35,13 @@ describe("estimateChoice (#2608)", () => {
 
 describe("estimateOption (#2608)", () => {
   const fabric = { label: "Fabric", selected_choice_id: null, choices: [
-    { id: "gof", estimate: estimateChoice(rate({ price_low: 150 }), 0.8) },
+    { id: "neelkala", estimate: estimateChoice(rate({ price_low: 150 }), 0.8) },
     { id: "wfs", estimate: estimateChoice(rate({ price_low: 281.82 }), 0.8) },
   ] }
   const paint = { label: "Hand painting", selected_choice_id: null, choices: [
     { id: "akshit", estimate: estimateChoice(rate({ unit: "piece", price_low: 500, price_high: 1500, setup_fee: 1000 }), null) },
   ] }
-  const stitch = { label: "Stitching", selected_choice_id: null, choices: [{ id: "shramdaan", estimate: null }] }
+  const stitch = { label: "Stitching", selected_choice_id: null, choices: [{ id: "suryaloom", estimate: null }] }
   const leather = { label: "Leather work", selected_choice_id: null, choices: [] }
 
   it("ranges across partners until the buyer picks, and lists the steps still to confirm", () => {
@@ -53,7 +53,7 @@ describe("estimateOption (#2608)", () => {
     expect(e.total_low).toBeNull()
   })
   it("uses the buyer's pick and adds setup once to the total for her quantity", () => {
-    const e = estimateOption([{ ...fabric, selected_choice_id: "gof" }, paint], "inr", 4)
+    const e = estimateOption([{ ...fabric, selected_choice_id: "neelkala" }, paint], "inr", 4)
     expect(e.per_piece_low).toBe(620)
     expect(e.per_piece_high).toBe(1620)
     expect(e.total_low).toBe(620 * 4 + 1000)
@@ -139,8 +139,8 @@ describe("summariseBrief (#2608)", () => {
       options: [{
         title: "Hand-painted", buyer_selected: true,
         steps: [
-          { label: "Fabric", state: "estimated", selected_choice_id: "c1", choices: [{ id: "c1", partner: { name: "GOF" } }] },
-          { label: "Stitching", state: "ask", selected_choice_id: null, choices: [{ id: "c2", partner: { name: "Sharlho" } }, { id: "c3", partner: { name: "Shramdaan" } }] },
+          { label: "Fabric", state: "estimated", selected_choice_id: "c1", choices: [{ id: "c1", partner: { name: "Neelkala" } }] },
+          { label: "Stitching", state: "ask", selected_choice_id: null, choices: [{ id: "c2", partner: { name: "Devdaru" } }, { id: "c3", partner: { name: "Suryaloom" } }] },
           { label: "Leather", state: "exploring", selected_choice_id: null, choices: [] },
         ],
         estimate: { currency_code: "aud", per_piece_low: 10, per_piece_high: 30, complete: false, quantity: 40, total_low: 400, total_high: 1200, pending_steps: ["Stitching"] },
@@ -149,8 +149,8 @@ describe("summariseBrief (#2608)", () => {
     })
     expect(text).toContain("Hand-painted")
     expect(text).not.toContain("Not picked")
-    expect(text).toContain("Fabric: GOF")
-    expect(text).toContain("Stitching: open: Sharlho / Shramdaan")
+    expect(text).toContain("Fabric: Neelkala")
+    expect(text).toContain("Stitching: open: Devdaru / Suryaloom")
     expect(text).toContain("Leather: no partner yet")
     expect(text).toContain("AUD 10–30/piece so far, 40 pcs 400–1200")
     expect(text).toContain("How many? 40")

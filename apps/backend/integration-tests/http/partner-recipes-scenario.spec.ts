@@ -287,7 +287,7 @@ setupSharedTestSuite(() => {
     ship.done()
     expect(JSON.stringify(tracking)).toContain("STUBAWB123")
 
-    // Marking it shipped used to delete the courier's label (#83).
+    // Marking it shipped used to delete the courier's label (#5003).
     const f = (await graph("order", id, ["fulfillments.id", "fulfillments.shipped_at", "fulfillments.labels.tracking_number"])).fulfillments
     expect(f).toHaveLength(1)
     expect(f[0].shipped_at).toBeTruthy()

@@ -6,7 +6,7 @@ import { getSharedTestEnv, setupSharedTestSuite } from "./shared-test-setup"
 jest.setTimeout(120000)
 
 /**
- * prod 2026-10-13, run prod_run_01M4R17H46GMJG3P2V9Q34KESJ. A partner's
+ * prod 2026-10-13, run prod_run_01FAKE01560000000000000156. A partner's
  * completion failed AFTER its consumption logs were written and committed; the
  * retry wrote them again. 4 logs for 2 materials, and — because the partner
  * door dropped `quantity_basis` — none of them ever came off stock.

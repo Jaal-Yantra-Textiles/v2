@@ -2,7 +2,7 @@
  * #2324 — a send-to-partner workflow that times out must not un-link a
  * FINISHED order from its partner.
  *
- * Prod: Unique Pashmina's order was received by admin and paid (₹14,000); the
+ * Prod: Example Pashmina's order was received by admin and paid (₹14,000); the
  * workflow's `await-order-*` steps were never signalled, timed out after 23
  * days, and the compensation dismissed the partner link. The partner's portal
  * lost the order.

@@ -42,8 +42,8 @@ import { Migration } from "@medusajs/framework/mikro-orm/migrations";
  *
  * AFTER deploy: re-run the `backfill-finished-run-consumption` job
  * (dry-run → apply) via Settings → Data Plumbing for the energy/labor
- * logs to actually land (e.g. prod_run_01KMQ7SFAFV4AV7EJZADNG7D5W,
- * prod_run_01KKTX76V2VQZF2388BXTQ21QT).
+ * logs to actually land (e.g. prod_run_01FAKE00420000000000000042,
+ * prod_run_01FAKE00320000000000000032).
  */
 export class Migration20260624160000 extends Migration {
   override async up(): Promise<void> {

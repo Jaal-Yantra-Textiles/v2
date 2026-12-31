@@ -40,7 +40,7 @@ export type CustomerConsignee = {
   type: "business" | "individual"
   gstin?: string | null
   company_name?: string | null
-  /** "#182", for the reason text. */
+  /** "#5024", for the reason text. */
   order_label?: string | null
 }
 

@@ -12,7 +12,7 @@ import {
 
 const DYE = "iitem_dye"
 const HOME = "sloc_dharamshala"
-const BENCH = "sloc_ksaman"
+const BENCH = "sloc_bharani"
 const KEY = materialKey(DYE, BENCH)
 
 const loan = (over: Partial<LoanRow> = {}): LoanRow => ({

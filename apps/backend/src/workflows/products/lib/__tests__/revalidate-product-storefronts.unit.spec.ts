@@ -27,29 +27,29 @@ describe("revalidateProductStorefronts", () => {
   it("prefers a verified custom domain and dedupes origins", () => {
     expect(
       storefrontOriginsFor([
-        { partner: { storefront_domain: "gof-asia.cicilabel.com", custom_domain: "gof.asia", custom_domain_verified: true } },
-        { partner: { storefront_domain: "gof-asia.cicilabel.com", custom_domain: "gof.asia", custom_domain_verified: true } },
+        { partner: { storefront_domain: "neelkala-example.cicilabel.com", custom_domain: "neelkala.example", custom_domain_verified: true } },
+        { partner: { storefront_domain: "neelkala-example.cicilabel.com", custom_domain: "neelkala.example", custom_domain_verified: true } },
         { partner: { storefront_domain: "x.cicilabel.com", custom_domain: "x.com", custom_domain_verified: false } },
         { partner: null },
         null,
       ])
-    ).toEqual(["https://gof.asia", "https://x.cicilabel.com"])
+    ).toEqual(["https://neelkala.example", "https://x.cicilabel.com"])
   })
 
   it("POSTs the product-page route to each partner storefront with the secret", async () => {
     const { container, graph } = containerWith(
-      [{ id: "prod_1", sales_channels: [{ id: "sc_gof" }, { id: "sc_main" }] }],
-      [{ partner: { storefront_domain: "gof-asia.cicilabel.com", custom_domain: "gof.asia", custom_domain_verified: true } }]
+      [{ id: "prod_1", sales_channels: [{ id: "sc_neelkala" }, { id: "sc_main" }] }],
+      [{ partner: { storefront_domain: "neelkala-example.cicilabel.com", custom_domain: "neelkala.example", custom_domain_verified: true } }]
     )
     const out = await revalidateProductStorefronts(container, ["prod_1", "prod_1"])
 
-    expect(graph.mock.calls[1][0].filters).toEqual({ default_sales_channel_id: ["sc_gof", "sc_main"] })
+    expect(graph.mock.calls[1][0].filters).toEqual({ default_sales_channel_id: ["sc_neelkala", "sc_main"] })
     expect(fetchMock).toHaveBeenCalledTimes(1)
     const [url, init] = fetchMock.mock.calls[0]
-    expect(url).toBe("https://gof.asia/api/revalidate")
+    expect(url).toBe("https://neelkala.example/api/revalidate")
     expect(init.headers["x-revalidate-secret"]).toBe("sek")
     expect(JSON.parse(init.body).paths).toEqual([PRODUCT_PAGE_ROUTE])
-    expect(out).toEqual([{ origin: "https://gof.asia", outcome: expect.objectContaining({ ok: true }) }])
+    expect(out).toEqual([{ origin: "https://neelkala.example", outcome: expect.objectContaining({ ok: true }) }])
   })
 
   it("does nothing for a product only on our own shop", async () => {

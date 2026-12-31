@@ -166,7 +166,7 @@ export function transformForWhatsApp(imageUrl: string): string {
  * Facebook's hard ceiling for a photo it fetches by URL. Over it, Graph rejects
  * the upload with 100/1366046 "Can't read files" — and for an album that fails
  * the WHOLE Facebook post (the Instagram half can still succeed, as it did on
- * spost 01M8EHEW003KS4AT3RJVMMY2CK, 2026-11-27: four 18–23 MB camera JPEGs).
+ * spost 01FAKE01670000000000000167, 2026-11-27: four 18–23 MB camera JPEGs).
  */
 export const FACEBOOK_MAX_PHOTO_BYTES = 10 * 1024 * 1024
 
