@@ -1,4 +1,4 @@
-import { Badge, Button, Container, Heading, Input, Label, Text, Textarea } from "@medusajs/ui"
+import { Badge, Button, Container, Heading, Label, Text, Textarea } from "@medusajs/ui"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useState } from "react"
 import { useLocation, useParams } from "react-router-dom"
@@ -13,6 +13,7 @@ import {
   orderLinkClosedWhy,
   orderLinkStatus,
 } from "../../lib/order-link"
+import { OrderLinkShip } from "./order-link-ship"
 
 /**
  * The order a partner opens from the order email, with no sign-in: the token
@@ -29,7 +30,7 @@ type Response = { link: OrderLinkView; message?: string }
 const DONE: Record<OrderLinkAction, string> = {
   confirm: "Thank you. The order is confirmed.",
   cancel: "The order is cancelled. Thank you for telling us.",
-  ship: "Thank you. We have the courier and tracking number.",
+  ship: "Thank you. The courier booking is in. The tracking number and the label come to you by message.",
 }
 
 const day = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })
@@ -50,13 +51,11 @@ export const OrderLink = () => {
 
   const [open, setOpen] = useState<OrderLinkAction | null>(() => actionFromQuery(search))
   const [reason, setReason] = useState("")
-  const [carrier, setCarrier] = useState("")
-  const [tracking, setTracking] = useState("")
   const [done, setDone] = useState<OrderLinkAction | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   const act = useMutation({
-    mutationFn: (input: { action: OrderLinkAction; body?: Record<string, string> }) =>
+    mutationFn: (input: { action: OrderLinkAction; body?: Record<string, unknown> }) =>
       sdk.client.fetch<Response>(`${base}/${input.action}`, { method: "POST", body: input.body ?? {} }),
     onMutate: () => setError(null),
     onSuccess: (fresh, input) => {
@@ -156,11 +155,11 @@ export const OrderLink = () => {
         {order.shipments.length > 0 && (
           <div className="px-4 py-3">
             <Text size="small" className="text-ui-fg-subtle">
-              Sent with
+              Courier
             </Text>
             {order.shipments.map((s, i) => (
               <Text key={i} size="small">
-                {s.carrier.toUpperCase()} · {s.tracking_number}
+                {s.carrier.replace(/_/g, " ").toUpperCase()} · {s.tracking_number ?? "being booked"}
               </Text>
             ))}
           </div>
@@ -222,29 +221,7 @@ export const OrderLink = () => {
               </Button>
             </>
           ) : (
-            <>
-              <Text size="small">Tell us which courier you sent it with, and the tracking number.</Text>
-              <div className="flex flex-col gap-y-1">
-                <Label htmlFor="order-link-carrier" size="small">
-                  Courier
-                </Label>
-                <Input id="order-link-carrier" maxLength={60} value={carrier} onChange={(e) => setCarrier(e.target.value)} />
-              </div>
-              <div className="flex flex-col gap-y-1">
-                <Label htmlFor="order-link-tracking" size="small">
-                  Tracking number
-                </Label>
-                <Input id="order-link-tracking" maxLength={60} value={tracking} onChange={(e) => setTracking(e.target.value)} />
-              </div>
-              <Button
-                isLoading={act.isPending}
-                disabled={!carrier.trim() || !tracking.trim()}
-                onClick={() => act.mutate({ action: "ship", body: { carrier: carrier.trim(), tracking_number: tracking.trim() } })}
-                data-testid="order-link-do-ship"
-              >
-                Save the tracking number
-              </Button>
-            </>
+            <OrderLinkShip base={base} booking={act.isPending} onBook={(body) => act.mutate({ action: "ship", body })} />
           )}
           {error && (
             <Text size="small" className="text-ui-fg-error" role="alert">

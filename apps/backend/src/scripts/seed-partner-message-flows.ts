@@ -113,12 +113,12 @@ export function remindersFlowWith(set: { start_date?: string | null; cron?: stri
   const start = set.start_date?.trim()
   if (start) {
     def.operations[0].options = { start_date: start }
-    def.canvas_state.nodes[1].data.options = { start_date: start }
+    (def.canvas_state.nodes[1].data as any).options = { start_date: start }
   }
   const cron = set.cron?.trim()
   if (cron) {
     def.trigger_config = { cron }
-    def.canvas_state.nodes[0].data.triggerConfig = { cron }
+    (def.canvas_state.nodes[0].data as any).triggerConfig = { cron }
     def.canvas_state.nodes[0].data.label = `Every night (${cron}, server time)`
   }
   return def

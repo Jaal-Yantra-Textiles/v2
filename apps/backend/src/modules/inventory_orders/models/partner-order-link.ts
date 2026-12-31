@@ -22,6 +22,15 @@ const PartnerOrderLink = model.define("inventory_order_partner_link", {
     /** The addresses the email went to. */
     emailed_to: model.json().nullable(),
     emailed_at: model.dateTime().nullable(),
+    /**
+     * Ship from this link books a courier on JYT's account, so it works ONCE:
+     * the moment is taken here (one UPDATE … WHERE ship_claimed_at IS NULL)
+     * before anything is booked. A second press, a reload or a replayed POST
+     * finds it taken and books nothing.
+     */
+    ship_claimed_at: model.dateTime().nullable(),
+    /** The shipment that booking made. */
+    shipment_id: model.text().nullable(),
   }).indexes([
   { on: ["inventory_order_id", "partner_id"], unique: true, where: "revoked_at IS NULL AND deleted_at IS NULL", name: "uniq_inventory_order_partner_link_live" },
   { on: ["order_ref"], name: "IDX_inventory_order_partner_link_ref" },

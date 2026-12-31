@@ -22,3 +22,17 @@ export async function actOnOrderLink(req: any, res: MedusaResponse, act: (link: 
   }
   res.json({ link: await viewPartnerOrderLink(req.scope, link) })
 }
+
+/** A read behind the link (couriers, prices). A refusal the partner can read answers with its sentence. */
+export async function readOrderLink(req: any, res: MedusaResponse, read: (link: any) => Promise<Record<string, any>>) {
+  const link = await findPartnerOrderLink(req.scope, req.params.token)
+  res.setHeader("Cache-Control", "no-store")
+  try {
+    res.json(await read(link))
+  } catch (e: any) {
+    const type = e?.type
+    const status = type === MedusaError.Types.INVALID_DATA ? 400 : type === MedusaError.Types.NOT_ALLOWED || type === MedusaError.Types.CONFLICT ? 409 : null
+    if (!status) throw e
+    res.status(status).json({ message: e.message })
+  }
+}

@@ -505,6 +505,7 @@ import { AdminCreateDesignPreviewLinkSchema } from "./admin/design-preview-links
 import { AdminClubAlbumReviewPhotosSchema, AdminCreateAlbumReviewLinkSchema, AdminDraftAlbumProductsSchema } from "./admin/medias/folders/[folderId]/review-links/validators";
 import { PartnerSaveAlbumReviewCardSchema } from "./partners/album-reviews/[token]/validators";
 import { PartnerOrderLinkCancelSchema, PartnerOrderLinkShipSchema } from "./partners/order-links/validators";
+import { partnerOrderLinkPriceRateLimit, partnerOrderLinkShipRateLimit } from "../lib/partner-order-link";
 import { AdminMoveMediaIntoFolderSchema } from "./admin/medias/folders/[folderId]/move-in/validators";
 import { AcceptDesignerInviteSchema } from "./partners/designer-invites/[token]/accept/validators";
 import { PartnerPostProductionRunConsumptionLogReq } from "./partners/production-runs/[id]/consumption-logs/validators";
@@ -7653,10 +7654,15 @@ export default defineMiddlewares({
       middlewares: [validateAndTransformBody(wrapSchema(PartnerOrderLinkCancelSchema))],
     },
     {
+      // Books a courier on JYT's account from a page with no sign-in: slowed
+      // BEFORE the body is read or the token looked up.
       matcher: "/partners/order-links/:token/ship",
       method: "POST",
-      middlewares: [validateAndTransformBody(wrapSchema(PartnerOrderLinkShipSchema))],
+      middlewares: [partnerOrderLinkShipRateLimit, validateAndTransformBody(wrapSchema(PartnerOrderLinkShipSchema))],
     },
+    // Each of these asks a courier for a price: slowed too.
+    { matcher: "/partners/order-links/:token/shipment-rates", method: "GET", middlewares: [partnerOrderLinkPriceRateLimit] },
+    { matcher: "/partners/order-links/:token/india-post-price", method: "GET", middlewares: [partnerOrderLinkPriceRateLimit] },
     // Move media files into a folder (only the folder link changes).
     {
       matcher: "/admin/medias/folders/:folderId/move-in",

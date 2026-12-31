@@ -30,9 +30,9 @@ describe("the producer reminders and partner order email flows", () => {
   it("reminders: staff can give the start date and the time of night at install; the definition itself is not touched", () => {
     const set = remindersFlowWith({ start_date: " 2027-01-05 ", cron: "0 16 * * *" })
     expect(set.operations[0].options).toEqual({ start_date: "2027-01-05" })
-    expect(set.canvas_state.nodes[1].data.options).toEqual({ start_date: "2027-01-05" })
+    expect((set.canvas_state.nodes[1].data as any).options).toEqual({ start_date: "2027-01-05" })
     expect(set.trigger_config).toEqual({ cron: "0 16 * * *" })
-    expect(set.canvas_state.nodes[0].data.triggerConfig).toEqual({ cron: "0 16 * * *" })
+    expect((set.canvas_state.nodes[0].data as any).triggerConfig).toEqual({ cron: "0 16 * * *" })
     expect(set.status).toBe("inactive")
     expect(remindersFlowWith({})).toEqual(PRODUCER_REMINDERS_FLOW_DEF)
     expect(remindersFlowWith({ start_date: "", cron: " " })).toEqual(PRODUCER_REMINDERS_FLOW_DEF)

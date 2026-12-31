@@ -2439,6 +2439,8 @@
       "order_ref",
       "partner_id",
       "revoked_at",
+      "ship_claimed_at",
+      "shipment_id",
       "token_hash",
       "updated_at"
     ]

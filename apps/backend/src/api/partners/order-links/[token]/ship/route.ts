@@ -5,8 +5,9 @@ import { actOnOrderLink } from "../../respond"
 import { PartnerOrderLinkShipReq } from "../../validators"
 
 /**
- * PUBLIC (the token is the permission): the partner gives the courier and the
- * tracking number of a parcel they sent. Books nothing with any courier.
+ * PUBLIC (the token is the permission): the partner books a courier for the
+ * order, on JYT's account, through the portal's own Ship code. Once per link;
+ * rate-limited in middlewares.ts. There is no GET here.
  *
  * @route POST /partners/order-links/:token/ship
  */

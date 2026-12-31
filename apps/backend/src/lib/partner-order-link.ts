@@ -15,22 +15,36 @@
  * - Opening the link (a GET) never changes anything: mail scanners open every
  *   link. Each button only chooses what the page shows first; the partner
  *   then presses the button on the page, which is a POST.
- * - Confirm is the portal's Start, Cancel is the admin's cancel, Ship is
- *   "attach a waybill booked elsewhere": the same code as those doors.
+ * - Confirm is the portal's Start, Cancel is the admin's cancel, Ship is the
+ *   portal's Ship (a courier booked on JYT's account): the same code as those
+ *   doors, with the same limits.
+ * - Ship spends money, from a page with no sign-in. So on top of the portal's
+ *   rules: the order must be confirmed first, the link books ONCE (the moment
+ *   is taken in the database before anything is booked), Ship is closed on the
+ *   link as soon as the order has any booking, the partner must have seen the
+ *   summary (`confirmed: true`), and the POST is rate-limited.
  */
 import crypto from "crypto"
 
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils"
 
 import { ORDER_INVENTORY_MODULE } from "../modules/inventory_orders"
-import { attachInventoryOrderExternalAwb } from "../workflows/inventory_orders/attach-inventory-order-external-awb"
 import { cancelInventoryOrderWorkflow } from "../workflows/inventory_orders/cancel-inventory-order"
+import { getShiprocketRatesForInventoryOrder } from "../workflows/inventory_orders/shiprocket-rates"
 import { resolveInventoryOrderDestination } from "../workflows/inventory_orders/lib/order-destination"
 import { formatLineAmount, formatMoney } from "../workflows/inventory_orders/lib/order-whatsapp-text"
 import { recordInventoryOrderActivity } from "../workflows/inventory_orders/lib/record-inventory-order-activity"
 import { isShipmentAllowed } from "../workflows/inventory_orders/lib/shipment-guard"
 import { UPDATES_FROM_EMAIL } from "./email-senders"
 import { emailPartner } from "./estimate-emails"
+import { orderParcelEnds } from "./courier-booking/book"
+import { priceParcel, priceView, readPriceQuery } from "./courier-booking/price"
+import { clientIpOf, createFixedWindowLimiter, tooManyRequestsMessage } from "./design-access/rate-limits"
+import {
+  PartnerInventoryShipmentBody,
+  bookInventoryOrderShipmentAsPartner,
+  partnerShipmentCarriers,
+} from "./inventory-order-partner-shipment"
 import { startInventoryOrderAsPartner } from "./inventory-order-partner-start"
 
 const DAY = 24 * 60 * 60 * 1000
@@ -106,7 +120,11 @@ export const PARTNER_ORDER_EMAIL_TEMPLATE = {
     `{{#if place}}${para(`Deliver to: {{place}}.`)}{{/if}}` +
     `<p style="margin:20px 0 4px">${btn("{{order_url}}", "Open this order", true)}</p>` +
     `<p style="margin:0 0 12px">${btn("{{confirm_url}}", "Confirm")}${btn("{{cancel_url}}", "Cancel")}${btn("{{ship_url}}", "Ship")}</p>` +
-    para(`On that page you can confirm the order, tell us what you cannot supply, add the courier and tracking number, and send us your bill. You do not need to sign in.`) +
+    // Founder, 2027-01-01: "and send us your bill" is out until a bill can be
+    // sent from the page. "add the courier and tracking number" became "book
+    // the courier" when Ship became a booking: THAT ONE PHRASE IS NOT YET
+    // APPROVED (see the PR text).
+    para(`On that page you can confirm the order, tell us what you cannot supply, and book the courier. You do not need to sign in.`) +
     para(`You can also just reply to this email. Your reply reaches us and is saved with this order.`) +
     para(`You can use the Jaal Yantra app or the partner website for the same things, but it is fine to coordinate here.`) +
     `<p style="font-size:12px;color:#a1a1aa;margin-top:24px">Jaal Yantra Textiles · {{current_year}}</p></div>`,
@@ -123,7 +141,8 @@ type OrderForPartner = {
   lines: { title: string; amount: string }[]
   total: string | null
   place: string | null
-  shipments: { carrier: string; tracking_number: string }[]
+  /** Bookings that are not cancelled. No tracking number yet while our team is still booking it. */
+  shipments: { carrier: string; tracking_number: string | null }[]
   cancellation_reason: string | null
 }
 
@@ -196,8 +215,8 @@ export async function readOrderForPartner(container: any, orderId: string): Prom
     total,
     place,
     shipments: shipments
-      .filter((s: any) => s && s.status !== "cancelled" && s.awb)
-      .map((s: any) => ({ carrier: String(s.carrier ?? ""), tracking_number: String(s.awb) })),
+      .filter((s: any) => s && String(s.status ?? "").toLowerCase() !== "cancelled")
+      .map((s: any) => ({ carrier: String(s.carrier ?? ""), tracking_number: s.awb ? String(s.awb) : null })),
     cancellation_reason: o.cancellation_reason ?? null,
   }
 }
@@ -310,12 +329,35 @@ export type PartnerOrderLinkView = {
   order: null | (Omit<OrderForPartner, "id" | "partner_ids"> & { can: Record<PartnerOrderLinkAction, boolean> })
 }
 
+/** PURE. Why Ship is closed on this link, or null when it is open. */
+export function partnerOrderLinkShipClosed(
+  status: string,
+  link: { ship_claimed_at?: Date | string | null },
+  bookings: number
+): "confirm_first" | "booked" | "not_now" | null {
+  if (status === "Pending") return "confirm_first"
+  if (!isShipmentAllowed(status)) return "not_now"
+  // One booking from a link, ever; and none once the order has a booking at all.
+  if (link.ship_claimed_at || bookings > 0) return "booked"
+  return null
+}
+
+const SHIP_CLOSED_WORDS = {
+  confirm_first: "Please confirm the order first.",
+  booked: "A courier is already booked for this order.",
+  not_now: "This order can no longer be shipped here.",
+} as const
+
 /** PURE. What the partner may do now. The actions check again themselves. */
-export const partnerOrderLinkCan = (status: string): Record<PartnerOrderLinkAction, boolean> => ({
+export const partnerOrderLinkCan = (
+  status: string,
+  link: { ship_claimed_at?: Date | string | null } = {},
+  bookings = 0
+): Record<PartnerOrderLinkAction, boolean> => ({
   confirm: status === "Pending",
   // Before work starts only: after that it is a talk with our team.
   cancel: status === "Pending",
-  ship: isShipmentAllowed(status),
+  ship: partnerOrderLinkShipClosed(status, link, bookings) === null,
 })
 
 /** What the page shows. Reads only. A dead link shows no order. */
@@ -326,7 +368,7 @@ export async function viewPartnerOrderLink(container: any, link: any, now = new 
   const order = await readOrderForPartner(container, link.inventory_order_id)
   if (!order || !order.partner_ids.includes(link.partner_id)) return { state: "gone", expires_at, order: null }
   const { id: _id, partner_ids: _p, ...shown } = order
-  return { state, expires_at, order: { ...shown, can: partnerOrderLinkCan(order.status) } }
+  return { state, expires_at, order: { ...shown, can: partnerOrderLinkCan(order.status, link, order.shipments.length) } }
 }
 
 /** A live link on an order that is still this partner's, or the error the page shows. */
@@ -383,29 +425,139 @@ export async function cancelOrderViaLink(container: any, link: any, input: { rea
   await viaLink(container, link, "partner_link_cancelled", `The partner cancelled the order from the email link: ${reason.slice(0, 300)}`)
 }
 
-/** Ship = their own courier and tracking number, attached like a waybill booked elsewhere. Books nothing. */
-export async function shipOrderViaLink(
+/**
+ * What the Ship form of the link may send: the fields the portal's own Ship
+ * form sends, checked by the portal's own rules, and nothing else. Left out on
+ * purpose (a stranger holding the link must not choose them): another pickup
+ * place, delivered quantities, cash on delivery, who pays the freight,
+ * insurance. `.strict()`: an extra field is refused, not ignored.
+ */
+export const PARTNER_LINK_SHIP_FIELDS = [
+  "carrier",
+  "weight_grams",
+  "dimensions_cm",
+  "preferred_courier_id",
+  "pickup_date",
+  "pickup_time",
+  "declared_value",
+  "eway_bill",
+  "notes",
+] as const
+export type PartnerLinkShipBody = Pick<PartnerInventoryShipmentBody, (typeof PARTNER_LINK_SHIP_FIELDS)[number]> & { confirmed: true }
+
+/** Ship from one link: 5 tries in 10 minutes. Courier prices from one link: 30 in 10 minutes. Per address: 30 and 120. */
+const MINUTES_10 = 10 * 60 * 1000
+export const linkShipLimiter = createFixedWindowLimiter({ windowMs: MINUTES_10, max: 5 })
+export const linkShipIpLimiter = createFixedWindowLimiter({ windowMs: MINUTES_10, max: 30 })
+export const linkPriceLimiter = createFixedWindowLimiter({ windowMs: MINUTES_10, max: 30 })
+export const linkPriceIpLimiter = createFixedWindowLimiter({ windowMs: MINUTES_10, max: 120 })
+
+const limited = (perLink: typeof linkShipLimiter, perIp: typeof linkShipLimiter) => (req: any, res: any, next: () => void) => {
+  // Counted on the token as it came, before it is looked up: guessing tokens is slowed too.
+  const answers = [perLink.hit(hashPartnerOrderToken(String(req.params?.token ?? ""))), perIp.hit(clientIpOf(req))]
+  const refused = answers.find((a) => !a.allowed)
+  if (!refused) return next()
+  res.setHeader("Retry-After", String(Math.ceil(refused.retryAfterMs / 1000)))
+  res.status(429).json({ message: tooManyRequestsMessage(refused.retryAfterMs) })
+}
+export const partnerOrderLinkShipRateLimit = limited(linkShipLimiter, linkShipIpLimiter)
+export const partnerOrderLinkPriceRateLimit = limited(linkPriceLimiter, linkPriceIpLimiter)
+
+/** A live link whose order may be shipped from it now, or the sentence why not. */
+async function shippableOrder(container: any, link: any, now: Date): Promise<OrderForPartner> {
+  const order = await liveOrder(container, link, now)
+  const closed = partnerOrderLinkShipClosed(order.status, link, order.shipments.length)
+  if (closed) throw new MedusaError(MedusaError.Types.NOT_ALLOWED, SHIP_CLOSED_WORDS[closed])
+  return order
+}
+
+/** The couriers the Ship form offers: the portal's list. Reads only. */
+export async function shipCarriersViaLink(container: any, link: any, now = new Date()) {
+  const order = await shippableOrder(container, link, now)
+  return partnerShipmentCarriers(container, order.id)
+}
+
+/** Courier prices for the parcel: the portal's "Get rates". Reads only; books nothing. */
+export async function shipRatesViaLink(
   container: any,
   link: any,
-  input: { carrier: string; tracking_number: string },
+  input: { carrier?: string; weightGrams?: number; dimensionsCm?: { length?: number; breadth?: number; height?: number } },
   now = new Date()
-): Promise<{ carrier: string; tracking_number: string }> {
-  const carrier = oneLine(input.carrier)
-  const awb = oneLine(input.tracking_number)
-  if (!carrier || !awb) throw new MedusaError(MedusaError.Types.INVALID_DATA, "Please enter the courier and the tracking number.")
-  const order = await liveOrder(container, link, now)
-  if (!isShipmentAllowed(order.status)) {
-    throw new MedusaError(
-      MedusaError.Types.NOT_ALLOWED,
-      order.status === "Pending" ? "Please confirm the order first." : "This order can no longer be shipped here."
-    )
+) {
+  const order = await shippableOrder(container, link, now)
+  return getShiprocketRatesForInventoryOrder(container, { orderId: order.id, ...input })
+}
+
+/** India Post's price for the parcel: the portal's price line. Reads only. */
+export async function indiaPostPriceViaLink(container: any, link: any, query: unknown, now = new Date()) {
+  const order = await shippableOrder(container, link, now)
+  // From the partner's usual place only: a link does not choose another one.
+  const { fromLocationId: _from, toLocationId: _to, ...parcel } = readPriceQuery(query)
+  return priceView(await priceParcel(orderParcelEnds(container, order.id, undefined), parcel))
+}
+
+const TYPE_OF_STATUS: Record<number, string> = {
+  400: MedusaError.Types.INVALID_DATA,
+  403: MedusaError.Types.NOT_ALLOWED,
+  404: MedusaError.Types.NOT_ALLOWED,
+  409: MedusaError.Types.NOT_ALLOWED,
+}
+
+/**
+ * Ship = the portal's Ship: a courier booked on JYT's account. ONCE per link.
+ *
+ * The order of things is the point:
+ *   1. the link is live, the order is this partner's and confirmed, and it
+ *      has no booking yet;
+ *   2. the link's one Ship is TAKEN (a single conditional UPDATE: of two
+ *      presses at the same moment, one gets it);
+ *   3. only then is the courier booked, by the portal's own function;
+ *   4. a clean refusal (a missing weight, a courier that does not serve the
+ *      pincode) gives the Ship back, so the partner can correct and retry;
+ *      anything else (a crash, a timeout) KEEPS it taken: the courier may
+ *      have booked, and a second booking is the one thing this must not do.
+ */
+export async function shipOrderViaLink(container: any, link: any, input: PartnerLinkShipBody, now = new Date()): Promise<{ shipment: any }> {
+  if (input?.confirmed !== true) {
+    throw new MedusaError(MedusaError.Types.INVALID_DATA, "Please check the summary and confirm the booking.")
   }
-  const attached = await attachInventoryOrderExternalAwb(container, {
-    orderId: order.id,
-    awb: awb.slice(0, 60),
-    carrier: carrier.slice(0, 60),
-    notes: "Entered by the partner on the email link",
-    byPartnerId: link.partner_id,
+  const order = await shippableOrder(container, link, now)
+
+  const pg: any = container.resolve(ContainerRegistrationKeys.PG_CONNECTION)
+  const mine = () => pg("inventory_order_partner_link").where({ id: link.id })
+  const taken = await mine().whereNull("ship_claimed_at").whereNull("deleted_at").update({ ship_claimed_at: now, updated_at: now })
+  if (!taken) throw new MedusaError(MedusaError.Types.NOT_ALLOWED, SHIP_CLOSED_WORDS.booked)
+
+  const body: Record<string, any> = {}
+  for (const k of PARTNER_LINK_SHIP_FIELDS) if ((input as any)[k] !== undefined) body[k] = (input as any)[k]
+
+  const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
+  const { data: partners } = await query.graph({ entity: "partners", fields: ["id", "admins.email"], filters: { id: link.partner_id } })
+
+  let answer: Awaited<ReturnType<typeof bookInventoryOrderShipmentAsPartner>>
+  try {
+    answer = await bookInventoryOrderShipmentAsPartner(container, {
+      orderId: order.id,
+      partnerId: link.partner_id,
+      actingEmail: partners?.[0]?.admins?.[0]?.email || undefined,
+      body,
+    })
+  } catch (e: any) {
+    // The status guard refuses before anything is booked: give the Ship back.
+    if (e?.type === MedusaError.Types.NOT_ALLOWED || e?.type === MedusaError.Types.INVALID_DATA) await mine().update({ ship_claimed_at: null })
+    else {
+      await viaLink(container, link, "partner_link_ship_unclear", "A courier booking from the email link did not answer. Check with the courier before booking again; the link books nothing more.").catch(() => undefined)
+    }
+    throw e
+  }
+  if (answer.status !== 200) {
+    await mine().update({ ship_claimed_at: null })
+    throw new MedusaError(TYPE_OF_STATUS[answer.status] ?? MedusaError.Types.NOT_ALLOWED, String(answer.body?.message || "The courier could not be booked."))
+  }
+  const shipment = answer.body.shipment ?? {}
+  await mine().update({ shipment_id: shipment.id ?? shipment.shipment_id ?? null })
+  await viaLink(container, link, "partner_link_shipped", `The partner booked ${oneLine(shipment.carrier || body.carrier) || "a courier"} from the email link`, {
+    shipment_id: shipment.id ?? shipment.shipment_id ?? null,
   })
-  return { carrier: attached.carrier, tracking_number: attached.awb }
+  return { shipment }
 }

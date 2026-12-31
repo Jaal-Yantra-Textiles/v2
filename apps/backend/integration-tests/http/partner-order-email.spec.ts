@@ -8,6 +8,9 @@
  * the email goes once, only while the flow is switched on; opening a link
  * never changes an order; a made-up, expired or revoked link does nothing;
  * each button works once and only when the order is in the state for it.
+ * Ship books a courier on JYT's account through the portal's own code, so it
+ * is tried hardest: before Confirm, twice at once, replayed, with a made-up or
+ * dead link, with fields the form does not have, and too often.
  * Invented names and figures.
  *
  * Run:
@@ -17,7 +20,7 @@ import crypto from "crypto"
 
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
 
-import { emailOrderToPartner, hashPartnerOrderToken } from "../../src/lib/partner-order-link"
+import { emailOrderToPartner, hashPartnerOrderToken, linkShipIpLimiter, linkShipLimiter } from "../../src/lib/partner-order-link"
 import { ORDER_INVENTORY_MODULE } from "../../src/modules/inventory_orders"
 import { VISUAL_FLOWS_MODULE } from "../../src/modules/visual_flows"
 import { PARTNER_ORDER_EMAIL_FLOW_DEF } from "../../src/scripts/seed-partner-message-flows"
@@ -30,6 +33,8 @@ jest.setTimeout(300 * 1000)
 const INSTALL = "/admin/ops/maintenance-jobs/install-partner-message-flows/run"
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 const ok = { validateStatus: () => true }
+/** What the Ship form sends for a parcel by India Post, after the summary was confirmed. */
+const SHIP = { carrier: "india_post", weight_grams: 800, confirmed: true }
 
 setupSharedTestSuite(() => {
   const { api, getContainer } = getSharedTestEnv()
@@ -42,6 +47,11 @@ setupSharedTestSuite(() => {
   const world = async (flow: "on" | "off") => {
     await createAdminUser(getContainer())
     const admin = await getAuthHeaders(api)
+    // No India Post account here: a request waits for the team, as in the portal's own spec.
+    delete process.env.INDIA_POST_PROXY_URL
+    delete process.env.INDIA_POST_PROXY_API_KEY
+    linkShipLimiter.reset()
+    linkShipIpLimiter.reset()
     const unique = `${Date.now()}${Math.floor(Math.random() * 1000)}`
 
     // send-to-partner refuses without these task templates (prod has them).
@@ -57,14 +67,16 @@ setupSharedTestSuite(() => {
     const reg = await api.post("/auth/partner/emailpass/register", { email, password: "supersecret" }, ok)
     expect([reg.status, reg.data?.message]).toEqual([200, undefined])
     const login = await api.post("/auth/partner/emailpass", { email, password: "supersecret" }, ok)
-    const partnerHeaders = { headers: { Authorization: `Bearer ${login.data.token}` } }
     const made = await api.post(
       "/partners",
       { name: `Test Weavers ${unique}`, handle: `test-weavers-${unique}`, admin: { email, first_name: "Asha", last_name: "Test" } },
-      { ...partnerHeaders, ...ok }
+      { headers: { Authorization: `Bearer ${login.data.token}` }, ...ok }
     )
     expect([made.status, made.data?.message]).toEqual([200, undefined])
     const partnerId = made.data.partner.id as string
+    // A fresh sign-in: the first token was made before the partner existed.
+    const signedIn = await api.post("/auth/partner/emailpass", { email, password: "supersecret" }, ok)
+    const partnerHeaders = { headers: { Authorization: `Bearer ${signedIn.data.token}` } }
 
     const item = await api.post("/admin/inventory-items", { title: "Test cotton" }, { ...admin, ...ok })
     expect(item.status).toBe(200)
@@ -75,6 +87,8 @@ setupSharedTestSuite(() => {
       { ...admin, ...ok }
     )
     expect([location.status, location.data?.message]).toEqual([200, undefined])
+    const from = await api.post("/admin/stock-locations", { name: `Test Loom ${unique}` }, { ...admin, ...ok })
+    expect(from.status).toBe(200)
 
     const install = await api.post(INSTALL, { dry_run: false }, { ...admin, ...ok })
     expect(install.status).toBe(200)
@@ -95,6 +109,8 @@ setupSharedTestSuite(() => {
           order_date: new Date().toISOString(),
           shipping_address: {},
           stock_location_id: location.data.stock_location.id,
+          to_stock_location_id: location.data.stock_location.id,
+          from_stock_location_id: from.data.stock_location.id,
           is_sample: false,
         },
         { ...admin, ...ok }
@@ -133,9 +149,20 @@ setupSharedTestSuite(() => {
     }
     const status = async (orderId: string) => (await orders().retrieveInventoryOrder(orderId)).status as string
     const links = (orderId: string) => orders().listPartnerOrderLinks({ inventory_order_id: orderId }, { take: null })
+    /** The order's courier bookings, as rows. */
+    const bookings = async (orderId: string): Promise<any[]> => {
+      const { data } = await (getContainer().resolve(ContainerRegistrationKeys.QUERY) as any).graph({
+        entity: "inventory_orders",
+        fields: ["id", "inventory_shipments.id", "inventory_shipments.carrier", "inventory_shipments.status"],
+        filters: { id: orderId },
+      })
+      const raw = data?.[0]?.inventory_shipments
+      return !raw ? [] : Array.isArray(raw) ? raw.filter(Boolean) : [raw]
+    }
     const view = (token: string, query = "") => api.get(`/partners/order-links/${token}${query}`, ok)
     const act = (token: string, action: string, body: any = {}) => api.post(`/partners/order-links/${token}/${action}`, body, ok)
-    return { admin, email, partnerId, partnerHeaders, newOrder, send, mails, waitForMail, sentOrder, status, links, view, act, flowId: f.id as string }
+    const read = (token: string, what: string) => api.get(`/partners/order-links/${token}/${what}`, ok)
+    return { admin, email, partnerId, partnerHeaders, newOrder, send, mails, waitForMail, sentOrder, status, links, bookings, view, act, read, flowId: f.id as string }
   }
 
   it("goes once per order sent, with the approved words, and not at all while the flow is switched off", async () => {
@@ -157,7 +184,9 @@ setupSharedTestSuite(() => {
     expect(mail.data._template_subject).toBe(`New order from Jaal Yantra Textiles: ${ref}`)
     const text = String(mail.data._template_html_content).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ")
     expect(text).toContain("We would like to order these from you: Test cotton 10 m @ ₹300/m Total: ₹3,000. Deliver to: Test Warehouse")
-    expect(text).toContain("1 Example Road, Testpur 000000. Open this order Confirm Cancel Ship On that page you can confirm the order")
+    expect(text).toContain("1 Example Road, Testpur 000000. Open this order Confirm Cancel Ship On that page you can confirm the order, tell us what you cannot supply, and book the courier. You do not need to sign in.")
+    // Founder, 2027-01-01: no bill from the page yet, so the email does not promise one.
+    expect(text).not.toMatch(/bill/i)
     expect(text).toContain("You can also just reply to this email. Your reply reaches us and is saved with this order.")
     for (const key of ["order_url", "confirm_url", "cancel_url", "ship_url"]) {
       expect(mail.data[key]).toContain(`/order-link/${token}`)
@@ -220,8 +249,13 @@ setupSharedTestSuite(() => {
       const res = await api.get(`/partners/order-links/${token}/${action}`, ok)
       expect(res.status).toBe(404)
     }
+    // The Ship form's own reads (couriers, prices) are closed until the order is confirmed.
+    for (const what of ["shipment-carriers", "shipment-rates?weight_grams=800", "india-post-price?weight_grams=800&length=30&breadth=20&height=10"]) {
+      expect((await w.read(token, what)).status).toBe(409)
+    }
     expect(await w.status(orderId)).toBe("Pending")
     expect((await orders().retrieveInventoryOrder(orderId)).cancellation_reason ?? null).toBeNull()
+    expect(await w.bookings(orderId)).toEqual([])
 
     // What the page shows: the order, never an id or another partner's data.
     const shown = (await w.view(token)).data.link
@@ -247,9 +281,11 @@ setupSharedTestSuite(() => {
     ]
     for (const bad of forged) {
       expect((await w.view(bad)).status).toBe(404)
-      for (const action of ["confirm", "ship", "cancel"]) {
-        const res = await w.act(bad, action, { reason: "no", carrier: "Test Courier", tracking_number: "TEST0001" })
-        expect(res.status).toBe(404)
+      for (const [action, body] of [["confirm", {}], ["ship", SHIP], ["cancel", { reason: "no" }]] as const) {
+        expect((await w.act(bad, action, body)).status).toBe(404)
+      }
+      for (const what of ["shipment-carriers", "shipment-rates", "india-post-price"]) {
+        expect((await w.read(bad, what)).status).toBe(404)
       }
     }
     expect(await w.status(orderId)).toBe("Pending")
@@ -259,7 +295,7 @@ setupSharedTestSuite(() => {
       await pg().raw(`update inventory_order_partner_link set ${sql} where id = ?`, [link.id])
       const seen = await w.view(token)
       expect([seen.status, seen.data.link.state, seen.data.link.order]).toEqual([200, state, null])
-      for (const [action, body] of [["confirm", {}], ["cancel", { reason: "cannot" }], ["ship", { carrier: "Test Courier", tracking_number: "TEST0002" }]] as const) {
+      for (const [action, body] of [["confirm", {}], ["cancel", { reason: "cannot" }], ["ship", SHIP]] as const) {
         const res = await w.act(token, action, body)
         expect([res.status, res.data.link.order]).toEqual([409, null])
       }
@@ -279,11 +315,13 @@ setupSharedTestSuite(() => {
   it("Confirm, Ship and Cancel each work once, in their own moment, through the portal's and the admin's own code", async () => {
     const w = await world("on")
 
-    // ── Ship before Confirm: no ──
+    // ── Ship before Confirm: no, and nothing is booked or taken ──
     const a = await w.sentOrder()
-    const early = await w.act(a.token, "ship", { carrier: "Test Courier", tracking_number: "TEST1001" })
+    const early = await w.act(a.token, "ship", SHIP)
     expect([early.status, early.data.message]).toEqual([409, "Please confirm the order first."])
     expect(early.data.link.order.shipments).toEqual([])
+    expect(await w.bookings(a.orderId)).toEqual([])
+    expect((await w.links(a.orderId))[0].ship_claimed_at).toBeNull()
 
     // ── Confirm: twice at once, one wins; the order is started as from the portal ──
     const both = await Promise.all([w.act(a.token, "confirm"), w.act(a.token, "confirm")])
@@ -304,21 +342,109 @@ setupSharedTestSuite(() => {
     expect(tooLate.status).toBe(409)
     expect(await w.status(a.orderId)).toBe("Processing")
 
-    // ── Ship: needs both fields; the same parcel twice is one parcel ──
-    for (const body of [{}, { carrier: "Test Courier" }, { tracking_number: "TEST1001" }, { carrier: "  ", tracking_number: "TEST1001" }]) {
+    // ── Ship: only the form's fields, and only after the summary was confirmed ──
+    const refusedBodies = [
+      {},
+      { carrier: "india_post", weight_grams: 800 }, // the summary was not confirmed
+      { ...SHIP, confirmed: false },
+      { ...SHIP, carrier: "  " },
+      { ...SHIP, weight_grams: -5 },
+      { ...SHIP, pickup_stock_location_id: "sloc_01FAKE" }, // not a field of this form
+      { ...SHIP, cod_amount: 5000 },
+      { ...SHIP, delivered_quantities: { line_01FAKE: 10 } },
+    ]
+    for (const body of refusedBodies) {
+      linkShipLimiter.reset()
       expect((await w.act(a.token, "ship", body)).status).toBe(400)
     }
-    const shipped = await w.act(a.token, "ship", { carrier: "Test Courier", tracking_number: "TEST1001" })
-    expect([shipped.status, shipped.data.link.order.shipments]).toEqual([200, [{ carrier: "test courier", tracking_number: "TEST1001" }]])
-    const twice = await w.act(a.token, "ship", { carrier: "Test Courier", tracking_number: "TEST1001" })
-    expect(twice.status).toBe(409)
-    expect((await w.view(a.token)).data.link.order.shipments).toHaveLength(1)
-    // Nothing was booked with a courier and no stock moved: it is a note of a parcel.
-    expect(await w.status(a.orderId)).toBe("Processing")
+    expect(await w.bookings(a.orderId)).toEqual([])
+    linkShipLimiter.reset()
+
+    // The form's couriers are the portal's.
+    const offered = await w.read(a.token, "shipment-carriers")
+    const portalOffered = await api.get(`/partners/inventory-orders/${a.orderId}/shipment-carriers`, { ...w.partnerHeaders, ...ok })
+    expect([offered.status, portalOffered.status]).toEqual([200, 200])
+    expect(offered.data).toEqual(portalOffered.data)
+    expect(offered.data.carriers.map((c: any) => c.id)).toContain("india_post")
+
+    // A courier that refuses cleanly (no account here) books nothing, and the Ship is given back.
+    const refused = await w.act(a.token, "ship", { ...SHIP, carrier: "shiprocket" })
+    expect([400, 409]).toContain(refused.status)
+    expect(await w.bookings(a.orderId)).toEqual([])
+    expect((await w.links(a.orderId))[0].ship_claimed_at).toBeNull()
+    expect(refused.data.link.order.can.ship).toBe(true)
+
+    // ── Three presses at the very same moment: ONE booking ──
+    const presses = await Promise.all([1, 2, 3].map(() => w.act(a.token, "ship", SHIP)))
+    expect(presses.map((r) => r.status).sort()).toEqual([200, 409, 409])
+    const booked = await w.bookings(a.orderId)
+    expect(booked.map((b) => [b.carrier, b.status])).toEqual([["india_post", "booking_pending"]])
+    const [after] = await w.links(a.orderId)
+    expect(after.ship_claimed_at).toBeTruthy()
+    expect(after.shipment_id).toBe(booked[0].id)
+    const won = presses.find((r) => r.status === 200)!
+    expect(won.data.link.order.shipments).toEqual([{ carrier: "india_post", tracking_number: null }])
+    expect(won.data.link.order.can.ship).toBe(false)
+
+    // ── A reload, a second press, the same POST replayed: nothing more ──
+    linkShipLimiter.reset()
+    for (let i = 0; i < 3; i++) {
+      const more = await w.act(a.token, "ship", SHIP)
+      expect([more.status, more.data.message]).toEqual([409, "A courier is already booked for this order."])
+    }
+    expect(await w.bookings(a.orderId)).toHaveLength(1)
+    // The Ship form's reads close with it.
+    expect((await w.read(a.token, "shipment-carriers")).status).toBe(409)
+    // Even after our team cancels that booking, this link books nothing more.
+    await pg().raw(`update inventory_shipment set status = 'cancelled' where id = ?`, [booked[0].id])
+    const afterCancel = await w.act(a.token, "ship", SHIP)
+    expect(afterCancel.status).toBe(409)
+    expect(await w.bookings(a.orderId)).toHaveLength(1)
+
     const timeline: any[] = await orders().listInventoryOrderActivities({ inventory_order_id: a.orderId }, { take: null })
-    const kinds = timeline.map((t) => t.kind)
-    expect(kinds).toEqual(expect.arrayContaining(["partner_order_email_sent", "partner_link_confirmed", "shipment_attached"]))
-    expect(timeline.find((t) => t.kind === "shipment_attached")).toMatchObject({ actor_type: "partner", partner_id: w.partnerId })
+    expect(timeline.map((t) => t.kind)).toEqual(expect.arrayContaining(["partner_order_email_sent", "partner_link_confirmed", "partner_link_shipped"]))
+    expect(timeline.find((t) => t.kind === "partner_link_shipped")).toMatchObject({ actor_type: "partner", partner_id: w.partnerId })
+
+    // ── A booking made in the portal closes Ship on the link; the portal's own one-open-booking rule answers the same way ──
+    const c = await w.sentOrder()
+    expect((await w.act(c.token, "confirm")).status).toBe(200)
+    const inPortal = await api.post(`/partners/inventory-orders/${c.orderId}/shipment`, { carrier: "india_post", weight_grams: 800 }, { ...w.partnerHeaders, ...ok })
+    expect(inPortal.status).toBe(200)
+    expect((await api.post(`/partners/inventory-orders/${c.orderId}/shipment`, { carrier: "india_post", weight_grams: 800 }, { ...w.partnerHeaders, ...ok })).status).toBe(409)
+    const viaLink = await w.act(c.token, "ship", SHIP)
+    expect([viaLink.status, viaLink.data.message]).toEqual([409, "A courier is already booked for this order."])
+    expect(await w.bookings(c.orderId)).toHaveLength(1)
+    expect((await w.links(c.orderId))[0].ship_claimed_at).toBeNull()
+
+    // ── A dead link books nothing, on an order that could be shipped ──
+    const d = await w.sentOrder()
+    expect((await w.act(d.token, "confirm")).status).toBe(200)
+    const [dLink] = await w.links(d.orderId)
+    for (const [sql, undo, words] of [
+      [`expires_at = now() - interval '1 second'`, `expires_at = now() + interval '30 days'`, "This link has expired."],
+      [`revoked_at = now()`, `revoked_at = null`, "This link no longer works."],
+      [`partner_id = 'partner_01FAKE'`, `partner_id = '${w.partnerId}'`, "This link no longer works."],
+    ]) {
+      await pg().raw(`update inventory_order_partner_link set ${sql} where id = ?`, [dLink.id])
+      const res = await w.act(d.token, "ship", SHIP)
+      expect([res.status, res.data.message]).toEqual([409, words])
+      expect((await w.read(d.token, "shipment-carriers")).status).toBe(409)
+      await pg().raw(`update inventory_order_partner_link set ${undo} where id = ?`, [dLink.id])
+    }
+    expect(await w.bookings(d.orderId)).toEqual([])
+    expect((await w.links(d.orderId))[0].ship_claimed_at).toBeNull()
+
+    // ── Too often: five tries in ten minutes, then the door is shut whatever is sent ──
+    linkShipLimiter.reset()
+    for (let i = 0; i < 5; i++) expect((await w.act(d.token, "ship", {})).status).toBe(400)
+    const sixth = await w.act(d.token, "ship", SHIP)
+    expect(sixth.status).toBe(429)
+    expect(sixth.headers["retry-after"]).toBeTruthy()
+    expect(await w.bookings(d.orderId)).toEqual([])
+    // …and the link itself was fine: after the wait it books, once.
+    linkShipLimiter.reset()
+    expect((await w.act(d.token, "ship", SHIP)).status).toBe(200)
+    expect(await w.bookings(d.orderId)).toHaveLength(1)
 
     // ── Cancel: a reason is required; then the order is cancelled, once ──
     const b = await w.sentOrder()
@@ -331,7 +457,7 @@ setupSharedTestSuite(() => {
     expect(cancelled.data.link.order.can).toEqual({ confirm: false, cancel: false, ship: false })
     const row = await orders().retrieveInventoryOrder(b.orderId)
     expect([row.status, row.cancellation_reason, row.cancelled_by]).toEqual(["Cancelled", "We have no cotton this month", w.partnerId])
-    for (const [action, body] of [["cancel", { reason: "again" }], ["confirm", {}], ["ship", { carrier: "Test Courier", tracking_number: "TEST1002" }]] as const) {
+    for (const [action, body] of [["cancel", { reason: "again" }], ["confirm", {}], ["ship", SHIP]] as const) {
       expect((await w.act(b.token, action, body)).status).toBe(409)
     }
     expect(await w.status(b.orderId)).toBe("Cancelled")
