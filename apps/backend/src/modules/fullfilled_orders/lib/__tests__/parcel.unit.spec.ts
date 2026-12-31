@@ -28,6 +28,10 @@ describe("where a parcel is", () => {
     const bare = t({ status: "draft", shipment_id: null })
     expect(readParcel(bare, null, opts)).toMatchObject({ state: "sent", by_hand: true, can_count_in: true })
     expect(readParcel(bare, null, { ...opts, goods: "fabric" })).toMatchObject({ state: "not_sent", can_count_in: false })
+    // Brought by hand it can still be counted in, but nobody is told it was sent.
+    expect(readParcel({ ...bare, status: "in_transit", shipped_at: "2030-01-01" }, null, { ...opts, goods: "fabric" })).toMatchObject({
+      state: "not_sent", sent_at: null, can_count_in: true,
+    })
   })
 
   it("a sender's own courier is never followed", () => {

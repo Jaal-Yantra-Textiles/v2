@@ -422,8 +422,17 @@ setupSharedTestSuite(() => {
     const cloth = (await post(producer, `/partners/designs/${d}/jyt-materials`, { inventory_item_id: silk.id, quantity: 10, maker_partner_id: maker.id })).material
     let p = await plan(producer, d)
     expect(p.phases.map((x: any) => x.key)).toEqual(["design", "full"])
-    expect(line(p, "full").slice(0, 4)).toEqual(["fabric_choose:done", expect.stringMatching(/^fabric_courier:(in_progress|waiting)$/), "fabric_count_in:later", "make:your_turn:accept_price"])
+    expect(line(p, "full").slice(0, 4)).toEqual(["fabric_choose:done", "fabric_courier:waiting", "fabric_count_in:later", "make:your_turn:accept_price"])
     expect(phase(p, "full").fabric).toMatchObject({ held_at_maker: 0, at_jyt: 10, to_weave: 0, pieces_now: 0, pieces_waiting: 5 })
+
+    // No courier has it: neither page may say it was sent.
+    const incoming = async () => (await api.get("/partners/incoming-materials", maker.headers)).data.incoming_materials[0]
+    expect((await incoming()).parcel).toMatchObject({ state: "not_sent", sent_at: null, can_count_in: true })
+    const goods = getContainer().resolve(FULLFILLED_ORDERS_MODULE) as any
+    const box = await goods.createInventoryShipments({ carrier: "delhivery", awb: "PLAN-ROAD-1", tracking_number: "PLAN-ROAD-1", status: "in_transit" })
+    await goods.updateGoodsTransfers({ id: (await incoming()).transfer_id, shipment_id: box.id })
+    expect((await incoming()).parcel).toMatchObject({ state: "on_the_way", carrier_name: "Delhivery", tracking_number: "PLAN-ROAD-1" })
+    expect(line(await plan(producer, d), "full")[1]).toBe("fabric_courier:in_progress")
 
     await post(maker, `/partners/incoming-materials/${cloth.id}/receive`, { counted: 9, photos: ["https://example.com/count.jpg"], notes: "short" })
     p = await plan(producer, d)
