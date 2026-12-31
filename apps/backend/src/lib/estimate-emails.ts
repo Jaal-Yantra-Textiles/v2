@@ -281,6 +281,7 @@ export type EstimateAskedFacts = {
   price_filled_in: boolean
   /** JYT's share of this maker's price, basis points; null = not known. */
   commission_bps?: number | null
+  no_commission?: boolean
 }
 
 /** PURE — basis points as a percent: 1500 → "15", 1250 → "12.5". Empty for nothing or not known. */
@@ -468,7 +469,8 @@ export const emailMakerEstimateAsked = async (
   responseId: string,
   f: EstimateAskedFacts
 ): Promise<string[]> => {
-  const commission_bps = await makerCommissionBps(container, makerId)
+  // JYT takes no share of a sample under the sample rule.
+  const commission_bps = f.no_commission ? null : await makerCommissionBps(container, makerId)
   return emailPartner(container, {
     partner_id: makerId,
     template: ESTIMATE_ASKED_TEMPLATE,

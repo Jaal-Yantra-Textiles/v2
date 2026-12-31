@@ -63,6 +63,8 @@ export const PartnerPostInquirySubmitReq = z.object({
   quantity: z.number().int().positive().optional().nullable(),
   setup_fee: z.number().nonnegative().optional().nullable(),
   unit: z.string().max(20).optional().nullable(),
+  /** SAMPLE requests only: the one-time pattern, whole rupees. Left out = as it was; null = the usual. */
+  pattern_fee: z.number().int().nonnegative().optional().nullable(),
   /** SAMPLE requests only: the price for the full order, which follows if the sample is approved. */
   full_order: z
     .object({

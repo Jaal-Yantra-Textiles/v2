@@ -57,6 +57,19 @@ const PurchaseBillJob = model.define("inventory_purchase_bill_job", {
    */
   commission_bps: model.number().nullable(),
   /**
+   * A SAMPLE priced by lib/sample-price.ts, frozen at acceptance; null on every
+   * other job. `amount` is what the producer pays for all of it. The maker gets
+   * `maker_amount`: their price, their 10% and the pattern. The rest is JYT's
+   * fee and its GST.
+   */
+  maker_amount: model.bigNumber().nullable(),
+  maker_extra_amount: model.bigNumber().nullable(),
+  pattern_amount: model.bigNumber().nullable(),
+  jyt_fee_amount: model.bigNumber().nullable(),
+  jyt_fee_gst_amount: model.bigNumber().nullable(),
+  /** The job ended after the maker had started: the pattern is made, so it stays paid. */
+  pattern_kept_at: model.dateTime().nullable(),
+  /**
    * Founder 2026-12-28 — this job remakes pieces lost in transit on an earlier
    * job (`transit_loss.id`). Its bill is waived: JYT pays, the maker is paid
    * as normal. `amount` is the price of the lost pieces only.

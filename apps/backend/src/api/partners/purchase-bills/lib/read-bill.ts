@@ -1,6 +1,7 @@
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 
 import { ORDER_INVENTORY_MODULE } from "../../../../modules/inventory_orders"
+import { samplePriceOnJob } from "../../../../modules/inventory_orders/lib/sample-price"
 
 import {
   billCreditsTotal,
@@ -129,6 +130,8 @@ export async function readPurchaseBill(container: any, buyerPartnerId: string | 
       /** Where the job stands — read this, not `status` (stays `sent` once the maker has it). */
       state: estimateJobState(j),
       amount: Number(j.amount),
+      /** A sample's price in its parts; null on every other job. */
+      sample_price: samplePriceOnJob(j),
       quantity: Number(j.quantity),
       design_id: j.design_id,
       design_inquiry_id: j.design_inquiry_id,

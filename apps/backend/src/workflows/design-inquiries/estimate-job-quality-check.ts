@@ -5,11 +5,12 @@ import { createPartnerNotification } from "../../lib/notifications/create-partne
 import { alertAdmin } from "../../lib/payments/purchase-bill-payu"
 import { askMakerAboutFault, isSampleJob } from "../../lib/sample-fault-ask"
 import { ORDER_INVENTORY_MODULE } from "../../modules/inventory_orders"
+import { jobPattern } from "../../modules/inventory_orders/lib/sample-price"
 import { billRefundDue, nextBillStatus } from "../../modules/inventory_orders/lib/purchase-bill"
 import {
   MAX_REWORK_TRIES,
   jobNetAmount,
-  makerOwedForJob,
+  makerOwedOnJob,
   nextFailureOutcome,
 } from "../../modules/inventory_orders/lib/purchase-bill-job"
 import { PAYMENT_SUBMISSIONS_MODULE } from "../../modules/payment_submissions"
@@ -474,7 +475,8 @@ export async function decideEstimateJobCheck(container: any, input: DecideJobChe
   // ── Partial credit (JYT): the work is kept; the credit comes off the bill and the maker.
   if (input.outcome === "partial_credit") {
     // A credit is capped at what the producer is paying for the work.
-    const owed = jobNetAmount(job.amount, checks)
+    // The pattern is made and used, so it is not part of what can come back.
+    const owed = Math.max(0, Math.round((jobNetAmount(job.amount, checks) - jobPattern(job)) * 100) / 100)
     const credit = Math.round(Number(input.credit_amount) * 100) / 100
     if (!(credit > 0) || credit > owed) {
       throw new MedusaError(MedusaError.Types.INVALID_DATA, `A partial credit must be more than 0 and at most ${owed}`)
@@ -499,7 +501,7 @@ export async function decideEstimateJobCheck(container: any, input: DecideJobChe
     await refreshBillStatus(container, job.bill.id)
     // What is owed changed: a link for the old amount must not be paid.
     await cancelOpenBillPayment(container, job.bill.id, "partial credit on a maker's job")
-    await lowerMakerPayout(container, job.production_run_id, makerOwedForJob(job.amount, [...checks, { result: "failed", outcome: "partial_credit", credit_amount: credit }], job.commission_bps))
+    await lowerMakerPayout(container, job.production_run_id, makerOwedOnJob(job, [...checks, { result: "failed", outcome: "partial_credit", credit_amount: credit }]).total)
     return { job_id: job.id, check_id: check.id, outcome: "partial_credit", credit_amount: credit, reworks_used: checks.filter((c) => c.outcome === "rework").length }
   }
 
@@ -590,7 +592,9 @@ export async function applyMakerFault(container: any, job: any, input: DecideJob
  * (all or nothing); the admin alert and the two messages follow, never undone.
  */
 async function moneyBack(container: any, job: any, openTask: string, checks: any[], input: DecideJobCheckInput): Promise<DecideJobCheckResult> {
-  const amount = jobNetAmount(job.amount, checks)
+  // The pattern was made and used: it stays paid, whatever became of the sample.
+  const pattern = jobPattern(job)
+  const amount = Math.max(0, Math.round((jobNetAmount(job.amount, checks) - pattern) * 100) / 100)
   const { result, errors } = await runMoneyBack(container, {
       job_id: job.id,
       task_id: openTask,
@@ -617,6 +621,7 @@ async function moneyBack(container: any, job: any, openTask: string, checks: any
       (refundDue > 0
         ? `${money(refundDue)} of what they paid is due back: send it and record it with record_purchase_bill_refund. `
         : `nothing they paid is due back. `) +
+      (pattern > 0 ? `The pattern (${money(pattern)}) was made and is still the maker's: pay it with a payout for run ${job.production_run_id}. ` : "") +
       `${rejected.length ? `Rejected the maker's payout(s) ${rejected.join(", ")}. ` : ""}${describeStockMoves(stockMoves)}`
   )
   await notify(container, {
@@ -776,7 +781,8 @@ export const claimMoneyBackStep = createStep(
   async (input: MoneyBackInput, { container }) => {
     const pg: any = container.resolve(ContainerRegistrationKeys.PG_CONNECTION)
     const won = await pg.raw(
-      `update inventory_purchase_bill_job set quality_check_task_id = null, status = 'cancelled', updated_at = now()
+      `update inventory_purchase_bill_job set quality_check_task_id = null, status = 'cancelled',
+              pattern_kept_at = case when pattern_amount > 0 then now() end, updated_at = now()
         where id = ? and quality_check_task_id = ? and fault_check_id is null and quality_checked_at is null and deleted_at is null returning id`,
       [input.job_id, input.task_id]
     )
@@ -787,7 +793,7 @@ export const claimMoneyBackStep = createStep(
     if (!claimed) return
     const pg: any = container.resolve(ContainerRegistrationKeys.PG_CONNECTION)
     await pg.raw(
-      `update inventory_purchase_bill_job set quality_check_task_id = ?, status = 'sent', updated_at = now()
+      `update inventory_purchase_bill_job set quality_check_task_id = ?, status = 'sent', pattern_kept_at = null, updated_at = now()
         where id = ? and status = 'cancelled' and quality_check_task_id is null`,
       [claimed.task_id, claimed.job_id]
     )

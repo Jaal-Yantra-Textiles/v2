@@ -42,6 +42,12 @@ const DesignInquiryResponse = model.define("design_inquiry_response", {
   setup_fee: model.bigNumber().nullable(),
   firm_until: model.dateTime().nullable(),
 
+  /** On a sample: what the maker (or our staff) says the one-time pattern costs. Null = the request's own figure. */
+  pattern_fee: model.number().nullable(),
+  pattern_fee_given_at: model.dateTime().nullable(),
+  /** The staff user who set it. */
+  pattern_fee_set_by: model.text().nullable(),
+
   /**
    * What the maker's own rate card said when the request arrived — the
    * figures their form was pre-filled with — so "the maker changed their

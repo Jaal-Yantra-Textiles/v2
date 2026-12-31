@@ -126,6 +126,8 @@ export type JytOffer = {
   source: "jyt_location" | "earmark"
   location_id: string
   earmark_id: string | null
+  /** An earmark: whose warehouse it is at. */
+  holder_partner_id: string | null
   unit_cost: number
   /** The price for whole packs; null = none. */
   pack: JytPack | null
@@ -200,7 +202,7 @@ export async function listJytOffers(
     if (!item || whyNotOffered(rm)) continue
     const available = availableToAttach({ stocked: l.stocked_quantity, reserved: l.reserved_quantity })
     if (available <= 0) continue
-    offers.push({ ...base(item, rm), source: "jyt_location", location_id: l.location_id, earmark_id: null, unit_cost: Number(rm.unit_cost), pack: jytPack(rm), pack_from_supplier: rm.pack_discount_from_supplier === true, available_quantity: available })
+    offers.push({ ...base(item, rm), source: "jyt_location", location_id: l.location_id, earmark_id: null, holder_partner_id: null, unit_cost: Number(rm.unit_cost), pack: jytPack(rm), pack_from_supplier: rm.pack_discount_from_supplier === true, available_quantity: available })
   }
   for (const e of earmarks) {
     const item = itemById.get(e.inventory_item_id)
@@ -212,7 +214,7 @@ export async function listJytOffers(
     const available = remaining.get(e.id) ?? 0
     if (available <= 0) continue
     // No pack price on cloth already at a maker: nobody can say those packs are still whole.
-    offers.push({ ...base(item, rm), source: "earmark", location_id: e.location_id, earmark_id: e.id, unit_cost: Number(priced.unit_cost), pack: null, pack_from_supplier: false, available_quantity: available })
+    offers.push({ ...base(item, rm), source: "earmark", location_id: e.location_id, earmark_id: e.id, holder_partner_id: e.holder_partner_id ?? null, unit_cost: Number(priced.unit_cost), pack: null, pack_from_supplier: false, available_quantity: available })
   }
   return offers.sort((a, b) => a.title.localeCompare(b.title))
 }
@@ -391,7 +393,7 @@ export async function claimMaterialLine(
   const pg: any = container.resolve(ContainerRegistrationKeys.PG_CONNECTION)
   await pg.transaction(async (trx: any) => {
     const found = await trx.raw(
-      `select id, source, earmark_id, inventory_item_id, location_id, quantity, unit, amount, replaces_line_id
+      `select id, source, earmark_id, inventory_item_id, location_id, quantity, unit, amount, replaces_line_id, for_sample_response_id
          from inventory_purchase_bill_material where id = ? and status = 'claiming' and deleted_at is null`,
       [input.line_id]
     )
@@ -457,7 +459,8 @@ export async function claimMaterialLine(
       // Checked again here: what is left may have dropped under the minimum
       // since the producer looked (then only the whole remainder may go).
       // A free replacement is the failed metres, whatever they come to: no minimum.
-      (line.replaces_line_id ? null : minimumRefusal({ unit: line.unit, available, wanted: Number(line.quantity) }))
+      // Nor for a sample cut from cloth already at its maker.
+      (line.replaces_line_id || line.for_sample_response_id ? null : minimumRefusal({ unit: line.unit, available, wanted: Number(line.quantity) }))
     if (refusal) throw new MedusaError(MedusaError.Types.NOT_ALLOWED, refusal)
 
     await trx.raw(

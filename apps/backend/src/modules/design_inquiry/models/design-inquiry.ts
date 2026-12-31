@@ -83,6 +83,14 @@ const DesignInquiry = model.define("design_inquiry", {
   full_quantity: model.number().nullable(),
 
   /**
+   * How this SAMPLE is priced, as it was when sent (inventory_orders
+   * lib/sample-price.ts). All null: the way samples were priced before it.
+   */
+  sample_maker_bps: model.number().nullable(),
+  sample_jyt_bps: model.number().nullable(),
+  sample_pattern_fee: model.number().nullable(),
+
+  /**
    * The approved sample request this full order came from. Unique, so one
    * sample can never become two orders.
    */

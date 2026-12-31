@@ -2612,6 +2612,28 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     nextSteps: ["get_estimate_job", "get_purchase_bill", "record_purchase_bill_refund"],
   },
   {
+    name: "set_sample_pattern_fee",
+    description:
+      "Set what the one-time pattern costs on one maker's answer to a producer's SAMPLE request, also above the usual figure. The producer pays it and the maker gets all of it. Only before the price is accepted. Sensitive: requires confirm:true, because it changes what the producer pays; nobody is messaged. Never invent the amount.",
+    method: "POST",
+    path: "/admin/partners/:id/designs/:designId/estimate-requests/:requestId/pattern-fee",
+    pathParams: ["id", "designId", "requestId"],
+    bodyParams: ["response_id", "pattern_fee"],
+    write: true,
+    sensitive: true,
+    inputSchema: obj(
+      {
+        id: STR("The producer's partner id."),
+        designId: STR("Design id."),
+        requestId: STR("The sample request's id."),
+        response_id: STR("The maker's answer."),
+        pattern_fee: INT("Whole rupees; 0 = no pattern cost."),
+      },
+      ["id", "designId", "requestId", "response_id", "pattern_fee"]
+    ),
+    nextSteps: ["list_estimate_jobs"],
+  },
+  {
     name: "decide_sample_fault",
     description:
       "Decide whose mistake a failed SAMPLE is, when the maker disagreed, did not answer in two days, or could not be told (list_estimate_jobs, fault.waiting_for jyt or not_told). Refused while the maker still has time to answer. Sensitive: requires confirm:true, because the producer and the maker are told at once (bell and email) and both read the reason. " +

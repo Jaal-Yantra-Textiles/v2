@@ -5765,6 +5765,7 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
       "quantity",
       "setup_fee",
       "unit",
+      "pattern_fee",
       "full_order",
     ],
     previewPath: "/partners/inquiries/:inquiryId",
@@ -5813,6 +5814,9 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
           description: "ESTIMATE requests only: a one-off setup fee added once to the total. Leave out for none.",
         },
         unit: STR("ESTIMATE requests only: what one unit is ('piece', 'set'). Leave out for 'piece'."),
+        pattern_fee: INT(
+          "SAMPLE requests only: the one-time cost of making the pattern, whole rupees, paid to the partner on top of their price. `response.sample_price.pattern_usual` applies when left out (nothing when they already made this design's pattern); they may ask less or 0, never more. If the design changed so much that a NEW pattern is needed, send it again."
+        ),
         notes: STR(
           "Anything else the designer should know. On 'with_changes' this is where the answer actually lives."
         ),
@@ -6131,11 +6135,11 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
   {
     name: "accept_estimate",
     description:
-      "Take one maker's estimate on a request. This opens a bill you pay JYT (a deposit, default 50%, or in full); the maker gets the job once the money is in. To pay for the design's unpaid fabric on the SAME bill, pass its ids from get_finished_design_price: with a deposit, all of the fabric is due now plus the deposit share of the making. Fabric bought from another partner is then sent straight to this maker. Sensitive: it commits you to that maker's price.",
+      "Take one maker's estimate on a request. This opens a bill you pay JYT (a deposit, default 50%, or in full); the maker gets the job once the money is in. To pay for the design's unpaid fabric on the SAME bill, pass its ids from get_finished_design_price: with a deposit, all of the fabric is due now plus the deposit share of the making. Fabric bought from another partner is then sent straight to this maker. A SAMPLE costs more than the maker's own price: read `sample_price` from list_estimate_requests and tell every line first (fabric, the maker's work, the 20%, the one-time pattern, GST). Sensitive: it commits you to that maker's price.",
     method: "POST",
     path: "/partners/designs/:designId/estimate-requests/:requestId/accept",
     pathParams: ["designId", "requestId"],
-    bodyParams: ["response_id", "payment_mode", "deposit_pct", "task_template_ids", "jyt_material_line_ids", "purchase_ids"],
+    bodyParams: ["response_id", "payment_mode", "deposit_pct", "task_template_ids", "jyt_material_line_ids", "purchase_ids", "expected_amount"],
     write: true,
     sensitive: true,
     inputSchema: obj(
@@ -6161,6 +6165,7 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
           items: { type: "string" },
           description: "Your unpaid purchases from other partners to pay on the same bill (purchase_ids from get_finished_design_price). They are sent straight to this maker. First stage only.",
         },
+        expected_amount: NUM("What you were shown for the maker's work: on a sample `sample_price.job.amount`, else the estimate's `total`. Refused when it has changed since."),
       },
       ["designId", "requestId", "response_id"]
     ),
@@ -6415,7 +6420,7 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
     method: "POST",
     path: "/partners/designs/:designId/jyt-materials",
     pathParams: ["designId"],
-    bodyParams: ["inventory_item_id", "quantity", "per_piece_quantity", "location_id", "earmark_id", "maker_partner_id", "terms"],
+    bodyParams: ["inventory_item_id", "quantity", "per_piece_quantity", "location_id", "earmark_id", "maker_partner_id", "terms", "sample_response_id"],
     write: true,
     sensitive: true,
     inputSchema: obj(
@@ -6428,6 +6433,7 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
         earmark_id: STR("For JYT fabric already held for you at a maker's warehouse: that hold's id."),
         maker_partner_id: STR("The maker the fabric should go to, if already known."),
         terms: { type: "string", enum: ["prepaid", "on_account"], description: "Leave out for your account's default." },
+        sample_response_id: STR("The maker's sample price this fabric is for (response_id): fabric already held at that maker then has no minimum."),
       },
       ["designId", "inventory_item_id", "quantity"]
     ),

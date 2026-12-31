@@ -9,9 +9,11 @@ import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 import { DESIGN_INQUIRY_MODULE } from "../modules/design_inquiry"
 import { readRequestFabric } from "./request-fabric"
 import { readSampleHolds } from "./sample-first"
+import { readSamplePrices, type SamplePrice } from "./sample-price"
 import { readFullOrderPrices, readSampleChain } from "./sample-stage"
 import { estimateState } from "../modules/design_inquiry/lib/estimate"
 import { ORDER_INVENTORY_MODULE } from "../modules/inventory_orders"
+import { samplePriceOnJob } from "../modules/inventory_orders/lib/sample-price"
 import { billEffectiveTotal, billPaidSoFar, billWaivedSoFar, nextBillStep } from "../modules/inventory_orders/lib/purchase-bill"
 import { MAX_REWORK_TRIES, balanceHeldForQualityCheck, estimateJobState, reworkCount } from "../modules/inventory_orders/lib/purchase-bill-job"
 
@@ -34,8 +36,20 @@ export async function listEstimateRequests(scope: any, designId: string, produce
   )
   // Not sent yet: nobody was asked, and it goes or is sent within the hour (lib/sample-first.ts).
   const inquiries = found.filter((i) => !i.waits_to_send_at)
-  const [holds, fabric] = await Promise.all([
+  const [holds, samplePrices, fabric] = await Promise.all([
     readSampleHolds(scope, inquiries.filter((i) => i.purpose !== "sample").flatMap((i) => (i.responses ?? []).map((r: any) => r.id))),
+    // An accepted price is on its bill, as it was agreed.
+    readSamplePrices(scope, {
+      producer_partner_id: producerId,
+      design_id: designId,
+      inquiries: inquiries
+        .filter((i) => i.purpose === "sample" && !i.cancelled_at)
+        .map((i) => ({ ...i, responses: (i.responses ?? []).filter((r: any) => !r.accepted_at) })),
+    }).catch((e: any) => {
+      // The makers' own prices stay on the screen; the sums come back with the stock.
+      scope.resolve(ContainerRegistrationKeys.LOGGER)?.warn?.(`[estimate-requests] sample prices not read: ${e?.message ?? e}`)
+      return new Map<string, SamplePrice>()
+    }),
     readRequestFabric(scope, {
       producer_partner_id: producerId,
       design_id: designId,
@@ -103,6 +117,8 @@ export async function listEstimateRequests(scope: any, designId: string, produce
           job.quality_check_task_id && job.quality_check_task_id !== "claiming" ? job.quality_check_task_id : null,
         quality_checked_at: job.quality_checked_at ?? null,
         job_id: job.id,
+        /** A sample's price in its parts, as agreed; null on every other job. */
+        sample_price: samplePriceOnJob(job),
         /** The steps picked for this job (null = JYT's defaults): ordering again starts from them. */
         task_template_ids: job.task_template_ids ?? null,
         rework_task_id: job.rework_task_id ?? null,
@@ -174,6 +190,8 @@ export async function listEstimateRequests(scope: any, designId: string, produce
       from_rate_card: r.prefill ?? null,
       /** On a sample: this maker's price for the full order. */
       full_order: fullOrders.get(r.id) ?? null,
+      /** On a sample: every line of what it costs, before the courier. Once accepted, see `bill.sample_price`. */
+      sample_price: samplePrices.get(r.id) ?? null,
       accepted_at: r.accepted_at ?? null,
       /** The MAKER's run this estimate became (S2d); its parent is the producer's. */
       production_run_id: r.production_run_id ?? null,

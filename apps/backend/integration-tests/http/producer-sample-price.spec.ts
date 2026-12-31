@@ -1,0 +1,341 @@
+/**
+ * What a sample costs its producer and pays its maker (founder, 2026-12-31),
+ * through the real routes. Invented figures: cloth at 600 a metre, 2 metres,
+ * stitching 400.
+ *
+ * Run:
+ *   pnpm test:integration:http:shared ./integration-tests/http/producer-sample-price
+ */
+import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
+
+import { DESIGN_INQUIRY_MODULE } from "../../src/modules/design_inquiry"
+import { ORDER_INVENTORY_MODULE } from "../../src/modules/inventory_orders"
+import { PRODUCTION_RUNS_MODULE } from "../../src/modules/production_runs"
+import { createAdminUser, getAuthHeaders } from "../helpers/create-admin-user"
+import { ensureHouseStoreRegion } from "../helpers/ensure-house-store-region"
+import { producerMakerWorld } from "../helpers/producer-maker-world"
+import { getSharedTestEnv, setupSharedTestSuite } from "./shared-test-setup"
+
+// No payment provider is ever called from here.
+jest.mock("../../src/api/admin/lib/create-payu-link", () => ({
+  ...jest.requireActual("../../src/api/admin/lib/create-payu-link"),
+  createPayuLink: jest.fn(async (i: any) => ({ payment_link: "https://pay.example/x", invoice_number: i?.invoiceNumber ?? "x" })),
+}))
+jest.mock("../../src/lib/payments/payu-link-admin", () => ({
+  ...jest.requireActual("../../src/lib/payments/payu-link-admin"),
+  deactivatePayuLink: jest.fn(async () => undefined),
+}))
+
+jest.setTimeout(300 * 1000)
+
+setupSharedTestSuite(() => {
+  const { api, getContainer } = getSharedTestEnv()
+  const world = producerMakerWorld(api as any, getContainer)
+  type Who = Awaited<ReturnType<typeof world.login>>
+  const caught = (p: Promise<any>) => p.catch((e) => e.response)
+  const bills = () => getContainer().resolve(ORDER_INVENTORY_MODULE) as any
+  const runs = () => getContainer().resolve(PRODUCTION_RUNS_MODULE) as any
+  const jobRow = (id: string) => bills().retrievePurchaseBillJob(id, { relations: ["checks", "bill", "bill.adjustments", "bill.payments"] })
+  const until = async <T>(read: () => Promise<T>, ok: (v: T) => boolean): Promise<T> => {
+    for (let i = 0; i < 100; i++) {
+      const v = await read()
+      if (ok(v)) return v
+      await new Promise((r) => setTimeout(r, 100))
+    }
+    throw new Error("never happened")
+  }
+
+  let admin: any
+  afterEach(() => {
+    delete process.env.SAMPLE_PRICE_RULE
+  })
+
+  const tailor = async (name: string) => {
+    const who = await world.login(name)
+    await world.rate(who.id, "hand_embroidery")
+    return { ...who, workshop: await world.warehouse(who.id, `${name} workshop`) }
+  }
+
+  /** Cloth at 600 a metre; 40 m at JYT, `held` m at the maker for this producer. */
+  const setup = async ({ held = 0, makers = 1 } = {}) => {
+    await createAdminUser(getContainer())
+    await ensureHouseStoreRegion(getContainer())
+    admin = await getAuthHeaders(api as any)
+    const producer = await world.login("Price Studio")
+    await world.makeProducer(producer.id)
+    await world.warehouse(producer.id, "Studio store")
+    const tailors = [] as Awaited<ReturnType<typeof tailor>>[]
+    for (let i = 0; i < makers; i++) tailors.push(await tailor(`Price Tailor ${i + 1}`))
+
+    const u = `${Date.now()}${Math.floor(Math.random() * 1000)}`
+    const cloth = (await api.post("/admin/inventory-items", { title: "Plain cloth", sku: `cloth-${u}` }, admin)).data.inventory_item.id as string
+    await api.post(
+      `/admin/inventory-items/${cloth}/rawmaterials`,
+      { rawMaterialData: { name: "Plain cloth", composition: "100% test fibre", unit_of_measure: "Meter", unit_cost: 600, cost_currency: "inr" } },
+      admin
+    )
+    const store = (await api.post("/admin/stock-locations", { name: `JYT store ${u}` }, admin)).data.stock_location.id
+    await api.post("/admin/location-ownership", { stock_location_id: store, is_core: true }, admin)
+    const inventory: any = getContainer().resolve(Modules.INVENTORY)
+    await inventory.createInventoryLevels([{ inventory_item_id: cloth, location_id: store, stocked_quantity: 40 }])
+    let earmark: string | null = null
+    if (held) {
+      await inventory.createInventoryLevels([{ inventory_item_id: cloth, location_id: tailors[0].workshop, stocked_quantity: held }])
+      earmark = (
+        await bills().createMaterialEarmarks({
+          inventory_item_id: cloth,
+          location_id: tailors[0].workshop,
+          holder_partner_id: tailors[0].id,
+          held_for_partner_id: producer.id,
+          quantity: held,
+          status: "active",
+        })
+      ).id
+    }
+    const designId = (
+      await api.post("/partners/designs", { name: "Price shirt", description: "A shirt", design_type: "Original", priority: "High" }, producer.headers)
+    ).data.design.id as string
+    await api.post(`/admin/designs/${designId}/inventory`, { inventoryIds: [cloth] }, admin)
+
+    const ask = async (who: Who[], over: any = {}, quantity = 1) =>
+      (
+        await api.post(
+          `/partners/designs/${designId}/estimate-requests`,
+          {
+            maker_ids: who.map((m) => m.id),
+            facets: {
+              technique: "stitching",
+              quantity,
+              materials: [{ inventory_item_id: cloth, name: "Plain cloth", metres_per_piece: 2, source: "jyt" }],
+            },
+            purpose: "sample",
+            full_quantity: 80,
+            ...over,
+          },
+          producer.headers
+        )
+      ).data.estimate_request
+    const price = (who: Who, requestId: string, body: any = {}) =>
+      caught(api.post(`/partners/inquiries/${requestId}/submit`, { verdict: "can_make", unit_price: 400, full_order: { unit_price: 350 }, ...body }, who.headers))
+    const read = async (requestId: string) =>
+      (await api.get(`/partners/designs/${designId}/estimate-requests`, producer.headers)).data.estimate_requests.find((r: any) => r.id === requestId)
+    const accept = (requestId: string, responseId: string, body: any = {}) =>
+      caught(
+        api.post(`/partners/designs/${designId}/estimate-requests/${requestId}/accept`, { response_id: responseId, payment_mode: "full", ...body }, producer.headers)
+      )
+    const seenBy = async (who: Who, requestId: string) => (await api.get(`/partners/inquiries/${requestId}`, who.headers)).data
+    /** Asked, priced and accepted, not paid. */
+    const accepted = async (who: Who, body: any = {}, quantity = 1) => {
+      const request = await ask([who], {}, quantity)
+      const answer = await price(who, request.id, body)
+      expect(answer.status).toBe(200)
+      const took = await accept(request.id, request.estimates[0].response_id)
+      expect(took.status).toBe(201)
+      return { requestId: request.id as string, responseId: request.estimates[0].response_id as string, billId: took.data.bill.id as string, jobId: took.data.job_id as string }
+    }
+    const paid = async (who: Who, body: any = {}, quantity = 1) => {
+      const t = await accepted(who, body, quantity)
+      await world.payBill(t.billId)
+      const job = await jobRow(t.jobId)
+      return { ...t, runId: job.production_run_id as string }
+    }
+    return { producer, maker: tailors[0], tailors, cloth, store, earmark, designId, ask, price, read, accept, accepted, paid, seenBy }
+  }
+
+  it("shows every line before accepting, bills them, and pays the maker theirs", async () => {
+    const t = await setup()
+    const request = await t.ask([t.maker])
+    // Before any price: the maker knows what comes on top, never JYT's half or the cloth's price.
+    const before = (await t.seenBy(t.maker, request.id)).response
+    expect(before).toMatchObject({
+      commission_bps: null,
+      sample_price: { extra_percent: 10, extra_on_fabric: 120, pattern_usual: 1000, pattern_made_before: false, your_price: null },
+    })
+    await t.price(t.maker, request.id)
+    const seen = (await t.seenBy(t.maker, request.id)).response.sample_price
+    expect(seen).toMatchObject({ your_price: 400, your_extra: 160, pattern: 1000, you_receive: 1560 })
+    expect(JSON.stringify(seen)).not.toMatch(/jyt|gst|total|600/)
+
+    const [e] = (await t.read(request.id)).estimates
+    // Cloth from JYT's store: 3 m is the least, the 20% is on the 2 m used.
+    expect(e.sample_price).toMatchObject({
+      fabric: [{ metres_used: 2, metres_billed: 3, price_per_metre: 600, cost: 1800, fee: 180, gst: 99, amount: 2079, taken: false, at_maker: false }],
+      job: { making_amount: 400, maker_extra_amount: 160, pattern_amount: 1000, maker_amount: 1560, jyt_fee_amount: 40, jyt_fee_gst_amount: 2, amount: 1602 },
+      total: 3681,
+    })
+    // What was shown is what is asked for, or nothing is.
+    const stale = await t.accept(request.id, e.response_id, { expected_amount: 1500 })
+    expect(stale.data.message).toMatch(/price changed/)
+    expect((await t.read(request.id)).estimates[0].accepted_at).toBeNull()
+    const took = await t.accept(request.id, e.response_id, { expected_amount: 1602 })
+    expect(took.status).toBe(201)
+    expect(took.data.bill.total).toBe(1602)
+    expect(took.data.bill.jobs[0].sample_price).toMatchObject({ pattern_amount: 1000, maker_amount: 1560 })
+    // The cloth getting dearer moves nothing that was agreed.
+    const query: any = getContainer().resolve(ContainerRegistrationKeys.QUERY)
+    const { data } = await query.graph({ entity: "inventory_item", fields: ["raw_materials.id"], filters: { id: t.cloth } })
+    await (getContainer().resolve("raw_materials") as any).updateRawMaterials({ id: [data[0].raw_materials].flat()[0].id, unit_cost: 900 })
+    expect((await t.seenBy(t.maker, request.id)).response.sample_price.you_receive).toBe(1560)
+
+    await world.payBill(took.data.bill.id)
+    const job = await jobRow(took.data.job_id)
+    expect(await runs().retrieveProductionRun(job.production_run_id)).toMatchObject({ partner_cost_estimate: 1560, fixed_pay: 1000 })
+    const staff = (await api.get(`/admin/estimate-jobs/${job.id}`, admin)).data
+    expect(staff.estimate_job ?? staff.job).toMatchObject({ maker_owed: 1560, jyt_commission: 0, sample_price: { amount: 1602 } })
+  })
+
+  it("takes only the metres of the sample when the cloth is already at that maker, and the rest stays held", async () => {
+    const t = await setup({ held: 11.8, makers: 2 })
+    const request = await t.ask(t.tailors)
+    for (const m of t.tailors) await t.price(m, request.id)
+    const [there, elsewhere] = t.tailors.map((m) => m.id)
+    const of = async (id: string) => (await t.read(request.id)).estimates.find((e: any) => e.maker.id === id)
+    expect((await of(there)).sample_price.fabric[0]).toMatchObject({ metres_billed: 2, at_maker: true, amount: 1386 })
+    expect((await of(there)).sample_price.total).toBe(2988)
+    expect((await of(elsewhere)).sample_price.fabric[0]).toMatchObject({ metres_billed: 3, at_maker: false })
+
+    const attach = (body: any) => caught(api.post(`/partners/designs/${t.designId}/jyt-materials`, { inventory_item_id: t.cloth, quantity: 2, ...body }, t.producer.headers))
+    expect((await attach({ earmark_id: t.earmark })).data.message).toMatch(/smallest amount/)
+    // The other maker's sample does not open the cloth at this one, nor JYT's shelf.
+    const other = (await of(elsewhere)).response_id
+    expect((await attach({ earmark_id: t.earmark, sample_response_id: other })).data.message).toMatch(/smallest amount/)
+    const mine = (await of(there)).response_id
+    expect((await attach({ location_id: t.store, sample_response_id: mine })).data.message).toMatch(/smallest amount/)
+    const ok = await attach({ earmark_id: t.earmark, sample_response_id: mine })
+    expect(ok.status).toBe(201)
+    expect(ok.data.material).toMatchObject({ quantity: 2, amount: 1386 })
+    expect((await of(there)).sample_price.fabric[0]).toMatchObject({ taken: true, metres_billed: 2 })
+    const offers = (await api.get("/partners/purchases/jyt-materials", t.producer.headers)).data.materials
+    expect(offers.find((m: any) => m.jyt.earmark_id === t.earmark).jyt.available_quantity).toBeCloseTo(9.8)
+    // A stranger's design cannot use this sample.
+    const stranger = await world.login("Other Studio")
+    await world.makeProducer(stranger.id)
+    const theirs = (await api.post("/partners/designs", { name: "X", description: "x", design_type: "Original", priority: "High" }, stranger.headers)).data.design.id
+    const steal = await caught(api.post(`/partners/designs/${theirs}/jyt-materials`, { inventory_item_id: t.cloth, quantity: 2, sample_response_id: mine }, stranger.headers))
+    expect(steal.status).toBe(404)
+  })
+
+  it("asks for one pattern per design and maker, also when two samples are accepted at once", async () => {
+    const t = await setup({ makers: 2 })
+    const first = await t.ask([t.maker])
+    const second = await t.ask([t.maker])
+    for (const r of [first, second]) await t.price(t.maker, r.id)
+    const took = await Promise.all([first, second].map((r) => t.accept(r.id, r.estimates[0].response_id)))
+    expect(took.map((r) => r.status)).toEqual([201, 201])
+    const rows = await Promise.all(took.map((r) => jobRow(r.data.job_id)))
+    expect(rows.map((j) => Number(j.pattern_amount)).sort()).toEqual([0, 1000])
+
+    // Asked again later: nothing for the pattern unless the maker says a new one is needed.
+    const third = await t.ask([t.maker])
+    await t.price(t.maker, third.id)
+    expect((await t.seenBy(t.maker, third.id)).response.sample_price).toMatchObject({ pattern_made_before: true, pattern: 0, you_receive: 560 })
+    await t.price(t.maker, third.id, { pattern_fee: 700 })
+    expect((await t.read(third.id)).estimates[0].sample_price.job.pattern_amount).toBe(700)
+    // Another maker makes their own.
+    const other = await t.accepted(t.tailors[1])
+    expect(Number((await jobRow(other.jobId)).pattern_amount)).toBe(1000)
+  })
+
+  it("lets the maker ask less for the pattern, only staff more, and nobody once it is accepted", async () => {
+    const t = await setup()
+    const request = await t.ask([t.maker])
+    const over = await t.price(t.maker, request.id, { pattern_fee: 1001 })
+    expect(over.status).toBe(400)
+    expect(over.data.message).toMatch(/at most 1000/)
+    await t.price(t.maker, request.id, { pattern_fee: 0 })
+    const pattern = async () => (await t.read(request.id)).estimates[0].sample_price.job.pattern_amount
+    expect(await pattern()).toBe(0)
+    const responseId = request.estimates[0].response_id
+    const staff = (body: any, headers = admin, producerId = t.producer.id) =>
+      caught(api.post(`/admin/partners/${producerId}/designs/${t.designId}/estimate-requests/${request.id}/pattern-fee`, { response_id: responseId, ...body }, headers))
+    expect((await staff({ pattern_fee: 1500 }, t.maker.headers)).status).toBe(401)
+    expect((await staff({ pattern_fee: 1500 }, admin, t.maker.id)).status).toBe(404)
+    expect((await staff({ pattern_fee: -1 })).status).toBe(400)
+    expect((await staff({ pattern_fee: 1500 })).status).toBe(200)
+    expect(await pattern()).toBe(1500)
+    // Sending the price again without a figure keeps what staff set.
+    await t.price(t.maker, request.id, { unit_price: 450 })
+    expect(await pattern()).toBe(1500)
+    expect((await t.accept(request.id, responseId)).status).toBe(201)
+    expect((await staff({ pattern_fee: 100 })).data.message).toMatch(/already accepted/)
+  })
+
+  it("gives the pattern back before work starts, and keeps it for the maker after", async () => {
+    const t = await setup()
+    const early = await t.paid(t.maker)
+    await caught(api.post(`/partners/production-runs/${early.runId}/decline`, { reason: "too_busy", notes: "No time" }, t.maker.headers))
+    const back = await until(() => jobRow(early.jobId), (j: any) => j.status === "cancelled")
+    await until(() => jobRow(early.jobId), (j: any) => j.bill.adjustments.length === 1)
+    expect(Number((await jobRow(early.jobId)).bill.adjustments[0].amount)).toBe(1602)
+    expect(back.pattern_kept_at).toBeNull()
+
+    // Nothing was made, so the next sample has its pattern; this one is stopped by JYT once started.
+    const late = await t.paid(t.maker)
+    expect(Number((await jobRow(late.jobId)).pattern_amount)).toBe(1000)
+    for (const step of ["accept", "start"]) await api.post(`/partners/production-runs/${late.runId}/${step}`, {}, t.maker.headers)
+    const stop = await caught(api.post(`/admin/production-runs/${late.runId}/cancel`, { reason: "Stopped" }, admin))
+    expect(stop.status).toBe(200)
+    const kept = await until(() => jobRow(late.jobId), (j: any) => j.bill.adjustments.length === 1)
+    expect(Number(kept.bill.adjustments[0].amount)).toBe(602)
+    expect(kept.pattern_kept_at).toBeTruthy()
+    const staff = (await api.get(`/admin/estimate-jobs/${late.jobId}`, admin)).data
+    expect((staff.estimate_job ?? staff.job).maker_owed).toBe(1000)
+    // It was made, so the next sample does not pay for it again.
+    const next = await t.accepted(t.maker)
+    expect(Number((await jobRow(next.jobId)).pattern_amount)).toBe(0)
+  })
+
+  it("keeps the pattern out of a withdrawal's way: withdrawn unpaid, nothing is owed and nothing was made", async () => {
+    const t = await setup()
+    const a = await t.accepted(t.maker)
+    const out = await caught(api.post(`/partners/designs/${t.designId}/estimate-requests/${a.requestId}/withdraw`, {}, t.producer.headers))
+    expect(out.status).toBe(200)
+    expect((await t.read(a.requestId)).estimates[0].sample_price.job.pattern_amount).toBe(1000)
+  })
+
+  it("caps a credit at the work, and leaves the pattern whole", async () => {
+    const t = await setup()
+    const p = await t.paid(t.maker)
+    await world.finishJob(t.maker, p.runId, 1)
+    await until(() => jobRow(p.jobId), (j: any) => !!j.quality_check_task_id && j.quality_check_task_id !== "claiming")
+    const credit = (credit_amount: number) =>
+      caught(api.post(`/admin/estimate-jobs/${p.jobId}/quality-check`, { result: "failed", outcome: "partial_credit", credit_amount, notes: "Loose seam" }, admin))
+    expect((await credit(603)).data.message).toMatch(/at most 602/)
+    expect((await credit(602)).status).toBeLessThan(300)
+    expect(Number((await runs().retrieveProductionRun(p.runId)).partner_cost_estimate)).toBe(1000)
+  })
+
+  it("goes on to a full order with no pattern and the usual share", async () => {
+    const t = await setup()
+    const p = await t.paid(t.maker)
+    await world.finishJob(t.maker, p.runId, 1)
+    await until(() => jobRow(p.jobId), (j: any) => !!j.quality_check_task_id && j.quality_check_task_id !== "claiming")
+    await api.post(`/partners/estimate-jobs/${p.jobId}/quality-check`, { result: "passed" }, t.producer.headers)
+    await api.post(`/partners/designs/${t.designId}/estimate-requests/${p.requestId}/sample-decision`, { decision: "approve" }, t.producer.headers)
+    const all = (await api.get(`/partners/designs/${t.designId}/estimate-requests`, t.producer.headers)).data.estimate_requests
+    const full = all.find((r: any) => r.sample_of_request_id === p.requestId)
+    expect(full.estimates[0].sample_price).toBeNull()
+    const took = await t.accept(full.id, full.estimates[0].response_id)
+    expect(took.data.bill.total).toBe(28000)
+    expect(await jobRow(took.data.job_id)).toMatchObject({ maker_amount: null, pattern_amount: null, commission_bps: 1500 })
+  })
+
+  it("changes nothing when it is switched off, or for a request sent before it", async () => {
+    process.env.SAMPLE_PRICE_RULE = "off"
+    const t = await setup()
+    const request = await t.ask([t.maker])
+    // Switched on again after it was sent: still the old price.
+    delete process.env.SAMPLE_PRICE_RULE
+    await t.price(t.maker, request.id, { pattern_fee: 900 })
+    const [row] = await (getContainer().resolve(DESIGN_INQUIRY_MODULE) as any).listDesignInquiryResponses({ inquiry_id: request.id })
+    expect(row.pattern_fee).toBeNull()
+    expect((await t.seenBy(t.maker, request.id)).response).toMatchObject({ sample_price: null, commission_bps: 1500 })
+    expect((await t.read(request.id)).estimates[0]).toMatchObject({ sample_price: null, total: 400 })
+    const took = await t.accept(request.id, request.estimates[0].response_id)
+    expect(took.data.bill.total).toBe(400)
+    await world.payBill(took.data.bill.id)
+    const job = await jobRow(took.data.job_id)
+    expect(job).toMatchObject({ maker_amount: null, commission_bps: 1500 })
+    expect(await runs().retrieveProductionRun(job.production_run_id)).toMatchObject({ partner_cost_estimate: 340, fixed_pay: null })
+  })
+})

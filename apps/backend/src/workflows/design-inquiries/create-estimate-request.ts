@@ -11,6 +11,7 @@ import { acquireLockStep, releaseLockStep } from "@medusajs/medusa/core-flows"
 
 import { resolveMediaFiles } from "../../api/partners/media-urls"
 import { emailMakerEstimateAsked } from "../../lib/estimate-emails"
+import { ruleOnRequest, samplePriceRule } from "../../modules/inventory_orders/lib/sample-price"
 import { assertMakerOpen } from "../../lib/maker-search"
 import { createPartnerNotification } from "../../lib/notifications/create-partner-notification"
 import { PLAN_FEATURE_PRODUCER, partnerHasPlanFeature } from "../../lib/partner-plan-features"
@@ -356,6 +357,7 @@ const createEstimateInquiryStep = createStep(
     { container }
   ) => {
     const service: DesignInquiryService = container.resolve(DESIGN_INQUIRY_MODULE)
+    const rule = input.purpose === "sample" ? samplePriceRule() : null
     const inquiry: any = await createStageAfter(container, input.after_inquiry_id, () =>
       service.createDesignInquiries({
         design_id: input.design_id,
@@ -369,6 +371,10 @@ const createEstimateInquiryStep = createStep(
         after_inquiry_id: input.after_inquiry_id ?? null,
         purpose: input.purpose,
         full_quantity: input.full_quantity,
+        // Kept on the request, so what a sample costs never moves once it is sent.
+        sample_maker_bps: rule?.maker_bps ?? null,
+        sample_jyt_bps: rule?.jyt_bps ?? null,
+        sample_pattern_fee: rule?.pattern_fee ?? null,
         sent_by: input.sent_by_user_id ? "staff" : "partner",
         sent_by_user_id: input.sent_by_user_id,
         sample_instead_of_response_id: input.earlier?.response_id ?? null,
@@ -426,6 +432,8 @@ type MakersAsked = {
   note?: string | null
   reference_media_ids?: string[] | null
   full_quantity: number | null
+  /** Priced by the sample rule: JYT keeps nothing of the maker's price. */
+  sample_rule?: boolean
   responses: Array<{ id: string; partner_id: string; prefill?: EstimatePrefill | null }>
 }
 
@@ -489,6 +497,7 @@ export async function tellMakersAsked(container: any, input: MakersAsked) {
         note: input.note,
         photo_url,
         price_filled_in: filled,
+        no_commission: input.sample_rule,
       })
       if (to.length) email++
       else failed.push(`${r.partner_id}:email`)
@@ -522,6 +531,7 @@ export async function tellMakersOfRequest(container: any, inquiryId: string) {
     note: inquiry.brief_note,
     reference_media_ids: inquiry.reference_media_ids,
     full_quantity: inquiry.full_quantity ?? null,
+    sample_rule: !!ruleOnRequest(inquiry),
     responses: inquiry.responses ?? [],
   })
 }
@@ -585,6 +595,7 @@ export const createEstimateRequestWorkflow = createWorkflow(
       note: input.note ?? null,
       reference_media_ids: input.reference_media_ids ?? null,
       full_quantity: input.full_quantity ?? null,
+      sample_rule: !!ruleOnRequest(created.inquiry),
       responses: (created.responses as any[]).map((r) => ({
         id: r.id as string,
         partner_id: r.partner_id as string,

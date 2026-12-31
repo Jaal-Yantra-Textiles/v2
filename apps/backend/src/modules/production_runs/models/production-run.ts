@@ -234,6 +234,8 @@ const ProductionRun = model.define("production_runs", {
   // Cost
   partner_cost_estimate: model.float().nullable(),
   cost_type: model.enum(["per_unit", "total"]).default("total").nullable(),
+  /** The part of an agreed total that is paid once, however many pieces are made: a sample's pattern. */
+  fixed_pay: model.float().nullable(),
   /**
    * What this run's cost is DENOMINATED IN (#1979).
    *

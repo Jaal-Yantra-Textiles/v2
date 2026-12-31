@@ -13,6 +13,7 @@ import { resolveRetailFeeRates } from "../../../../modules/partner_billing/resol
 import { facetsForMaker } from "../../../../modules/design_inquiry/lib/sample"
 import { type FabricSupply, fabricForMaker, readRequestFabric } from "../../../../lib/request-fabric"
 import { readSampleHolds } from "../../../../lib/sample-first"
+import { readSamplePrices, samplePriceForMaker } from "../../../../lib/sample-price"
 import { readFullOrderPrices } from "../../../../lib/sample-stage"
 import { getPartnerFromAuthContext } from "../../helpers"
 import { resolveMediaFiles } from "../../media-urls"
@@ -63,7 +64,7 @@ export const GET = async (req: AuthenticatedMedusaRequest, res: MedusaResponse) 
 
   const query: any = req.scope.resolve(ContainerRegistrationKeys.QUERY)
 
-  const [questions, answers, referenceMedia, fullOrder, fabric, hold] = await Promise.all([
+  const [questions, answers, referenceMedia, fullOrder, fabric, hold, samplePrice] = await Promise.all([
     listInquiryQuestions(req.scope, inquiry.id),
     listResponseAnswers(req.scope, response.id),
     /**
@@ -83,6 +84,13 @@ export const GET = async (req: AuthenticatedMedusaRequest, res: MedusaResponse) 
         }).then((m) => m.get(inquiry.id) ?? [])
       : [],
     readSampleHolds(req.scope, [response.id]).then((m) => m.get(response.id)),
+    inquiry.requested_by_partner_id
+      ? readSamplePrices(req.scope, {
+          producer_partner_id: inquiry.requested_by_partner_id,
+          design_id: inquiry.design_id,
+          inquiries: [{ ...inquiry, responses: [response] }],
+        }).then((m) => m.get(response.id))
+      : undefined,
   ])
 
   let design: any = null
@@ -152,8 +160,13 @@ export const GET = async (req: AuthenticatedMedusaRequest, res: MedusaResponse) 
       /** On a sample request: this maker's price for the full order, and what their rate card says for it. */
       full_order: fullOrder,
       full_prefill: response.full_prefill ?? null,
+      /** On a sample: what they get on top of their own price, and the pattern. */
+      pattern_fee: response.pattern_fee ?? null,
+      sample_price: samplePriceForMaker(samplePrice),
       /** #2791 — JYT's share of an accepted estimate, basis points (null when none applies). */
-      commission_bps: commissionBps,
+      commission_bps: samplePrice ? null : commissionBps,
+      /** On a sample: JYT's share of the FULL order's price. */
+      full_order_commission_bps: inquiry.purpose === "sample" ? commissionBps : null,
       channel: response.channel,
       invited_at: response.invited_at ?? null,
       submitted_at: response.submitted_at ?? null,

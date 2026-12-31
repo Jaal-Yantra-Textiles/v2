@@ -20,6 +20,7 @@ import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 
 import { ORDER_INVENTORY_MODULE } from "../modules/inventory_orders"
 import { billRefundDue, nextBillStatus } from "../modules/inventory_orders/lib/purchase-bill"
+import { jobPattern, jobPiecesAmount } from "../modules/inventory_orders/lib/sample-price"
 import { PRODUCTION_RUNS_MODULE } from "../modules/production_runs"
 import { ESTIMATE_RUN_SOURCE } from "../workflows/design-inquiries/estimate-job-constants"
 import { runJobShare } from "./estimate-job-share"
@@ -70,17 +71,24 @@ export async function creditCancelledEstimateRun(container: any, runId: string, 
     const meta = r.metadata ?? {}
     if (r.status !== "cancelled" || meta.source !== ESTIMATE_RUN_SOURCE || !meta.purchase_bill_job_id) continue
     if (r.cancelled_reason === MAKER_DECLINED_REASON) continue
+    // Work has started, so a sample's pattern is made: it is paid, and not given back.
+    const started = !!r.started_at
     const won = await pg.raw(
-      `update inventory_purchase_bill_job set status = 'cancelled', updated_at = now()
+      `update inventory_purchase_bill_job set status = 'cancelled', updated_at = now(),
+              pattern_kept_at = case when ? and pattern_amount > 0 then now() end
         where id = ? and status = 'sent' and deleted_at is null
-          and (production_run_id is null or production_run_id = ?) returning id, bill_id, amount, quantity`,
-      [meta.purchase_bill_job_id, r.id]
+          and (production_run_id is null or production_run_id = ?)
+        returning id, bill_id, amount, quantity, maker_amount, pattern_amount, pattern_kept_at`,
+      [started, meta.purchase_bill_job_id, r.id]
     )
     const job = (won?.rows ?? [])[0]
     if (!job) continue
     const made = Math.max(Number(r.produced_quantity) || 0, Number(r.arrived_quantity) || 0)
     // After a maker swap this run covers only part of the job: credit only its part.
-    const credit = unmadeCredit(Number(job.amount) * runJobShare(r, job), r.quantity, made)
+    const kept = job.pattern_kept_at ? jobPattern(job) : 0
+    const credit = started
+      ? unmadeCredit(jobPiecesAmount(job) * runJobShare(r, job), r.quantity, made)
+      : unmadeCredit(Number(job.amount) * runJobShare(r, job), r.quantity, made)
     if (credit > 0) {
       await bills.createPurchaseBillAdjustments({
         bill_id: job.bill_id,
@@ -99,6 +107,13 @@ export async function creditCancelledEstimateRun(container: any, runId: string, 
         container,
         "Refund due: a maker's run was cancelled",
         `Run ${r.id} was cancelled. Bill ${bill.id} now owes the producer ₹${refundDue}. Send it back and record the refund on the bill.`
+      )
+    }
+    if (kept > 0) {
+      await alertAdmin(
+        container,
+        "A sample was cancelled after its pattern was made",
+        `Run ${r.id}: the pattern (₹${kept}) stays on bill ${bill.id} and is the maker's. Pay it with a payout for that run.`
       )
     }
     const house = await reconcileHouseBill(container, bill.id)

@@ -555,7 +555,7 @@ import { PartnerAcceptEnquiryQuoteReq, PartnerUpdateEnquiryReq } from "./partner
 import { PartnerPostInquiryAnswersReq, PartnerPostInquirySubmitReq, PartnerListInquiriesQuery, PartnerPostCapabilitySampleReq, PartnerListCapabilitySamplesQuery } from "./partners/inquiries/validators";
 import { PartnerCreateCapabilityRateReq, PartnerUpdateCapabilityRateReq, PartnerListCapabilityRatesQuery, PartnerUpdateCapabilitySampleReq, PartnerCapabilitySettingsReq } from "./partners/capabilities/validators";
 import { PartnerSearchMakersQuery } from "./partners/makers/validators";
-import { PartnerAcceptEstimateReq, PartnerAddDesignSizeReq, PartnerAmendEstimateRequestReq, PartnerCancelEstimateRequestReq, PartnerCreateEstimateRequestBatchReq, PartnerCreateEstimateRequestReq, PartnerDecideSampleReq, StaffCreateEstimateRequestReq } from "./partners/designs/[designId]/estimate-requests/validators";
+import { PartnerAcceptEstimateReq, PartnerAddDesignSizeReq, PartnerAmendEstimateRequestReq, PartnerCancelEstimateRequestReq, PartnerCreateEstimateRequestBatchReq, PartnerCreateEstimateRequestReq, PartnerDecideSampleReq, StaffCreateEstimateRequestReq, StaffSetPatternFeeReq } from "./partners/designs/[designId]/estimate-requests/validators";
 import {
   AdminCreateQuoteDraftReq,
   AdminMintQuoteDraftReq,
@@ -8887,6 +8887,11 @@ export default defineMiddlewares({
       matcher: "/admin/partners/:id/designs/:designId/estimate-requests",
       method: "POST",
       middlewares: [validateAndTransformBody(wrapSchema(StaffCreateEstimateRequestReq))],
+    },
+    {
+      matcher: "/admin/partners/:id/designs/:designId/estimate-requests/:requestId/pattern-fee",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(StaffSetPatternFeeReq))],
     },
     {
       matcher: "/partners/designs/:designId/estimate-requests/:requestId/withdraw",

@@ -16,6 +16,7 @@ import { createPartnerNotification } from "../../../../../lib/notifications/crea
 import { formatMoney } from "../../../../../workflows/inventory_orders/lib/order-whatsapp-text"
 import { readSampleHolds } from "../../../../../lib/sample-first"
 import { estimateRequestLockKey, readFullOrderPrices, saveFullOrderPrice } from "../../../../../lib/sample-stage"
+import { patternFromMaker } from "../../../../../lib/sample-price"
 import { fullOrderPrice, raisesAgreedPrice } from "../../../../../modules/design_inquiry/lib/sample"
 import { getPartnerFromAuthContext } from "../../../helpers"
 import type { PartnerPostInquirySubmitReq } from "../../validators"
@@ -71,6 +72,7 @@ export const POST = async (
   const isEstimate = (inquiry as any).kind === "estimate"
   let estimate: ReturnType<typeof estimateFromSubmission> | null = null
   let full: ReturnType<typeof fullOrderPrice> | null = null
+  let pattern: Record<string, unknown> = {}
   if (isEstimate) {
     try {
       estimate = estimateFromSubmission(
@@ -85,6 +87,7 @@ export const POST = async (
         if (!(Number(estimate.indicative_price) >= 1)) throw new Error("Give your price for the sample too")
         full = fullOrderPrice(body.full_order, Number((inquiry as any).full_quantity), new Date())
       }
+      pattern = patternFromMaker(inquiry, response, body.pattern_fee, new Date())
     } catch (e: any) {
       throw new MedusaError(MedusaError.Types.INVALID_DATA, e.message)
     }
@@ -182,6 +185,7 @@ export const POST = async (
           firm_until: estimate.firm_until,
         }
       : {}),
+    ...pattern,
     notes: body.notes ?? null,
     channel: "wizard",
     submitted_at: submittedAt,

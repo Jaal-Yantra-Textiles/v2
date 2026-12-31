@@ -16,7 +16,8 @@ import { DESIGN_INQUIRY_MODULE } from "../../modules/design_inquiry"
 import { ORDER_INVENTORY_MODULE } from "../../modules/inventory_orders"
 import { billReleased } from "../../modules/inventory_orders/lib/purchase-bill"
 import { MATERIAL_HOLD_MESSAGE } from "../../modules/inventory_orders/lib/jyt-material"
-import { makerOwedForJob } from "../../modules/inventory_orders/lib/purchase-bill-job"
+import { isSamplePriced, jobPattern } from "../../modules/inventory_orders/lib/sample-price"
+import { makerOwedForJob, makerOwedOnJob } from "../../modules/inventory_orders/lib/purchase-bill-job"
 import { plannedSizes } from "../../lib/design-sizes"
 import { PRODUCTION_RUNS_MODULE } from "../../modules/production_runs"
 import type ProductionRunService from "../../modules/production_runs/service"
@@ -74,6 +75,8 @@ type JobContext = {
   total: number
   /** #2791 — what the maker is paid: `total` less JYT's share. */
   maker_total: number
+  /** The part of it paid once whatever the pieces: a sample's pattern. */
+  fixed_pay: number | null
   commission_bps: number | null
   currency_code: string
   lead_time_days: number | null
@@ -187,9 +190,11 @@ const loadBilledJobStep = createStep(
       // The estimate's own total (paise and all) is what the maker is owed;
       // the bill carries it rounded to whole rupees for PayU. A replacement's
       // job carries its own price: the lost pieces only.
-      total: replacement ? Number(job.amount) : Number(response.indicative_price ?? job.amount),
+      // A sample: their price, their 10% and the pattern.
+      total: isSamplePriced(job) ? makerOwedOnJob(job, []).total : replacement ? Number(job.amount) : Number(response.indicative_price ?? job.amount),
       // #2791 — the maker's run carries what the MAKER is paid (JYT's share off).
-      maker_total: makerOwedForJob(replacement ? Number(job.amount) : Number(response.indicative_price ?? job.amount), [], job.commission_bps),
+      maker_total: isSamplePriced(job) ? makerOwedOnJob(job, []).total : makerOwedForJob(replacement ? Number(job.amount) : Number(response.indicative_price ?? job.amount), [], job.commission_bps),
+      fixed_pay: jobPattern(job) || null,
       commission_bps: job.commission_bps ?? null,
       currency_code: String(job.bill?.currency_code || "inr").toLowerCase(),
       lead_time_days: response.lead_time_days ?? null,
@@ -233,6 +238,7 @@ const createMakerRunStep = createStep(
       ...(a.after_run_id ? { depends_on_run_ids: [a.after_run_id] } : {}),
       partner_cost_estimate: a.maker_total,
       cost_type: "total",
+      fixed_pay: a.fixed_pay,
       cost_currency: a.currency_code,
       metadata: {
         source: ESTIMATE_RUN_SOURCE,

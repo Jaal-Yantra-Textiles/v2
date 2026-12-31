@@ -16,6 +16,8 @@ export const partnerAttachJytMaterialSchema = z.object({
   earmark_id: z.string().min(1).optional(),
   maker_partner_id: z.string().min(1).optional(),
   terms: z.enum(["prepaid", "on_account"]).optional(),
+  /** The sample price this fabric is for: what is already at that maker then has no minimum. */
+  sample_response_id: z.string().min(1).optional(),
 })
 
 export type PartnerAttachJytMaterialReq = z.infer<typeof partnerAttachJytMaterialSchema>

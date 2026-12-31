@@ -29,7 +29,7 @@ import { estimatePieceShare } from "../production-runs/lib/run-payable"
 import { PRODUCTION_RUNS_MODULE } from "../../modules/production_runs"
 import {
   MAKER_PAYOUT_HOLD_MESSAGE,
-  makerOwedForJob,
+  makerOwedOnJob,
   makerPayoutHold,
 } from "../../modules/inventory_orders/lib/purchase-bill-job"
 import { ESTIMATE_RUN_SOURCE } from "../design-inquiries/estimate-job-constants"
@@ -165,8 +165,8 @@ const assertEstimateJobPayoutReleasedStep = createStep(
       // Founder, 2026-12-28: and only for the pieces handed over (or arrived, or
       // made, before any count) — the same share the payout was drafted at.
       if (job) {
-        const full = makerOwedForJob(job.amount, job.checks ?? [], job.commission_bps)
-        owed.set(run.id, Math.round(full * runJobShare(run, job) * estimatePieceShare(run) * 100) / 100)
+        const { fixed, pieces } = makerOwedOnJob(job, job.checks ?? [])
+        owed.set(run.id, Math.round((fixed + pieces * runJobShare(run, job) * estimatePieceShare(run)) * 100) / 100)
       }
     }
     // Capped per job, and in all: it used to be capped only when the payout

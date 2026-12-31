@@ -57,6 +57,9 @@ export async function readRequestFabric(
   const itemIds = Array.from(new Set(input.asks.flatMap((a) => jyt(a).map((m) => m.inventory_item_id as string))))
   if (!itemIds.length) return out
 
+  // 🔁 The ONE place that reads the metres here. `readFabricStock` (lib/fabric-stock.ts,
+  // the shipping API) takes this over once it is on main: `ready` below becomes its
+  // free + taken metres. It wants `assertMakerForDesignFabric` checked first.
   const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
   const [offers, lines, { data: items }] = await Promise.all([
     // Not being able to read the stock must not take the makers' prices off the screen.

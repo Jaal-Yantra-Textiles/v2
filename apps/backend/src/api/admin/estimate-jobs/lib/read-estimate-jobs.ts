@@ -1,6 +1,7 @@
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 
 import { ORDER_INVENTORY_MODULE } from "../../../../modules/inventory_orders"
+import { samplePriceOnJob } from "../../../../modules/inventory_orders/lib/sample-price"
 import { billPaidByCredit,
   billPaidSoFar,
   billWaivedSoFar,
@@ -15,7 +16,7 @@ import {
   estimateJobState,
   jobCommission,
   jobNetAmount,
-  makerOwedForJob,
+  makerOwedOnJob,
   makerPayoutHold,
   reworkCount,
 } from "../../../../modules/inventory_orders/lib/purchase-bill-job"
@@ -80,6 +81,7 @@ async function shape(container: any, jobs: any[]) {
   const reports = await openProducerReports(container, runIds)
 
   return jobs.map((j) => {
+    const owed = makerOwedOnJob(j, (j.checks ?? []).filter(Boolean))
     const bill = j.bill ?? {}
     const payments = (bill.payments ?? []).filter(Boolean)
     const adjustments = (bill.adjustments ?? []).filter(Boolean)
@@ -101,10 +103,12 @@ async function shape(container: any, jobs: any[]) {
       amount: Number(j.amount),
       // After a swap the job's maker is the new one, owed only for the pieces
       // their run covers — the same share the payout cap uses.
-      maker_owed: Math.round(makerOwedForJob(j.amount, checks, j.commission_bps) * (run ? runJobShare(run, j) : 1) * 100) / 100,
+      maker_owed: Math.round((owed.fixed + owed.pieces * (run ? runJobShare(run, j) : 1)) * 100) / 100,
       // #2791 — JYT's share of the work, off the maker's pay (null rate = older job, no share).
       commission_bps: j.commission_bps ?? null,
       jyt_commission: jobCommission(jobNetAmount(j.amount, checks), j.commission_bps),
+      /** A sample's price in its parts; null on every other job. */
+      sample_price: samplePriceOnJob(j),
       maker_run: run
         ? { id: run.id, status: run.status, producer_run_id: run.parent_run_id ?? null, swapped_from_run_id: run.metadata?.swapped_from_run_id ?? null }
         : null,

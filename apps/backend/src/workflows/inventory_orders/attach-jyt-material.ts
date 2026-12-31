@@ -20,7 +20,10 @@ import {
 } from "../../lib/jyt-materials"
 import { undoMetresStated } from "../../lib/jyt-material-metres"
 import { PLAN_FEATURE_PRODUCER, partnerHasPlanFeature } from "../../lib/partner-plan-features"
+import { DESIGN_INQUIRY_MODULE } from "../../modules/design_inquiry"
+import { whyNotAcceptable } from "../../modules/design_inquiry/lib/estimate"
 import { ORDER_INVENTORY_MODULE } from "../../modules/inventory_orders"
+import { ruleOnRequest } from "../../modules/inventory_orders/lib/sample-price"
 import {
   JYT_MATERIAL_CURRENCY,
   NOT_INR_MESSAGE,
@@ -61,6 +64,8 @@ export type AttachJytMaterialInput = {
   maker_partner_id?: string | null
   /** Omit to use the account's default: on account for a trusted partner, else pay first. */
   terms?: "prepaid" | "on_account"
+  /** The maker's sample price this fabric is for: cloth already at that maker then has no minimum. */
+  sample_response_id?: string | null
 }
 
 type AttachPlan = {
@@ -89,6 +94,27 @@ type AttachPlan = {
   amount: number
   terms: "prepaid" | "on_account"
   expires_at: string | null
+  for_sample_response_id: string | null
+}
+
+/** The maker who gave this sample price, if it is a live one for this design under the sample rule. */
+async function sampleMaker(container: any, input: AttachJytMaterialInput): Promise<string | null> {
+  if (!input.sample_response_id) return null
+  const service: any = container.resolve(DESIGN_INQUIRY_MODULE)
+  const [response] = await service.listDesignInquiryResponses({ id: input.sample_response_id }, { relations: ["inquiry"], take: 1 })
+  const inquiry = response?.inquiry
+  if (
+    !inquiry ||
+    inquiry.design_id !== input.design_id ||
+    inquiry.requested_by_partner_id !== input.producer_partner_id ||
+    inquiry.cancelled_at ||
+    !ruleOnRequest(inquiry)
+  ) {
+    throw new MedusaError(MedusaError.Types.NOT_FOUND, "There is no such sample price for this design")
+  }
+  const why = response.accepted_at ? null : whyNotAcceptable(response, [response], new Date())
+  if (why) throw new MedusaError(MedusaError.Types.NOT_ALLOWED, why)
+  return response.partner_id
 }
 
 const validateAttachStep = createStep(
@@ -108,9 +134,11 @@ const validateAttachStep = createStep(
 
     const quantity = q6(Number(input.quantity))
     const offer = await resolveJytOffer(container, input)
+    const forMaker = await sampleMaker(container, input)
+    const noMinimum = !!forMaker && offer.source === "earmark" && offer.holder_partner_id === forMaker
     const short =
       claimRefusal({ available: offer.available_quantity, wanted: quantity, unit: offer.unit }) ??
-      minimumRefusal({ unit: offer.unit, available: offer.available_quantity, wanted: quantity })
+      (noMinimum ? null : minimumRefusal({ unit: offer.unit, available: offer.available_quantity, wanted: quantity }))
     if (short) throw new MedusaError(MedusaError.Types.NOT_ALLOWED, short)
 
     // Where it goes. Fabric already at a maker's warehouse is for that maker.
@@ -177,6 +205,7 @@ const validateAttachStep = createStep(
       ...price,
       terms,
       expires_at: terms === "prepaid" ? new Date(Date.now() + cfg.hold_days * 86400000).toISOString() : null,
+      for_sample_response_id: noMinimum ? input.sample_response_id! : null,
     }
     return new StepResponse(plan)
   }
@@ -223,6 +252,7 @@ const billMaterialStep = createStep(
       terms: plan.terms,
       status: "claiming",
       expires_at: plan.expires_at ? new Date(plan.expires_at) : null,
+      for_sample_response_id: plan.for_sample_response_id,
     })
     const out = { bill_id: bill.id as string, line_id: line.id as string }
     return new StepResponse(out, out)

@@ -6,7 +6,7 @@ import {
   transform,
   when,
 } from "@medusajs/framework/workflows-sdk"
-import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils"
+import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/framework/utils"
 import { acquireLockStep, releaseLockStep } from "@medusajs/medusa/core-flows"
 
 import {
@@ -20,6 +20,7 @@ import {
 import { activatePaidBillMaterials, sendBillOrdersToSuppliers } from "../../lib/payments/purchase-bill-payu"
 import { assertMakerOpen } from "../../lib/maker-search"
 import { assertNotHeldBySample } from "../../lib/sample-first"
+import { readSamplePrices, samplePatternLockKey } from "../../lib/sample-price"
 import { resolvePartnerTemplateSelection } from "../../lib/partner-task-templates"
 import { PLAN_FEATURE_PRODUCER, partnerHasPlanFeature } from "../../lib/partner-plan-features"
 import { DESIGN_INQUIRY_MODULE } from "../../modules/design_inquiry"
@@ -27,6 +28,7 @@ import { whyNotAcceptable } from "../../modules/design_inquiry/lib/estimate"
 import type DesignInquiryService from "../../modules/design_inquiry/service"
 import { findEarlierStage, whyEarlierStageBlocksAccept } from "./earlier-stage"
 import { ORDER_INVENTORY_MODULE } from "../../modules/inventory_orders"
+import { ruleOnRequest } from "../../modules/inventory_orders/lib/sample-price"
 import { clubbedPrice, depositPct } from "../../modules/inventory_orders/lib/clubbed-bill"
 import type { BillMode } from "../../modules/inventory_orders/lib/purchase-bill"
 import { resolveRetailFeeRates } from "../../modules/partner_billing/resolve-fee-rate"
@@ -76,6 +78,8 @@ export type AcceptEstimateInput = {
    */
   jyt_material_line_ids?: string[] | null
   purchase_ids?: string[] | null
+  /** What the producer saw for the maker's work: refused when it has changed since. */
+  expected_amount?: number | null
 }
 
 export type AcceptedEstimate = {
@@ -263,6 +267,43 @@ const claimEstimateStep = createStep(
   }
 )
 
+export const PRICE_CHANGED = "The price changed since you opened it. Look at it again before you accept."
+
+/** What the job costs, read after the claim: from then on the maker's price can no longer change. */
+async function priceOfJob(
+  container: any,
+  a: AcceptedEstimate,
+  input: { producer_partner_id: string; design_id: string }
+): Promise<{ total: number; job: Record<string, unknown> }> {
+  const service: any = container.resolve(DESIGN_INQUIRY_MODULE)
+  const [inquiry] = await service.listDesignInquiries({ id: a.inquiry_id }, { relations: ["responses"], take: 1 })
+  if (inquiry && ruleOnRequest(inquiry)) {
+    const response = inquiry.responses.find((r: any) => r.id === a.response_id)
+    const price = (
+      await readSamplePrices(container, { ...input, inquiries: [{ ...inquiry, responses: [response] }] })
+    ).get(a.response_id)?.job
+    if (!price) throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "This estimate has no price to pay")
+    return {
+      total: price.amount,
+      job: {
+        amount: price.amount,
+        maker_amount: price.maker_amount,
+        maker_extra_amount: price.maker_extra_amount,
+        pattern_amount: price.pattern_amount,
+        jyt_fee_amount: price.jyt_fee_amount,
+        jyt_fee_gst_amount: price.jyt_fee_gst_amount,
+        // The 10% above is all JYT takes on a sample.
+        commission_bps: 0,
+      },
+    }
+  }
+  // #2791 — JYT's share comes off the maker's pay; frozen now so a later
+  // change of rate never moves a job already agreed. The maker's own
+  // commission override wins over the platform default (15%).
+  const { commission_bps } = await resolveRetailFeeRates(container, { partnerId: a.maker_id })
+  return { total: a.total, job: { amount: Math.round(a.total), commission_bps } }
+}
+
 /** One bill for the job: the estimate's total, in full or as a deposit now and the balance later. */
 const billEstimateJobStep = createStep(
   "bill-estimate-job",
@@ -275,47 +316,56 @@ const billEstimateJobStep = createStep(
       deposit_pct?: number
       task_template_ids?: string[] | null
       plan: ClubPlan
+      expected_amount?: number | null
     },
     { container }
   ) => {
     const svc: any = container.resolve(ORDER_INVENTORY_MODULE)
     const a = input.accepted
-    const mode: BillMode = input.payment_mode ?? "deposit"
-    const pct = mode === "deposit" ? depositPct(input.deposit_pct) : null
-    // Fabric on the same bill: all of it is due first, with the making's deposit.
-    const clubbed = input.plan.fabric.length
-      ? clubbedPrice({
-          making: a.total,
-          fabric: input.plan.fabric.map((f) => f.amount),
-          payment_mode: mode,
-          deposit_pct: input.deposit_pct,
-        })
-      : null
-    const bill = await svc.createPurchaseBills({
-      buyer_partner_id: input.producer_partner_id,
-      currency_code: a.currency_code,
-      total: clubbed?.total ?? Math.round(a.total),
-      payment_mode: mode,
-      deposit_pct: pct,
-      first_payment_amount: clubbed?.due_now ?? null,
-      metadata: { source: "estimate_job" },
-    })
-    // #2791 — JYT's share comes off the maker's pay; frozen now so a later
-    // change of rate never moves a job already agreed. The maker's own
-    // commission override wins over the platform default (15%).
-    const { commission_bps } = await resolveRetailFeeRates(container, { partnerId: a.maker_id })
-    const job = await svc.createPurchaseBillJobs({
-      bill_id: bill.id,
-      design_id: input.design_id,
-      design_inquiry_id: a.inquiry_id,
-      design_inquiry_response_id: a.response_id,
-      maker_partner_id: a.maker_id,
-      quantity: a.quantity,
-      amount: Math.round(a.total),
-      commission_bps,
-      task_template_ids: input.task_template_ids?.length ? Array.from(new Set(input.task_template_ids)) : null,
-    })
-    return new StepResponse({ bill_id: bill.id as string, job_id: job.id as string }, { bill_id: bill.id, job_id: job.id })
+    const billIt = async () => {
+      const price = await priceOfJob(container, a, input)
+      if (input.expected_amount != null && Math.round(input.expected_amount) !== Math.round(price.total)) {
+        throw new MedusaError(MedusaError.Types.NOT_ALLOWED, PRICE_CHANGED)
+      }
+      const mode: BillMode = input.payment_mode ?? "deposit"
+      const pct = mode === "deposit" ? depositPct(input.deposit_pct) : null
+      // Fabric on the same bill: all of it is due first, with the making's deposit.
+      const clubbed = input.plan.fabric.length
+        ? clubbedPrice({
+            making: price.total,
+            fabric: input.plan.fabric.map((f) => f.amount),
+            payment_mode: mode,
+            deposit_pct: input.deposit_pct,
+          })
+        : null
+      const bill = await svc.createPurchaseBills({
+        buyer_partner_id: input.producer_partner_id,
+        currency_code: a.currency_code,
+        total: clubbed?.total ?? Math.round(price.total),
+        payment_mode: mode,
+        deposit_pct: pct,
+        first_payment_amount: clubbed?.due_now ?? null,
+        metadata: { source: "estimate_job" },
+      })
+      const job = await svc.createPurchaseBillJobs({
+        bill_id: bill.id,
+        design_id: input.design_id,
+        design_inquiry_id: a.inquiry_id,
+        design_inquiry_response_id: a.response_id,
+        maker_partner_id: a.maker_id,
+        quantity: a.quantity,
+        ...price.job,
+        task_template_ids: input.task_template_ids?.length ? Array.from(new Set(input.task_template_ids)) : null,
+      })
+      return { bill_id: bill.id as string, job_id: job.id as string }
+    }
+    // One pattern for a design and maker, also when two samples are accepted at once.
+    const made = await (container.resolve(Modules.LOCKING) as any).execute(
+      [samplePatternLockKey(input.design_id, a.maker_id)],
+      billIt,
+      { timeout: 15 }
+    )
+    return new StepResponse(made, made)
   },
   async (comp, { container }) => {
     if (!comp) return
@@ -400,6 +450,7 @@ export const acceptEstimateWorkflow = createWorkflow(
         payment_mode: input.payment_mode,
         deposit_pct: input.deposit_pct,
         task_template_ids: input.task_template_ids ?? null,
+        expected_amount: input.expected_amount ?? null,
       }))
     )
     moveFabricStep(transform({ billed, planned }, ({ billed, planned }) => ({ bill_id: billed.bill_id, plan: planned.plan })))

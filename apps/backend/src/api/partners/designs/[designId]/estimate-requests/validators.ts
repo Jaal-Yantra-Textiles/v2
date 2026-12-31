@@ -168,6 +168,8 @@ export const PartnerAcceptEstimateReq = z.object({
    */
   jyt_material_line_ids: z.array(z.string().min(1)).max(50).optional(),
   purchase_ids: z.array(z.string().min(1)).max(50).optional(),
+  /** What the producer was shown for this maker's work. Refused when it is no longer that. */
+  expected_amount: z.number().positive().optional(),
 })
 export type PartnerAcceptEstimateReq = z.infer<typeof PartnerAcceptEstimateReq>
 
@@ -185,3 +187,9 @@ export const PartnerDecideSampleReq = z
   })
   .strict()
 export type PartnerDecideSampleReq = z.infer<typeof PartnerDecideSampleReq>
+
+/** JYT staff set the one-time pattern cost on one maker's answer. */
+export const StaffSetPatternFeeReq = z
+  .object({ response_id: z.string().min(1), pattern_fee: z.number().int().nonnegative().max(1000000) })
+  .strict()
+export type StaffSetPatternFeeReq = z.infer<typeof StaffSetPatternFeeReq>

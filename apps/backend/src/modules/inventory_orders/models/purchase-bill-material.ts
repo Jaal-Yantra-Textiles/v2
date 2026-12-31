@@ -86,6 +86,8 @@ const PurchaseBillMaterial = model.define("inventory_purchase_bill_material", {
   bill: model.belongsTo(() => PurchaseBill, { mappedBy: "materials" }),
   /** The line's own bill, while it sits on a shared one with a maker's job: it goes back there if the acceptance is withdrawn. */
   origin_bill_id: model.text().nullable(),
+  /** Taken for this answer's sample from cloth already at that maker: no 3 metre minimum. */
+  for_sample_response_id: model.text().nullable(),
   metadata: model.json().nullable(),
 });
 
