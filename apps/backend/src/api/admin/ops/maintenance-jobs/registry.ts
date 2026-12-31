@@ -103,6 +103,7 @@ import { auditPostingsAtSourceJob } from "./audit-postings-at-source-job"
 import { repairRoundedReceiptQuantitiesJob } from "./repair-rounded-receipt-quantities-job"
 import { backfillOrderLineMaterialJob } from "./backfill-order-line-material-job"
 import { auditPartnerPayoutQuantityJob } from "./audit-partner-payout-quantity-job"
+import { auditDesignCostMetresJob } from "./audit-design-cost-metres-job"
 import { auditJytFabricInPieceMetresJob } from "./audit-jyt-fabric-in-piece-metres-job"
 import { auditUnpricedCompletedRunsJob } from "./audit-unpriced-completed-runs-job"
 import { capFreeShippingBandJob } from "./cap-free-shipping-band-job"
@@ -6661,6 +6662,7 @@ export const MAINTENANCE_JOBS: MaintenanceJob[] = [
   auditPartnerPayoutQuantityJob,
   auditUnpricedCompletedRunsJob,
   auditJytFabricInPieceMetresJob,
+  auditDesignCostMetresJob,
   capFreeShippingBandJob,
   deleteOrphanStoreJob,
   restoreOrphanStoreJob,
