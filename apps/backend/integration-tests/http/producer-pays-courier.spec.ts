@@ -420,7 +420,7 @@ setupSharedTestSuite(() => {
       (await api.get("/partners/incoming-materials", maker.headers)).data.incoming_materials.find((m: any) => m.id === line.id)
     const awb = (await booking()).article_number!
     expect((await incoming()).parcel).toMatchObject({ state: "sent", carrier_name: "India Post", tracking_number: awb, tracking_available: false, can_count_in: true })
-    expect(JSON.stringify(await incoming())).not.toMatch(/178|amount|label/)
+    expect(JSON.stringify(await incoming())).not.toMatch(/:178[,}]|"[a-z_]*(amount|cost|price|freight|label)[a-z_]*":/)
     const bells = async (trigger_type: string) =>
       (
         (await (getContainer().resolve(Modules.NOTIFICATION) as any).listNotifications(
@@ -433,7 +433,7 @@ setupSharedTestSuite(() => {
     expect(sent).toHaveLength(1)
     expect(sent[0].data.description).toContain(awb)
     // The day India Post opens tracking, the same page follows it by itself.
-    await syncInventoryShipmentTracking(getContainer(), { tracking: { carrier: "india_post", awb, current_status: "out_for_delivery" } as any })
+    await syncInventoryShipmentTracking(getContainer(), { tracking: { carrier: "india_post", awb, current_status: "Out for delivery" } as any })
     expect((await incoming()).parcel).toMatchObject({ state: "out_for_delivery", tracking_available: true })
     await until(() => bells("jyt_material_out_for_delivery"), (b) => b.length === 1)
   })
