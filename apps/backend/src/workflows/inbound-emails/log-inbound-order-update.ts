@@ -13,6 +13,7 @@ import {
   ExtractedOrderUpdate,
   matchOrdersByNumber,
   normalizeOrderNumber,
+  partnerOrderRefInReply,
 } from "./lib/order-update-match"
 
 /**
@@ -34,6 +35,8 @@ import {
 
 export const LOG_INBOUND_ORDER_UPDATE_WORKFLOW = "log-inbound-order-update"
 export const SUPPLIER_EMAIL_UPDATE_KIND = "supplier_email_update"
+/** A partner's reply to the order email we sent them. */
+export const PARTNER_EMAIL_REPLY_KIND = "partner_email_reply"
 
 /** How far back an order can be and still match a supplier email. */
 const MATCH_WINDOW_DAYS = 365
@@ -84,6 +87,51 @@ const logInboundOrderUpdateStep = createStep(
       })
     }
 
+    // A reply to OUR order email carries our own order number. That is exact,
+    // so it is tried first and needs nothing read out of the text. Still only
+    // a timeline row: a reply never changes prices, stock or money by itself.
+    const ourRef = partnerOrderRefInReply(email)
+    if (ourRef) {
+      const links: any[] = await orders.listPartnerOrderLinks({ order_ref: ourRef }, { take: null })
+      const orderIds = Array.from(new Set(links.map((l) => l.inventory_order_id)))
+      if (orderIds.length === 1) {
+        const activity = await orders.createInventoryOrderActivities({
+          inventory_order_id: orderIds[0],
+          activity_type: "system",
+          kind: PARTNER_EMAIL_REPLY_KIND,
+          actor_type: "partner",
+          partner_id: links[0].partner_id ?? null,
+          channel: "email",
+          recipient: null,
+          summary: `The partner replied by email: ${String(extracted.summary || email.subject || "").trim()}`.slice(0, 500),
+          payload: {
+            inbound_email_id: email.id,
+            from: email.from_address ?? null,
+            subject: email.subject ?? null,
+            order_ref: ourRef,
+          },
+          occurred_at: email.received_at ?? new Date(),
+        })
+        const link: any = container.resolve(ContainerRegistrationKeys.LINK)
+        await link.create({
+          [INBOUND_EMAIL_MODULE]: { inbound_email_id: email.id },
+          [ORDER_INVENTORY_MODULE]: { inventory_orders_id: orderIds[0] },
+        })
+        await emails.updateInboundEmails({
+          id: email.id,
+          status: "processed",
+          action_type: "log_inventory_order_update",
+          action_result: { inventory_order_id: orderIds[0], activity_id: activity.id },
+          extracted_data: extracted,
+          error_message: null,
+        })
+        return new StepResponse<LogInboundOrderUpdateResult>({
+          outcome: "logged",
+          inventory_order_id: orderIds[0],
+          activity_id: activity.id,
+        })
+      }
+    }
     if (!orderNumber) {
       await leaveForReview("Order update: no order number found in the email.")
       return new StepResponse<LogInboundOrderUpdateResult>({ outcome: "no_order_number" })

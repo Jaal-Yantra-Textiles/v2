@@ -39,7 +39,7 @@ setupSharedTestSuite(() => {
     delete process.env.PRODUCER_NUDGES
   })
 
-  /** One round of the job, `days` after `from`. */
+  /** One round, `days` after `from`. */
   const round = (days: number, from: Date | string | number = Date.now()) =>
     runProducerNudges(getContainer(), new Date(new Date(from).getTime() + days * DAY))
   /** Every reminder this producer got, by the way it came: "title|rest" for the app, the subject for email. */
@@ -84,7 +84,7 @@ setupSharedTestSuite(() => {
   }
 
   describe("a fabric that is not picked", () => {
-    it("is reminded once, 2 days after the request, however often the job runs", async () => {
+    it("is reminded once, 2 days after the request, however often a round runs", async () => {
       const t = await w.setup()
       const { request } = await choice(t)
       expect(await round(2 - 1 / 24, request.created_at)).toEqual([])
@@ -102,18 +102,20 @@ setupSharedTestSuite(() => {
       await expectOnly(t, [PICK])
     })
 
-    it("an email that did not go out is tried again for 3 hours, and not after that", async () => {
+    // Rounds are a night apart, so "again" is the next night: 24 h later is inside the 36 h, 48 h is not.
+    it("an email that did not go out is tried again the next night, and not the night after", async () => {
       const t = await w.setup()
       const { request } = await choice(t)
       const pg: any = getContainer().resolve(ContainerRegistrationKeys.PG_CONNECTION)
       const loseEmail = () => pg.raw(`delete from notification where channel = 'email' and "to" = ? and trigger_type like 'producer_nudge%'`, [t.producer.email])
       await round(2, request.created_at)
       await loseEmail()
-      await round(2, request.created_at)
+      await pg.raw(`update notification set created_at = now() - interval '24 hours' where receiver_id = ?`, [t.producer.id])
+      await round(3, request.created_at)
       await expectOnly(t, [PICK])
       await loseEmail()
-      await pg.raw(`update notification set created_at = now() - interval '4 hours' where receiver_id = ?`, [t.producer.id])
-      await round(2, request.created_at)
+      await pg.raw(`update notification set created_at = now() - interval '48 hours' where receiver_id = ?`, [t.producer.id])
+      await round(4, request.created_at)
       const g = await got(t)
       expect([g.bell.length, g.push.length, g.email.length]).toEqual([1, 1, 0])
     })

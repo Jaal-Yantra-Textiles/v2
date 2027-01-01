@@ -6,13 +6,17 @@
  *  c) JYT's fabric reached the maker;
  *  d) the full order's price runs out in 2 days.
  *
- * Nothing is stored about them: every hour the rows as they are NOW say what is
+ * Nothing is stored about them: each round the rows as they are NOW say what is
  * due, so a reminder stops with whatever the producer did. Each has a fixed key,
- * so a job run twice, or two at once, sends nothing more.
+ * so a round run twice, or two at once, sends nothing more.
  *
- * Off unless `PRODUCER_NUDGES` holds the moment they start from
- * (`2027-01-05` = that day in India, or a full time with its zone). Requests and
- * fabric from before it never get one.
+ * They go ONCE A NIGHT (founder, 2027-01-01), from the visual flow "Producer
+ * reminders: nightly" through its node `producer_reminders`. No job runs them:
+ * the flow is the only door, and its Active switch is the on/off.
+ *
+ * Off unless a start moment is given: the node's "start date", else
+ * `PRODUCER_NUDGES` (`2027-01-05` = that day in India, or a full time with its
+ * zone). Requests and fabric from before it never get one.
  */
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
 
@@ -31,8 +35,11 @@ const DAY = 24 * HOUR
 const FABRIC_ASK_ENDS_DAYS = 14
 /** Fabric counted in longer ago than this is no news. */
 const ARRIVAL_NEWS_DAYS = 2
-/** What did not go out is tried again for this long after the first try. */
-const RETRY_MS = 3 * HOUR
+/**
+ * What did not go out is tried again for this long after the first try. A round
+ * is a night apart, so this covers the next night and not the one after.
+ */
+export const RETRY_MS = 36 * HOUR
 
 /** When reminders start, or null: off. Anything that is not a date is off too. */
 export function nudgesSince(value: string | undefined): Date | null {
@@ -241,12 +248,16 @@ async function forOldRequest(container: any, line: any, since: Date): Promise<bo
   return !!r?.inquiry && time(r.inquiry.created_at) < since.getTime()
 }
 
-/** The hourly round. Returns the keys of the reminders that went out for the first time. */
-export async function runProducerNudges(container: any, now = new Date()): Promise<string[]> {
+/**
+ * One round. Returns the keys of the reminders that went out for the first time.
+ * `start`: the flow node's start date; left out, `PRODUCER_NUDGES` is read.
+ */
+export async function runProducerNudges(container: any, now = new Date(), start?: string | null): Promise<string[]> {
   const logger: any = container.resolve(ContainerRegistrationKeys.LOGGER)
-  const since = nudgesSince(process.env.PRODUCER_NUDGES)
+  const given = start?.trim() || process.env.PRODUCER_NUDGES
+  const since = nudgesSince(given)
   if (!since) {
-    if (process.env.PRODUCER_NUDGES) logger.warn("[producer-nudges] off: PRODUCER_NUDGES must be the date they start from, like 2027-01-05")
+    if (given) logger.warn("[producer-nudges] off: the start must be the date they start from, like 2027-01-05")
     return []
   }
   const sent: string[] = []

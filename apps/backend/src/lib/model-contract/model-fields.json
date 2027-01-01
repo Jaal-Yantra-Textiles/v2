@@ -2427,6 +2427,25 @@
       "updated_at"
     ]
   },
+  "InventoryOrderPartnerLink (modules/inventory_orders/models/partner-order-link.ts)": {
+    "file": "modules/inventory_orders/models/partner-order-link.ts",
+    "fields": [
+      "created_at",
+      "deleted_at",
+      "emailed_at",
+      "emailed_to",
+      "expires_at",
+      "id",
+      "inventory_order_id",
+      "order_ref",
+      "partner_id",
+      "revoked_at",
+      "ship_claimed_at",
+      "shipment_id",
+      "token_hash",
+      "updated_at"
+    ]
+  },
   "InventoryOrderQualityCheck (modules/inventory_orders/models/quality-check.ts)": {
     "file": "modules/inventory_orders/models/quality-check.ts",
     "fields": [

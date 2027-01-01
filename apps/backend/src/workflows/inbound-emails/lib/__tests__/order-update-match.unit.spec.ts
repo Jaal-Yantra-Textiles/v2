@@ -58,3 +58,33 @@ describe("buildUpdateSummary", () => {
     )
   })
 })
+
+describe("a partner's reply to our order email", () => {
+  const { partnerOrderRefInReply } = require("../order-update-match")
+
+  it("is known by our order number in the subject, however the mail program prefixed it", () => {
+    for (const subject of [
+      "Re: New order from Jaal Yantra Textiles: AB12CD",
+      "RE: Fwd: new order from jaal yantra textiles:ab12cd",
+      "Re: New order from Jaal Yantra Textiles: AB12CD (2 items short)",
+    ]) {
+      expect(partnerOrderRefInReply({ subject })).toBe("AB12CD")
+    }
+  })
+
+  it("or by the address it was sent to, when that carries the number", () => {
+    expect(partnerOrderRefInReply({ subject: "about the cotton", to_addresses: ["orders+ab12cd@example.com"] })).toBe("AB12CD")
+  })
+
+  it("is not guessed from anything else", () => {
+    for (const email of [
+      { subject: "Your order JH27228 has shipped" },
+      { subject: "New order from Jaal Yantra Textiles: AB12CDE" },
+      { subject: "New order from Jaal Yantra Textiles:" },
+      { subject: null, to_addresses: ["orders@example.com", "a+toolongref@example.com"] },
+      {},
+    ]) {
+      expect(partnerOrderRefInReply(email as any)).toBeNull()
+    }
+  })
+})

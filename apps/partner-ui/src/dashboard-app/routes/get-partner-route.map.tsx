@@ -2127,6 +2127,12 @@ export function getPartnerRouteMap(): RouteObject[] {
           path: "/album-review/:token",
           lazy: () => import("../../routes/album-review"),
         },
+        {
+          // The order a partner opens from the order email (token = capability).
+          // Opening it changes nothing; each action is a button on the page.
+          path: "/order-link/:token",
+          lazy: () => import("../../routes/order-link"),
+        },
       ],
     },
     {

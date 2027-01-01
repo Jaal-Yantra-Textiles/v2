@@ -230,6 +230,10 @@ export const config: SubscriberConfig = {
     // retries are deduped); payload: {id, awb, carrier, previous_status,
     // status, order_id, pickup_scheduled_date}.
     "inventory_orders.inventory-shipment.status-changed",
+    // An order was SENT to a partner (only `send-to-partner` emits it;
+    // `assign-partner` stays silent). Payload: {inventory_order_id, partner_id,
+    // notes}. The "Partner order email" flow listens to it.
+    "inventory_order_assigned_to_partner",
 
     // Partners
     "partner.partner.created",

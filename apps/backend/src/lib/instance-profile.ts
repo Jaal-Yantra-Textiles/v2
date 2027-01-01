@@ -72,6 +72,7 @@ export const NETWORK_PARTNER_ROUTES = [
   "inventory-orders",
   "maker-products",
   "makers",
+  "order-links",
   "payment-submissions",
   "people",
   "person-types",
