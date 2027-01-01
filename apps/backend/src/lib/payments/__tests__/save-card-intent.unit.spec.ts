@@ -151,17 +151,21 @@ describe("Afterpay stays on offer for an Australian deposit", () => {
  * silently disappear again. Either way this goes red.
  */
 describe("the stock Stripe provider forwards the per-method form", () => {
+  /**
+   * Reached the way medusa-config reaches it (`@medusajs/medusa/payment-stripe`),
+   * and the service picked is the one registered as `stripe` / `stripe-au`.
+   */
   // eslint-disable-next-line @typescript-eslint/no-var-requires
-  const StripeBase = require("@medusajs/payment-stripe/dist/core/stripe-base").default
+  const StripeService = require("@medusajs/medusa/payment-stripe").default.services.find(
+    (service: { identifier?: string }) => service.identifier === "stripe"
+  )
 
   /** The provider as prod registers `stripe-au`: automatic methods, capture at once. */
-  const asAuProvider = {
+  const asAuProvider = Object.assign(Object.create(StripeService.prototype), {
     options_: { automaticPaymentMethods: true, capture: true },
-    paymentIntentOptions: {},
-    getPaymentMethodTypesParams: StripeBase.prototype.getPaymentMethodTypesParams,
-  }
+  })
   const intentParams = (data: Record<string, unknown>) =>
-    StripeBase.prototype.normalizePaymentIntentParameters.call(asAuProvider, data)
+    asAuProvider.normalizePaymentIntentParameters(data)
 
   it("AUD deposit on the Australian account: card kept per method, nothing top-level", () => {
     const params = intentParams(
