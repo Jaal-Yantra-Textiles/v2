@@ -84,4 +84,11 @@ if (process.env.TEST_TYPE === "integration:http") {
   module.exports.testMatch = ["**/src/modules/*/__tests__/**/*.[jt]s"];
 } else if (process.env.TEST_TYPE === "unit") {
   module.exports.testMatch = ["**/src/**/__tests__/**/*.unit.spec.[jt]s"];
+  // Focused selection (scripts/focused-tests.js): when CI names a file, record
+  // which repository paths each unit spec reads. It only observes.
+  if (process.env.SPEC_READS_FILE) {
+    module.exports.setupFilesAfterEnv = [
+      path.resolve(__dirname, "scripts/spec-reads-recorder.js"),
+    ];
+  }
 }

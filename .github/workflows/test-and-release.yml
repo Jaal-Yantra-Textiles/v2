@@ -1,15 +1,28 @@
 name: Test and Release
 
 # ── How this workflow runs (founder decision 2026-12-28) ─────────────────────
-# • Pull request: the specs the PR changed (plus the scenario group when money
-#   or production code changed), and the whole unit suite. One runner. A new
-#   push to the PR cancels its older run.
-# • Push to main (every merge): LEAN. The whole unit suite, the prod-config
-#   build, and only the integration specs changed since the last GREEN nightly
-#   full run, plus the scenario group when money or production code changed,
-#   plus a fixed smoke set (admin auth, partner two-step sign-in, order credit,
-#   store sale → make → payout). One runner. A newer merge cancels the older
-#   merge's run: the newest run contains every earlier change anyway.
+# • Pull request (founder decision 2027-01-01: each PR runs its own scoped
+#   tests, and that is what gates the merge): FOCUSED. The specs the PR
+#   changed; the unit specs whose own file, imports or files read by path
+#   changed; and, when money or production code changed, the scenario specs
+#   that exercised the changed files. One runner. A new push to the PR cancels
+#   its older run. The rules, and what each can and cannot see, are in
+#   apps/backend/scripts/focused-tests.js. The job summary says how many specs
+#   ran, how many were skipped, and why.
+# • Push to main (every merge): the NET for the focused PR run. The whole unit
+#   suite (coarse rule, so it does not share the PR's selection), the
+#   prod-config build, the integration specs changed since the last GREEN
+#   nightly full run, the WHOLE scenario group when money or production code
+#   changed, and a fixed smoke set (admin auth, partner two-step sign-in, order
+#   credit, store sale → make → payout). One runner. It runs AFTER the merge
+#   and holds nothing back: the deploy is a separate workflow that does not
+#   wait for it, and it shares no concurrency group with any PR run. A newer
+#   merge cancels the older merge's run; that cannot hide a red, because every
+#   run on main is measured from the last GREEN run, so the newer run covers
+#   the older merge too. A red run therefore speaks for every commit since the
+#   last green one: it comments once on each merged PR in that range and
+#   updates ONE sticky issue (label `main-red`) that lists each failing spec
+#   once (apps/backend/scripts/main-red-report.js).
 # • Nightly at 20:30 UTC (= 02:00 IST, Asia/Kolkata): the FULL suite on all 8
 #   shards. Never cancelled by merges. A red nightly opens (or comments on) the
 #   sticky "suite is red on main" issue, naming the commits since the last green
@@ -21,13 +34,18 @@ name: Test and Release
 # • Spec pass ledger (apps/backend/scripts/spec-pass-cache.js): on a PR and on a
 #   main push, a spec that already PASSED with the same spec file, the same code
 #   and the same test setup is not run again (a re-run, a push that touches only
-#   other tests, docs or the portal). The unit suite uses it too, more strictly:
-#   a unit spec is skipped only when no non-spec file in the whole repository
-#   changed. Passes are kept after every batch, so a cancelled or red run does
-#   not lose them. The smoke set on main always runs. The nightly full suite
-#   never reads the ledger; it only writes to it.
+#   other tests, docs or the portal). The unit suite uses it too. On main: a
+#   unit spec is skipped only when no non-spec file in the whole repository
+#   changed. On a PR: when the spec, everything it imports and everything it
+#   read by path are unchanged since a recorded pass (focused-tests.js).
+#   Passes are kept after every batch, so a cancelled or red run does not lose
+#   them. The smoke set on main always runs. The nightly full suite never
+#   reads the ledger; it only writes to it (passes, unit traces, and what each
+#   scenario spec exercised).
 #   Run everything once: PR label `all-tests`, or `[all-tests]` in the commit
-#   message. Switch it off: repository variable SPEC_PASS_CACHE=off.
+#   message. Switch the ledger off: repository variable SPEC_PASS_CACHE=off.
+#   Switch only the focused PR selection off: FOCUSED_TESTS=off (a PR then
+#   runs the whole unit suite and the whole scenario group, as before).
 # ─────────────────────────────────────────────────────────────────────────────
 
 on:
@@ -179,6 +197,11 @@ jobs:
     # A release-sized PR (64 specs plus the unit suite) takes 100 to 120 minutes on
     # one runner; at 120 the job was cancelled on its last spec with nothing red.
     timeout-minutes: 180
+    # The failing spec files of a main push, for the `notify` job. (A matrix
+    # job has one output slot; a main push runs one shard, so that is enough.
+    # The nightly's eight shards overwrite each other and `notify` says so.)
+    outputs:
+      failed_specs: ${{ steps.failed.outputs.list }}
     # Newest wins on main pushes and PRs: a newer run cancels the older one's
     # test jobs. Nightly and manual runs get a group of their own (run id), so a
     # merge can never cancel a full run. `matrix.shard` is in the group so the
@@ -327,6 +350,14 @@ jobs:
     # only what it must; any other change anywhere runs the whole suite, as
     # before. The list comes from jest itself (`--listTests`), so it is exactly
     # the suite. The nightly and manual runs skip nothing and write their passes.
+    #
+    # Focused selection (2027-01-01). On a PULL REQUEST the ledger uses each
+    # unit spec's real inputs instead of "the whole repository": the spec, the
+    # files it imports, and the files it read by path when it last passed
+    # (SPEC_READS_FILE switches the recorder on). A spec with no earlier
+    # recorded pass, or that cannot be traced, runs. On a MAIN PUSH the coarse
+    # rule stays, so the run after the merge is a net for the PR's selection.
+    # The step name is kept: it is still the only step that can run the suite.
     - name: Run the full unit suite
       if: matrix.shard == 1
       working-directory: apps/backend
@@ -339,6 +370,9 @@ jobs:
         PR_NUMBER: ${{ github.event.pull_request.number }}
         GH_TOKEN: ${{ github.token }}
         EVENT: ${{ github.event_name }}
+        SPEC_PASS_UNIT_MODE: ${{ github.event_name == 'pull_request' && 'traced' || 'repo' }}
+        FOCUSED_TESTS: ${{ vars.FOCUSED_TESTS || 'on' }}
+        SPEC_READS_FILE: ${{ runner.temp }}/spec-reads.jsonl
       run: |
         set -f   # spec paths hold [id] folders: never glob them
         LEDGER="$GITHUB_WORKSPACE/.spec-pass-cache/ledger.json"
@@ -362,7 +396,7 @@ jobs:
             LIVE=$(gh api "repos/${{ github.repository }}/issues/$PR_NUMBER/labels" --jq '[.[].name]' 2>/dev/null || true)
             [ -n "$LIVE" ] && export SPEC_PASS_LABELS="$LIVE"
           fi
-          node scripts/spec-pass-cache.js filter --ledger "$LEDGER" --plan "$PLAN" --specs-file "$LIST" > "$TORUN" || cp "$LIST" "$TORUN"
+          node scripts/spec-pass-cache.js filter --report --ledger "$LEDGER" --plan "$PLAN" --specs-file "$LIST" > "$TORUN" || cp "$LIST" "$TORUN"
         else
           # Nightly and manual runs: everything runs; only take the fingerprints.
           node scripts/spec-pass-cache.js plan --plan "$PLAN" --specs-file "$LIST" || true
@@ -370,6 +404,9 @@ jobs:
         fi
         N=$(wc -l < "$TORUN" | tr -d ' ')
         echo "Unit spec files: $TOTAL in the suite, $N to run, $((TOTAL - N)) already passed on exactly these files."
+        if [ "$EVENT" != "pull_request" ] && [ "$EVENT" != "push" ]; then
+          echo "### Unit specs: $N of $TOTAL run (full run: nothing is skipped)" >> "$GITHUB_STEP_SUMMARY"
+        fi
         if [ "$N" -eq 0 ]; then
           echo "The whole unit suite already passed on exactly these files (see the notice): nothing to run."
           exit 0
@@ -382,6 +419,8 @@ jobs:
         else
           pnpm test:unit --reporters=default --reporters="$REPORTER" --runTestsByPath $(cat "$TORUN") || RC=$?
         fi
+        # The failing files by name, for the red-main report.
+        node scripts/focused-tests.js failed --summary "$SUMMARY" >> "$RUNNER_TEMP/failed-specs.txt" || true
         # Keep the clean passes even when the run is red. Never fails the step.
         node scripts/spec-pass-cache.js record --ledger "$LEDGER" --plan "$PLAN" --summary "$SUMMARY" || true
         exit $RC
@@ -399,35 +438,12 @@ jobs:
     # flows (store sale → make → payout, runs, QA retention, drop-ship, maker
     # messages, international, dedicated-store link). A PR only runs the specs
     # it CHANGES, so a payout or drop-ship change could merge without re-running
-    # the scenarios that exercise it. When the PR touches that code, the whole
-    # group runs alongside the changed specs.
-    - name: Detect scenario-relevant source changes
-      if: github.event_name == 'pull_request'
-      id: scenario-src
-      uses: tj-actions/changed-files@v45
-      with:
-        files: |
-          apps/backend/src/workflows/payment_submissions/**
-          apps/backend/src/workflows/production-runs/**
-          apps/backend/src/workflows/design-inquiries/**
-          apps/backend/src/workflows/whatsapp/**
-          apps/backend/src/modules/payment_submissions/**
-          apps/backend/src/modules/production_runs/**
-          apps/backend/src/modules/production_policy/**
-          apps/backend/src/modules/internal_payments/**
-          apps/backend/src/modules/jyt_link/**
-          apps/backend/src/modules/jyt_network/**
-          apps/backend/src/lib/dropship*
-          apps/backend/src/lib/jyt-link*
-          apps/backend/src/lib/jyt-network*
-          apps/backend/src/lib/seller-store-settlement*
-          apps/backend/src/lib/payments/**
-          apps/backend/src/api/partners/dropship-shipments/**
-          apps/backend/src/api/partners/payment-submissions/**
-          apps/backend/src/api/admin/payment-submissions/**
-          apps/backend/src/api/link/**
-          apps/backend/src/subscribers/**
-          apps/backend/integration-tests/helpers/**
+    # the scenarios that exercise it. When the PR touches that code
+    # (SCENARIO_TRIGGER_SOURCE in apps/backend/scripts/focused-tests.js, the
+    # same areas as SCEN_RE below), scenario specs run alongside the changed
+    # specs. Which ones is decided in the run step: since 2027-01-01 only those
+    # that EXERCISED a changed file the last time they passed, and the whole
+    # group whenever that cannot be known.
 
     # ---- main push: pick the affected integration specs (lean run) --------
     # Changed since the last GREEN nightly full run (so nothing merged since the
@@ -461,7 +477,8 @@ jobs:
         CHANGED=$(git diff --name-only --relative --diff-filter=d "$BASE" HEAD)
         SPECS=$(printf '%s\n' "$CHANGED" | grep -E '\.spec\.ts$' | grep -v '\.unit\.spec\.ts$' | grep -v '^integration-tests/modules/' || true)
 
-        # Same areas as the PR path's scenario-src list below.
+        # Same areas as SCENARIO_TRIGGER_SOURCE in scripts/focused-tests.js (the
+        # PR path); focused-tests.unit.spec.ts fails when the two differ.
         SCEN_RE='^(src/workflows/(payment_submissions|production-runs|design-inquiries|whatsapp)/|src/modules/(payment_submissions|production_runs|production_policy|internal_payments|jyt_link|jyt_network)/|src/lib/(dropship|jyt-link|jyt-network|seller-store-settlement)|src/lib/payments/|src/api/partners/(dropship-shipments|payment-submissions)/|src/api/admin/payment-submissions/|src/api/link/|src/subscribers/|integration-tests/helpers/)'
         if printf '%s\n' "$CHANGED" | grep -qE "$SCEN_RE"; then
           echo "Money/production code changed since the base: adding the scenario group."
@@ -492,8 +509,21 @@ jobs:
         SPEC_PASS_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         SMOKE: ${{ steps.lean.outputs.smoke }}
         PR_NUMBER: ${{ github.event.pull_request.number }}
+        PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
         GH_TOKEN: ${{ github.token }}
+        SPEC_PASS_UNIT_MODE: ${{ github.event_name == 'pull_request' && 'traced' || 'repo' }}
+        FOCUSED_TESTS: ${{ vars.FOCUSED_TESTS || 'on' }}
+        SPEC_READS_FILE: ${{ runner.temp }}/spec-reads.jsonl
+        # Switches the recorder on for `*-scenario.spec.ts` (what each one
+        # exercised): the map a later PR is narrowed with.
+        SPEC_EXERCISED_FILE: ${{ runner.temp }}/spec-exercised.jsonl
       run: |
+        # Labels are read live, so adding `all-tests` and pressing re-run works
+        # (the event's own label list is frozen at the push).
+        if [ -n "$PR_NUMBER" ]; then
+          LIVE=$(gh api "repos/${{ github.repository }}/issues/$PR_NUMBER/labels" --jq '[.[].name]' 2>/dev/null || true)
+          [ -n "$LIVE" ] && export SPEC_PASS_LABELS="$LIVE"
+        fi
         if [ "${{ github.event_name }}" = "push" ]; then
           # Picked above; never empty (the smoke set is always in it).
           ALL="${{ steps.lean.outputs.files }}"
@@ -504,13 +534,24 @@ jobs:
         else
           ALL="${{ steps.changed-specs.outputs.all_changed_files }}"
         fi
-        if [ "${{ steps.scenario-src.outputs.any_changed }}" = "true" ]; then
-          SCEN=$(ls integration-tests/http/*-scenario.spec.ts 2>/dev/null | sed 's|^|apps/backend/|' | tr '\n' ' ')
-          echo "Scenario-relevant code changed — adding the scenario group: $SCEN"
-          # De-duplicated: a changed scenario spec must not run twice.
-          ALL=$(printf '%s\n' $ALL $SCEN | sort -u | tr '\n' ' ')
+        if [ "${{ github.event_name }}" = "pull_request" ]; then
+          # The scenario specs this PR needs (none when no money or production
+          # code changed). It prints its reasons to the log and the job summary.
+          # If the selector itself fails, the whole group runs: doubt runs more.
+          if SCEN=$(node scripts/focused-tests.js scenarios --base "$PR_BASE_SHA" --dir "$GITHUB_WORKSPACE/.spec-pass-cache"); then
+            SCEN=$(printf '%s ' $SCEN)
+          else
+            echo "::warning title=Scenario group::the selector failed: running the whole scenario group."
+            echo "### Scenario group: the whole group runs (the selector failed)" >> "$GITHUB_STEP_SUMMARY"
+            SCEN=$(ls integration-tests/http/*-scenario.spec.ts 2>/dev/null | sed 's|^|apps/backend/|' | tr '\n' ' ')
+          fi
+          if [ -n "${SCEN// /}" ]; then
+            echo "Scenario specs for this PR: $SCEN"
+            # De-duplicated: a changed scenario spec must not run twice.
+            ALL=$(printf '%s\n' $ALL $SCEN | sort -u | tr '\n' ' ')
+          fi
         fi
-        if [ -z "$ALL" ]; then
+        if [ -z "${ALL// /}" ]; then
           echo "::notice::No *.spec.ts files changed in this PR — nothing to run."
           echo "If this PR changes backend source, add/update its spec so CI exercises it."
           exit 0
@@ -531,12 +572,6 @@ jobs:
         echo "Changed integration specs: ${HTTP:-(none)}"
 
         # ---- Spec pass ledger: drop what already passed on these inputs ----
-        # Labels are read live, so adding `all-tests` and pressing re-run works
-        # (the event's own label list is frozen at the push).
-        if [ -n "$PR_NUMBER" ]; then
-          LIVE=$(gh api "repos/${{ github.repository }}/issues/$PR_NUMBER/labels" --jq '[.[].name]' 2>/dev/null || true)
-          [ -n "$LIVE" ] && export SPEC_PASS_LABELS="$LIVE"
-        fi
         LEDGER="$GITHUB_WORKSPACE/.spec-pass-cache/ledger.json"
         PLAN="$RUNNER_TEMP/spec-pass-plan.json"
         SUMMARY="$RUNNER_TEMP/spec-pass-summary.json"
@@ -567,6 +602,8 @@ jobs:
         fi
         # After each jest run, keep its clean passes. Never fails the step.
         record() {
+          # The failing files by name, for the red-main report.
+          node scripts/focused-tests.js failed --summary "$SUMMARY" >> "$RUNNER_TEMP/failed-specs.txt" || true
           node scripts/spec-pass-cache.js record --ledger "$LEDGER" --plan "$PLAN" --summary "$SUMMARY" || true
           rm -f "$SUMMARY"
         }
@@ -626,6 +663,15 @@ jobs:
           exit 1
         fi
 
+    # For the red-main report (`notify`): which spec files failed on this merge.
+    - name: Name the failing specs
+      id: failed
+      if: failure() && github.event_name == 'push'
+      run: |
+        LIST=$(sort -u "$RUNNER_TEMP/failed-specs.txt" 2>/dev/null | tr '\n' ' ' || true)
+        echo "Failing spec files: ${LIST:-(none named)}"
+        echo "list=$LIST" >> "$GITHUB_OUTPUT"
+
     # `always()`: a cancelled or red run keeps the passes it did record. Only
     # when this run recorded something (the marker file is written on record).
     - name: Save the spec pass ledger
@@ -666,6 +712,10 @@ jobs:
         # clean passes of each batch here; the `ledger` job folds the shards'
         # files into one cache entry that later runs on this branch can read.
         SPEC_PASS_LEDGER: ${{ github.workspace }}/.spec-pass-cache/ledger.json
+        # Recorded for `*-scenario.spec.ts` only: which source functions each
+        # one ran. Kept beside the ledger; a PR's scenario group is narrowed
+        # with it (apps/backend/scripts/focused-tests.js, part B).
+        SPEC_EXERCISED_FILE: ${{ runner.temp }}/spec-exercised.jsonl
 
     - name: Hand this shard's passes to the ledger job
       if: always() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && hashFiles('.spec-pass-cache/ledger.json') != ''
@@ -673,7 +723,9 @@ jobs:
       uses: actions/upload-artifact@v4
       with:
         name: spec-pass-ledger-${{ matrix.shard }}
-        path: .spec-pass-cache/ledger.json
+        # The folder: the ledger, the unit traces (shard 1) and the scenario
+        # recordings lie side by side, and `merge` folds all three.
+        path: .spec-pass-cache/
         include-hidden-files: true
         retention-days: 1
         overwrite: true
@@ -810,7 +862,14 @@ jobs:
     permissions:
       issues: write
       actions: read
+      contents: read
+      # One comment on each merged PR a red merge run covers.
+      pull-requests: write
     steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            apps/backend/scripts
       - name: Notify on success
         if: ${{ needs.test.result == 'success' }}
         run: |
@@ -832,84 +891,16 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           SHA: ${{ github.sha }}
           EVENT: ${{ github.event_name }}
+          # Named by the test job on a main push. Empty on the nightly (eight
+          # shards, one output slot): the report then points at the run.
+          FAILED: ${{ github.event_name == 'push' && needs.test.outputs.failed_specs || '' }}
         with:
+          # One sticky issue (label `main-red`, each failing spec listed once,
+          # one comment per red run naming the commits since the last green
+          # run), and one comment on each merged PR a red merge run covers.
           script: |
-            const MARKER = '<!-- backend-suite-red-sticky -->'
-            const TITLE = '🔴 The backend integration suite is red on main'
-            const { owner, repo } = context.repo
-            const runUrl = process.env.RUN_URL
-            const sha = (process.env.SHA || '').slice(0, 9)
-
-            const existing = await github.paginate(
-              github.rest.issues.listForRepo,
-              { owner, repo, state: 'open', per_page: 100 }
-            )
-            const sticky = existing.find(
-              (i) => !i.pull_request && i.title === TITLE && (i.body || '').includes(MARKER)
-            )
-
-            let line = `- 🔴 \`${sha}\` failed (merge run: affected specs + smoke set) — [run](${runUrl})`
-            if (process.env.EVENT === 'schedule') {
-              // Name the commits since the last GREEN nightly: one of them broke it.
-              let prev = ''
-              try {
-                const r = await github.rest.actions.listWorkflowRuns({
-                  owner, repo, workflow_id: 'test-and-release.yml',
-                  branch: 'main', event: 'schedule', status: 'success', per_page: 1,
-                })
-                prev = r.data.workflow_runs[0]?.head_sha || ''
-              } catch (e) { core.warning(`could not read the last green nightly: ${e.message}`) }
-              const range = prev
-                ? `commits since the last green full run: [\`${prev.slice(0, 9)}...${sha}\`](https://github.com/${owner}/${repo}/compare/${prev}...${process.env.SHA})`
-                : 'no green full run recorded yet'
-              line = `- 🔴 NIGHTLY full suite failed at \`${sha}\` — ${range} — [run](${runUrl})`
-            }
-
-            if (sticky) {
-              await github.rest.issues.createComment({
-                owner, repo, issue_number: sticky.number,
-                body: `${line}\n\nStill red. This is the same sticky issue, not a new one.`,
-              })
-              core.notice(`Updated sticky issue #${sticky.number}`)
-              return
-            }
-
-            const body = [
-              MARKER,
-              '## The backend integration suite is red on `main`',
-              '',
-              line,
-              '',
-              'This issue is **sticky**: while the suite stays red, each failing run on',
-              '`main` adds a comment here instead of filing a new issue. The first GREEN',
-              'push to `main` closes it automatically.',
-              '',
-              '### Why this exists',
-              '',
-              'The full batched suite has always run on every push to `main`. What did',
-              'not exist was anyone learning the result — `notify` echoed "Tests or',
-              'release failed!" into a job log nobody opens. #2096 recorded six failures',
-              'that had been sitting on `main` for days; the full run actually held',
-              'EIGHT, and one of them was a live cross-tenant region leak, not a stale',
-              'test. PRs run only the specs they changed, so the first person to meet a',
-              'red main is whoever next edits one of those files — where it looks like',
-              'their fault.',
-              '',
-              '### What to do',
-              '',
-              '1. Open the failing `test (N)` shard and read the **totals line**, not',
-              '   just the first `●` — a shard can fail more than one spec, and a shard',
-              '   that OOMs prints no totals at all.',
-              '2. Check WHICH jobs ran. An empty check list is indistinguishable from a',
-              '   passing one (#2098).',
-              '3. Reproduce with the shared runner, a few specs at a time:',
-              '   `pnpm test:integration:http:shared ./integration-tests/http/<spec>`',
-            ].join('\n')
-
-            const created = await github.rest.issues.create({
-              owner, repo, title: TITLE, body,
-            })
-            core.notice(`Opened sticky issue #${created.data.number}`)
+            const { report } = require('./apps/backend/scripts/main-red-report.js')
+            await report({ github, context, core, env: process.env })
 
       # Only a green FULL run closes it: a lean merge run did not re-run what the
       # nightly found red.
