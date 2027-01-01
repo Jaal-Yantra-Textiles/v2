@@ -16,6 +16,7 @@ import { FULLFILLED_ORDERS_MODULE } from "../../modules/fullfilled_orders"
 import InventoryOrdersStockLocationsLink from "../../links/inventory-orders-stock-locations"
 import { resolveExternalTrackingUrl } from "../orders/external-awb"
 import { isManualBookingCarrier } from "./lib/manual-carriers"
+import { parcelNumber, sameParcelNumber } from "../../lib/carrier-name"
 import { INVENTORY_SHIPMENT_STATUS_CHANGED_EVENT } from "./sync-inventory-shipment-tracking"
 import { recordInventoryOrderActivity } from "./lib/record-inventory-order-activity"
 import { sendManualBookingAlert } from "./lib/manual-booking-alert"
@@ -236,7 +237,9 @@ export async function completeManualInventoryShipment(
   container: MedusaContainer,
   input: CompleteManualInventoryShipmentInput
 ) {
-  const awb = String(input.awb || "").trim()
+  // Stored the way the courier sends it (capitals, no spaces): the tracking
+  // push and lookup find the parcel by this number.
+  const awb = parcelNumber(input.awb)
   if (!awb) {
     throw new MedusaError(MedusaError.Types.INVALID_DATA, "An AWB is required")
   }
@@ -269,7 +272,7 @@ export async function completeManualInventoryShipment(
   if (booking && booking.id !== input.confirmedBookingId) {
     throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "Confirm this parcel's India Post booking instead.")
   }
-  const clash = shipments.find((s) => s?.id !== shipment.id && s?.awb === awb && s?.status !== "cancelled")
+  const clash = shipments.find((s) => s?.id !== shipment.id && sameParcelNumber(s?.awb, awb) && s?.status !== "cancelled")
   if (clash) {
     throw new MedusaError(
       MedusaError.Types.NOT_ALLOWED,

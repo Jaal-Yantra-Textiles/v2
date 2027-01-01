@@ -10,6 +10,7 @@ import {
 } from "../../../../hooks/api/partner-jyt-materials"
 import { usePayPurchaseBill } from "../../../../hooks/api/partner-purchases"
 import { FabricMakerDrawer } from "./fabric-maker-drawer"
+import { ParcelLine } from "../../../../components/work-orders/parcel-line"
 import { describeJytLine } from "../../../../lib/jyt-material-line"
 
 type Props = { design: PartnerDesign }
@@ -75,6 +76,7 @@ export const DesignJytMaterialsSection = ({ design }: Props) => {
                 {d.where ? <Badge size="2xsmall">{d.where}</Badge> : null}
               </div>
             </div>
+            {line.where === "on_the_way" ? <ParcelLine parcel={line.parcel} className="text-ui-fg-subtle txt-small break-words" /> : null}
             <Text size="small" className="text-ui-fg-subtle">
               {line.replaces_line_id
                 ? "Free replacement for fabric that failed JYT's check."

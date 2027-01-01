@@ -1,6 +1,7 @@
 import { Badge, Button, Container, Heading, Text } from "@medusajs/ui"
 import { Link } from "react-router-dom"
 
+import { ParcelLine } from "../../../../../components/work-orders/parcel-line"
 import { useIncomingJytMaterials } from "../../../../../hooks/api/partner-jyt-materials"
 import { incomingUnitLabel } from "../../../incoming-material-receive/unit-label"
 
@@ -40,6 +41,7 @@ export const IncomingJytMaterials = () => {
               <Text size="small" className="text-ui-fg-subtle">
                 {fmt(l.quantity)} {unit} · for {l.design.name ?? "a design"}
               </Text>
+              {l.received_at ? null : <ParcelLine parcel={l.parcel} />}
             </div>
             {l.received_at ? (
               <Badge size="2xsmall" color={Number(l.accepted_quantity ?? 0) < l.quantity ? "orange" : "green"}>

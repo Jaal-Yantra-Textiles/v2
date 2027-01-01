@@ -18,7 +18,9 @@ import {
 } from "@medusajs/icons"
 import { useQuery } from "@tanstack/react-query"
 import { useState } from "react"
+import { carrierName as carrierNameOf } from "../lib/carrier-name"
 import { sdk } from "../lib/config"
+import { savedScanLine } from "../lib/saved-scan"
 
 // #1118 — surface the Shiprocket shipment on the admin ORDER detail: the
 // auto-selected courier + its quoted rate (`data.provider_refs.courier_rate`,
@@ -158,14 +160,11 @@ const TrackingTimeline = ({ events }: { events: TrackingEvent[] }) => {
       {open && (
         <div className="mt-2 flex flex-col gap-y-1 border-l border-ui-border-base pl-3">
           {[...events].reverse().map((ev, idx) => {
-            const when = ev.at || ev.received_at
+            const { word, when } = savedScanLine(ev)
             return (
               <div key={idx} className="flex flex-col">
                 <Text size="xsmall" leading="compact" className="text-ui-fg-base">
-                  {ev.status || "—"}
-                  {ev.status_code != null && ev.status_code !== ""
-                    ? ` (${ev.status_code})`
-                    : ""}
+                  {word}
                 </Text>
                 <Text size="xsmall" leading="compact" className="text-ui-fg-muted">
                   {when ? new Date(when).toLocaleString() : ""}
@@ -187,7 +186,7 @@ const ShipmentRow = ({ f }: { f: Fulfillment }) => {
   const events = Array.isArray(f.data?.tracking_events)
     ? (f.data!.tracking_events as TrackingEvent[])
     : []
-  const carrierName = f.data?.carrier || "Shiprocket"
+  const carrierName = carrierNameOf(f.data?.carrier) || "Shiprocket"
   const hasRate = refs.courier_rate != null && Number.isFinite(Number(refs.courier_rate))
 
   return (

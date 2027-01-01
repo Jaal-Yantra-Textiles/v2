@@ -18,6 +18,7 @@ import {
   trackingKeyAccepted,
   sanitizePublicText,
   sanitizeTrackingEvents,
+  storedEventsToPublic,
 } from "../public-tracking"
 
 type Opts = {
@@ -341,5 +342,61 @@ describe("trackingKeyAccepted (Turnstile-gated page)", () => {
   it("accepts the right key (header may arrive as an array)", () => {
     expect(trackingKeyAccepted("s3cret-key", "s3cret-key")).toBe(true)
     expect(trackingKeyAccepted("s3cret-key", ["s3cret-key"])).toBe(true)
+  })
+})
+
+describe("a delivery India Post reported but has not confirmed stays off the buyer's page", () => {
+  const confirmedScan = { at: "2026-12-30T05:00:00Z", received_at: "2026-12-30T05:01:00Z", scan: "Bag Close", status: "In transit" }
+  const unconfirmedScan = {
+    at: "2026-12-31T09:00:00Z",
+    received_at: "2026-12-31T09:01:00Z",
+    scan: "Item Delivered",
+    status: "Reported by India Post, not yet confirmed",
+    unconfirmed: true,
+  }
+
+  it("drops the unconfirmed line and keeps the confirmed ones", () => {
+    const out = storedEventsToPublic([confirmedScan, unconfirmedScan])
+    expect(out).toHaveLength(1)
+    expect(out[0]).toMatchObject({ status: "In transit" })
+    expect(JSON.stringify(out)).not.toMatch(/not yet confirmed|Item Delivered/i)
+  })
+
+  it("drops the line by its wording too, when the flag is missing", () => {
+    const { unconfirmed: _flag, ...noFlag } = unconfirmedScan
+    const summary = { received_at: "2026-12-31T09:01:00Z", status: "Item Delivered (Reported by India Post, not yet confirmed)" }
+    expect(storedEventsToPublic([confirmedScan, noFlag, summary])).toHaveLength(1)
+  })
+
+  it("an inventory parcel shows no unconfirmed line and is not delivered", async () => {
+    const t = makeContainer({
+      inventory: [
+        { id: "s_ip", awb: "ZZ000000001IN", carrier: "india_post", status: "in_transit", metadata: { tracking_events: [confirmedScan, unconfirmedScan] } },
+      ],
+    })
+    const out = await findStoredShipment(t.container, "ZZ000000001IN")
+    expect(out!.status).toBe("in_transit")
+    expect(out!.events).toHaveLength(1)
+    expect(JSON.stringify(out!.events)).not.toMatch(/not yet confirmed|delivered/i)
+  })
+
+  it("a shop-order parcel shows no unconfirmed line either", async () => {
+    const t = makeContainer({
+      fulfillments: [
+        {
+          id: "ful_ip",
+          provider_id: "manual_manual",
+          data: { carrier: "india_post", tracking_events: [confirmedScan, unconfirmedScan] },
+          shipped_at: "2026-12-29",
+          delivered_at: null,
+          canceled_at: null,
+          labels: [{ tracking_number: "ZZ000000001IN" }],
+        },
+      ],
+    })
+    const out = await findStoredShipment(t.container, "ZZ000000001IN")
+    expect(out!.status).toBe("picked_up")
+    expect(out!.events).toHaveLength(1)
+    expect(JSON.stringify(out!.events)).not.toMatch(/not yet confirmed|delivered/i)
   })
 })

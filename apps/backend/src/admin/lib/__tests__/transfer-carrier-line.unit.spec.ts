@@ -18,7 +18,7 @@ describe("describeTransferCarrier", () => {
     })
 
     expect(line.muted).toBe(false)
-    expect(line.text).toContain("delhivery")
+    expect(line.text).toContain("Delhivery")
     expect(line.text).toContain("AWB 1234567890")
     expect(line.text).toContain("picked up")
     expect(line.awb).toBe("1234567890")
@@ -87,5 +87,39 @@ describe("describeTransferMovement", () => {
 
     expect(text).toContain("shipped")
     expect(text).toContain("received")
+  })
+})
+
+describe("the courier's name on admin screens", () => {
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const { carrierName } = require("../carrier-name")
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const { savedScanLine } = require("../saved-scan")
+
+  it("India Post is never shown as its stored id, however it was saved", () => {
+    for (const saved of ["india_post", "india post", "India Post", "indiapost", "INDIA-POST"]) expect(carrierName(saved)).toBe("India Post")
+    const booked = describeTransferCarrier({ carrier_state: "booked", shipment: { carrier: "india_post", awb: "ZZ000000021IN", status: "created" } })
+    expect(booked.text).toContain("India Post · AWB ZZ000000021IN")
+    expect(booked.text).not.toContain("india_post")
+    expect(describeTransferCarrier({ carrier_state: "waiting_confirm", shipment: { carrier: "india_post" } }).text).toBe("India Post: waiting for JYT to confirm")
+    expect(describeTransferCarrier({ carrier_state: "waiting_confirm", shipment: { carrier: null } }).text).toBe("Courier: waiting for JYT to confirm")
+  })
+  it("known couriers get their name, a typed one stays as typed, none stays empty", () => {
+    expect(carrierName("dtdc")).toBe("DTDC")
+    expect(carrierName("Bluedart")).toBe("Bluedart")
+    expect(carrierName(null)).toBe("")
+  })
+  it("a history line shows the courier's word, its own time and office", () => {
+    expect(savedScanLine({ at: "2027-01-05T03:07:52.000Z", received_at: "2027-01-05T04:00:00.000Z", status: "In transit", scan: "Bag Close", location: "EXAMPLE SO" })).toEqual({
+      word: "Bag Close (In transit)", when: "2027-01-05T03:07:52.000Z", place: "EXAMPLE SO",
+    })
+    expect(savedScanLine({ at: null, received_at: "2027-01-05T04:00:00.000Z", status: "PICKED UP", status_code: 42 })).toEqual({
+      word: "PICKED UP (42)", when: "2027-01-05T04:00:00.000Z", place: null,
+    })
+    expect(savedScanLine({ status: "Delivered", scan: "delivered" }).word).toBe("delivered")
+  })
+  it("a delivery not yet confirmed says so", () => {
+    const line = savedScanLine({ at: "2027-01-05T03:07:52.000Z", status: "Reported by India Post, not yet confirmed", scan: "Item Delivered", unconfirmed: true })
+    expect(line.word).toBe("Item Delivered: Reported by India Post, not yet confirmed")
   })
 })

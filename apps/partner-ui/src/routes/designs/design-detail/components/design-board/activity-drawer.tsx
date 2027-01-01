@@ -13,6 +13,8 @@ import {
   type Say,
   fabricLine,
   optionLine,
+  parcelNumber,
+  parcelWord,
   piecesLine,
   stepDays,
   stepTitle,
@@ -23,7 +25,6 @@ import { SampleDecision } from "../sample-actions"
 import { STATE_COLOR } from "./activity-list"
 import { BoardPhoto } from "./board-photo"
 
-const PARCEL = ["not_sent", "sent", "on_the_way", "out_for_delivery", "delivered_not_counted", "received", "lost"]
 const ABOUT_FABRIC = ["fabric_choose", "fabric_order", "fabric_weave", "fabric_courier", "fabric_count_in"]
 
 const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short" })
@@ -62,6 +63,7 @@ export const ActivityDrawer = ({
   const options = step.key === "fabric_choose" ? plan.fabric_options ?? [] : []
   const deciding = target?.type === "decide" ? requests.find((r) => r.id === target.requestId) : null
   const parcel = step.parcel
+  const number = parcelNumber(parcel)
   const row = (label: string, value: ReactNode) => (value ? { label, value } : null)
   const rows = [
     row(t("partner.designs.activity.drawer.who"), whoText(step.who, say)),
@@ -76,22 +78,16 @@ export const ActivityDrawer = ({
     ),
     row(t("partner.designs.activity.drawer.started"), step.started_at && day(step.started_at)),
     row(t("partner.designs.activity.drawer.finished"), step.done_at && day(step.done_at)),
-    row(
-      t("partner.designs.activity.drawer.parcel"),
-      parcel &&
-        (parcel.tracking_number && parcel.tracking_available === false && !["received", "lost"].includes(parcel.state)
-          ? t("partner.designs.activity.parcel.noTracking")
-          : PARCEL.includes(parcel.state) && say(`partner.designs.activity.parcel.${parcel.state}`))
-    ),
+    row(t("partner.designs.activity.drawer.parcel"), parcelWord(parcel, say)),
     row(
       t("partner.designs.activity.drawer.tracking"),
-      parcel?.tracking_number &&
-        (parcel.tracking_url?.startsWith("https://") ? (
-          <a href={parcel.tracking_url} target="_blank" rel="noreferrer" className="text-ui-fg-interactive hover:underline">
-            {[parcel.carrier, parcel.tracking_number].filter(Boolean).join(" ")}
+      number &&
+        (number.href ? (
+          <a href={number.href} target="_blank" rel="noreferrer" className="text-ui-fg-interactive hover:underline">
+            {number.text}
           </a>
         ) : (
-          [parcel.carrier, parcel.tracking_number].filter(Boolean).join(" ")
+          number.text
         ))
     ),
   ].filter((r): r is NonNullable<typeof r> => !!r)

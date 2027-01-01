@@ -7068,7 +7068,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
   {
     name: "get_order_fulfillment_tracking",
     description:
-      "Ask the courier where an order's parcel is right now: current status (for example 'Picked up', 'In transit', 'Delivered'), origin, destination and every scan with its time. Read. Use it to answer 'has it been picked up?' or 'where is the parcel?'. `source` is 'carrier' when the courier answered; anything else is put together from our own saved dates and may be older. The waybill (AWB) is in `waybill`. Find the fulfillment id with get_order. Each call asks the courier once, so do not poll.",
+      "Ask the courier where an order's parcel is right now: current status (for example 'Picked up', 'In transit', 'Delivered'), origin, destination and every scan with its time. Read. Use it to answer 'has it been picked up?' or 'where is the parcel?'. `source` is 'carrier' when the courier answered now; 'saved' when these are the scans the courier sent us earlier (India Post, which we do not ask on each call); anything else is put together from our own saved dates and may be older. The waybill (AWB) is in `waybill`. Find the fulfillment id with get_order. Each call asks the courier once, so do not poll.",
     method: "GET",
     path: "/admin/orders/:id/fulfillments/:fulfillmentId/tracking",
     pathParams: ["id", "fulfillmentId"],

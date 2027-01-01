@@ -5510,6 +5510,7 @@
         },
         "parcel": {
           "noTracking": "Tracking not available yet",
+          "waitingForJyt": "Waiting for JYT",
           "not_sent": "Not sent yet",
           "sent": "Sent",
           "on_the_way": "On the way",

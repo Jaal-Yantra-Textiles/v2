@@ -11,6 +11,7 @@ import { FetchError } from "@medusajs/js-sdk"
 import { sdk } from "../../lib/client"
 import type { IndiaPostPickupOffer } from "../../lib/india-post-parcel"
 import { queryKeysFactory } from "../../lib/query-key-factory"
+import type { PortalParcel } from "../../lib/parcel-line"
 
 /**
  * #891 — post-production goods movement for one of the partner's own runs.
@@ -54,6 +55,8 @@ export type GoodsTransfer = {
     awb: string | null
     tracking_url: string | null
   } | null
+  /** The same parcel as every screen reads it. Null on a run no producer asked for. */
+  parcel?: PortalParcel | null
   /** An India Post parcel through JYT. */
   courier_booking?: CourierBooking | null
   /** Set on a hop to the next maker, which the stage panel shows instead. */

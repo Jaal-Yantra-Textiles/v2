@@ -40,6 +40,13 @@ export function indiaPostTracking(answers: any[]): TrackingResult[] {
   })
 }
 
+/**
+ * What a pushed "delivered" is called until India Post's tracking agrees. The
+ * word "delivered" must stay out of it: every reader of a status matches on
+ * that word, and this line moves nothing.
+ */
+export const REPORTED_NOT_CONFIRMED = "Reported by India Post, not yet confirmed"
+
 /** What we keep of a push. The rest names the receiver and the price, and stays out. */
 const KEPT = [
   "article_number", "event_date", "event_time", "event_code", "event_description",
@@ -53,7 +60,8 @@ const KEPT = [
  * `confirm`: the push says Delivered. India Post does not sign its pushes, and
  * a push does not say whether the parcel came back to its sender, so this one
  * is only a reason to ask their tracking now. It is never applied by itself:
- * a delivery closes orders and can count stock in.
+ * a delivery closes orders and can count stock in. It is written on the
+ * parcel's history as reported, so it is not lost while their tracking is shut.
  */
 export function indiaPostPush(payload: any): { tracking: TrackingResult; confirm: boolean } | null {
   const awb = String(payload?.article_number ?? "").trim().toUpperCase()
@@ -65,14 +73,25 @@ export function indiaPostPush(payload: any): { tracking: TrackingResult; confirm
     : words.map((event) => indiaPostStatus({ event })).find(Boolean) ?? null
   // Words we don't know must not reach the shared label matching, which would
   // read "To be delivered" as delivered. Recorded, and nothing moves.
-  const current_status = status ?? (e.non_delivery_reason ? "Not delivered" : "Update received")
+  const confirm = status === "Delivered"
+  const current_status = confirm
+    ? REPORTED_NOT_CONFIRMED
+    : status ?? (e.non_delivery_reason ? "Not delivered" : "Update received")
   return {
-    confirm: status === "Delivered",
+    confirm,
     tracking: {
       carrier: "india_post",
       awb,
       current_status,
-      events: [],
+      // India Post's own word, office and time for this scan, kept on the history.
+      events: [
+        {
+          timestamp: e.occurred_at ?? "",
+          status: [e.event, e.non_delivery_reason].filter(Boolean).join(": "),
+          location: e.office ?? "",
+          scan_type: current_status,
+        },
+      ],
       raw: Object.fromEntries(KEPT.filter((k) => payload[k] != null && payload[k] !== "").map((k) => [k, payload[k]])),
     } as TrackingResult,
   }

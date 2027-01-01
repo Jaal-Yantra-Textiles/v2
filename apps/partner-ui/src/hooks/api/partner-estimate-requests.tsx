@@ -6,6 +6,7 @@ import { queryClient } from "../../lib/query-client"
 import { queryKeysFactory } from "../../lib/query-key-factory"
 import type { FinishedDesignPrice } from "../../lib/finished-price"
 import type { JobInspection } from "../../lib/inspection"
+import type { PortalParcel } from "../../lib/parcel-line"
 import type { EstimateFacets, EstimatePrefill, FullOrderPrice, InquiryVerdict } from "./partner-inquiries"
 import { jytMaterialsQueryKeys } from "./partner-jyt-materials"
 import { finishedPriceQueryKeys, invalidateBillAndPurchases, type PurchaseBill } from "./partner-purchases"
@@ -121,7 +122,13 @@ export type MakerEstimate = {
   /** The maker's run this estimate became. */
   production_run_id: string | null
   /** S2d — the job: the maker's run status, and the producer's own run to open. */
-  job: { maker_run_id: string; maker_run_status: string; producer_run_id: string | null } | null
+  job: {
+    maker_run_id: string
+    maker_run_status: string
+    producer_run_id: string | null
+    /** The finished pieces on their way, as the server reads each parcel. */
+    delivery?: { parcels: PortalParcel[] } | null
+  } | null
   /** S2e — the bill this job is paid through. The maker gets the job once money is in. */
   bill: EstimateBill | null
   /** On a sample: this maker's price for the full order. Absent on older servers. */
