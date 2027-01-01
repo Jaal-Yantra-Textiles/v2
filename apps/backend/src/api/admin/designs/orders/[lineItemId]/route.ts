@@ -577,7 +577,14 @@ export async function GET(
         metadata: lineItem?.metadata ?? null,
         currency_code: order?.currency_code || cartCurrencyCode || "inr",
         sibling_items: siblingItems,
-        total_price: (lineItem?.unit_price ?? 0) + siblingItems.reduce((s, i) => s + i.price, 0),
+        // Pre-tax lines total: each line is unit price × its quantity. It summed
+        // unit prices, so a line of six counted once.
+        total_price:
+          Number(lineItem?.unit_price ?? 0) * Number(lineItem?.quantity ?? 1) +
+          siblingItems.reduce(
+            (s, i) => s + Number(i.price ?? 0) * Number((i as any).quantity ?? 1),
+            0
+          ),
         order: order
           ? {
               id: order.id,

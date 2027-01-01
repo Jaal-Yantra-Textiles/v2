@@ -27,6 +27,8 @@ export type CreateDesignOrderBody = {
   product_lines?: ProductLineInput[]
   currency_code?: string
   price_overrides?: Record<string, number>
+  /** Pieces per design, `{ design_id: n }`; prices stay per piece. Default 1. */
+  quantities?: Record<string, number>
   /** Currency of price_overrides (e.g. "inr"). Defaults to store default. */
   override_currency?: string
   /** ISO-2 the buyer purchases from. See the validator for why it matters. */
@@ -70,6 +72,7 @@ export const createDesignDraftOrder = async (
     product_lines,
     currency_code,
     price_overrides,
+    quantities,
     override_currency,
     country_code,
     deposit_pct,
@@ -167,6 +170,7 @@ export const createDesignDraftOrder = async (
       product_lines,
       currency_code,
       price_overrides,
+      quantities,
       override_currency,
       country_code,
     },

@@ -19,7 +19,10 @@ export type DesignOrderLineItem = {
     estimated_cost?: number;
   };
   line_item_id: string;
+  /** Per piece. */
   price: number;
+  /** Pieces on the line. */
+  quantity?: number;
   metadata: Record<string, any> | null;
   added_at: string;
 };
@@ -780,8 +783,10 @@ export const useAttachDesignOrderCustomer = (
 }
 
 export type RepriceDesignOrderPayload = {
-  /** Major units, in the cart's own currency. */
-  unit_price: number
+  /** PER PIECE, major units, in the cart's own currency. */
+  unit_price?: number
+  /** Pieces on the line, a whole number from 1 to 10,000. */
+  quantity?: number
 }
 
 export type RepriceDesignOrderResponse = {
@@ -792,6 +797,8 @@ export type RepriceDesignOrderResponse = {
     currency_code: string
     unit_price: number
     previous_unit_price: number | null
+    quantity: number
+    previous_quantity: number
   }
 }
 

@@ -126,6 +126,8 @@ const NO_ROUTE_VALIDATOR = new Set<string>([
    *  · `orders/[lineItemId]/reprice/route.ts` refuses any `unit_price` that is
    *    not `> 0`, because `Number(null)` and `Number("")` are both 0 and a
    *    missing field must not arrive looking like a deliberate zero.
+   *    `quantity` goes through `decideReprice` too: a whole number from 1 to
+   *    10,000, never coerced (reprice-quantity.unit.spec.ts).
    *  · `orders/[lineItemId]/convert/route.ts` parses its body with an inline
    *    zod schema (`ConvertDesignOrderBody`), so `payment_mode` is constrained
    *    to "prepaid" | "cod" at the door.

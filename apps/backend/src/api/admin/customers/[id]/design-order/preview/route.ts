@@ -1,6 +1,7 @@
 import { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 import { previewDeposit } from "./preview-deposit"
+import { designLineQuantity } from "../../../../../../lib/design-orders/line-quantity"
 import { estimateDesignCostWorkflow, type EstimateCostOutput } from "../../../../../../workflows/designs/estimate-design-cost"
 import {
   productLineTitle,
@@ -14,6 +15,8 @@ type PreviewDesignOrderBody = {
   currency_code?: string
   /** Agreed per-design unit prices, major units — what create will charge. */
   price_overrides?: Record<string, number>
+  /** Pieces per design; prices stay per piece. Default 1. */
+  quantities?: Record<string, number>
   override_currency?: string
   /** #2645 — previewed, not saved: how a deposit would split this total. */
   deposit_pct?: number
@@ -31,6 +34,10 @@ type EstimatePreviewItem = {
    */
   total_estimated: number | null
   unit_price: number | null
+  /** Pieces on the line. `unit_price` is per piece. */
+  quantity: number
+  /** Null when the design could not be priced. */
+  line_total: number | null
   confidence: string
   material_cost: number
   production_cost: number
@@ -45,6 +52,7 @@ export const POST = async (
     product_lines = [],
     currency_code,
     price_overrides,
+    quantities,
     override_currency,
     deposit_pct,
     deposit_amount,
@@ -85,6 +93,8 @@ export const POST = async (
         name: design.name,
         total_estimated: price,
         unit_price: price,
+        quantity: designLineQuantity(quantities, design_id),
+        line_total: price * designLineQuantity(quantities, design_id),
         confidence: "manual",
         material_cost: 0,
         production_cost: 0,
@@ -101,6 +111,11 @@ export const POST = async (
       name: design.name,
       total_estimated: costEstimate.total_estimated,
       unit_price: costEstimate.total_estimated,
+      quantity: designLineQuantity(quantities, design_id),
+      line_total:
+        costEstimate.total_estimated == null
+          ? null
+          : costEstimate.total_estimated * designLineQuantity(quantities, design_id),
       confidence: costEstimate.confidence,
       material_cost: costEstimate.material_cost,
       production_cost: costEstimate.production_cost,
@@ -148,7 +163,7 @@ export const POST = async (
   })
 
   const total =
-    estimates.reduce((sum, e) => sum + (e.unit_price ?? 0), 0) +
+    estimates.reduce((sum, e) => sum + (e.line_total ?? 0), 0) +
     productLines.reduce((sum, l) => sum + l.line_total, 0)
 
   res.json({

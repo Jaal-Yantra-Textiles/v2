@@ -218,12 +218,20 @@ const DesignOrderHeaderSection = ({ designOrder }: { designOrder: any }) => {
 
 // ─── Line Items Section ─────────────────────────────────────────────────────
 
-const LineItemRow = ({ title, price, currencyCode, confidence }: {
+/**
+ * One cart line. `price` is PER PIECE: a line of several pieces shows
+ * "6 × price" under the title and the line total on the right, so the rows
+ * add up to the Total below them.
+ */
+const LineItemRow = ({ title, price, quantity, currencyCode, confidence }: {
   title: string
   price: number
+  quantity?: number | null
   currencyCode: string
   confidence?: string
-}) => (
+}) => {
+  const qty = Number(quantity) > 0 ? Number(quantity) : 1
+  return (
   <div className="flex items-center justify-between px-6 py-3">
     <div className="flex items-center gap-x-2">
       <Text size="small" weight="plus">{title}</Text>
@@ -240,9 +248,19 @@ const LineItemRow = ({ title, price, currencyCode, confidence }: {
         </Badge>
       )}
     </div>
-    <Text size="small" weight="plus">{formatCurrency(price, currencyCode)}</Text>
+    <div className="flex flex-col items-end">
+      <Text size="small" weight="plus">
+        {formatCurrency(Number(price) * qty, currencyCode)}
+      </Text>
+      {qty > 1 && (
+        <Text size="xsmall" className="text-ui-fg-subtle">
+          {qty} × {formatCurrency(price, currencyCode)}
+        </Text>
+      )}
+    </div>
   </div>
-)
+  )
+}
 
 /**
  * #1946 — one line of the Items list, as the ORDER now has it.
@@ -418,6 +436,7 @@ const LineItemSection = ({ designOrder }: { designOrder: any }) => {
       <LineItemRow
         title={designOrder.title || designOrder.design.name}
         price={designOrder.price}
+        quantity={(designOrder as any).quantity}
         currencyCode={currencyCode}
         confidence={designOrder.metadata?.cost_confidence}
       />
@@ -426,11 +445,12 @@ const LineItemSection = ({ designOrder }: { designOrder: any }) => {
           key={item.line_item_id}
           title={item.design.name}
           price={item.price}
+          quantity={item.quantity}
           currencyCode={currencyCode}
           confidence={item.metadata?.cost_confidence}
         />
       ))}
-      {siblings.length > 0 && (
+      {(siblings.length > 0 || Number((designOrder as any).quantity) > 1) && (
         <div className="flex items-center justify-between px-6 py-3 bg-ui-bg-subtle">
           <Text size="small" weight="plus">Total</Text>
           <Text size="small" weight="plus">{formatCurrency(totalPrice, currencyCode)}</Text>

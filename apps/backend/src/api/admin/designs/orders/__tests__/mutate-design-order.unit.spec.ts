@@ -150,7 +150,7 @@ describe("decideCustomerAttach — a customer lives in TWO places", () => {
 describe("decideReprice", () => {
   it("accepts a new positive price and reports the previous one", () => {
     const d = decideReprice({ cart: openCart, currentUnitPrice: 800, unitPrice: 950 })
-    expect(d).toEqual({ ok: true, unit_price: 950, previous: 800 })
+    expect(d).toEqual({ ok: true, unit_price: 950, previous: 800, quantity: 1, previous_quantity: 1 })
   })
 
   it("accepts a numeric string, because a JSON body may carry one", () => {
@@ -179,7 +179,7 @@ describe("decideReprice", () => {
 
   it("allows any positive price when the line has none recorded", () => {
     const d = decideReprice({ cart: openCart, currentUnitPrice: null, unitPrice: 10 })
-    expect(d).toEqual({ ok: true, unit_price: 10, previous: null })
+    expect(d).toEqual({ ok: true, unit_price: 10, previous: null, quantity: 1, previous_quantity: 1 })
   })
 
   it("REFUSES a converted cart — reprice the order, not the cart", () => {
@@ -614,6 +614,7 @@ describe("decideAmend — change what an unpaid design order holds", () => {
       add_product_lines: [],
       remove_line_item_ids: [],
       line_count_after: 4,
+      quantities: {},
     })
   })
 
