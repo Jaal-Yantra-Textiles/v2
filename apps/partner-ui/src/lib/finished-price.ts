@@ -23,6 +23,8 @@ export type FinishedQuote = {
   request_id: string
   quantity: number | null
   making: number
+  /** JYT's inspection, GST included. Absent on older servers. */
+  inspection?: number
   /** A later stage has its own bill for the work only. */
   first_stage: boolean
   fabric: Array<{ key: string; can_add: boolean; reason: string | null }>
@@ -58,24 +60,28 @@ export const startTicked = (rows: FabricRow[]) => rows.filter((r) => r.can_add &
 
 const whole = (v: unknown) => Math.max(0, Math.round(Number(v)) || 0)
 
-export const chosenPrice = (input: { making: number | null; pieces: number | null; rows: FabricRow[]; ticked: string[] }) => {
+export const chosenPrice = (input: { making: number | null; pieces: number | null; rows: FabricRow[]; ticked: string[]; inspection?: number }) => {
   const making = whole(input.making)
+  const inspection = whole(input.inspection)
+  /** Paid the same way: a share now, the rest after the check. */
+  const work = making + inspection
   const on = input.rows.filter((r) => r.can_add && input.ticked.includes(r.key))
   const fabric = on.reduce((s, r) => s + whole(r.amount), 0)
   const elsewhere = input.rows.filter((r) => !r.can_add && r.for_this_design).reduce((s, r) => s + whole(r.amount), 0)
-  const total = making + fabric
-  const share = making > 0 ? Math.max(1, Math.round(making / 2)) : 0
+  const total = work + fabric
+  const share = work > 0 ? Math.max(1, Math.round(work / 2)) : 0
   const pieces = Number(input.pieces)
   return {
     making,
+    inspection,
     fabric,
     /** Paid, or to be paid, on its own: part of the price per piece, never asked for here. */
     elsewhere,
     total,
     per_piece: pieces > 0 ? Math.round(((total + elsewhere) / pieces) * 100) / 100 : null,
-    /** Deposit: all of the fabric, and half of the making. */
+    /** Deposit: all of the fabric, and half of the making and the inspection. */
     deposit_now: fabric + share,
-    balance: making - share,
+    balance: work - share,
     ids: {
       ...(on.some((r) => r.material_ids.length) ? { jyt_material_line_ids: on.flatMap((r) => r.material_ids) } : {}),
       ...(on.some((r) => r.purchase_ids.length) ? { purchase_ids: on.flatMap((r) => r.purchase_ids) } : {}),

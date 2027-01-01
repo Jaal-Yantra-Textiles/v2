@@ -104,6 +104,8 @@ type JobContext = {
   technique: string | null
   /** The fabric the producer picked from the ones on the request. */
   picked_fabric: string | null
+  /** JYT inspects these pieces: its warehouse, where the maker sends them. */
+  inspection_location_id: string | null
   /** The pieces per size the maker was asked for. */
   planned_output: { size_label: string; color: null; quantity: number }[] | null
 }
@@ -214,6 +216,7 @@ const loadBilledJobStep = createStep(
       task_template_ids: Array.isArray(job.task_template_ids) && job.task_template_ids.length ? job.task_template_ids : null,
       technique,
       picked_fabric: picked?.name ?? null,
+      inspection_location_id: job.inspection_location_id ?? null,
       run_type: runType,
       planned_output: await plannedSizes(container, {
         design_id: job.design_id,
@@ -254,7 +257,12 @@ const createMakerRunStep = createStep(
       cost_type: "total",
       fixed_pay: a.fixed_pay,
       cost_currency: a.currency_code,
-      ...(home ? { send_to_kind: "location", send_to_location_id: home, send_to_set_by: "default" } : {}),
+      // Set by JYT, so neither the producer nor the maker can point it elsewhere.
+      ...(a.inspection_location_id
+        ? { send_to_kind: "location", send_to_location_id: a.inspection_location_id, send_to_order_id: null, send_to_set_by: "jyt" }
+        : home
+          ? { send_to_kind: "location", send_to_location_id: home, send_to_set_by: "default" }
+          : {}),
       metadata: {
         source: ESTIMATE_RUN_SOURCE,
         producer_partner_id: a.producer_partner_id,

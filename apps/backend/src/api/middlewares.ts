@@ -293,7 +293,8 @@ import { recordQualityCheckSchema } from "./admin/inventory-orders/[id]/quality-
 import { replaceProducerPurchaseSchema } from "./admin/inventory-orders/[id]/replacements/validators";
 import { returnPurchaseMoneySchema } from "./admin/inventory-orders/[id]/return-to-producer/validators";
 import { recordBillRefundSchema } from "./admin/purchase-bills/[id]/refunds/validators";
-import { adminCancelBillLinkSchema, adminEstimateJobCheckSchema, adminSampleFaultDecisionSchema, adminWaiveBillStepSchema } from "./admin/estimate-jobs/validators";
+import { adminCancelBillLinkSchema, adminInspectionReportSchema,
+  adminEstimateJobCheckSchema, adminSampleFaultDecisionSchema, adminWaiveBillStepSchema } from "./admin/estimate-jobs/validators";
 import { adminMaterialLeftoverSchema, adminMaterialQualityFailureSchema, adminMaterialSettleCutSchema } from "./admin/material-earmarks/validators";
 import { AdminCreateDyeJobReq, AdminCreateDyeJobDraftReq, AdminDyeJobCheckReq, AdminDyeJobSettleReq, AdminSendDyeJobReq } from "./admin/dye-jobs/validators";
 import { partnerEstimateJobCheckSchema, partnerSampleFaultReplySchema } from "./partners/estimate-jobs/validators";
@@ -557,7 +558,9 @@ import { PartnerAcceptEnquiryQuoteReq, PartnerUpdateEnquiryReq } from "./partner
 import { PartnerPostInquiryAnswersReq, PartnerPostInquirySubmitReq, PartnerListInquiriesQuery, PartnerPostCapabilitySampleReq, PartnerListCapabilitySamplesQuery } from "./partners/inquiries/validators";
 import { PartnerCreateCapabilityRateReq, PartnerUpdateCapabilityRateReq, PartnerListCapabilityRatesQuery, PartnerUpdateCapabilitySampleReq, PartnerCapabilitySettingsReq } from "./partners/capabilities/validators";
 import { PartnerSearchMakersQuery } from "./partners/makers/validators";
-import { PartnerAcceptEstimateReq, PartnerAddDesignSizeReq, PartnerAmendEstimateRequestReq, PartnerCancelEstimateRequestReq, PartnerCreateEstimateRequestBatchReq, PartnerCreateEstimateRequestReq, PartnerDecideSampleReq, PartnerPickSampleFabricReq, StaffCreateEstimateRequestReq, StaffSetPatternFeeReq } from "./partners/designs/[designId]/estimate-requests/validators";
+import { PartnerAcceptEstimateReq, PartnerAddDesignSizeReq, PartnerAmendEstimateRequestReq, PartnerCancelEstimateRequestReq, PartnerCreateEstimateRequestBatchReq, PartnerCreateEstimateRequestReq, PartnerDecideSampleReq, PartnerInspectionPriceReq,
+  PartnerSetInspectionReq,
+  PartnerPickSampleFabricReq, StaffCreateEstimateRequestReq, StaffSetPatternFeeReq } from "./partners/designs/[designId]/estimate-requests/validators";
 import {
   AdminCreateQuoteDraftReq,
   AdminMintQuoteDraftReq,
@@ -6975,6 +6978,11 @@ export default defineMiddlewares({
       middlewares: [validateAndTransformBody(wrapSchema(adminSampleFaultDecisionSchema))],
     },
     {
+      matcher: "/admin/estimate-jobs/:jobId/inspection",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(adminInspectionReportSchema))],
+    },
+    {
       matcher: "/admin/estimate-jobs/:jobId/quality-check",
       method: "POST",
       middlewares: [validateAndTransformBody(wrapSchema(adminEstimateJobCheckSchema))],
@@ -8930,6 +8938,27 @@ export default defineMiddlewares({
       middlewares: [
         authenticate("partner", ["session", "bearer"]),
         validateAndTransformBody(wrapSchema(PartnerPickSampleFabricReq)),
+      ],
+    },
+    {
+      matcher: "/partners/designs/:designId/estimate-requests/:requestId/inspection",
+      method: "GET",
+      middlewares: [authenticate("partner", ["session", "bearer"])],
+    },
+    {
+      matcher: "/partners/designs/:designId/estimate-requests/:requestId/inspection",
+      method: "POST",
+      middlewares: [
+        authenticate("partner", ["session", "bearer"]),
+        validateAndTransformBody(wrapSchema(PartnerSetInspectionReq)),
+      ],
+    },
+    {
+      matcher: "/partners/designs/:designId/inspection-price",
+      method: "POST",
+      middlewares: [
+        authenticate("partner", ["session", "bearer"]),
+        validateAndTransformBody(wrapSchema(PartnerInspectionPriceReq)),
       ],
     },
     // JYT staff send a producer's request for them.

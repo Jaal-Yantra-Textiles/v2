@@ -20100,6 +20100,9 @@
                         "wait_for_check": {
                           "type": "string"
                         },
+                        "wait_for_inspection": {
+                          "type": "string"
+                        },
                         "check_work": {
                           "type": "string"
                         },
@@ -20132,6 +20135,7 @@
                         "wait_for_pieces",
                         "in_production",
                         "wait_for_check",
+                        "wait_for_inspection",
                         "check_work",
                         "wait_for_rework",
                         "pay_balance",
@@ -21276,6 +21280,22 @@
                   "required": ["title", "description", "action"],
                   "additionalProperties": false
                 },
+                "wait_for_inspection": {
+                  "type": "object",
+                  "properties": {
+                    "title": {
+                      "type": "string"
+                    },
+                    "description": {
+                      "type": "string"
+                    },
+                    "action": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["title", "description", "action"],
+                  "additionalProperties": false
+                },
                 "check_work": {
                   "type": "object",
                   "properties": {
@@ -21426,6 +21446,7 @@
                 "wait_for_pieces",
                 "in_production",
                 "wait_for_check",
+                "wait_for_inspection",
                 "check_work",
                 "wait_for_rework",
                 "pay_balance",
@@ -23924,6 +23945,110 @@
               ],
               "additionalProperties": false
             },
+            "inspection": {
+              "type": "object",
+              "properties": {
+                "label": {
+                  "type": "string"
+                },
+                "hint": {
+                  "type": "string"
+                },
+                "badge": {
+                  "type": "string"
+                },
+                "line": {
+                  "type": "string"
+                },
+                "withGst": {
+                  "type": "string"
+                },
+                "sentTo": {
+                  "type": "string"
+                },
+                "sentToJyt": {
+                  "type": "string"
+                },
+                "amount": {
+                  "type": "string"
+                },
+                "about": {
+                  "type": "string"
+                },
+                "ruleSample": {
+                  "type": "string"
+                },
+                "ruleOrder": {
+                  "type": "string"
+                },
+                "exact": {
+                  "type": "string"
+                },
+                "lastMaker": {
+                  "type": "string"
+                },
+                "deposit": {
+                  "type": "string"
+                },
+                "depositFabric": {
+                  "type": "string"
+                },
+                "waiting": {
+                  "type": "string"
+                },
+                "reportTitle": {
+                  "type": "string"
+                },
+                "decide": {
+                  "type": "string"
+                },
+                "read": {
+                  "type": "string"
+                },
+                "passed": {
+                  "type": "string"
+                },
+                "failed": {
+                  "type": "string"
+                },
+                "asked": {
+                  "type": "string"
+                },
+                "keptFee": {
+                  "type": "string"
+                },
+                "makerNote": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "label",
+                "hint",
+                "badge",
+                "line",
+                "withGst",
+                "sentTo",
+                "sentToJyt",
+                "amount",
+                "about",
+                "ruleSample",
+                "ruleOrder",
+                "exact",
+                "lastMaker",
+                "deposit",
+                "depositFabric",
+                "waiting",
+                "reportTitle",
+                "decide",
+                "read",
+                "passed",
+                "failed",
+                "asked",
+                "keptFee",
+                "makerNote"
+              ],
+              "additionalProperties": false
+            },
             "samplePrice": {
               "type": "object",
               "properties": {
@@ -24128,7 +24253,8 @@
             "askJyt",
             "costPlan",
             "sampleFirst",
-            "samplePrice"
+            "samplePrice",
+            "inspection"
           ],
           "additionalProperties": false
         },

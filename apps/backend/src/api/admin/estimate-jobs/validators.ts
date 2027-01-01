@@ -15,6 +15,31 @@ export const adminEstimateJobCheckSchema = z
     message: "A partial credit is a failed check with a credit_amount",
   })
 
+/** JYT's report on pieces the producer paid us to inspect. */
+export const adminInspectionReportSchema = z
+  .object({
+    result: z.enum(["passed", "failed"]),
+    /** What we saw. The producer reads it. */
+    notes: z.string().trim().min(3).max(2000),
+    photos: z.array(z.string().url()).min(1).max(20),
+    measurements: z
+      .array(
+        z
+          .object({
+            what: z.string().trim().min(1).max(100),
+            asked: z.number().nonnegative().max(100000).nullable().default(null),
+            found: z.number().nonnegative().max(100000),
+            unit: z.string().trim().min(1).max(20).default("cm"),
+          })
+          .strict()
+      )
+      .max(50)
+      .default([]),
+  })
+  .strict()
+
+export type AdminInspectionReportReq = z.infer<typeof adminInspectionReportSchema>
+
 /** JYT decides whose mistake a failed sample is; both sides read the reason. */
 export const adminSampleFaultDecisionSchema = z
   .object({ maker_at_fault: z.boolean(), reason: z.string().trim().min(3).max(2000) })

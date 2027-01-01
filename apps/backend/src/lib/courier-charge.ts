@@ -26,6 +26,7 @@ export async function isJytWarehouse(container: any, locationId: string | null |
   return rows.length > 0
 }
 
+/** `to_jyt`: goods JYT is getting. Pieces the producer paid us to inspect stay theirs, and so does their courier. */
 type JobFacts = { job: any | null; to_jyt: boolean; reworked: boolean }
 type Facts = JobFacts & { transfer: any; shipment: any | null }
 
@@ -55,7 +56,7 @@ export function whyNotBilled(facts: Facts): string | null {
 }
 
 async function readJobFacts(container: any, runId: string | null, toLocationId: string | null, at: Date): Promise<JobFacts> {
-  const [[job], to_jyt] = await Promise.all([
+  const [[job], atJyt] = await Promise.all([
     runId
       ? (container.resolve(ORDER_INVENTORY_MODULE) as any).listPurchaseBillJobs({ production_run_id: runId }, { relations: ["checks"], take: 1 })
       : [null],
@@ -64,12 +65,15 @@ async function readJobFacts(container: any, runId: string | null, toLocationId: 
   const reworked = (job?.checks ?? []).some(
     (c: any) => c.result === "failed" && c.outcome === "rework" && new Date(c.created_at).getTime() <= at.getTime()
   )
-  return { job: job ?? null, to_jyt, reworked }
+  const inspected = !!job?.inspection_location_id && job.inspection_location_id === toLocationId
+  return { job: job ?? null, to_jyt: atJyt && !inspected, reworked }
 }
 
 /** Whose courier a parcel leaving this run now would be. */
-export const courierOfRun = async (container: any, runId: string, toLocationId: string | null) =>
-  jobCourier(await readJobFacts(container, runId, toLocationId, new Date()))
+export const courierOfRun = async (container: any, runId: string, toLocationId: string | null) => {
+  const facts = await readJobFacts(container, runId, toLocationId, new Date())
+  return { ...jobCourier(facts), to_jyt: facts.to_jyt }
+}
 
 async function readFacts(container: any, transferId: string): Promise<Facts> {
   const goods: any = container.resolve(FULLFILLED_ORDERS_MODULE)

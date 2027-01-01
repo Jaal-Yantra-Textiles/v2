@@ -1,6 +1,7 @@
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 
 import { ORDER_INVENTORY_MODULE } from "../../../../modules/inventory_orders"
+import { viewInspection } from "../../../../modules/inventory_orders/lib/inspection-fee"
 import { samplePriceOnJob } from "../../../../modules/inventory_orders/lib/sample-price"
 
 import {
@@ -34,7 +35,7 @@ export async function readPurchaseBill(container: any, buyerPartnerId: string | 
   // `PurchaseBill`, so query would look for `listInventoryPurchaseBills`.
   const [bill] = await svc.listPurchaseBills(
     buyerPartnerId ? { id: billId, buyer_partner_id: buyerPartnerId } : { id: billId },
-    { relations: ["orders", "payments", "adjustments", "jobs", "materials"] }
+    { relations: ["orders", "payments", "adjustments", "jobs", "jobs.checks", "materials"] }
   )
   if (!bill) return null
 
@@ -134,6 +135,8 @@ export async function readPurchaseBill(container: any, buyerPartnerId: string | 
       amount: Number(j.amount),
       /** A sample's price in its parts; null on every other job. */
       sample_price: samplePriceOnJob(j),
+      /** JYT's paid inspection, on this bill besides `amount`; null without one. */
+      inspection: viewInspection(j),
       quantity: Number(j.quantity),
       design_id: j.design_id,
       design_inquiry_id: j.design_inquiry_id,

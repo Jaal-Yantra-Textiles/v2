@@ -5,7 +5,7 @@ import { liveChain } from "../read-design-plan"
 const NOW = new Date("2030-01-01T00:00:00Z")
 const stage = (over: Partial<StageFacts> = {}): StageFacts => ({
   request_id: "req", request: "paid", maker: { id: "m", name: "Tailor" }, days: { min: 30, max: 30 }, run: null, parcels: [],
-  can_count_in_by_hand: false, loss: "none", check: { open: false, allowed: false, done_at: null }, balance_due: false, media_ids: [], ...over,
+  can_count_in_by_hand: false, loss: "none", check: { open: false, allowed: false, done_at: null }, inspection: "none", balance_due: false, media_ids: [], ...over,
 })
 const fabric = (at_maker: number, at_jyt: number, at_weaver: number, over: Partial<FabricFacts> = {}): FabricFacts => ({
   material_id: "silk", unit: "Meter", per_piece: 2, pool: { at_maker, at_jyt, at_weaver }, used: null,
@@ -63,6 +63,22 @@ describe("steps by where the 20 m needed are", () => {
     const p = plan({ fabric: null, choose_fabric: true })
     expect(at(p, "fabric_choose")).toMatchObject({ state: "your_turn", action: "choose_fabric" })
     expect(p.total_days).toBeNull()
+  })
+})
+
+describe("JYT inspects the pieces first", () => {
+  const run = { id: "r", status: "completed", started_at: null, done_at: null, rework: false }
+  const toJyt = box("delivered_not_counted", { to: "elsewhere", can_count_in: false })
+  const of = (over: Partial<StageFacts>) => plan({ key: "sample", stages: [stage({ run, parcels: [toJyt], inspection: "waiting", ...over })] })
+  it("waits for JYT, and never asks the producer to count in a box that is not theirs", () => {
+    const p = of({})
+    expect(at(p, "sample_courier")).toMatchObject({ state: "waiting", action: null })
+    expect(at(p, "sample_check")).toMatchObject({ state: "waiting", who: { kind: "jyt" }, action: null })
+  })
+  it("the report is in: they check from it, whatever the box says", () => {
+    const p = of({ inspection: "reported", check: { open: true, allowed: true, done_at: null } })
+    expect(at(p, "sample_courier").state).toBe("done")
+    expect(at(p, "sample_check")).toMatchObject({ state: "your_turn", action: "check_work" })
   })
 })
 

@@ -19,6 +19,7 @@ import {
 } from "../../lib/design-fabric"
 import { activatePaidBillMaterials, sendBillOrdersToSuppliers } from "../../lib/payments/purchase-bill-payu"
 import { estimateCourier, producerPaysCourier } from "../../lib/courier-terms"
+import { inspectionColumns, inspectionToBill } from "../../lib/jyt-inspection"
 import { assertMakerOpen } from "../../lib/maker-search"
 import { requirePickedFabric } from "../../lib/request-fabric"
 import { assertNotHeldBySample } from "../../lib/sample-first"
@@ -85,6 +86,8 @@ export type AcceptEstimateInput = {
   expected_amount?: number | null
   /** The producer was shown who pays the courier and what it may cost. Without it the courier is never billed. */
   courier_terms_shown?: boolean
+  /** What they saw for JYT's inspection, 0 for none: refused when it has changed since. */
+  expected_inspection_amount?: number | null
 }
 
 export type AcceptedEstimate = {
@@ -303,9 +306,11 @@ async function priceOfJob(
   container: any,
   a: AcceptedEstimate,
   input: { producer_partner_id: string; design_id: string }
-): Promise<{ total: number; job: Record<string, unknown>; fabric_waiting?: SampleFabricWaiting[] }> {
+): Promise<{ total: number; job: Record<string, unknown>; inspection: number; fabric_waiting?: SampleFabricWaiting[] }> {
   const service: any = container.resolve(DESIGN_INQUIRY_MODULE)
   const [inquiry] = await service.listDesignInquiries({ id: a.inquiry_id }, { relations: ["responses"], take: 1 })
+  const agreed = await inspectionToBill(container, { ...input, inquiry, response_id: a.response_id })
+  const inspection = agreed?.price.amount ?? 0
   if (inquiry && ruleOnRequest(inquiry)) {
     const response = inquiry.responses.find((r: any) => r.id === a.response_id)
     const sample = (
@@ -323,8 +328,10 @@ async function priceOfJob(
     if (!price) throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "This estimate has no price to pay")
     return {
       total: price.amount,
+      inspection,
       fabric_waiting: sample.fabric_waiting,
       job: {
+        ...inspectionColumns(agreed),
         amount: price.amount,
         maker_amount: price.maker_amount,
         maker_extra_amount: price.maker_extra_amount,
@@ -340,7 +347,7 @@ async function priceOfJob(
   // change of rate never moves a job already agreed. The maker's own
   // commission override wins over the platform default (15%).
   const { commission_bps } = await resolveRetailFeeRates(container, { partnerId: a.maker_id })
-  return { total: a.total, job: { amount: Math.round(a.total), commission_bps } }
+  return { total: a.total, inspection, job: { amount: Math.round(a.total), commission_bps, ...inspectionColumns(agreed) } }
 }
 
 /** One bill for the job: the estimate's total, in full or as a deposit now and the balance later. */
@@ -357,6 +364,7 @@ const billEstimateJobStep = createStep(
       plan: ClubPlan
       expected_amount?: number | null
       courier_terms_shown?: boolean
+      expected_inspection_amount?: number | null
     },
     { container }
   ) => {
@@ -367,12 +375,17 @@ const billEstimateJobStep = createStep(
       if (input.expected_amount != null && Math.round(input.expected_amount) !== Math.round(price.total)) {
         throw new MedusaError(MedusaError.Types.NOT_ALLOWED, PRICE_CHANGED)
       }
+      if (input.expected_inspection_amount != null && input.expected_inspection_amount !== price.inspection) {
+        throw new MedusaError(MedusaError.Types.NOT_ALLOWED, PRICE_CHANGED)
+      }
+      // The inspection is paid like the maker's work: with a deposit, its share now and the rest later.
+      const work = Math.round(price.total) + price.inspection
       const mode: BillMode = input.payment_mode ?? "deposit"
       const pct = mode === "deposit" ? depositPct(input.deposit_pct) : null
       // Fabric on the same bill: all of it is due first, with the making's deposit.
       const clubbed = input.plan.fabric.length
         ? clubbedPrice({
-            making: price.total,
+            making: work,
             fabric: input.plan.fabric.map((f) => f.amount),
             payment_mode: mode,
             deposit_pct: input.deposit_pct,
@@ -381,7 +394,7 @@ const billEstimateJobStep = createStep(
       const bill = await svc.createPurchaseBills({
         buyer_partner_id: input.producer_partner_id,
         currency_code: a.currency_code,
-        total: clubbed?.total ?? Math.round(price.total),
+        total: clubbed?.total ?? work,
         payment_mode: mode,
         deposit_pct: pct,
         first_payment_amount: clubbed?.due_now ?? null,
@@ -502,6 +515,7 @@ export const acceptEstimateWorkflow = createWorkflow(
         task_template_ids: input.task_template_ids ?? null,
         expected_amount: input.expected_amount ?? null,
         courier_terms_shown: input.courier_terms_shown,
+        expected_inspection_amount: input.expected_inspection_amount ?? null,
       }))
     )
     moveFabricStep(transform({ billed, planned }, ({ billed, planned }) => ({ bill_id: billed.bill_id, plan: planned.plan })))

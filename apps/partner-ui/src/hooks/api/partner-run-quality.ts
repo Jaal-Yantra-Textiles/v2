@@ -2,6 +2,7 @@ import { FetchError } from "@medusajs/js-sdk"
 import { useMutation, useQuery } from "@tanstack/react-query"
 
 import { sdk } from "../../lib/client"
+import type { JobInspection } from "../../lib/inspection"
 import { queryClient } from "../../lib/query-client"
 import { queryKeysFactory } from "../../lib/query-key-factory"
 import { partnerProductionRunsQueryKeys, uploadRunFiles } from "./partner-production-runs"
@@ -55,7 +56,7 @@ export type RunQuality = {
   /** A maker's job for a producer; null on JYT's own runs. */
   job: {
     id: string
-    state: "awaiting_payment" | "with_maker" | "awaiting_check" | "fault_asked" | "fault_with_jyt" | "rework" | "checked" | "cancelled"
+    state: "awaiting_payment" | "with_maker" | "with_jyt_inspection" | "awaiting_check" | "fault_asked" | "fault_with_jyt" | "rework" | "checked" | "cancelled"
     /** Failing a sample asks its maker first. Absent on older servers. */
     is_sample?: boolean
     /** Until when the maker can answer about a failed sample. */
@@ -64,6 +65,8 @@ export type RunQuality = {
     reworks_allowed: number
     rework_task_id: string | null
     checks: RunJobCheck[]
+    /** Producer only: JYT's paid inspection. Absent on older servers. */
+    inspection?: JobInspection | null
   } | null
   pay_hold: {
     reason: RunPayHoldReason

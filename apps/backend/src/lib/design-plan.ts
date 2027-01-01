@@ -67,6 +67,8 @@ export type StageFacts = {
   /** Every box to the producer was lost: what they chose. `settle`: nothing yet. */
   loss: "none" | "settle" | "credit" | "replacement"
   check: { open: boolean; allowed: boolean; done_at: string | null }
+  /** The producer paid for JYT's inspection: the pieces go to JYT, and our report is what they check. */
+  inspection: "none" | "waiting" | "reported"
   balance_due: boolean
   media_ids: string[]
 }
@@ -381,12 +383,13 @@ function sendingStep(p: PhaseFacts, s: StageFacts, i: number, now: Date): PlanSt
     tiles: { partner_ids: s.maker ? [s.maker.id] : [], time: true } as any,
     ...courierDays(box, now),
   })
-  if (s.loss === "settle") out.state = "problem"
+  if (s.inspection === "reported") out.state = "done"
+  else if (s.loss === "settle") out.state = "problem"
   else if (live.length) {
     const arrived = box!.state === "delivered_not_counted"
     out.state = box!.problem === "returned_to_sender" || box!.problem === "courier_cancelled" ? "problem"
       : box!.state === "not_sent" ? "waiting"
-      : arrived || box!.by_hand ? (last ? "your_turn" : "waiting")
+      : arrived || box!.by_hand ? (last && s.inspection === "none" ? "your_turn" : "waiting")
       : "in_progress"
     if (last && live.some((b) => b.can_count_in) && out.state !== "problem") out.action = "count_in"
   } else if (got.length || s.loss === "credit" || (last && p.key === "sample" && s.check.done_at)) {
@@ -409,6 +412,7 @@ function checkStep(p: PhaseFacts, s: StageFacts): PlanStep {
     else if (p.decide === "now") Object.assign(out, { state: "your_turn", action: "decide_sample" })
     else out.state = "done"
   } else if (s.check.open && s.check.allowed) Object.assign(out, { state: "your_turn", action: "check_work" })
+  else if (s.inspection === "waiting" && jobDone(s)) Object.assign(out, { state: "waiting", who: { kind: "jyt", name: null } })
   return out
 }
 

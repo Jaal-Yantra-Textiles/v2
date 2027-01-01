@@ -1,5 +1,6 @@
 import { currencyOfRun } from "./work-orders/own-currency"
 import { readEstimateJob } from "../api/admin/estimate-jobs/lib/read-estimate-jobs"
+import { isInspectionReport } from "../modules/inventory_orders/lib/inspection-fee"
 import { PAYMENT_SUBMISSIONS_MODULE } from "../modules/payment_submissions"
 import { FAILURE_REPORT_HOLD } from "../workflows/payment_submissions/lib/failure-report-hold"
 import { heldPayoutBlock } from "../workflows/payment_submissions/lib/run-retention"
@@ -123,7 +124,9 @@ export async function readRunQuality(container: any, runId: string, partnerId: s
           is_sample: await isSampleJob(container, { design_inquiry_id: run.metadata?.design_inquiry_id }),
           /** Until when the maker can answer about a failed sample; null once JYT decides. */
           fault_answer_by: job.fault?.answer_by ? new Date(job.fault.answer_by).toISOString() : null,
-          checks: job.checks.map(viewJobCheck),
+          // JYT's report is what the producer paid for: they get it whole, beside the checks. The maker does not.
+          checks: job.checks.filter((c: any) => !isInspectionReport(c)).map(viewJobCheck),
+          inspection: viewer === "producer" ? job.inspection : null,
         }
       : null,
     pay_hold: payHold,

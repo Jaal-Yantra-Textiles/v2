@@ -12,6 +12,7 @@ import { acquireLockStep, releaseLockStep } from "@medusajs/medusa/core-flows"
 import { resolveMediaFiles } from "../../api/partners/media-urls"
 import { emailMakerEstimateAsked } from "../../lib/estimate-emails"
 import { ruleOnRequest, samplePriceRule } from "../../modules/inventory_orders/lib/sample-price"
+import { inspectionLocationId } from "../../lib/jyt-inspection"
 import { assertMakerOpen } from "../../lib/maker-search"
 import { ratesForProduct } from "../../lib/rates-for-product"
 import { createPartnerNotification } from "../../lib/notifications/create-partner-notification"
@@ -82,6 +83,8 @@ export type CreateEstimateRequestInput = {
   pick_one_fabric?: boolean | null
   /** A sample asked for after this maker's full-order price is in: that answer (lib/sample-first.ts). */
   instead_of_response_id?: string | null
+  /** The producer wants JYT to inspect the pieces, for a fee (lib/jyt-inspection.ts). */
+  jyt_inspection?: boolean | null
   /** JYT staff sending it for the producer. The producer's own rules still apply. */
   sent_by_user_id?: string | null
 }
@@ -110,6 +113,7 @@ export async function assertEstimateRequestAllowed(
     | "full_quantity"
     | "pick_one_fabric"
     | "instead_of_response_id"
+    | "jyt_inspection"
   >
 ): Promise<{ maker_ids: string[] }> {
     const producer = await partnerHasPlanFeature(
@@ -156,6 +160,8 @@ export async function assertEstimateRequestAllowed(
         )
       }
     }
+
+    if (input.jyt_inspection) await inspectionLocationId(container)
 
     const purpose = input.purpose ?? "production"
     const problem = sampleQuantityProblem({
@@ -372,6 +378,7 @@ const createEstimateInquiryStep = createStep(
       purpose: SamplePurpose
       full_quantity: number | null
       pick_one_fabric: boolean
+      jyt_inspection: boolean
       sent_by_user_id: string | null
       earlier: EarlierPrice | null
     },
@@ -401,6 +408,7 @@ const createEstimateInquiryStep = createStep(
         pick_one_fabric: input.pick_one_fabric,
         picked_fabric_id: only ?? null,
         picked_fabric_at: only ? new Date() : null,
+        jyt_inspection: input.jyt_inspection,
         sent_by: input.sent_by_user_id ? "staff" : "partner",
         sent_by_user_id: input.sent_by_user_id,
         sample_instead_of_response_id: input.earlier?.response_id ?? null,
@@ -596,6 +604,7 @@ export const createEstimateRequestWorkflow = createWorkflow(
       purpose: input.purpose ?? ("production" as const),
       full_quantity: input.full_quantity ?? null,
       pick_one_fabric: !!input.pick_one_fabric,
+      jyt_inspection: !!input.jyt_inspection,
       sent_by_user_id: input.sent_by_user_id ?? null,
     }))
     const created = createEstimateInquiryStep(createInput)

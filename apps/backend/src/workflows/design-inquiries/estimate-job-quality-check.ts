@@ -6,6 +6,7 @@ import { alertAdmin } from "../../lib/payments/purchase-bill-payu"
 import { askMakerAboutFault, isSampleJob } from "../../lib/sample-fault-ask"
 import { readSampleReceipt } from "../../lib/producer-parcels"
 import { ORDER_INVENTORY_MODULE } from "../../modules/inventory_orders"
+import { isInspected } from "../../modules/inventory_orders/lib/inspection-fee"
 import { jobPattern } from "../../modules/inventory_orders/lib/sample-price"
 import { billRefundDue, nextBillStatus } from "../../modules/inventory_orders/lib/purchase-bill"
 import {
@@ -13,6 +14,7 @@ import {
   jobNetAmount,
   makerOwedOnJob,
   nextFailureOutcome,
+  reworkCount,
 } from "../../modules/inventory_orders/lib/purchase-bill-job"
 import { PAYMENT_SUBMISSIONS_MODULE } from "../../modules/payment_submissions"
 import { PRODUCTION_RUNS_MODULE } from "../../modules/production_runs"
@@ -43,6 +45,9 @@ import { formatMoney } from "../inventory_orders/lib/order-whatsapp-text"
  *    the work is kept and the credit comes off the bill and the maker's payout.
  *  · A failed SAMPLE (founder, 2026-12-31) asks the maker first whether it is
  *    their mistake: lib/sample-fault-ask and ./sample-fault.
+ *
+ *  · With JYT's paid inspection the pieces go to JYT first: the producer's
+ *    check opens when JYT's report is in (record-jyt-inspection.ts).
  *
  * A rework is the SAME pieces reworked, not a second run: completing a run
  * stocks its output and rolls it into the producer's run, so a second run
@@ -184,10 +189,9 @@ const closeTask = async (container: any, taskId: string | null | undefined, stat
     .catch(() => null)
 }
 
-const notify = async (
-  container: any,
-  input: { partner_id: string; title: string; description: string; url: string; resource_type: string; resource_id: string; key: string; whatsapp: string }
-) => {
+type Bell = { partner_id: string; title: string; description: string; url: string; resource_type: string; resource_id: string; key: string }
+
+const notifyBell = async (container: any, input: Bell) => {
   try {
     await createPartnerNotification(container, {
       partner_id: input.partner_id,
@@ -202,6 +206,10 @@ const notify = async (
   } catch {
     /* best-effort */
   }
+}
+
+const notify = async (container: any, input: Bell & { whatsapp: string }) => {
+  await notifyBell(container, input)
   try {
     await sendPartnerText(container, {
       partner_id: input.partner_id,
@@ -216,7 +224,7 @@ const notify = async (
 
 const portal = () => (process.env.PARTNER_PORTAL_URL || "https://partner.jaalyantra.com").replace(/\/$/, "")
 
-const loadJob = async (container: any, jobId: string) => {
+export const loadJob = async (container: any, jobId: string) => {
   const bills: any = container.resolve(ORDER_INVENTORY_MODULE)
   return bills.retrievePurchaseBillJob(jobId, { relations: ["bill", "checks"] }).catch(() => null)
 }
@@ -238,11 +246,51 @@ const refreshBillStatus = async (container: any, billId: string) => {
 
 export type OpenQualityCheckOutcome =
   | { opened: true; task_id: string; job_id: string }
-  | { opened: false; reason: "not_an_estimate_run" | "no_job" | "already_open" | "job_not_sent" | "not_current_run" }
+  | { opened: false; reason: "not_an_estimate_run" | "no_job" | "already_open" | "job_not_sent" | "not_current_run" | "waits_for_inspection" }
+
+/** Which check this is: 1, and one more for each rework asked. */
+export const checkRound = (job: any): number => reworkCount(job.checks) + 1
+
+/** The maker's pieces are JYT's to inspect: staff see it, and the producer's check waits. Once per round. */
+async function waitForInspection(container: any, job: any, round: number): Promise<OpenQualityCheckOutcome> {
+  const pg: any = container.resolve(ContainerRegistrationKeys.PG_CONNECTION)
+  const won = await pg.raw(
+    `update inventory_purchase_bill_job set inspection_waiting_since = now(), updated_at = now()
+      where id = ? and inspection_waiting_since is null and quality_check_task_id is null and quality_checked_at is null
+        and rework_task_id is null and status = 'sent' and deleted_at is null and (inspected_at is null or ?)
+      returning id`,
+    [job.id, round > 1]
+  )
+  if (!(won?.rows ?? []).length) return { opened: false, reason: "already_open" }
+  const designName = await designNameOf(container, job.design_id)
+  await alertAdmin(
+    container,
+    "Pieces to inspect",
+    `${designName}: the maker has ${round > 1 ? "reworked" : "finished"} the pieces and sends them to JYT. When they are here, inspect them and send the report from production run ${job.production_run_id}.`
+  )
+  await notifyBell(container, {
+    partner_id: job.bill?.buyer_partner_id,
+    title: "The maker has finished. JYT inspects next",
+    description: `${designName}: the pieces go to JYT. You get our report with photos, and decide from it.`,
+    url: `/designs/${job.design_id}`,
+    resource_type: "design",
+    resource_id: job.design_id,
+    key: `jyt_inspection_waiting:${job.id}:${round}`,
+  })
+  return { opened: false, reason: "waits_for_inspection" }
+}
 
 /** Give the producer a quality-check task for this job (first check, or after a rework). */
-async function openQualityCheckForJob(container: any, job: any, run: any, round: number): Promise<OpenQualityCheckOutcome> {
+export async function openQualityCheckForJob(
+  container: any,
+  job: any,
+  run: any,
+  round: number,
+  /** JYT's report on these pieces, when they paid for one. Without it such a job waits. */
+  report?: { result: "passed" | "failed" } | null
+): Promise<OpenQualityCheckOutcome> {
   if (job.status !== "sent") return { opened: false, reason: "job_not_sent" }
+  if (isInspected(job) && !report) return waitForInspection(container, job, round)
   const pg: any = container.resolve(ContainerRegistrationKeys.PG_CONNECTION)
   // 🔴 One conditional UPDATE: a repeated event cannot make two tasks.
   const claimed = await pg.raw(
@@ -282,6 +330,20 @@ async function openQualityCheckForJob(container: any, job: any, run: any, round:
     throw e
   }
 
+  if (report) {
+    const found = report.result === "passed" ? "The pieces passed" : "We found something wrong"
+    await notify(container, {
+      partner_id: producerId,
+      title: "JYT's inspection report is in",
+      description: `${designName}: ${found[0].toLowerCase()}${found.slice(1)}. Read the report, then accept the work or report a problem.`,
+      url: `/designs/${job.design_id}`,
+      resource_type: "design",
+      resource_id: job.design_id,
+      key: `jyt_inspection_report:${job.id}:${round}`,
+      whatsapp: `JYT has inspected "${designName}". ${found}. Read the report with photos, then accept the work or report a problem: ${portal()}/designs/${job.design_id}`,
+    })
+    return { opened: true, task_id: taskId, job_id: job.id }
+  }
   const waits = !!(await whyNotCheckable(container, { ...job, production_run_id: run.id }, true))
   await notify(container, {
     partner_id: producerId,
@@ -327,9 +389,11 @@ export type RecordQualityCheckOutcome =
 /**
  * A sample can only be passed once it was counted in, or was lost and taken as
  * credit (there is nothing to look at, and the maker is paid what they handed
- * over). Null = go ahead. Full orders are never held here.
+ * over). Null = go ahead. Full orders are never held here, nor is a sample JYT
+ * inspected: its check only opens with our report, which is what they decide from.
  */
 async function whyNotCheckable(container: any, job: any, passing: boolean): Promise<string | null> {
+  if (isInspected(job)) return null
   const receipt = await readSampleReceipt(container, job?.production_run_id, job?.bill?.buyer_partner_id)
   return passing && receipt.code === "lost_credited" ? null : receipt.why
 }
@@ -405,8 +469,7 @@ export async function recordEstimateJobReworkDone(container: any, taskId: string
   const job = await loadJob(container, jobId)
   const runs: any = container.resolve(PRODUCTION_RUNS_MODULE)
   const run = await runs.retrieveProductionRun(job.production_run_id)
-  const round = (job.checks ?? []).filter((c: any) => c.result === "failed" && c.outcome === "rework").length + 1
-  return { reopened: true as const, ...(await openQualityCheckForJob(container, job, run, round)) }
+  return { reopened: true as const, ...(await openQualityCheckForJob(container, job, run, checkRound(job))) }
 }
 
 /** One entry for "a task was completed": a producer's check, or a maker's rework. */

@@ -2539,7 +2539,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     name: "list_estimate_jobs",
     description:
       "List makers' estimate jobs (#2753): a producer accepted a maker's firm estimate and pays JYT on a purchase bill; the maker makes it; the producer checks the work. " +
-      "Each row: state (awaiting_payment · with_maker · awaiting_check · fault_asked · fault_with_jyt · rework · checked · cancelled), the bill (paid, due_now, balance_on_hold, refund_due, open PayU link), every check decision, reworks used of 2, what the maker is owed, and payout_hold (why the maker's payout cannot be approved yet). " +
+      "Each row: state (awaiting_payment · with_maker · with_jyt_inspection = the producer paid for our inspection and we owe the report · awaiting_check · fault_asked · fault_with_jyt · rework · checked · cancelled), the bill (paid, due_now, balance_on_hold, refund_due, open PayU link), every check decision, reworks used of 2, what the maker is owed, and payout_hold (why the maker's payout cannot be approved yet). " +
       "A SAMPLE that failed asks the maker whether it is their mistake: `fault.waiting_for` is maker, not_told (our email did not reach them: contact them, their two days have not started) or jyt (they disagreed or did not answer: decide with decide_sample_fault). Read.",
     method: "GET",
     path: "/admin/estimate-jobs",
@@ -2547,7 +2547,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     inputSchema: obj({
       state: {
         type: "string",
-        enum: ["awaiting_payment", "with_maker", "awaiting_check", "fault_asked", "fault_with_jyt", "rework", "checked", "cancelled"],
+        enum: ["awaiting_payment", "with_maker", "with_jyt_inspection", "awaiting_check", "fault_asked", "fault_with_jyt", "rework", "checked", "cancelled"],
         description: "Only jobs in this state.",
       },
       buyer_partner_id: STR("Only this producer's jobs."),
@@ -2573,7 +2573,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     method: "POST",
     path: "/admin/partners/:id/designs/:designId/estimate-requests",
     pathParams: ["id", "designId"],
-    bodyParams: ["maker_ids", "facets", "note", "reference_media_ids", "after_request_id", "purpose", "full_quantity", "pick_one_fabric"],
+    bodyParams: ["maker_ids", "facets", "note", "reference_media_ids", "after_request_id", "purpose", "full_quantity", "pick_one_fabric", "jyt_inspection"],
     write: true,
     sensitive: true,
     inputSchema: obj(
@@ -2617,6 +2617,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
         purpose: { type: "string", enum: ["production", "sample"], description: "Default production." },
         full_quantity: INT("Sample only, and then required: pieces in the full order."),
         pick_one_fabric: { type: "boolean", description: "Sample only: `facets.materials` are a CHOICE, not all used. The producer picks exactly one before accepting a price; makers read that it is a choice. Every fabric needs its inventory_item_id." },
+        jyt_inspection: { type: "boolean", description: "ONLY when the producer said they want JYT's paid inspection of the pieces: it costs them money. Staff cannot switch it afterwards; the producer can until they accept." },
       },
       ["id", "designId", "maker_ids", "facets"]
     ),
@@ -2657,6 +2658,42 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
       ["jobId", "result"]
     ),
     nextSteps: ["get_estimate_job", "get_purchase_bill", "record_purchase_bill_refund"],
+  },
+  {
+    name: "record_jyt_inspection",
+    description:
+      "Send JYT's inspection report on a maker's job the producer PAID us to inspect (list_estimate_jobs state with_jyt_inspection). Sensitive: requires confirm:true, because the producer gets it at once (bell and WhatsApp) and it cannot be changed. It decides nothing: the producer reads it, then accepts the work or reports a problem. It also ticks the run's 'JYT Quality Check' step. Only what our staff really saw and measured; never invent a photo or a figure.",
+    method: "POST",
+    path: "/admin/estimate-jobs/:jobId/inspection",
+    pathParams: ["jobId"],
+    bodyParams: ["result", "notes", "photos", "measurements"],
+    write: true,
+    sensitive: true,
+    inputSchema: obj(
+      {
+        jobId: STR("Job id, pbjob_...."),
+        result: { type: "string", enum: ["passed", "failed"], description: "Our verdict on the pieces." },
+        notes: STR("What we saw, for the producer."),
+        photos: { type: "array", items: { type: "string" }, description: "Photo URLs, at least one." },
+        measurements: {
+          type: "array",
+          description: "What was measured.",
+          items: {
+            type: "object",
+            properties: {
+              what: STR("e.g. 'Chest'."),
+              asked: { type: ["number", "null"], description: "What it should be, when known." },
+              found: NUM("What it measures."),
+              unit: STR("Default cm."),
+            },
+            required: ["what", "found"],
+            additionalProperties: false,
+          },
+        },
+      },
+      ["jobId", "result", "notes", "photos"]
+    ),
+    nextSteps: ["get_estimate_job"],
   },
   {
     name: "set_sample_pattern_fee",

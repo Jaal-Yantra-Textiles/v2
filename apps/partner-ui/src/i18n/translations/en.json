@@ -5285,6 +5285,7 @@
             "wait_for_pieces": "Paid, waiting for the pieces",
             "in_production": "Maker is working on it",
             "wait_for_check": "Maker has finished",
+            "wait_for_inspection": "JYT is inspecting",
             "check_work": "Your turn",
             "wait_for_rework": "Maker is fixing the pieces",
             "pay_balance": "Your turn",
@@ -5580,6 +5581,11 @@
         "wait_for_check": {
           "title": "The maker has finished",
           "description": "{{maker}} finished the work. You will get a task to check it shortly.",
+          "action": "View job"
+        },
+        "wait_for_inspection": {
+          "title": "JYT inspects the pieces",
+          "description": "{{maker}} finished the work and sends the pieces to JYT. Our report comes here.",
           "action": "View job"
         },
         "check_work": {
@@ -6249,6 +6255,32 @@
         "confirm": "Go to the sample request",
         "order": "The full order waits until you approve the sample. The maker sees the price they gave you and can confirm it or change it.",
         "stage": "Filled in from the price you have. Choose one size for the sample. Only this maker is asked."
+      },
+      "inspection": {
+        "label": "JYT inspects the pieces",
+        "hint": "The maker sends them to JYT, not to you. You get a report with photos and measurements, and decide from it.",
+        "badge": "JYT inspects",
+        "line": "JYT inspection",
+        "withGst": "GST included",
+        "sentTo": "The maker's parcel goes to JYT in {{city}}. That courier, and the one from JYT to you, are on top.",
+        "sentToJyt": "The maker's parcel goes to JYT. That courier, and the one from JYT to you, are on top.",
+        "amount": "{{amount}} with GST, on the same bill.",
+        "about": "With {{name}}: about {{amount}} with GST.",
+        "ruleSample": "{{fee}} for a sample, plus {{gst}}% GST.",
+        "ruleOrder": "{{low}}% of the first {{upTo}} and {{high}}% of the part above. At least {{least}}. Plus {{gst}}% GST. The order is the maker's price and the fabric.",
+        "exact": "You see the exact amount before you accept a price.",
+        "lastMaker": "With several makers, JYT inspects what the last one makes.",
+        "deposit": "{{now}} now: half of the making and the inspection. {{balance}} after you check the work.",
+        "depositFabric": "{{now}} now: all of the fabric, and half of the making and the inspection. {{balance}} after you check the work.",
+        "waiting": "The maker has finished. JYT inspects the pieces next, and our report comes here.",
+        "reportTitle": "JYT's inspection report",
+        "decide": "Read the report, then accept the work or report a problem.",
+        "read": "Read the report",
+        "passed": "Passed",
+        "failed": "Problem found",
+        "asked": "Asked for {{size}}",
+        "keptFee": "The inspection fee stays, because JYT did the inspection.",
+        "makerNote": "JYT inspects these pieces. You send them to JYT, not to the producer. The address comes with the job."
       },
       "samplePrice": {
         "fabric": "{{name}}, {{metres}} m × {{price}}",

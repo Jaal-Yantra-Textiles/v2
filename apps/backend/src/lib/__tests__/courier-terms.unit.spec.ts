@@ -1,7 +1,7 @@
 import { makerPayoutHold } from "../../modules/inventory_orders/lib/purchase-bill-job"
 import { chooseFirstCarrier } from "../courier-booking/first-carrier"
 import { jobCourier, whyNotBilled } from "../courier-charge"
-import { courierTerms, estimateFrom, fabricFreightTerms } from "../courier-terms"
+import { courierTerms, estimateFrom, fabricFreightTerms, inspectionTrip } from "../courier-terms"
 
 describe("what the producer reads follows the switch", () => {
   it("off: nobody is billed, and no amount is shown", () => {
@@ -12,6 +12,12 @@ describe("what the producer reads follows the switch", () => {
     expect(courierTerms(true, { amount: 90, days: null })).toMatchObject({ who_pays: "producer", amount: 90, text: expect.stringContaining("₹90") })
     expect(courierTerms(true, null)).toMatchObject({ amount: null, text: "The courier cost is added at actual cost. It is not known yet." })
     expect(fabricFreightTerms(true).producer_share).toBe(1)
+  })
+  it("by way of JYT's inspection: says so, and says nothing of it otherwise", () => {
+    const words = (request: any) => courierTerms(true, { amount: 90, days: null }, inspectionTrip(request)).text
+    expect(words({ jyt_inspection: true, purpose: "production" })).toContain("₹90, to JYT for the inspection and then to you.")
+    expect(words({ jyt_inspection: true, purpose: "sample" })).toContain("₹90, to JYT for the inspection.")
+    expect(words({ jyt_inspection: false, purpose: "sample" })).toContain("₹90. ")
   })
 })
 

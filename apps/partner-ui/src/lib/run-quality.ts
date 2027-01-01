@@ -104,7 +104,7 @@ export const canAnswerFault = (q: RunQuality): boolean => q.viewer === "maker" &
  */
 export const showQuality = (q: RunQuality): boolean => {
   if (q.count > 0 || (q.job?.checks ?? []).some((c) => c.result === "failed")) return true
-  if (q.viewer === "producer") return q.job?.state === "awaiting_check" || !!q.report?.open
+  if (q.viewer === "producer") return q.job?.state === "awaiting_check" || !!q.report?.open || !!q.job?.inspection?.waiting_since || !!q.job?.inspection?.reports.length
   return !!q.pay_hold && q.job?.state !== "with_maker" && q.job?.state !== "awaiting_payment"
 }
 

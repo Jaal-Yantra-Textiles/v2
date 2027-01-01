@@ -529,7 +529,8 @@ async function recordEstimateArrival(container: MedusaContainer, run: any, logge
     const transferService: any = container.resolve(FULLFILLED_ORDERS_MODULE)
     const runService: any = container.resolve(PRODUCTION_RUNS_MODULE)
     const delivered = ((await transferService.listGoodsTransfers({ production_run_id: run.id })) as any[]).filter(
-      (t) => t?.status === "delivered"
+      // JYT sending inspected pieces on is not the maker handing them over again.
+      (t) => t?.status === "delivered" && !(run.send_to_location_id && t.from_location_id === run.send_to_location_id)
     )
     const counted = delivered.reduce((sum, t) => sum + (Number(t?.received_quantity) || 0), 0)
     const ordered = Number(run.quantity)

@@ -34,6 +34,7 @@ export const POST = async (
       purchase_ids: body.purchase_ids ?? null,
       expected_amount: body.expected_amount ?? null,
       courier_terms_shown: body.courier_terms_shown,
+      expected_inspection_amount: body.expected_inspection_amount ?? null,
     },
   })
 

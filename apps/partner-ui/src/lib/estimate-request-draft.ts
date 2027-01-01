@@ -14,7 +14,12 @@ export const MAX_STAGES = 6
 export const MAX_MAKERS_PER_STAGE = 5
 export const MAX_PHOTOS_PER_STAGE = 10
 
-export type StageMaker = { id: string; name: string }
+export type StageMaker = {
+  id: string
+  name: string
+  /** Their usual price a piece for this work, when their list has one. */
+  rate?: { each: number; setup: number } | null
+}
 
 export type StageDraft = {
   technique: string
@@ -52,6 +57,8 @@ export type OrderDraft = {
   pieces: string
   full: string
   materials: MaterialDraft[]
+  /** JYT inspects the pieces, for a fee. */
+  inspect?: boolean
 }
 
 const whole = (v: string) => Math.max(0, Math.floor(Number(v) || 0))
@@ -230,6 +237,8 @@ export type BatchStagePayload = {
   reference_media_ids: string[]
   /** The full-order price this sample comes before. */
   instead_of_response_id?: string | null
+  /** JYT inspects what this maker makes. */
+  jyt_inspection?: boolean
   /** 0-based index of the stage in THIS batch this one waits for. */
   after_stage?: number | null
   /** A request already on the design this stage waits for. */
@@ -273,6 +282,8 @@ export const toBatchPayload = (
         : {}),
     },
     ...(order?.purpose === "sample" ? { purpose: "sample" as const, full_quantity: whole(order.full) } : {}),
+    // The finished pieces are inspected: only what the last maker sends.
+    ...(order?.inspect && i === stages.length - 1 ? { jyt_inspection: true } : {}),
     note: s.note.trim() || null,
     reference_media_ids: s.photoIds.slice(0, MAX_PHOTOS_PER_STAGE),
     ...(i === 0 && insteadOfResponseId ? { instead_of_response_id: insteadOfResponseId } : {}),

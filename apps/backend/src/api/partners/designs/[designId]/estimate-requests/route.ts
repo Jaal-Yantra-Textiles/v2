@@ -32,6 +32,7 @@ export const POST = async (
       purpose: body.purpose ?? "production",
       full_quantity: body.full_quantity ?? null,
       pick_one_fabric: body.pick_one_fabric ?? null,
+      jyt_inspection: body.jyt_inspection ?? null,
       instead_of_response_id: body.instead_of_response_id ?? null,
     },
   })

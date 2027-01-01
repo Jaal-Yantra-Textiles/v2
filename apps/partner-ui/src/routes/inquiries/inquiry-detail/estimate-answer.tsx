@@ -180,6 +180,9 @@ export const EstimateAnswer = ({ detail }: { detail: PartnerInquiryDetail }) => 
               </Text>
             ) : null}
             {inquiry.before_earlier_price && !closed ? <Text size="small">{t("partner.designs.answer.beforeEarlier")}</Text> : null}
+            {inquiry.jyt_inspection && !closed ? (
+              <Text size="small">{t("partner.designs.inspection.makerNote")}</Text>
+            ) : null}
             {inquiry.after_sample && !closed ? (
               <Text size="small">{t("partner.designs.answer.afterSample")}</Text>
             ) : null}

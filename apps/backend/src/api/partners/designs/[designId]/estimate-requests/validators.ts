@@ -67,6 +67,8 @@ export const PartnerCreateEstimateRequestReq = z.object({
   full_quantity: z.number().int().positive().max(100000).optional().nullable(),
   /** Sample only: `facets.materials` are a choice. The producer picks one before accepting; they are never added up. */
   pick_one_fabric: z.boolean().optional().nullable(),
+  /** JYT inspects the pieces before they reach the producer, for a fee. Off unless asked for. */
+  jyt_inspection: z.boolean().optional().nullable(),
   /** Sample only: the maker's full-order price it comes before. That price then waits, and an unpaid acceptance is taken back. */
   instead_of_response_id: z.string().min(1).optional().nullable(),
 })
@@ -124,6 +126,13 @@ export const PartnerCreateEstimateRequestBatchReq = z
         return
       }
       const before = body.stages[stage.after_stage]
+      if (before?.jyt_inspection) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["stages", stage.after_stage, "jyt_inspection"],
+          message: "JYT inspects the finished pieces, so the inspection goes with the last maker",
+        })
+      }
       // Not a stage number at all (-1, 0.5): refused by the field's own rule.
       if (!before) return
       if ((stage.purpose ?? "production") !== (before.purpose ?? "production") || (stage.full_quantity ?? null) !== (before.full_quantity ?? null)) {
@@ -182,8 +191,28 @@ export const PartnerAcceptEstimateReq = z.object({
   expected_amount: z.number().positive().optional(),
   /** Send true once the courier terms (GET .../courier-estimate) were shown. */
   courier_terms_shown: z.boolean().optional(),
+  /** What the producer was shown for JYT's inspection, 0 for none. Refused when it is no longer that. */
+  expected_inspection_amount: z.number().nonnegative().optional(),
 })
 export type PartnerAcceptEstimateReq = z.infer<typeof PartnerAcceptEstimateReq>
+
+/** The request as it stands in the form, to say what the inspection would cost. */
+export const PartnerInspectionPriceReq = z
+  .object({
+    purpose: z.enum(["production", "sample"]).optional(),
+    quantity: z.number().int().positive().max(100000),
+    materials: EstimateFacetsSchema.shape.materials,
+    after_request_id: z.string().min(1).optional().nullable(),
+    makers: z
+      .array(z.object({ maker_id: z.string().min(1), price: z.number().positive().max(100000000).optional().nullable() }).strict())
+      .max(MAX_MAKERS_PER_REQUEST),
+  })
+  .strict()
+export type PartnerInspectionPriceReq = z.infer<typeof PartnerInspectionPriceReq>
+
+/** The producer wants JYT to inspect the pieces, or not after all. */
+export const PartnerSetInspectionReq = z.object({ wanted: z.boolean() }).strict()
+export type PartnerSetInspectionReq = z.infer<typeof PartnerSetInspectionReq>
 
 /** Which of the request's fabrics the sample is made from. */
 export const PartnerPickSampleFabricReq = z.object({ inventory_item_id: z.string().min(1) }).strict()

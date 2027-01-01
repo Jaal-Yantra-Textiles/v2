@@ -212,6 +212,8 @@ export type PartnerInquiryDetail = {
     full_quantity?: number | null
     cancelled_at?: string | null
     cancel_reason?: string | null
+    /** JYT inspects the pieces: they go to JYT, not to the producer. */
+    jyt_inspection?: boolean
     /** A full order that follows a sample this maker made. */
     after_sample?: boolean
     /** A sample was asked for before this order: answer that request. */

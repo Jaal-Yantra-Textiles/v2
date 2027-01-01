@@ -18,10 +18,13 @@ export type BillJobLike = {
 /**
  * `fault_asked` — a sample failed and the maker is asked whether it is their
  * mistake. `fault_with_jyt` — they disagreed or did not answer: JYT decides.
+ * `with_jyt_inspection` — the producer paid for JYT's inspection and its report
+ * is not in: they check the work after reading it.
  */
 export const ESTIMATE_JOB_STATES = [
   "awaiting_payment",
   "with_maker",
+  "with_jyt_inspection",
   "awaiting_check",
   "fault_asked",
   "fault_with_jyt",
@@ -44,6 +47,7 @@ export function estimateJobState(
     quality_check_task_id?: string | null
     fault_check_id?: string | null
     fault_with_jyt_at?: string | Date | null
+    inspection_waiting_since?: string | Date | null
   }
 ): EstimateJobState {
   if (job.status === "cancelled") return "cancelled"
@@ -52,6 +56,7 @@ export function estimateJobState(
   if (job.rework_task_id) return "rework"
   if (job.fault_check_id) return job.fault_with_jyt_at ? "fault_with_jyt" : "fault_asked"
   if (realTaskId(job.quality_check_task_id)) return "awaiting_check"
+  if (job.inspection_waiting_since) return "with_jyt_inspection"
   return "with_maker"
 }
 

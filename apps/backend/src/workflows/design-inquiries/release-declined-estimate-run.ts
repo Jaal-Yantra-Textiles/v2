@@ -6,6 +6,7 @@ import { declineReasonForProducer } from "../../lib/decline-run"
 import { alertAdmin } from "../../lib/payments/purchase-bill-payu"
 import { DESIGN_INQUIRY_MODULE } from "../../modules/design_inquiry"
 import { ORDER_INVENTORY_MODULE } from "../../modules/inventory_orders"
+import { inspectionToReturn } from "../../modules/inventory_orders/lib/inspection-fee"
 import { billRefundDue, nextBillStatus } from "../../modules/inventory_orders/lib/purchase-bill"
 import { PRODUCTION_RUNS_MODULE } from "../../modules/production_runs"
 import { cancelProductionRunCascade } from "../production-runs/lib/cancel-production-run-cascade"
@@ -210,7 +211,8 @@ export const creditDeclinedJobStep = createStep(
       bill_id: job.bill_id,
       kind: "credit",
       reason: "maker_declined",
-      amount: Number(job.amount),
+      // The inspection goes back with the work: nothing was inspected.
+      amount: Number(job.amount) + inspectionToReturn(job),
       purchase_bill_job_id: job.id,
       notes: `The maker declined run ${input.run_id}`,
     })

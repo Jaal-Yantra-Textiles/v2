@@ -9,6 +9,7 @@ import { runQualityQueryKeys, useFaultReply, useRunQuality, type RunQuality } fr
 import { extractErrorMessage } from "../../lib/extract-error-message"
 import { money } from "../../lib/payment-submission-money"
 import { queryClient } from "../../lib/query-client"
+import { InspectionOnJob } from "./jyt-inspection"
 import { lastDay, ReportFailedDrawer } from "./report-failed-drawer"
 import { canAnswerFault, openReworkTaskId, qualityRows, showQuality, type QualityRow } from "../../lib/run-quality"
 
@@ -93,6 +94,8 @@ export const RunQualitySection = ({ runId }: { runId: string }) => {
           {t("partner.workOrders.quality.report.hint", { date: lastDay(report.until) })}
         </Text>
       ) : null}
+
+      {producer ? <InspectionOnJob inspection={data.job?.inspection} /> : null}
 
       {data.pay_hold ? <PayHold hold={data.pay_hold} /> : null}
       {data.maker_pay_waits ? (
@@ -290,7 +293,7 @@ export const CheckDrawer = ({
   runId,
   onClose,
 }: {
-  job: Pick<NonNullable<RunQuality["job"]>, "id" | "reworks_used" | "reworks_allowed" | "is_sample">
+  job: Pick<NonNullable<RunQuality["job"]>, "id" | "reworks_used" | "reworks_allowed" | "is_sample" | "inspection">
   runId: string
   onClose: () => void
 }) => {
@@ -307,7 +310,7 @@ export const CheckDrawer = ({
     if (result === "failed" && last) {
       const ok = await prompt({
         title: t("partner.workOrders.quality.closeTitle"),
-        description: t("partner.workOrders.quality.closeText"),
+        description: [t("partner.workOrders.quality.closeText"), job.inspection ? t("partner.designs.inspection.keptFee") : null].filter(Boolean).join(" "),
         confirmText: t("partner.workOrders.quality.closeConfirm"),
         cancelText: t("actions.cancel"),
       })

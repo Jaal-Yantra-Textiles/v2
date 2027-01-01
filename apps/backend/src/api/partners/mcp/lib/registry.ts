@@ -5986,7 +5986,7 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
     method: "POST",
     path: "/partners/designs/:designId/estimate-requests",
     pathParams: ["designId"],
-    bodyParams: ["maker_ids", "facets", "note", "reference_media_ids", "after_request_id", "purpose", "full_quantity", "pick_one_fabric", "instead_of_response_id"],
+    bodyParams: ["maker_ids", "facets", "note", "reference_media_ids", "after_request_id", "purpose", "full_quantity", "pick_one_fabric", "jyt_inspection", "instead_of_response_id"],
     write: true,
     sensitive: true,
     inputSchema: obj(
@@ -6030,6 +6030,7 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
         purpose: { type: "string", enum: ["production", "sample"], description: "sample = a first piece or a few before the full order. Default production." },
         full_quantity: INT("Sample only, and then required: pieces in the full order. More than the sample's."),
         pick_one_fabric: { type: "boolean", description: "Sample only: `facets.materials` are a CHOICE, not all used. You pick exactly one before accepting a price (pick_sample_fabric); makers read that it is a choice. Every fabric needs its inventory_item_id." },
+        jyt_inspection: { type: "boolean", description: "JYT inspects the pieces for a fee before they reach you: the maker sends them to JYT, and you get a report with photos and measurements. Off unless the USER asks for it: tell them the amount first (get_jyt_inspection). With several makers in a row, only on the last one's request." },
         instead_of_response_id: STR(
           "Sample only: the `response_id` of a full-order price you already have from this ONE maker, for the same work. That price then waits for the sample; an acceptance you have not paid yet is TAKEN BACK and its pay link closed. The maker finds the price filled in and must send it again. Refused once anything is paid."
         ),
@@ -6198,13 +6199,43 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
     nextSteps: ["accept_estimate"],
   },
   {
+    name: "get_jyt_inspection",
+    description:
+      "JYT's paid inspection on one of your estimate requests: is it on (`wanted`), can it still change, and what it costs with each maker's price (`quotes`: fee, GST and the amount on the bill). A sample costs a fixed fee; a full order a share of the makers' price and the fabric together. Read.",
+    method: "GET",
+    path: "/partners/designs/:designId/estimate-requests/:requestId/inspection",
+    pathParams: ["designId", "requestId"],
+    inputSchema: obj({ designId: STR("Your design id."), requestId: STR("The estimate request's id.") }, ["designId", "requestId"]),
+    nextSteps: ["set_jyt_inspection", "accept_estimate"],
+  },
+  {
+    name: "set_jyt_inspection",
+    description:
+      "Ask JYT to inspect the pieces of a request before they reach you, or take that back. When on, the maker sends the pieces to JYT, and you get a report with photos, measurements, passed or failed and a note; you then decide from it. The fee goes on the same bill. Works until a price is accepted, and only on the last maker's request. Sensitive: it costs money. The user chooses, never you: read get_jyt_inspection and tell them the amount first.",
+    method: "POST",
+    path: "/partners/designs/:designId/estimate-requests/:requestId/inspection",
+    pathParams: ["designId", "requestId"],
+    bodyParams: ["wanted"],
+    write: true,
+    sensitive: true,
+    inputSchema: obj(
+      {
+        designId: STR("Your design id."),
+        requestId: STR("The estimate request's id."),
+        wanted: { type: "boolean", description: "true = JYT inspects, false = not." },
+      },
+      ["designId", "requestId", "wanted"]
+    ),
+    nextSteps: ["accept_estimate"],
+  },
+  {
     name: "accept_estimate",
     description:
       "Take one maker's estimate on a request. This opens a bill you pay JYT (a deposit, default 50%, or in full); the maker gets the job once the money is in. To pay for the design's unpaid fabric on the SAME bill, pass its ids from get_finished_design_price: with a deposit, all of the fabric is due now plus the deposit share of the making. Fabric bought from another partner is then sent straight to this maker. A SAMPLE costs more than the maker's own price: read `sample_price` from list_estimate_requests and tell every line first (fabric, the maker's work, the 20%, the one-time pattern, GST). Sensitive: it commits you to that maker's price.",
     method: "POST",
     path: "/partners/designs/:designId/estimate-requests/:requestId/accept",
     pathParams: ["designId", "requestId"],
-    bodyParams: ["response_id", "payment_mode", "deposit_pct", "task_template_ids", "jyt_material_line_ids", "purchase_ids", "expected_amount", "courier_terms_shown"],
+    bodyParams: ["response_id", "payment_mode", "deposit_pct", "task_template_ids", "jyt_material_line_ids", "purchase_ids", "expected_amount", "courier_terms_shown", "expected_inspection_amount"],
     write: true,
     sensitive: true,
     inputSchema: obj(
@@ -6232,6 +6263,7 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
           description: "Your unpaid purchases from other partners to pay on the same bill (purchase_ids from get_finished_design_price). They are sent straight to this maker. First stage only.",
         },
         expected_amount: NUM("What you were shown for the maker's work: on a sample `sample_price.job.amount`, else the estimate's `total`. Refused when it has changed since."),
+        expected_inspection_amount: NUM("What you were shown for JYT's inspection (`price.amount` in get_jyt_inspection), 0 when it is off. Refused when it has changed since."),
       },
       ["designId", "requestId", "response_id"]
     ),

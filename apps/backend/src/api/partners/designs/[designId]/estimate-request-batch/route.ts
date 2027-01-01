@@ -46,6 +46,7 @@ export const POST = async (
       purpose: stage.purpose ?? "production",
       full_quantity: stage.full_quantity ?? null,
       pick_one_fabric: stage.pick_one_fabric ?? null,
+      jyt_inspection: stage.jyt_inspection ?? null,
       instead_of_response_id: stage.instead_of_response_id ?? null,
     })
   }
@@ -76,6 +77,7 @@ export const POST = async (
           purpose: stage.purpose ?? "production",
           full_quantity: stage.full_quantity ?? null,
           pick_one_fabric: stage.pick_one_fabric ?? null,
+          jyt_inspection: stage.jyt_inspection ?? null,
           instead_of_response_id: stage.instead_of_response_id ?? null,
         },
       })

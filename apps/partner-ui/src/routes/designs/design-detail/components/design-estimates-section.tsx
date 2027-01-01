@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next"
 import { Link } from "react-router-dom"
 
 import { ListSkeleton } from "../../../../components/common/skeleton"
+import { InspectionOnJob } from "../../../../components/work-orders/jyt-inspection"
 import { CheckDrawer } from "../../../../components/work-orders/run-quality-section"
 import { RunStagePanel } from "../../../../components/work-orders/run-stage-panel"
 import { usePartnerDesignInventory, type PartnerDesignInventoryItem } from "../../../../hooks/api/partner-design-inventory"
@@ -108,7 +109,7 @@ export const useEstimateActions = (designId: string) => {
   const finishedOf = (e: MakerEstimate): FinishedQuote | null => {
     // A sample's price is shown line by line instead.
     const q = open && e.state === "firm" && !e.sample_price ? price?.quotes.find((x) => x.response_id === e.response_id) : null
-    return q && q.finished_total > q.making ? q : null
+    return q && q.fabric_total + q.fabric_elsewhere > 0 ? q : null
   }
 
   // Accepting opens a modal: the price, the deposit, and the maker's steps.
@@ -333,6 +334,11 @@ const StageBlock = ({
               {f.quantity} × {f.technique.replace(/_/g, " ")}
             </Text>
             <SampleBadge request={r} />
+            {r.jyt_inspection ? (
+              <Badge size="2xsmall" color="blue">
+                {t("partner.designs.inspection.badge")}
+              </Badge>
+            ) : null}
           </div>
           <Text size="small" className="text-ui-fg-subtle mt-1">
             {[f.size, f.material, after != null ? t("partner.designs.askMakers.review.afterStage", { n: after }) : null]
@@ -406,6 +412,8 @@ const StageBlock = ({
           </div>
         ))}
       </div>
+
+      <InspectionOnJob inspection={taken?.bill?.inspection} />
 
       <SampleDecision request={r} designId={design.id} />
 
@@ -538,7 +546,7 @@ const EstimateAction = ({
       </div>
       {checking && bill ? (
         <CheckDrawer
-          job={{ id: bill.job_id, reworks_used: bill.reworks_used, reworks_allowed: bill.reworks_allowed, is_sample: request.purpose === "sample" }}
+          job={{ id: bill.job_id, reworks_used: bill.reworks_used, reworks_allowed: bill.reworks_allowed, is_sample: request.purpose === "sample", inspection: bill.inspection }}
           runId={e.job.maker_run_id}
           onClose={() => setChecking(false)}
         />

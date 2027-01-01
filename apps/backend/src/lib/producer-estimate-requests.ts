@@ -16,6 +16,7 @@ import { readFullOrderPrices, readSampleChain } from "./sample-stage"
 import { estimateState } from "../modules/design_inquiry/lib/estimate"
 import { daysIfApproved } from "../modules/design_inquiry/lib/sample"
 import { ORDER_INVENTORY_MODULE } from "../modules/inventory_orders"
+import { viewInspection } from "../modules/inventory_orders/lib/inspection-fee"
 import { samplePriceOnJob } from "../modules/inventory_orders/lib/sample-price"
 import { billEffectiveTotal, billPaidSoFar, billWaivedSoFar, nextBillStep } from "../modules/inventory_orders/lib/purchase-bill"
 import { MAX_REWORK_TRIES, balanceHeldForQualityCheck, estimateJobState, reworkCount } from "../modules/inventory_orders/lib/purchase-bill-job"
@@ -151,6 +152,8 @@ export async function listEstimateRequests(scope: any, designId: string, produce
         job_id: job.id,
         /** A sample's price in its parts, as agreed; null on every other job. */
         sample_price: samplePriceOnJob(job),
+        /** JYT's paid inspection: what it cost, and its reports. Null without one. */
+        inspection: viewInspection(job),
         /** The steps picked for this job (null = JYT's defaults): ordering again starts from them. */
         task_template_ids: job.task_template_ids ?? null,
         rework_task_id: job.rework_task_id ?? null,
@@ -213,6 +216,8 @@ export async function listEstimateRequests(scope: any, designId: string, produce
           })),
         }
       : null,
+    /** The producer wants JYT's paid inspection. What it costs: GET …/inspection, and `bill.inspection` once accepted. */
+    jyt_inspection: !!i.jyt_inspection,
     /** `staff`: JYT sent it for the producer. */
     sent_by: (i.sent_by ?? "partner") as "partner" | "staff",
     cancelled_at: i.cancelled_at ?? null,
