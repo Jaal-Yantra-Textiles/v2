@@ -471,6 +471,22 @@ export async function changeOrderDesigns(
    * concurrent callers cannot both commission the same line.
    */
   if (input.production?.mode === "new" && !dryRun) {
+    /**
+     * A run with no quantity given follows the ORDER LINE. It used to fall to
+     * 1, which was the same thing while every design line was one piece; a
+     * line of six re-pointed to another design must still be a run of six.
+     * Read through the order module: `items.quantity` is null via the graph.
+     */
+    const lineQuantity = new Map<string, number>()
+    if (input.production.quantity === undefined && ctx?.order_id) {
+      const placed: any = await (container.resolve(Modules.ORDER) as any)
+        .retrieveOrder(ctx.order_id, { relations: ["items"] })
+        .catch(() => null)
+      for (const li of placed?.items ?? []) {
+        const q = Number(li?.quantity)
+        if (li?.id && Number.isFinite(q) && q >= 1) lineQuantity.set(li.id, q)
+      }
+    }
     for (let i = 0; i < items.length; i++) {
       const item = items[i]
       const designId = item.new_design_id
@@ -506,7 +522,7 @@ export async function changeOrderDesigns(
             order_line_item_id: item.line_item_id,
             quantity:
               input.production.quantity === undefined
-                ? undefined
+                ? lineQuantity.get(item.line_item_id)
                 : input.production.quantity,
             partner_id: input.production.partner_id ?? undefined,
             metadata: {

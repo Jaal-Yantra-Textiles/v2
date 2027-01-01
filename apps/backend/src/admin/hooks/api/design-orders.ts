@@ -19,7 +19,10 @@ export type DesignOrderLineItem = {
     estimated_cost?: number;
   };
   line_item_id: string;
+  /** Per piece. */
   price: number;
+  /** Pieces on the line. */
+  quantity?: number;
   metadata: Record<string, any> | null;
   added_at: string;
 };
@@ -780,8 +783,10 @@ export const useAttachDesignOrderCustomer = (
 }
 
 export type RepriceDesignOrderPayload = {
-  /** Major units, in the cart's own currency. */
-  unit_price: number
+  /** PER PIECE, major units, in the cart's own currency. */
+  unit_price?: number
+  /** Pieces on the line, a whole number from 1 to 10,000. */
+  quantity?: number
 }
 
 export type RepriceDesignOrderResponse = {
@@ -792,6 +797,8 @@ export type RepriceDesignOrderResponse = {
     currency_code: string
     unit_price: number
     previous_unit_price: number | null
+    quantity: number
+    previous_quantity: number
   }
 }
 
@@ -831,6 +838,61 @@ export type CancelDesignOrderResponse = {
     cancelled_at: string
     cancelled_reason: string
   }
+}
+
+/** What the send route returns, for a preview and for a real send. */
+export type SendDesignOrderResponse = {
+  design_order_send: {
+    preview: boolean
+    cart_id: string
+    to: string
+    subject: string | null
+    currency_code: string
+    items: Array<{ title: string; quantity: number; unit_price: number; line_total: number }>
+    piece_count: number | null
+    tax_total: number
+    total: number
+    deposit: { amount: number; deposit_pct: number | null; balance_amount: number } | null
+    due_now: number
+    checkout_url: string | null
+    payment_link: string | null
+    payment_link_reason: string | null
+    email: { sent: boolean; to: string | null; reason: string | null } | null
+    sends: Array<{ at: string; by: string | null; to: string }>
+  }
+}
+
+/**
+ * Send a design order to its own buyer, or preview what would be sent
+ * (`{ preview: true }` sends nothing). The route refuses, in plain words, an
+ * order with no customer, a converted or cancelled one, a paid one, and a
+ * second send within two minutes — show its message as it is.
+ */
+export const useSendDesignOrder = (
+  lineItemId: string,
+  options?: UseMutationOptions<
+    SendDesignOrderResponse,
+    FetchError,
+    { preview?: boolean }
+  >
+) => {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (payload: { preview?: boolean }) =>
+      sdk.client.fetch<SendDesignOrderResponse>(
+        `/admin/designs/orders/${lineItemId}/send`,
+        { method: "POST", body: payload }
+      ),
+    ...options,
+    onSuccess: (...args) => {
+      if (!args[1]?.preview) {
+        queryClient.invalidateQueries({
+          queryKey: designOrdersQueryKeys.detail(lineItemId),
+        })
+      }
+      options?.onSuccess?.(...args)
+    },
+  })
 }
 
 /**

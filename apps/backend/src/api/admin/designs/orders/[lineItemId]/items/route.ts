@@ -2,10 +2,11 @@ import {
   AuthenticatedMedusaRequest,
   MedusaResponse,
 } from "@medusajs/framework/http"
-import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/framework/utils"
+import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
 import { z } from "zod"
 
 import designLineItemLink from "../../../../../../links/design-line-item-link"
+import { isCallerFault } from "../../../../../../lib/design-orders/caller-fault"
 import { resolveCartCheckoutLink } from "../../../../../../lib/carts/resolve-cart-link"
 import { createPayuLinkForCart } from "../../../../../../lib/payments/payu-cart-link"
 import {
@@ -26,6 +27,7 @@ type AmendBody = {
   add_product_lines?: unknown
   remove_line_item_ids?: unknown
   price_overrides?: unknown
+  quantities?: unknown
   override_currency?: unknown
   notify?: unknown
 }
@@ -46,6 +48,9 @@ type AmendBody = {
  * - `price_overrides`       `{ design_id: price }` for added designs; without
  *                           one, the design's estimate is used (and a design
  *                           with no estimate is refused, never priced at 0)
+ * - `quantities`            `{ design_id: pieces }` for added designs, whole
+ *                           numbers from 1 to 10,000; the price stays PER
+ *                           PIECE. A design not named is one piece
  * - `override_currency`     currency of the overrides — defaults to the
  *                           CART's currency, unlike create (which defaults to
  *                           the house store's), because the order already has one
@@ -158,6 +163,7 @@ export async function POST(
       addProductLines: addProductLines,
       removeLineItemIds: body.remove_line_item_ids,
       priceOverrides: body.price_overrides,
+      quantities: body.quantities,
     })
 
     if (!decision.ok) {
@@ -193,6 +199,7 @@ export async function POST(
           add_product_lines: decision.add_product_lines as any,
           remove_line_item_ids: decision.remove_line_item_ids,
           price_overrides: overrides,
+          quantities: decision.quantities,
           override_currency: overrideCurrency,
         },
       })
@@ -206,8 +213,13 @@ export async function POST(
       }
       // A product line refused by the resolver (no design behind it, not
       // found, not sold in the house channel) — the caller's to fix.
-      if (e instanceof MedusaError && e.type === MedusaError.Types.INVALID_DATA) {
-        res.status(400).json({ reason: "bad_product_line", message: e.message })
+      //
+      // 🔴 Matched on the error's TYPE, not `instanceof`: an error thrown in a
+      // workflow step comes back as a plain copy, so `instanceof MedusaError`
+      // was false and every one of these refusals answered 500 "Failed to
+      // amend this design order" with the real reason only in the log.
+      if (isCallerFault(e)) {
+        res.status(400).json({ reason: "bad_product_line", message: String(e.message) })
         return
       }
       throw e
@@ -268,7 +280,14 @@ export async function POST(
 
     const { data: after } = await query.graph({
       entity: "cart",
-      fields: ["id", "items.id", "items.title", "items.unit_price", "items.metadata"],
+      fields: [
+        "id",
+        "items.id",
+        "items.title",
+        "items.unit_price",
+        "items.quantity",
+        "items.metadata",
+      ],
       filters: { id: cart.id },
     })
 
@@ -289,6 +308,8 @@ export async function POST(
           line_item_id: i.id,
           title: i.title,
           unit_price: Number(i.unit_price),
+          quantity: Number(i.quantity ?? 1),
+          line_total: Number(i.unit_price) * Number(i.quantity ?? 1),
           design_id: i.metadata?.design_id ?? null,
         })),
         tax_total: totals.tax_total,

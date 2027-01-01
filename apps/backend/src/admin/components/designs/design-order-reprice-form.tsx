@@ -34,6 +34,12 @@ const schema = z.object({
     .number("Enter a price.")
     .finite("Enter a real number.")
     .positive("A price of 0 is a claim, not a price."),
+  /** Pieces on the line. The price above is for ONE of them. */
+  quantity: z
+    .number("Enter how many pieces.")
+    .int("A whole number of pieces.")
+    .min(1, "At least 1 piece.")
+    .max(10000, "At most 10,000 pieces on one line."),
 })
 
 type FormValues = z.infer<typeof schema>
@@ -41,11 +47,13 @@ type FormValues = z.infer<typeof schema>
 export const DesignOrderRepriceForm = ({
   lineItemId,
   currentPrice,
+  currentQuantity = 1,
   currencyCode,
   title,
 }: {
   lineItemId: string
   currentPrice: number | null
+  currentQuantity?: number
   currencyCode: string
   title: string
 }) => {
@@ -54,23 +62,31 @@ export const DesignOrderRepriceForm = ({
 
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),
-    defaultValues: { unit_price: currentPrice ?? undefined },
+    defaultValues: { unit_price: currentPrice ?? undefined, quantity: currentQuantity },
   })
 
   const onSubmit = form.handleSubmit(async (data) => {
     // The API refuses an unchanged price with a 400; close rather than make
     // the operator read an error for doing nothing.
-    if (currentPrice !== null && data.unit_price === currentPrice) {
+    const priceChanged = currentPrice === null || data.unit_price !== currentPrice
+    const quantityChanged = data.quantity !== currentQuantity
+    if (!priceChanged && !quantityChanged) {
       handleSuccess()
       return
     }
     try {
-      const res = await mutateAsync({ unit_price: data.unit_price })
-      const { previous_unit_price, unit_price } = res.design_order_reprice
+      // Only what changed is sent; the API keeps the other as it is.
+      const res = await mutateAsync({
+        ...(priceChanged ? { unit_price: data.unit_price } : {}),
+        ...(quantityChanged ? { quantity: data.quantity } : {}),
+      })
+      const { previous_unit_price, unit_price, quantity, previous_quantity } =
+        res.design_order_reprice
+      const cur = currencyCode.toUpperCase()
       toast.success(
         previous_unit_price === null
-          ? `Priced at ${unit_price} ${currencyCode.toUpperCase()}.`
-          : `Repriced ${previous_unit_price} → ${unit_price} ${currencyCode.toUpperCase()}.`
+          ? `Priced at ${quantity} × ${unit_price} ${cur}.`
+          : `Changed ${previous_quantity} × ${previous_unit_price} → ${quantity} × ${unit_price} ${cur}.`
       )
       handleSuccess()
     } catch (e: any) {
@@ -97,7 +113,7 @@ export const DesignOrderRepriceForm = ({
             <Text size="small" leading="compact" className="text-ui-fg-subtle">
               {currentPrice === null
                 ? "No price recorded"
-                : `Currently ${currentPrice} ${currencyCode.toUpperCase()}`}
+                : `Currently ${currentQuantity} × ${currentPrice} ${currencyCode.toUpperCase()}`}
             </Text>
           </div>
 
@@ -106,7 +122,7 @@ export const DesignOrderRepriceForm = ({
             name="unit_price"
             render={({ field }) => (
               <Form.Item>
-                <Form.Label>Price ({currencyCode.toUpperCase()})</Form.Label>
+                <Form.Label>Price per piece ({currencyCode.toUpperCase()})</Form.Label>
                 <Form.Control>
                   <Input
                     type="number"
@@ -123,6 +139,34 @@ export const DesignOrderRepriceForm = ({
                 <Form.Hint>
                   What the buyer pays for one unit. Nothing recalculates this
                   afterwards.
+                </Form.Hint>
+                <Form.ErrorMessage />
+              </Form.Item>
+            )}
+          />
+
+          <Form.Field
+            control={form.control}
+            name="quantity"
+            render={({ field }) => (
+              <Form.Item>
+                <Form.Label>Quantity</Form.Label>
+                <Form.Control>
+                  <Input
+                    type="number"
+                    step="1"
+                    min="1"
+                    max="10000"
+                    name={field.name}
+                    ref={field.ref}
+                    onBlur={field.onBlur}
+                    value={Number.isFinite(field.value) ? field.value : ""}
+                    onChange={(e) => field.onChange(e.target.valueAsNumber)}
+                  />
+                </Form.Control>
+                <Form.Hint>
+                  How many pieces this line is for. The order, the invoice and
+                  the maker's run all use it.
                 </Form.Hint>
                 <Form.ErrorMessage />
               </Form.Item>

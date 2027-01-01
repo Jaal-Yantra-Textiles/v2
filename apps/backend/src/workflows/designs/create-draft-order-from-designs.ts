@@ -44,6 +44,8 @@ type CreateDraftOrderFromDesignsInput = {
   price_overrides?: Record<string, number>
   /** Currency of price_overrides (e.g. "inr"). Defaults to store default. */
   override_currency?: string
+  /** Pieces per design, `{ design_id: n }`. Prices stay per piece. Default 1. */
+  quantities?: Record<string, number>
   /**
    * 🔴 ISO-2 the buyer is purchasing from. Optional, and a cart without it is
    * BROKEN rather than merely incomplete: the checkout link cannot be built,
@@ -55,6 +57,7 @@ type CreateDraftOrderFromDesignsInput = {
 }
 
 import { resolveDesignImage } from "../../lib/design-outline"
+import { designLineQuantity } from "../../lib/design-orders/line-quantity"
 
 export type DesignEstimate = {
   design_id: string
@@ -72,6 +75,11 @@ export type DesignEstimate = {
   original_currency?: string
   /** #2595 — set when this line sells a shop product, not the design. */
   product?: ProductLineFacts
+  /**
+   * Pieces on a DESIGN line. `unit_price` is per piece. Absent = 1. A product
+   * line carries its own quantity in `product`.
+   */
+  quantity?: number
 }
 
 
@@ -112,6 +120,8 @@ export const estimateDesignCostsStep = createStep(
       design_ids: string[]
       price_overrides?: Record<string, number>
       override_currency?: string
+      /** `{ design_id: pieces }`. A design not named is one piece. */
+      quantities?: Record<string, number>
     },
     { container }
   ) => {
@@ -156,6 +166,7 @@ export const estimateDesignCostsStep = createStep(
           name: design.name,
           unit_price: overrides[design_id],
           confidence: "manual",
+          quantity: designLineQuantity(input.quantities, design_id),
           thumbnail: resolveDesignImage(design as any),
           // Tag with the override currency so the conversion step knows
           source_currency: input.override_currency?.toLowerCase(),
@@ -185,6 +196,7 @@ export const estimateDesignCostsStep = createStep(
           name: design.name,
           unit_price: costEstimate.total_estimated,
           confidence: costEstimate.confidence,
+          quantity: designLineQuantity(input.quantities, design_id),
           thumbnail: resolveDesignImage(design as any),
           /**
            * 🔴 The estimate is in the DESIGN'S cost currency, not the store's.
@@ -581,7 +593,8 @@ const createDesignCartStep = createStep(
         // checkout unsatisfiable. The flag is repaired at order.placed
         // instead; see `src/lib/requires-shipping.ts`.
         requires_shipping: false,
-        quantity: 1,
+        // Pieces on the line; `unit_price` is per piece.
+        quantity: designLineQuantity({ [est.design_id]: est.quantity as number }, est.design_id),
         metadata: {
           design_id: est.design_id,
           cost_confidence: est.confidence,
@@ -663,6 +676,7 @@ export const createDraftOrderFromDesignsWorkflow = createWorkflow(
       design_ids: input.design_ids,
       price_overrides: input.price_overrides,
       override_currency: input.override_currency,
+      quantities: input.quantities,
     })
 
     const productResult = resolveProductLinesStep({

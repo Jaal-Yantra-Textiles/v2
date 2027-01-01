@@ -59,13 +59,14 @@ export default function DesignOrderRepricePage() {
             <Heading>Reprice</Heading>
           </RouteDrawer.Title>
           <Text size="xsmall" className="text-ui-fg-subtle">
-            What the buyer pays for this design
+            Price per piece and quantity of this line
           </Text>
         </div>
       </RouteDrawer.Header>
       <DesignOrderRepriceForm
         lineItemId={id!}
         currentPrice={order.price ?? null}
+        currentQuantity={Number(order.quantity) > 0 ? Number(order.quantity) : 1}
         currencyCode={order.currency_code || order.order?.currency_code || "inr"}
         title={order.title || order.design?.name || "This design"}
       />

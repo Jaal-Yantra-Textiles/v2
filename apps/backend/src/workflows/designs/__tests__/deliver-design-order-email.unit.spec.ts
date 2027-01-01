@@ -13,6 +13,7 @@ import {
   deliverDesignOrderEmail,
   emailDeposit,
   emailLineItems,
+  emailPieceCount,
 } from "../deliver-design-order-email"
 
 /** `graphCart` is what the cart reads back as — deliberately separate from the
@@ -301,5 +302,21 @@ describe("deliverDesignOrderEmail", () => {
     expect(out.sent).toBe(false)
     expect(out.reason).toContain("zero price")
     expect(runWorkflow).not.toHaveBeenCalled()
+  })
+})
+
+describe("emailPieceCount — what the email prints as 'N piece(s)'", () => {
+  it("adds up the pieces, not the lines", () => {
+    expect(
+      emailPieceCount([{ quantity: 6 }, { quantity: 10 }, { quantity: 2 }, { quantity: 1 }])
+    ).toBe(19)
+  })
+
+  it("counts a line with no readable quantity as one piece", () => {
+    expect(emailPieceCount([{}, { quantity: null }, { quantity: "x" }, { quantity: 0 }])).toBe(4)
+  })
+
+  it("is null, not zero, when the items were not read", () => {
+    expect(emailPieceCount(undefined)).toBeNull()
   })
 })

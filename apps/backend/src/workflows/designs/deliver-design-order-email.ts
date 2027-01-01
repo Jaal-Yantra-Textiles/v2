@@ -122,6 +122,19 @@ export const emailDeposit = (input: {
   }
 }
 
+/**
+ * PURE: how many PIECES the order holds — what the email prints as
+ * "Total · N piece(s)". It counted lines, which was the same number only while
+ * every line was one piece; a line of six is six pieces.
+ */
+export const emailPieceCount = (items: unknown): number | null => {
+  if (!Array.isArray(items)) return null
+  return items.reduce((sum: number, li: any) => {
+    const q = Number(li?.quantity ?? 1)
+    return sum + (Number.isFinite(q) && q > 0 ? q : 1)
+  }, 0)
+}
+
 /** Public URL of the PayU-link QR image for a cart (#2564). */
 export const payQrUrl = (cartId: string): string =>
   `${(process.env.MEDUSA_BACKEND_URL || "https://v3.jaalyantra.com").replace(/\/+$/, "")}` +
@@ -261,7 +274,7 @@ export const deliverDesignOrderEmail = async (
     )
   }
 
-  const itemCount = Array.isArray(cart?.items) ? cart.items.length : null
+  const itemCount = emailPieceCount(cart?.items)
   const items = emailLineItems(cart?.items)
   const taxTotal = Number(cart?.tax_total)
 

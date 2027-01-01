@@ -16,6 +16,7 @@ import {
   linkDesignsToLineItemsStep,
   resolveProductLinesStep,
 } from "./create-draft-order-from-designs"
+import { designLineQuantity } from "../../lib/design-orders/line-quantity"
 import { productCartLine, type ProductLineInput } from "./lib/product-lines"
 
 /**
@@ -40,6 +41,8 @@ type AmendDesignOrderInput = {
   price_overrides?: Record<string, number>
   /** Currency of `price_overrides`. Defaults to the cart's own currency. */
   override_currency?: string
+  /** Pieces per added design, `{ design_id: n }`. Default 1. */
+  quantities?: Record<string, number>
 }
 
 const addDesignLinesStep = createStep(
@@ -73,7 +76,8 @@ const addDesignLinesStep = createStep(
           unit_price: est.unit_price,
           is_custom_price: true,
           requires_shipping: false,
-          quantity: 1,
+          // Pieces on the line; `unit_price` is per piece.
+          quantity: designLineQuantity({ [est.design_id]: est.quantity as number }, est.design_id),
           metadata: {
             design_id: est.design_id,
             cost_confidence: est.confidence,
@@ -146,6 +150,7 @@ export const amendDesignOrderWorkflow = createWorkflow(
       design_ids: input.add_design_ids,
       price_overrides: input.price_overrides,
       override_currency: input.override_currency,
+      quantities: input.quantities,
     })
 
     const products = resolveProductLinesStep({

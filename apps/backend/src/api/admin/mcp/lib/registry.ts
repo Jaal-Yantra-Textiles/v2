@@ -8731,6 +8731,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
       "product_lines",
       "currency_code",
       "price_overrides",
+      "quantities",
       "override_currency",
       "country_code",
       "deposit_pct",
@@ -8768,6 +8769,12 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
           type: "object",
           description:
             "Per-design unit price override, as { design_id: price } in MAJOR units. Use when the agreed price is not the design's estimated cost.",
+        },
+        quantities: {
+          type: "object",
+          description:
+            "Pieces per design, { design_id: n } — whole numbers from 1 to 10,000. The price (override or estimate) stays PER PIECE: a batch of 6 at 1,000 each is quantities {id: 6} with price_overrides {id: 1000}, not one piece at 6,000. A design not named is one piece.",
+          additionalProperties: { type: "integer", minimum: 1, maximum: 10000 },
         },
         override_currency: STR(
           "Currency that `price_overrides` are expressed in. Defaults to the store default — set it whenever you set overrides, or the number is valued by one currency and labelled by another."
@@ -8819,6 +8826,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
       "customer_id",
       "currency_code",
       "price_overrides",
+      "quantities",
       "override_currency",
       "country_code",
       "deposit_pct",
@@ -8859,6 +8867,12 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
           type: "object",
           description:
             "Per-design unit price override, as { design_id: price } in MAJOR units.",
+        },
+        quantities: {
+          type: "object",
+          description:
+            "Pieces per design, { design_id: n } — whole numbers from 1 to 10,000. The price (override or estimate) stays PER PIECE: a batch of 6 at 1,000 each is quantities {id: 6} with price_overrides {id: 1000}, not one piece at 6,000. A design not named is one piece.",
+          additionalProperties: { type: "integer", minimum: 1, maximum: 10000 },
         },
         override_currency: STR(
           "Currency that `price_overrides` are expressed in. Set it whenever you set overrides."
@@ -8922,35 +8936,85 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
   {
     name: "reprice_design_order",
     description: [
-      "Set the agreed unit price on a design order's line. Sensitive: requires confirm:true. Major units, in the cart's OWN currency.",
+      "Set the agreed unit price and/or the QUANTITY on a design order's line. Sensitive: requires confirm:true. Give `unit_price`, `quantity`, or both — whichever is left out keeps its current value, and both are written in one go.",
       "",
-      "🔑 There is no currency argument on purpose — the cart's region fixes the currency, and a price entered in a different one would be valued by one number and labelled by another.",
+      "🔑 `unit_price` is PER PIECE, in MAJOR units of the cart's OWN currency. A batch of 6 agreed at 6,000 is quantity 6 at unit_price 1,000 — not quantity 1 at 6,000. The order line, the invoice and the maker's run all read the quantity. There is no currency argument on purpose — the cart's region fixes the currency.",
       "",
-      "Design lines are `is_custom_price: true`, so nothing ever recalculates them: a wrong price stays wrong until somebody writes it again. Refuses anything that is not > 0, because `Number(null)` and `Number(\"\")` are both 0 and a missing field must not arrive looking like a deliberate zero.",
+      "Design lines are `is_custom_price: true`, so nothing ever recalculates them: a wrong price stays wrong until somebody writes it again. Refuses (400) a price that is not > 0, and a quantity that is not a whole number from 1 to 10,000 (a string, 0, 1.5 are all refused, never rounded).",
       "",
-      "Refuses a CONVERTED design order with 409: reprice it through an order edit, not the cart.",
+      "Refuses a CONVERTED design order with 409: change it through an order edit, not the cart. With an UNPAID percentage deposit the deposit is re-split on the new total (returned as `deposit`); a paid, quote or fixed-amount deposit refuses with 409 has_deposit. A checkout that already holds a payment refuses with 409 collection_has_payments.",
       "",
-      "With an UNPAID percentage deposit the deposit is re-split on the new total (returned as `deposit`); a paid, quote or fixed-amount deposit refuses with 409 has_deposit.",
+      "🔴 Like amend_design_order: the buyer's unpaid checkout payment request is cancelled and cleared (checkout opens a new one for the new figures), and a fresh PayU link is minted for an INR order (`payment_link`; any other currency returns none with `payment_link_reason`). The PayU link in an earlier email has the OLD amount fixed in it. Nothing is sent to the buyer unless `notify: true`.",
     ].join("\n"),
     method: "POST",
     path: "/admin/designs/orders/:lineItemId/reprice",
     pathParams: ["lineItemId"],
     write: true,
     sensitive: true,
-    bodyParams: ["unit_price"],
+    bodyParams: ["unit_price", "quantity", "notify"],
     inputSchema: obj(
       {
-        lineItemId: STR("The design order's cart line item id (`cali_...`)."),
+        lineItemId: STR(
+          "The cart line item id (`cali_...`) of the LINE to change — each line of the order has its own."
+        ),
         unit_price: {
           type: "number",
           description:
-            "The agreed unit price, in MAJOR units of the cart's own currency. Must be greater than 0.",
+            "The agreed price PER PIECE, in MAJOR units of the cart's own currency. Must be greater than 0. Optional when `quantity` is given.",
+        },
+        quantity: {
+          type: "integer",
+          minimum: 1,
+          maximum: 10000,
+          description:
+            "Pieces on this line, a whole number from 1 to 10,000. Optional when `unit_price` is given.",
+        },
+        notify: {
+          type: "boolean",
+          description:
+            "true emails the buyer the updated order with the fresh checkout link and PayU link. Default false: nothing is sent.",
         },
       },
-      ["lineItemId", "unit_price"]
+      ["lineItemId"]
     ),
-    sideEffects: "Overwrites the agreed price on the design order's line item.",
+    sideEffects:
+      "Overwrites the agreed price and/or quantity on the design order's line, recomputes tax, re-splits an unpaid percentage deposit, cancels and clears an unpaid checkout payment request, mints a fresh PayU link (INR only), and emails the buyer only when notify is true.",
     nextSteps: ["get_design_order", "convert_design_order"],
+  },
+  {
+    name: "send_design_order",
+    description: [
+      "Send a design order to its buyer by email: the current lines with their quantities, the total, what is due now (the deposit when there is one), and the checkout link — with a PayU link for an INR order, none for any other currency. It is the same email that creating the order sends. Sensitive: requires confirm:true. `lineItemId` is any line of the order; it only identifies the cart.",
+      "",
+      "🔑 Run with preview:true FIRST: it returns who it goes to, the subject, the lines and the amounts, and sends nothing.",
+      "",
+      "It only ever goes to the customer attached to the order. `to_email` is a check, not a redirect: if given it must be that customer's email, else the send is refused.",
+      "",
+      "Refuses (409) when no customer is attached (attach_design_order_customer first), when the order is converted (use send_order_invoice or send_order_payment_link), cancelled, when its deposit is already paid (convert it and use request_order_balance for the balance) or when the checkout already holds a payment. A second send within two minutes is refused (429).",
+    ].join("\n"),
+    method: "POST",
+    path: "/admin/designs/orders/:lineItemId/send",
+    pathParams: ["lineItemId"],
+    write: true,
+    sensitive: true,
+    bodyParams: ["preview", "to_email"],
+    inputSchema: obj(
+      {
+        lineItemId: STR("Any cart line item id (`cali_...`) of the design order."),
+        preview: {
+          type: "boolean",
+          description:
+            "true returns the recipient, subject, lines and amounts without sending or writing anything. Do this first.",
+        },
+        to_email: STR(
+          "Optional check: must equal the attached customer's email, or the send is refused. It cannot send the order to another address."
+        ),
+      },
+      ["lineItemId"]
+    ),
+    sideEffects:
+      "Emails the attached buyer the design order with its checkout link, mints a fresh PayU link for an INR order (replacing the earlier one), and records who sent it on the order. With preview:true it does nothing.",
+    nextSteps: ["get_design_order"],
   },
   {
     name: "amend_design_order",
@@ -8973,6 +9037,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
       "add_product_lines",
       "remove_line_item_ids",
       "price_overrides",
+      "quantities",
       "override_currency",
       "notify",
     ],
@@ -9011,6 +9076,12 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
           description:
             "Per added design unit price, { design_id: price } in MAJOR units. Use when the agreed price is not the design's estimate.",
         },
+        quantities: {
+          type: "object",
+          description:
+            "Pieces per added design, { design_id: n } — whole numbers from 1 to 10,000. The price (override or estimate) stays PER PIECE: 6 pieces at 1,000 each is quantities {id: 6} with price_overrides {id: 1000}. A design not named is one piece. To change the quantity of a line ALREADY on the order use reprice_design_order.",
+          additionalProperties: { type: "integer", minimum: 1, maximum: 10000 },
+        },
         override_currency: STR(
           "Currency the price_overrides are in. Defaults to the cart's own currency."
         ),
@@ -9023,7 +9094,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
       ["lineItemId"]
     ),
     sideEffects:
-      "Adds and/or soft-deletes design lines on the cart, recomputes tax, clears an unpaid checkout payment request, mints a fresh PayU link, and emails the buyer when notify is true.",
+      "Adds (with their quantities) and/or soft-deletes design lines on the cart, recomputes tax, clears an unpaid checkout payment request, mints a fresh PayU link, and emails the buyer when notify is true.",
     nextSteps: ["get_design_order", "set_design_order_deposit"],
   },
   {

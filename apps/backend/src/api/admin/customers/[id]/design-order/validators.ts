@@ -1,5 +1,7 @@
 import { z } from "zod"
 
+import { DesignQuantitiesSchema } from "../../../../../lib/design-orders/line-quantity"
+
 /**
  * #2645 — a deposit given AT creation, so the first PayU link and the first
  * email are for the deposit, not the total. Same rules as
@@ -45,6 +47,7 @@ const refineDeposit = (
     balance_trigger?: string
     design_ids?: string[]
     product_lines?: unknown[]
+    quantities?: Record<string, number>
   },
   ctx: z.RefinementCtx
 ) => {
@@ -54,6 +57,16 @@ const refineDeposit = (
       path: ["design_ids"],
       message: "Give at least one design (design_ids) or one shop product (product_lines).",
     })
+  }
+  // A quantity for a design that is not on the order is a typo, not a no-op.
+  for (const designId of Object.keys(v.quantities ?? {})) {
+    if (!(v.design_ids ?? []).includes(designId)) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["quantities", designId],
+        message: "This design is not in design_ids, so it has no line to give a quantity to.",
+      })
+    }
   }
   if (v.deposit_pct !== undefined && v.deposit_amount !== undefined) {
     ctx.addIssue({
@@ -80,6 +93,11 @@ const CreateDesignOrderBase = z.object({
   product_lines: z.array(ProductLineSchema).max(50).optional(),
   currency_code: z.string().length(3).optional(),
   price_overrides: z.record(z.string(), z.number().min(0)).optional(),
+  /**
+   * Pieces per design, `{ design_id: n }`. The price (override or estimate)
+   * stays PER PIECE. A design not named is one piece.
+   */
+  quantities: DesignQuantitiesSchema.optional(),
   override_currency: z.string().length(3).optional(),
   /**
    * 🔴 Where the buyer is buying FROM, as ISO-2. Optional, and the reason it

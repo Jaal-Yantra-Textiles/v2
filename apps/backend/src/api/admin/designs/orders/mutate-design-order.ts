@@ -1,3 +1,5 @@
+import { checkDesignQuantities, checkLineQuantity } from "../../../../lib/design-orders/line-quantity"
+
 /**
  * The rules for changing a design order that ALREADY exists.
  *
@@ -213,24 +215,41 @@ export type RepriceRefusal =
   | "cart_completed"
   | "no_cart"
   | "not_a_price"
+  | "not_a_quantity"
   | "unchanged"
   | "cancelled"
 
 export type RepriceDecision =
-  | { ok: true; unit_price: number; previous: number | null }
+  | {
+      ok: true
+      unit_price: number
+      previous: number | null
+      /** Pieces on the line after the write. */
+      quantity: number
+      previous_quantity: number
+    }
   | { ok: false; reason: RepriceRefusal; message: string }
 
 /**
- * A new custom price on an existing design line.
+ * A new custom price and/or a new quantity on an existing design line.
  *
  * The line is already `is_custom_price: true`, so nothing recalculates it —
  * which is exactly why it can be set safely, and exactly why nothing else
  * will ever correct a wrong one.
+ *
+ * `unit_price` is PER PIECE. A batch of six agreed at 6,000 is quantity 6 at
+ * 1,000, not quantity 1 at 6,000 — the order, the invoice and the maker's run
+ * all read the quantity. Give either field or both; whichever is left out
+ * keeps its current value.
  */
 export function decideReprice(input: {
   cart: DesignOrderCart | null | undefined
   currentUnitPrice: number | null | undefined
   unitPrice: unknown
+  /** The line's quantity now. A line with none recorded counts as 1. */
+  currentQuantity?: number | string | null
+  /** The quantity asked for. `undefined` = not given, keep the current one. */
+  quantity?: unknown
   /** Does an order already exist for this design? See `isConverted`. */
   hasLinkedOrder?: boolean
 }): RepriceDecision {
@@ -256,37 +275,82 @@ export function decideReprice(input: {
     }
   }
 
-  const next = Number(input.unitPrice)
-  /**
-   * 🔴 `> 0`, never `!= null`. `Number(null)` is 0 and `Number("")` is 0, so a
-   * missing field arrives here looking like a deliberate zero — and a price of
-   * 0 is a claim, not a price (#1900 caught one on the storefront).
-   */
-  if (!Number.isFinite(next) || next <= 0) {
-    return {
-      ok: false,
-      reason: "not_a_price",
-      message:
-        `unit_price must be a number greater than 0 — received ${JSON.stringify(
-          input.unitPrice
-        )}. A price of 0 is a claim, not a price.`,
-    }
-  }
-
   const previous =
     currentUnitPrice == null || !Number.isFinite(Number(currentUnitPrice))
       ? null
       : Number(currentUnitPrice)
+  const currentQty = Number(input.currentQuantity)
+  const previousQuantity =
+    Number.isInteger(currentQty) && currentQty >= 1 ? currentQty : 1
 
-  if (previous !== null && previous === next) {
+  const priceGiven = input.unitPrice !== undefined
+  const quantityGiven = input.quantity !== undefined
+
+  /**
+   * Neither field: the old answer, on purpose. A body with no `unit_price`
+   * was always "not a price", and a caller that forgot both must not read
+   * "unchanged" as a success of some kind.
+   */
+  let next = previous
+  if (priceGiven || !quantityGiven) {
+    const asked = Number(input.unitPrice)
+    /**
+     * 🔴 `> 0`, never `!= null`. `Number(null)` is 0 and `Number("")` is 0, so a
+     * missing field arrives here looking like a deliberate zero — and a price of
+     * 0 is a claim, not a price (#1900 caught one on the storefront).
+     */
+    if (!Number.isFinite(asked) || asked <= 0) {
+      return {
+        ok: false,
+        reason: "not_a_price",
+        message:
+          `unit_price must be a number greater than 0 — received ${JSON.stringify(
+            input.unitPrice
+          )}. A price of 0 is a claim, not a price.` +
+          (quantityGiven ? "" : " Give unit_price, quantity, or both."),
+      }
+    }
+    next = asked
+  }
+
+  let nextQuantity = previousQuantity
+  if (quantityGiven) {
+    const q = checkLineQuantity(input.quantity)
+    if (!q.ok) return { ok: false, reason: "not_a_quantity", message: q.message }
+    nextQuantity = q.quantity
+  }
+
+  /**
+   * A quantity on a line that has no readable price would multiply nothing:
+   * the caller has to say what one piece costs.
+   */
+  if (next === null) {
     return {
       ok: false,
-      reason: "unchanged",
-      message: `This line is already priced at ${next}.`,
+      reason: "not_a_price",
+      message:
+        "This line has no price yet, so a quantity alone cannot be set. Give unit_price (per piece) with it.",
     }
   }
 
-  return { ok: true, unit_price: next, previous }
+  if (previous !== null && previous === next && previousQuantity === nextQuantity) {
+    return {
+      ok: false,
+      reason: "unchanged",
+      message:
+        nextQuantity === 1 && !quantityGiven
+          ? `This line is already priced at ${next}.`
+          : `This line is already ${nextQuantity} × ${next}.`,
+    }
+  }
+
+  return {
+    ok: true,
+    unit_price: next,
+    previous,
+    quantity: nextQuantity,
+    previous_quantity: previousQuantity,
+  }
 }
 
 export type CancelRefusal =
@@ -608,6 +672,7 @@ export type AmendRefusal =
   | "not_in_order"
   | "would_empty"
   | "bad_price"
+  | "bad_quantity"
 
 export type AmendDecision =
   | {
@@ -620,6 +685,8 @@ export type AmendDecision =
       remove_line_item_ids: string[]
       /** How many lines the order will hold afterwards. */
       line_count_after: number
+      /** Pieces per ADDED design, checked. A design not named here is 1. */
+      quantities: Record<string, number>
     }
   | { ok: false; reason: AmendRefusal; message: string }
 
@@ -649,6 +716,8 @@ export type AmendDecision =
  * - removing every line — that is a cancel, and cancel requires a reason.
  * - a design already on this order, or a line that is not on it.
  * - a price override that is not > 0 (`Number(null)` is 0).
+ * - a quantity that is not a whole number of pieces, or that names a design
+ *   not being added.
  */
 export function decideAmend(input: {
   cart: DesignOrderCart | null | undefined
@@ -673,6 +742,8 @@ export function decideAmend(input: {
   addProductLines?: Array<{ variant_id: string } & Record<string, unknown>>
   removeLineItemIds?: unknown
   priceOverrides?: unknown
+  /** `{ design_id: pieces }` for the designs being added. */
+  quantities?: unknown
 }): AmendDecision {
   const { cart } = input
 
@@ -752,7 +823,7 @@ export function decideAmend(input: {
       reason: "already_in_order",
       message:
         `These designs are already on this order: ${dup.join(", ")}. ` +
-        "Reprice the existing line instead of adding a second one.",
+        "Reprice the existing line (or set its quantity) instead of adding a second one.",
     }
   }
 
@@ -805,11 +876,17 @@ export function decideAmend(input: {
     }
   }
 
+  const quantities = checkDesignQuantities(input.quantities, add)
+  if (!quantities.ok) {
+    return { ok: false, reason: "bad_quantity", message: quantities.message }
+  }
+
   return {
     ok: true,
     add_design_ids: add,
     add_product_lines: addProducts,
     remove_line_item_ids: remove,
     line_count_after: after,
+    quantities: quantities.quantities,
   }
 }

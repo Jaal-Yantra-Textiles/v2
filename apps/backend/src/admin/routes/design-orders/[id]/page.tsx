@@ -30,6 +30,7 @@ import {
   useDesignOrder,
   useApproveDesign,
   useCancelDesignOrder,
+  useSendDesignOrder,
   useConvertDesignOrder,
   useProduceDesignOrder,
   useGenerateShiprocketLabel,
@@ -218,12 +219,20 @@ const DesignOrderHeaderSection = ({ designOrder }: { designOrder: any }) => {
 
 // ─── Line Items Section ─────────────────────────────────────────────────────
 
-const LineItemRow = ({ title, price, currencyCode, confidence }: {
+/**
+ * One cart line. `price` is PER PIECE: a line of several pieces shows
+ * "6 × price" under the title and the line total on the right, so the rows
+ * add up to the Total below them.
+ */
+const LineItemRow = ({ title, price, quantity, currencyCode, confidence }: {
   title: string
   price: number
+  quantity?: number | null
   currencyCode: string
   confidence?: string
-}) => (
+}) => {
+  const qty = Number(quantity) > 0 ? Number(quantity) : 1
+  return (
   <div className="flex items-center justify-between px-6 py-3">
     <div className="flex items-center gap-x-2">
       <Text size="small" weight="plus">{title}</Text>
@@ -240,9 +249,19 @@ const LineItemRow = ({ title, price, currencyCode, confidence }: {
         </Badge>
       )}
     </div>
-    <Text size="small" weight="plus">{formatCurrency(price, currencyCode)}</Text>
+    <div className="flex flex-col items-end">
+      <Text size="small" weight="plus">
+        {formatCurrency(Number(price) * qty, currencyCode)}
+      </Text>
+      {qty > 1 && (
+        <Text size="xsmall" className="text-ui-fg-subtle">
+          {qty} × {formatCurrency(price, currencyCode)}
+        </Text>
+      )}
+    </div>
   </div>
-)
+  )
+}
 
 /**
  * #1946 — one line of the Items list, as the ORDER now has it.
@@ -307,6 +326,42 @@ const OrderItemRow = ({
 
 const LineItemSection = ({ designOrder }: { designOrder: any }) => {
   const navigate = useNavigate()
+  const prompt = usePrompt()
+  const { mutateAsync: sendToBuyer, isPending: isSending } = useSendDesignOrder(
+    designOrder.line_item_id
+  )
+  const sends: Array<{ at: string; to: string }> = designOrder.buyer_sends || []
+  const lastSend = sends[sends.length - 1]
+
+  /**
+   * Send this design order to its customer. Asks the server first what would
+   * go and to whom (nothing is sent), shows that, and sends only on confirm.
+   * A refusal — no customer attached, already paid, sent a moment ago — comes
+   * back in plain words and is shown as it is.
+   */
+  const handleSend = async () => {
+    try {
+      const { design_order_send: p } = await sendToBuyer({ preview: true })
+      const cur = String(p.currency_code || "").toUpperCase()
+      const confirmed = await prompt({
+        title: "Send to customer",
+        description:
+          `This emails ${p.to} the order: ${p.piece_count ?? p.items.length} piece(s), ` +
+          `total ${p.total} ${cur}` +
+          (p.deposit ? `, ${p.due_now} ${cur} due now` : "") +
+          `, with the link to pay.`,
+        confirmText: "Send",
+        cancelText: "Cancel",
+        variant: "confirmation",
+      })
+      if (!confirmed) return
+      const { design_order_send: sent } = await sendToBuyer({})
+      if (sent.email?.sent) toast.success(`Sent to ${sent.to}.`)
+      else toast.error(sent.email?.reason || "The email could not be sent.")
+    } catch (e: any) {
+      toast.error(e?.message || "Could not send this design order.")
+    }
+  }
   const currencyCode = designOrder.currency_code || designOrder.order?.currency_code || "inr"
   const siblings = designOrder.sibling_items || []
   const totalPrice = designOrder.total_price ?? designOrder.price
@@ -398,6 +453,17 @@ const LineItemSection = ({ designOrder }: { designOrder: any }) => {
             Reprice
           </Button>
           ) : null}
+          {/* Same rule as Reprice: only while it is still an unpaid cart. */}
+          {!cancellation ? (
+          <Button
+            size="small"
+            variant="secondary"
+            isLoading={isSending}
+            onClick={handleSend}
+          >
+            Send to customer
+          </Button>
+          ) : null}
           {/*
             Beside Reprice and under the same rule: only on the pre-checkout
             view. Once the order exists the branch above renders instead and
@@ -418,6 +484,7 @@ const LineItemSection = ({ designOrder }: { designOrder: any }) => {
       <LineItemRow
         title={designOrder.title || designOrder.design.name}
         price={designOrder.price}
+        quantity={(designOrder as any).quantity}
         currencyCode={currencyCode}
         confidence={designOrder.metadata?.cost_confidence}
       />
@@ -426,11 +493,12 @@ const LineItemSection = ({ designOrder }: { designOrder: any }) => {
           key={item.line_item_id}
           title={item.design.name}
           price={item.price}
+          quantity={item.quantity}
           currencyCode={currencyCode}
           confidence={item.metadata?.cost_confidence}
         />
       ))}
-      {siblings.length > 0 && (
+      {(siblings.length > 0 || Number((designOrder as any).quantity) > 1) && (
         <div className="flex items-center justify-between px-6 py-3 bg-ui-bg-subtle">
           <Text size="small" weight="plus">Total</Text>
           <Text size="small" weight="plus">{formatCurrency(totalPrice, currencyCode)}</Text>
@@ -440,6 +508,12 @@ const LineItemSection = ({ designOrder }: { designOrder: any }) => {
         <div>
           <Text size="xsmall" className="text-ui-fg-subtle mb-1">Added</Text>
           <Text size="small">{designOrder.added_at ? formatDate(designOrder.added_at) : "—"}</Text>
+        </div>
+        <div>
+          <Text size="xsmall" className="text-ui-fg-subtle mb-1">Sent to customer</Text>
+          <Text size="small">
+            {lastSend ? `${formatDate(lastSend.at)} · ${lastSend.to}` : "Not sent from here yet"}
+          </Text>
         </div>
       </div>
     </Container>
