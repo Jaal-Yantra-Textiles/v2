@@ -12,6 +12,7 @@ import {
   isSupportedCarrier,
 } from "../modules/shipping-providers/resolver"
 import { bookedOverLink, LINK_VIA } from "../modules/shipping-providers/cod-carrier"
+import { REPORTED_NOT_CONFIRMED } from "../modules/shipping-providers/india-post/tracking"
 import { PARTNER_ACCOUNT_REF, partnerAccountIdOf } from "../modules/shipping-providers/partner-shipping-account"
 import { resolveShippingProviderForShipment } from "./partner-courier-account"
 import { shipmentStatusFromTracking } from "../workflows/inventory_orders/lib/shipment-tracking"
@@ -290,11 +291,26 @@ export type StoredShipment = {
   account_ref?: Record<string, string | null>
 }
 
-/** `tracking_events` our sync workflows append (status + when we heard it). */
+/**
+ * A delivery India Post reported that its own tracking has not confirmed yet.
+ * Staff and partners see that line; a buyer never does, so they are not told
+ * "delivered" (or shown our internal wording) before it is true.
+ */
+function isUnconfirmedRecord(r: any): boolean {
+  if (r?.unconfirmed === true) return true
+  return [r?.status, r?.scan].some((t) =>
+    String(t ?? "").toLowerCase().includes(REPORTED_NOT_CONFIRMED.toLowerCase())
+  )
+}
+
+/**
+ * `tracking_events` our sync workflows append (status + when we heard it),
+ * without any line still waiting on the courier's confirmation.
+ */
 export function storedEventsToPublic(records: unknown): PublicTrackingEvent[] {
   if (!Array.isArray(records)) return []
   return sanitizeTrackingEvents(
-    records.map((r: any) => ({
+    records.filter((r: any) => !isUnconfirmedRecord(r)).map((r: any) => ({
       timestamp: r?.at || r?.received_at,
       status: r?.status,
       location: "",
