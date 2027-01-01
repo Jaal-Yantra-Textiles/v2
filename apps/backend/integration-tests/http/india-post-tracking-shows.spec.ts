@@ -106,6 +106,12 @@ setupSharedTestSuite(() => {
       await (getContainer().resolve(Modules.NOTIFICATION) as any).listNotifications({ channel: "feed" }, { take: 1000 })
     ).filter((n: any) => n?.data?.metadata?.awb === awb && n?.data?.metadata?.reason === "delivery_reported_not_confirmed")
   const lines = (s: any) => (s.metadata?.tracking_events ?? []) as any[]
+  /**
+   * A scan moves the status first and writes its history line second, as two
+   * writes. A test that goes on at the status alone can read the history, or
+   * send the next scan, before that line is saved; so wait for the line.
+   */
+  const pickedUp = (s: any) => s.status === "picked_up" && lines(s).some((l) => l.status === "Picked up")
 
   it("keeps a delivery pushed while India Post's tracking is shut, tells staff once after a day, and confirms it later", async () => {
     const p = await booked("shut")
@@ -115,7 +121,7 @@ setupSharedTestSuite(() => {
     expect(relay.count("tracking")).toBe(1)
 
     await push(event(p.awb, "Item Booked", { event_time: "07:00:00" }))
-    await until(p.shipmentId, (s) => s.status === "picked_up")
+    await until(p.shipmentId, pickedUp)
 
     // The delivery arrives inside those six hours.
     expect((await push(event(p.awb, "Item Delivered"))).status).toBe(200)
@@ -177,7 +183,7 @@ setupSharedTestSuite(() => {
     relay.tracking = { [p.awb]: [{ event: "Item Booked", at: "2027-01-04T10:00:00Z" }] }
     await push(event(p.awb, "Item Delivered"))
     // Asked at once, and their tracking does not agree yet.
-    const kept = await until(p.shipmentId, (s) => !!s.metadata?.[REPORTED_DELIVERY_KEY] && s.status === "picked_up")
+    const kept = await until(p.shipmentId, (s) => !!s.metadata?.[REPORTED_DELIVERY_KEY] && pickedUp(s))
     expect(lines(kept).map((l) => l.status)).toEqual(expect.arrayContaining([REPORTED_NOT_CONFIRMED, "Picked up"]))
     relay.tracking[p.awb].unshift({ event: "Item Delivered", at: "2027-01-05T10:00:00Z" })
     await pollIndiaPostTracking(getContainer(), { now: () => t0 + HOUR })
@@ -204,7 +210,7 @@ setupSharedTestSuite(() => {
     // A row from before numbers were capitalised.
     await sql(`update inventory_shipment set awb = lower(awb), tracking_number = lower(tracking_number) where id = ?`, [p.shipmentId])
     await push(event(p.awb, "Item Booked"))
-    await until(p.shipmentId, (s) => s.status === "picked_up")
+    await until(p.shipmentId, pickedUp)
     relay.tracking = { [p.awb]: [{ event: "Bag Dispatched", at: "2027-01-06T10:00:00Z" }] }
     await pollIndiaPostTracking(getContainer())
     expect((await shipment(p.shipmentId)).status).toBe("in_transit")
@@ -225,7 +231,7 @@ setupSharedTestSuite(() => {
     const typed = await shipment(sent.data.shipment.id)
     expect(typed).toMatchObject({ awb: "YX000000091IN", status: "created", carrier: "india_post" })
     await push(event("YX000000091IN", "Item Booked"))
-    await until(sent.data.shipment.id, (s) => s.status === "picked_up")
+    await until(sent.data.shipment.id, pickedUp)
   })
 
   it("answers a test knock with GET or HEAD the same to everyone, and changes nothing", async () => {
