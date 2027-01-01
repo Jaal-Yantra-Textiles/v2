@@ -132,10 +132,13 @@ export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
 
   await realignDepositForCollection(req, collectionId)
 
-  const { customer_id: cartCustomerId, plan } =
-    await resolveCollectionPaymentContext(req.scope, collectionId).catch(
-      () => ({ customer_id: undefined, plan: undefined })
-    )
+  const {
+    customer_id: cartCustomerId,
+    plan,
+    currency_code: cartCurrency,
+  } = await resolveCollectionPaymentContext(req.scope, collectionId).catch(
+    () => ({ customer_id: undefined, plan: undefined, currency_code: undefined })
+  )
 
   await createPaymentSessionsWorkflow(req.scope).run({
     input: {
@@ -166,7 +169,12 @@ export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
        */
       data: {
         ...stripReservedPayuSessionKeys(data),
-        ...(plan ? saveCardSessionData(plan) : {}),
+        ...(plan
+          ? saveCardSessionData(plan, {
+              providerId: provider_id,
+              currencyCode: cartCurrency,
+            })
+          : {}),
       },
       ...(context ? { context } : {}),
     },

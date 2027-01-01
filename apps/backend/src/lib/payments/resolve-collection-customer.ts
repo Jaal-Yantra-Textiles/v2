@@ -112,7 +112,12 @@ export const resolveCartCustomerId = async (
 export const resolveCollectionPaymentContext = async (
   scope: any,
   collectionId: string
-): Promise<{ customer_id?: string; plan?: CollectionPlan }> => {
+): Promise<{
+  customer_id?: string
+  plan?: CollectionPlan
+  /** The cart's currency, lower-cased by core (e.g. "aud"). */
+  currency_code?: string
+}> => {
   if (!collectionId) return {}
 
   const query = scope.resolve(ContainerRegistrationKeys.QUERY)
@@ -152,5 +157,9 @@ export const resolveCollectionPaymentContext = async (
     plan = undefined
   }
 
-  return { customer_id: cart.customer_id ?? undefined, plan }
+  return {
+    customer_id: cart.customer_id ?? undefined,
+    plan,
+    currency_code: cart.currency_code ?? undefined,
+  }
 }

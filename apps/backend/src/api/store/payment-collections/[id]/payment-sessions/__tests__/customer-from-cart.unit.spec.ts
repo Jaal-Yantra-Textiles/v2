@@ -104,6 +104,54 @@ describe("POST /store/payment-collections/:id/payment-sessions", () => {
     })
   })
 
+  /**
+   * Afterpay: a top-level `setup_future_usage` makes Stripe hide it. An AUD
+   * deposit on the Australian account asks for the card per method instead.
+   */
+  it("does not hide Afterpay on an AUD deposit on the Australian account", async () => {
+    resolveCollectionPaymentContext.mockResolvedValue({
+      customer_id: "cus_from_cart",
+      plan: { basis: "deposit" },
+      currency_code: "aud",
+    })
+
+    await POST(
+      {
+        params: { id: "pay_col_1" },
+        body: { provider_id: "pp_stripe_stripe-au" },
+        scope: noCartScope(),
+      } as any,
+      makeRes()
+    )
+
+    const data = runMock.mock.calls[0][0].input.data
+    expect("setup_future_usage" in data).toBe(false)
+    expect(data).toEqual({
+      payment_method_options: { card: { setup_future_usage: "off_session" } },
+    })
+  })
+
+  it("an AUD deposit on the main account is unchanged", async () => {
+    resolveCollectionPaymentContext.mockResolvedValue({
+      customer_id: "cus_from_cart",
+      plan: { basis: "deposit" },
+      currency_code: "aud",
+    })
+
+    await POST(
+      {
+        params: { id: "pay_col_1" },
+        body: { provider_id: "pp_stripe_stripe" },
+        scope: noCartScope(),
+      } as any,
+      makeRes()
+    )
+
+    expect(runMock.mock.calls[0][0].input.data).toEqual({
+      setup_future_usage: "off_session",
+    })
+  })
+
   it("keeps no card when the whole total is being paid now", async () => {
     resolveCollectionPaymentContext.mockResolvedValue({
       customer_id: "cus_from_cart",

@@ -162,7 +162,12 @@ export async function ensureStripeSession(
          * `save-card-intent.ts`. Spread, so a full-payment cart sends no key
          * at all rather than an explicit `undefined` the provider forwards.
          */
-        data: { ...saveCardSessionData(plan) },
+        data: {
+          ...saveCardSessionData(plan, {
+            providerId: provider,
+            currencyCode: cart.currency_code,
+          }),
+        },
         context: {
           sales_channel_id: cart.sales_channel_id,
           ...connectContext(connect),
