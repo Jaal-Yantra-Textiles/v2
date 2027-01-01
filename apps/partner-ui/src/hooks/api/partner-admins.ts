@@ -26,6 +26,10 @@ export type PartnerAdminRecord = {
 type ListAdminsResponse = {
   admins: PartnerAdminRecord[]
   count: number
+  /** The signed-in team member's own row, when the sign-in matches one. */
+  current_admin_id?: string | null
+  /** True for an owner: only they add people or change access. */
+  can_manage_team?: boolean
 }
 
 export const usePartnerAdmins = (
@@ -42,7 +46,13 @@ export const usePartnerAdmins = (
     queryKey: partnerAdminsQueryKeys.list(),
     ...options,
   })
-  return { admins: data?.admins || [], count: data?.count || 0, ...rest }
+  return {
+    admins: data?.admins || [],
+    count: data?.count || 0,
+    currentAdminId: data?.current_admin_id ?? null,
+    canManageTeam: !!data?.can_manage_team,
+    ...rest,
+  }
 }
 
 type AddAdminPayload = {
@@ -56,7 +66,6 @@ type AddAdminPayload = {
 
 type AddAdminResponse = {
   admin: PartnerAdminRecord
-  temp_password: string
 }
 
 export const useAddPartnerAdmin = () => {
@@ -69,6 +78,26 @@ export const useAddPartnerAdmin = () => {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: partnerAdminsQueryKeys.lists() })
       queryClient.invalidateQueries({ queryKey: ["users", "me"] })
+    },
+  })
+}
+
+type ChangeAdminPayload = {
+  id: string
+  role?: "owner" | "admin" | "manager"
+  is_active?: boolean
+}
+
+/** Owner only: change a team member's role, or switch their access off / on. */
+export const useChangePartnerAdmin = () => {
+  return useMutation({
+    mutationFn: ({ id, ...body }: ChangeAdminPayload) =>
+      sdk.client.fetch<{ admin: PartnerAdminRecord }>(`/partners/admins/${id}`, {
+        method: "PATCH",
+        body,
+      }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: partnerAdminsQueryKeys.lists() })
     },
   })
 }

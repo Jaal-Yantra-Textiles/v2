@@ -139,7 +139,7 @@ setupSharedTestSuite(() => {
       await svc.updatePartnerAdmins({ id: data[0].admins[0].id, is_active: false })
       const res = await call(expiredCopy(partnerToken, 2))
       expect(res.status).toBe(401)
-      expect(res.data.message).toBe("Partner admin is inactive")
+      expect(res.data.code).toBe("login_switched_off")
     })
   })
 })

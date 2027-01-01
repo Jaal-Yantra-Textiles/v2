@@ -16,6 +16,7 @@ import { seedDesignMoodboardIfEmpty } from "../../../../../workflows/designs/moo
 import { DESIGN_MODULE } from "../../../../../modules/designs"
 import { PARTNER_MODULE } from "../../../../../modules/partner"
 import { identityHasTwoStep } from "../../../../../lib/auth/partner-two-step"
+import { LOGIN_SWITCHED_OFF_CODE, LOGIN_SWITCHED_OFF_MESSAGE } from "../../../../../lib/partner-actor"
 import designPartnerLink from "../../../../../links/design-partners-link"
 import { Modules } from "@medusajs/framework/utils"
 import type { IAuthModuleService } from "@medusajs/types"
@@ -129,6 +130,11 @@ export const POST = async (
         MedusaError.Types.UNEXPECTED_STATE,
         `Partner admin ${existingAdmin.id} is not attached to a partner.`
       )
+    }
+
+    // A switched-off login is refused before anything is granted or burned.
+    if (existingAdmin.is_active === false) {
+      return res.status(403).json({ message: LOGIN_SWITCHED_OFF_MESSAGE, code: LOGIN_SWITCHED_OFF_CODE })
     }
 
     partnerId = String(resolvedPartnerId)

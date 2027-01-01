@@ -1,7 +1,7 @@
 import { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework"
-import { MedusaError, Modules } from "@medusajs/framework/utils"
-import type { IAuthModuleService } from "@medusajs/types"
+import { MedusaError } from "@medusajs/framework/utils"
 import { updatePartnerAdminWorkflow } from "../../../workflows/partners/update-partner-admin"
+import { partnerActorForRequest } from "../../../lib/partner-actor"
 import { getPartnerFromAuthContext } from "../helpers"
 
 const resolveCurrentAdmin = async (
@@ -22,33 +22,10 @@ const resolveCurrentAdmin = async (
     )
   }
 
-  const authIdentityId = req.auth_context.auth_identity_id
-  if (!authIdentityId) {
-    throw new MedusaError(
-      MedusaError.Types.UNAUTHORIZED,
-      "Missing auth identity"
-    )
-  }
-
-  const authModule = req.scope.resolve(Modules.AUTH) as IAuthModuleService
-  const providerIdentities = await authModule.listProviderIdentities({
-    auth_identity_id: authIdentityId,
-  } as any)
-  const emailIdentity = (providerIdentities || []).find(
-    (pi: any) => pi.provider === "emailpass"
-  )
-  const email = emailIdentity?.entity_id
-  if (!email) {
-    throw new MedusaError(
-      MedusaError.Types.UNAUTHORIZED,
-      "No email identity on session"
-    )
-  }
-
+  // The one shared lookup (lib/partner-actor): email first, else phone.
+  const actor = await partnerActorForRequest(req)
   const admins = Array.isArray(partner.admins) ? partner.admins : []
-  const admin = admins.find(
-    (a: any) => a?.email?.toLowerCase() === email.toLowerCase()
-  )
+  const admin = actor?.admin ? admins.find((a: any) => a?.id === actor.admin!.id) : null
   if (!admin) {
     throw new MedusaError(
       MedusaError.Types.NOT_FOUND,

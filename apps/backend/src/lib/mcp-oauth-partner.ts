@@ -10,6 +10,8 @@
  */
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
 
+import { matchTeamRow } from "./partner-actor"
+
 export type PartnerLoginChoice = {
   /** Partner id — becomes the token's `actor_id`. */
   id: string
@@ -27,7 +29,6 @@ type AuthContextLike = {
   mfa_challenge_completed_at?: string | null
 }
 
-const PHONE_PIN_PROVIDER = "phone-pin"
 
 /**
  * The partners a signed-in partner login may connect an app to.
@@ -88,17 +89,7 @@ export const listPartnersForLogin = async (
   const partner = data?.[0]
   if (!partner || partner.status === "inactive") return []
 
-  const identities: any[] = authIdentity.provider_identities ?? []
-  const email = identities
-    .find((p) => p?.provider === "emailpass")
-    ?.entity_id?.toLowerCase?.()
-  const phone = identities.find((p) => p?.provider === PHONE_PIN_PROVIDER)
-    ?.entity_id
-  const admins: any[] = (partner.admins ?? []).filter(Boolean)
-  const admin =
-    (email && admins.find((a) => a?.email?.toLowerCase?.() === email)) ||
-    (phone && admins.find((a) => a?.phone && a.phone === phone)) ||
-    null
+  const admin: any = matchTeamRow(partner.admins, authIdentity.provider_identities)
   if (!admin || admin.is_active === false) return []
 
   return [
