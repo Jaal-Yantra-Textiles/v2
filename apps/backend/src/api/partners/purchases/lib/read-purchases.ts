@@ -21,6 +21,10 @@ const PURCHASE_FIELDS = [
   // #3062 slice 3 — delivered straight to a maker, for one of the buyer's jobs.
   "deliver_to_partner_id",
   "for_production_run_id",
+  // Where it is dropped: `later` = paid for, place not chosen yet.
+  "drop_choice",
+  "drop_decided_at",
+  "drop_design_id",
   "bill.id",
   "bill.status",
   // #2732 S1c-b — a replacement points at the purchase that failed.
@@ -83,6 +87,13 @@ function shape(o: any, supplierNames: Map<string, string>, replacedBy: Map<strin
           production_run_id: o.for_production_run_id ?? null,
         }
       : null,
+    // `undecided`: the supplier holds it until the buyer chooses (see /drop).
+    drop: {
+      choice: o.drop_choice ?? (o.deliver_to_partner_id ? "maker" : "own_warehouse"),
+      undecided: o.drop_choice === "later" && o.status !== "Cancelled",
+      decided_at: o.drop_decided_at ?? null,
+      design_id: o.drop_design_id ?? null,
+    },
     lines: (o.orderlines ?? []).filter(Boolean).map((l: any) => {
       const ordered = Number(l.quantity) || 0
       const received = (l.line_fulfillments ?? []).reduce(

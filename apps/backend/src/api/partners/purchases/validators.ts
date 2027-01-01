@@ -36,6 +36,22 @@ export const partnerCreatePurchaseSchema = z.object({
     })
     .optional(),
   /**
+   * Where this is dropped. `own_warehouse` (one of yours: `warehouse_id` only
+   * when you have several), `maker` (a maker on any stage of `design_id`:
+   * `run_id` only when they have two open jobs of yours), or `later`: pay
+   * now, choose before the supplier ships. Only ids are taken; every address
+   * is looked up on the server.
+   */
+  drop: z
+    .object({
+      to: z.enum(["own_warehouse", "maker", "later"]),
+      warehouse_id: z.string().min(1).max(200).optional(),
+      maker_partner_id: z.string().min(1).max(200).optional(),
+      run_id: z.string().min(1).max(200).optional(),
+    })
+    .strict()
+    .optional(),
+  /**
    * Which of your designs this fabric is for. It then shows in that design's
    * finished price, and can be paid on one bill with the maker's work.
    */
@@ -50,3 +66,17 @@ export const partnerListPurchasesQuerySchema = z.object({
 })
 
 export type PartnerListPurchasesQuery = z.infer<typeof partnerListPurchasesQuerySchema>
+
+/** Choose, or change, where a purchase is dropped. */
+export const partnerSetPurchaseDropSchema = z
+  .object({
+    to: z.enum(["own_warehouse", "maker", "later"]),
+    warehouse_id: z.string().min(1).max(200).optional(),
+    maker_partner_id: z.string().min(1).max(200).optional(),
+    run_id: z.string().min(1).max(200).optional(),
+    /** Only for a purchase that was not bought for a design yet. */
+    design_id: z.string().min(1).max(200).optional(),
+  })
+  .strict()
+
+export type PartnerSetPurchaseDropReq = z.infer<typeof partnerSetPurchaseDropSchema>

@@ -287,7 +287,7 @@ import { partnerTermsAcceptSchema } from "./partners/terms/validators";
 import { partnerUpdateOrderLinesSchema, partnerAddOrderChargeSchema } from "./partners/inventory-orders/change-schemas";
 import { registerDeviceTokenSchema, unregisterDeviceTokenSchema } from "./partners/device-tokens/validators";
 import { partnerReceiveIncomingSchema } from "./partners/incoming-deliveries/validators";
-import { partnerCreatePurchaseSchema, partnerListPurchasesQuerySchema } from "./partners/purchases/validators";
+import { partnerCreatePurchaseSchema, partnerListPurchasesQuerySchema, partnerSetPurchaseDropSchema } from "./partners/purchases/validators";
 import { partnerCreatePurchaseBillSchema } from "./partners/purchase-bills/validators";
 import { recordQualityCheckSchema } from "./admin/inventory-orders/[id]/quality-checks/validators";
 import { replaceProducerPurchaseSchema } from "./admin/inventory-orders/[id]/replacements/validators";
@@ -5420,6 +5420,24 @@ export default defineMiddlewares({
       middlewares: [
         createCorsPartnerMiddleware(),
         authenticate("partner", ["session", "bearer"]),
+      ],
+    },
+    {
+      // Buy now, choose the drop place later: what can be picked, and the choice.
+      matcher: "/partners/purchases/:id/drop",
+      method: "GET",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+      ],
+    },
+    {
+      matcher: "/partners/purchases/:id/drop",
+      method: "POST",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+        validateAndTransformBody(wrapSchema(partnerSetPurchaseDropSchema)),
       ],
     },
     {

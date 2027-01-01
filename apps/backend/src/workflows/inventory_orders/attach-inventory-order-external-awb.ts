@@ -1,3 +1,4 @@
+import { claimShipStart } from "../../lib/purchase-drop"
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils"
 import type { MedusaContainer } from "@medusajs/framework/types"
 import { ORDER_INVENTORY_MODULE } from "../../modules/inventory_orders"
@@ -45,6 +46,8 @@ export async function attachInventoryOrderExternalAwb(
   container: MedusaContainer,
   input: AttachInventoryOrderExternalAwbInput
 ): Promise<AttachedInventoryShipment> {
+  // A producer's purchase with no place chosen is never handed to a courier.
+  await claimShipStart(container, input.orderId)
   const awb = input.awb.trim()
   const carrier = input.carrier.trim().toLowerCase()
 

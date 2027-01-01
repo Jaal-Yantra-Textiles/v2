@@ -6417,10 +6417,10 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
   {
     name: "buy_materials",
     description:
-      "Order material from a supplier partner (producer plan). By default it is delivered to YOUR warehouse. With `deliver_to` it goes STRAIGHT to a maker who is working one of your jobs on that design (e.g. silk from a weaver to your stitcher): the maker's warehouse is looked up by the server, the maker counts it in, and it is set aside for their job. You stay the buyer: the order waits until you pay it on a purchase bill, then goes to the supplier. A repeat of the same order within two minutes returns the first one. Sensitive: it creates an order you will be billed for.",
+      "Order material from a supplier partner (producer plan). By default it is delivered to YOUR warehouse. `drop` says where it goes: `own_warehouse` (pass warehouse_id only if you have several), `maker` (a maker on any stage of `design_id`: one with an open job or an accepted price), or `later`: you pay now, the supplier keeps it ready and does NOT ship until you choose with set_purchase_drop (`later` needs design_id). The older `deliver_to` still sends it straight to a maker with an open job. Every address is looked up by the server. You stay the buyer: the order waits until you pay it on a purchase bill, then goes to the supplier. Sensitive: it creates an order you will be billed for.",
     method: "POST",
     path: "/partners/purchases",
-    bodyParams: ["supplier_partner_id", "order_lines", "currency_code", "expected_delivery_date", "notes", "deliver_to", "design_id"],
+    bodyParams: ["supplier_partner_id", "order_lines", "currency_code", "expected_delivery_date", "notes", "deliver_to", "drop", "design_id"],
     write: true,
     sensitive: true,
     inputSchema: obj(
@@ -6449,12 +6449,55 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
           },
           ["maker_partner_id", "design_id"]
         ),
+        drop: obj(
+          {
+            to: { type: "string", enum: ["own_warehouse", "maker", "later"], description: "Where it is dropped. later = choose before the supplier ships." },
+            warehouse_id: STR("One of your own warehouses (only when you have several)."),
+            maker_partner_id: STR("The maker, when to is maker."),
+            run_id: STR("Only if that maker has more than one open job of yours on the design."),
+          },
+          ["to"]
+        ),
         design_id: STR("Which of your designs this fabric is for. It then counts in get_finished_design_price and can be paid on one bill with the maker's work."),
       },
       ["supplier_partner_id", "order_lines"]
     ),
     sideEffects: "Creates a Pending order; nothing reaches the supplier (or the maker) until you pay it.",
-    nextSteps: [],
+    nextSteps: ["get_purchase_drop", "set_purchase_drop"],
+  },
+  {
+    name: "get_purchase_drop",
+    description:
+      "Where one of your purchases is going, whether that can still change, and what you can pick: your own warehouses and the makers on the design it was bought for.",
+    method: "GET",
+    path: "/partners/purchases/:id/drop",
+    pathParams: ["id"],
+    inputSchema: obj({ id: STR("The purchase id (inv_order_...).") }, ["id"]),
+    nextSteps: ["set_purchase_drop"],
+  },
+  {
+    name: "set_purchase_drop",
+    description:
+      "Choose or change where a purchase is dropped: one of your own warehouses, a maker on the design it was bought for, or later. Allowed until the supplier starts shipping; after that it is refused. If the supplier already has the order they are told the place (name and city) and may ship; a maker is told fabric is coming. Only ids are taken: the address comes from the warehouse record. Sensitive: it tells a supplier where to send paid goods.",
+    method: "POST",
+    path: "/partners/purchases/:id/drop",
+    pathParams: ["id"],
+    bodyParams: ["to", "warehouse_id", "maker_partner_id", "run_id", "design_id"],
+    write: true,
+    sensitive: true,
+    inputSchema: obj(
+      {
+        id: STR("The purchase id (inv_order_...)."),
+        to: { type: "string", enum: ["own_warehouse", "maker", "later"], description: "Where it goes." },
+        warehouse_id: STR("One of your own warehouses (only when you have several)."),
+        maker_partner_id: STR("The maker, when to is maker. Pick one from get_purchase_drop."),
+        run_id: STR("Only if that maker has more than one open job of yours on the design."),
+        design_id: STR("Only for a purchase not yet bought for a design."),
+      },
+      ["id", "to"]
+    ),
+    sideEffects: "Re-points the order; messages the supplier (and the maker) when the supplier already has it.",
+    nextSteps: ["get_purchase_drop"],
   },
 
   // ===== #2990 — JYT's own fabric, set aside for a design ==================

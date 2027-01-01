@@ -47,6 +47,9 @@ export type CreatePartnerPurchaseInput = {
   /** #3062 slice 3 — delivered straight to this maker, for this run (route-resolved). */
   deliver_to_partner_id?: string | null
   for_production_run_id?: string | null
+  /** Where it is dropped (route-resolved). `later` = no destination yet; the buyer needs no warehouse. */
+  drop_choice?: "own_warehouse" | "maker" | "later" | null
+  drop_design_id?: string | null
 }
 
 type ValidatedPurchase = {
@@ -63,6 +66,8 @@ export function assertPurchaseAllowed(args: {
   supplier_location_id: string | null
   lines: PartnerPurchaseLine[]
   stocked_item_ids: Set<string>
+  /** The buyer decides the place later: no delivery warehouse is needed yet. */
+  drop_later?: boolean
 }): ValidatedPurchase {
   if (!args.is_producer) {
     throw new MedusaError(
@@ -79,7 +84,7 @@ export function assertPurchaseAllowed(args: {
   if (args.supplier.status !== "active") {
     throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "This supplier is not taking orders right now.")
   }
-  if (!args.buyer_location_id) {
+  if (!args.buyer_location_id && !args.drop_later) {
     throw new MedusaError(
       MedusaError.Types.NOT_ALLOWED,
       "Set up your warehouse first — we need to know where the materials should be delivered."
@@ -91,7 +96,7 @@ export function assertPurchaseAllowed(args: {
       "This supplier has no warehouse set up yet, so we cannot ship from them."
     )
   }
-  if (args.supplier_location_id === args.buyer_location_id) {
+  if (!args.drop_later && args.supplier_location_id === args.buyer_location_id) {
     throw new MedusaError(MedusaError.Types.INVALID_DATA, "Supplier and delivery warehouse are the same.")
   }
   if (!args.lines.length) {
@@ -113,7 +118,11 @@ export function assertPurchaseAllowed(args: {
       )
     }
   }
-  return { to_location_id: args.buyer_location_id, from_location_id: args.supplier_location_id }
+  // Undecided: there is no destination; the supplier's end stands in only where a location id is required.
+  return {
+    to_location_id: args.drop_later ? args.supplier_location_id : (args.buyer_location_id as string),
+    from_location_id: args.supplier_location_id,
+  }
 }
 
 export const validatePartnerPurchaseStep = createStep(
@@ -155,6 +164,7 @@ export const validatePartnerPurchaseStep = createStep(
       supplier_location_id: supplierLoc.location_id,
       lines: input.order_lines ?? [],
       stocked_item_ids: stocked,
+      drop_later: input.drop_choice === "later",
     })
     return new StepResponse(validated)
   }
@@ -188,6 +198,10 @@ export const createPartnerPurchaseWorkflow = createWorkflow(
         supplier_partner_id: input.supplier_partner_id,
         deliver_to_partner_id: input.deliver_to_partner_id ?? null,
         for_production_run_id: input.for_production_run_id ?? null,
+        drop_choice: input.drop_choice ?? (input.deliver_to_partner_id ? "maker" : "own_warehouse"),
+        drop_decided_at: input.drop_choice === "later" ? null : new Date(),
+        drop_design_id: input.drop_design_id ?? null,
+        no_destination: input.drop_choice === "later",
         metadata: input.notes ? { buyer_notes: input.notes } : undefined,
       }
     })

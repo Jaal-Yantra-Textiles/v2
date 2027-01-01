@@ -162,6 +162,8 @@ export async function sendBillOrdersToSuppliers(container: any, billId: string):
       // Required when first needed: supplier-to-maker pulls in the run-material
       // readers, which must not load while this file is still loading.
       await (require("../supplier-to-maker") as typeof import("../supplier-to-maker")).notifyMakerFabricComing(container, o.id)
+      // Bought with "decide later": the supplier keeps it ready and does not ship.
+      await (require("../purchase-drop") as typeof import("../purchase-drop")).notifySupplierHold(container, o.id)
     } catch (e: any) {
       logger?.error?.(`[purchase-bill] bill=${billId} paid but order=${o.id} could not be sent: ${e?.message ?? e}`)
       await alertAdmin(

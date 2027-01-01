@@ -4328,7 +4328,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
   {
     name: "list_partner_notifications",
     description:
-      "What partners were told, and whether it went out: each message with its words, time and status, newest first. With receiver_id: one partner's bell and phone messages. An email carries an address, not a partner id, so leave receiver_id out and pass trigger_type to see the emails too. The four reminders to a producer are trigger_type producer_nudge_pick_fabric, producer_nudge_price_waiting, producer_nudge_fabric_arrived and producer_nudge_price_ending. Read.",
+      "What partners were told, and whether it went out: each message with its words, time and status, newest first. With receiver_id: one partner's bell and phone messages. An email carries an address, not a partner id, so leave receiver_id out and pass trigger_type to see the emails too. The five reminders to a producer are trigger_type producer_nudge_pick_fabric, producer_nudge_price_waiting, producer_nudge_fabric_arrived, producer_nudge_price_ending and producer_nudge_choose_drop. Read.",
     method: "GET",
     path: "/admin/notifications/custom",
     queryParams: ["receiver_id", "trigger_type", "channel", "status", "limit", "offset"],

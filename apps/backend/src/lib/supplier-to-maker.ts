@@ -292,6 +292,7 @@ async function orderFacts(container: any, orderId: string) {
       "supplier_partner_id",
       "deliver_to_partner_id",
       "for_production_run_id",
+      "drop_design_id",
       "bill.id",
       "orderlines.id",
       "orderlines.quantity",
@@ -302,7 +303,15 @@ async function orderFacts(container: any, orderId: string) {
   const o = data?.[0]
   if (!o?.deliver_to_partner_id) return null
   // Bought on one bill with the maker's job: paid, but the job has not gone out yet.
-  const job = o.for_production_run_id ? null : await jobOnSameBill(container, o.bill?.id, o.deliver_to_partner_id)
+  let job = o.for_production_run_id ? null : await jobOnSameBill(container, o.bill?.id, o.deliver_to_partner_id)
+  // Pointed at a maker whose accepted job (on any bill) has not started yet.
+  if (!o.for_production_run_id && !job && o.drop_design_id) {
+    const jobs: any[] = await (container.resolve(ORDER_INVENTORY_MODULE) as any).listPurchaseBillJobs(
+      { design_id: o.drop_design_id, maker_partner_id: o.deliver_to_partner_id, status: ["awaiting_payment", "sent"] },
+      { take: 1 }
+    )
+    job = jobs[0] ?? null
+  }
   if (!o.for_production_run_id && !job) return null
   const ids = [o.supplier_partner_id, o.deliver_to_partner_id].filter(Boolean)
   const { data: partners } = await query.graph({ entity: "partners", fields: ["id", "name"], filters: { id: ids } })
@@ -377,6 +386,8 @@ export async function notifyMakerFabricComing(container: any, orderId: string): 
 export async function afterSupplierToMakerReceipt(container: any, orderId: string): Promise<{ held: boolean } | null> {
   const logger: any = container.resolve(ContainerRegistrationKeys.LOGGER)
   try {
+    // Pointed at this maker before their job had a run: it takes the run now.
+    await (require("./purchase-drop") as typeof import("./purchase-drop")).tieDropOrderAtReceipt(container, orderId)
     const f = await orderFacts(container, orderId)
     if (!f) return null
     const runOpen = !!f.run && OPEN_JOB_RUN_STATUSES.has(String(f.run.status))

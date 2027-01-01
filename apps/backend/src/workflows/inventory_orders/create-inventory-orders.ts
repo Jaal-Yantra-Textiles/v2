@@ -71,6 +71,12 @@ export interface CreateInventoryOrderInput {
   // #3062 slice 3 — delivered straight to a maker, for one of the buyer's runs.
   deliver_to_partner_id?: string | null;
   for_production_run_id?: string | null;
+  // Where a producer's purchase is dropped. `later` = no destination yet:
+  // `no_destination` leaves the order without a TO warehouse.
+  drop_choice?: "own_warehouse" | "maker" | "later" | null;
+  drop_decided_at?: Date | null;
+  drop_design_id?: string | null;
+  no_destination?: boolean;
 }
 
 // --- Inventory Orders Steps ---
@@ -427,10 +433,12 @@ export const createInventoryOrderWorkflow = createWorkflow(
       (input as any).to_stock_location_id || input.stock_location_id
     ));
 
-    // Always link TO location (required by validator)
-    linkInventoryOrderWithStockLocation({
-      order_id: linkInput.order_id,
-      stock_location_id: toLocationId as any,
+    // Link the TO location. Only a producer's "decide later" purchase has none.
+    when("has-destination", input, (i) => !i.no_destination).then(() => {
+      linkInventoryOrderWithStockLocation({
+        order_id: linkInput.order_id,
+        stock_location_id: toLocationId as any,
+      });
     });
 
     // Conditionally link FROM location using when()

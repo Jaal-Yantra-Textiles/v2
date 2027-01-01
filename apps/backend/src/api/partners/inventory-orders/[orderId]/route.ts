@@ -148,6 +148,7 @@ import { lineLedger, sumDispatchedByLine } from "../../../../workflows/inventory
 import { carrierSupportsPickup, findOpenBooking, partnerBookingStage } from "../../../../workflows/inventory_orders/lib/manual-carriers";
 import { readSupplierPaymentAllowance } from "../../../../workflows/inventory_orders/lib/supplier-payment-billable";
 import { supplierShipTo } from "../../../../lib/supplier-to-maker";
+import { supplierMayShip } from "../../../../lib/purchase-drop";
 import { normalizeLineInventoryItems } from "./normalize-line-items";
 import { withoutSupplyTerms } from "../../../../lib/material-supply-terms"
 
@@ -301,6 +302,9 @@ export async function GET(
         // #3062 slice 3 — a producer's purchase going straight to their maker:
         // the supplier ships to the MAKER (name + city), never the producer.
         ship_to: await supplierShipTo(req.scope, order),
+        // The buyer paid but has not chosen where this goes: keep it ready, do
+        // not ship. Every ship action is refused while this is true.
+        hold_shipping: !supplierMayShip(order),
         order_lines: order.orderlines?.map((line: any) => ({
             id: line.id,
             inventory_item_id: line.inventory_item_id,

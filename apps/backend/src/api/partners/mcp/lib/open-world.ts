@@ -36,6 +36,7 @@ export const PARTNER_OPEN_WORLD_TOOLS: ReadonlySet<string> = new Set([
   "set_jyt_material_maker",
   "ask_jyt_for_material",
   "send_material_to_maker",
+  "set_purchase_drop",
   "send_pieces_to_next_stage",
   "confirm_pieces_received",
   "swap_job_maker",

@@ -1,3 +1,4 @@
+import { claimShipStart } from "../../lib/purchase-drop"
 import {
   createStep,
   createWorkflow,
@@ -178,6 +179,8 @@ export async function createInventoryOrderShipment(
   container: MedusaContainer,
   input: CreateInventoryOrderShipmentInput
 ): Promise<ShipmentResult> {
+  // A producer's purchase with no place chosen is never handed to a courier.
+  await claimShipStart(container, input.orderId)
   // #2949: a B2B rate row carries its own courier id (`delhivery_b2b`,
   // `dtdc_b2b`). Booking that id books on that carrier, so a screen that only
   // knows "list rates, book the chosen courier_id" lands on the right account.

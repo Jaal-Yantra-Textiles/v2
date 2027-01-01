@@ -66,6 +66,7 @@ export type Nudge = { key: string } & (
   | { kind: "price_waiting"; maker_id: string; until: Date }
   | { kind: "fabric_arrived"; maker_id: string; metres: string; fabric: string }
   | { kind: "price_ending"; until: Date }
+  | { kind: "choose_drop"; supplier: string }
 )
 
 /** PURE. The approved words: the first sentence is the title and the subject. */
@@ -79,6 +80,8 @@ export function nudgeText(n: Nudge, names: { design: string; maker: string }, zo
       return { title: `${n.metres} of ${n.fabric} has reached ${names.maker} for ${names.design}.`, rest: null }
     case "price_ending":
       return { title: `Your price for ${names.design} holds until ${day(n.until, zone)}.`, rest: "Accept it to keep it." }
+    case "choose_drop":
+      return { title: "Choose where your fabric goes.", rest: `${n.supplier} is holding your fabric for "${names.design}". Tell them where to send it.` }
   }
 }
 
@@ -165,7 +168,7 @@ export const PRODUCER_NUDGE_TEMPLATE = {
 
 const oneLine = (v: unknown): string => String(v ?? "").replace(/\s+/g, " ").trim()
 
-type About = { producer_id: string; design_id: string; resource_type: string; resource_id: string }
+type About = { producer_id: string; design_id: string; resource_type: string; resource_id: string; url?: string }
 
 /** Bell, phone and email. False when all of it went out before, or the design is gone. */
 async function send(container: any, n: Nudge, about: About): Promise<boolean> {
@@ -186,7 +189,7 @@ async function send(container: any, n: Nudge, about: About): Promise<boolean> {
     maker: oneLine(partners.data.find((p: any) => p.id === maker_id)?.name) || "A maker",
   }
   const text = nudgeText(n, names, zoneFor(producer.country_code))
-  const url = `/designs/${about.design_id}`
+  const url = about.url ?? `/designs/${about.design_id}`
   await createPartnerNotification(container, {
     partner_id: about.producer_id,
     title: text.title,
@@ -296,5 +299,29 @@ export async function runProducerNudges(container: any, now = new Date(), start?
       if (n && (await send(container, n, about))) sent.push(n.key)
     })
   }
+  // Paid for with "decide later" and still no place: day 2, and again day 5.
+  await attempt("drops", async () => {
+    const { dropReminder } = require("./purchase-drop") as typeof import("./purchase-drop")
+    const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
+    const { data } = await query.graph({
+      entity: "inventory_orders",
+      fields: ["id", "status", "cancelled_at", "drop_choice", "drop_design_id", "buyer_partner_id", "supplier_partner_id", "bill.payments.status", "bill.payments.paid_at"],
+      filters: { drop_choice: "later" },
+    })
+    for (const o of (data ?? []) as any[]) {
+      await attempt(o.id, async () => {
+        const paidAt = ((o.bill?.payments ?? []) as any[])
+          .filter((p) => p?.status === "paid" && p.paid_at)
+          .map((p) => time(p.paid_at))
+          .sort((a, b) => a - b)[0]
+        const r = dropReminder(o, paidAt ? new Date(paidAt) : null, now, since)
+        if (!r || !o.drop_design_id || !o.buyer_partner_id) return
+        const { data: sup } = await query.graph({ entity: "partners", fields: ["id", "name"], filters: { id: o.supplier_partner_id } })
+        const n: Nudge = { key: r.key, kind: "choose_drop", supplier: oneLine(sup?.[0]?.name) || "The supplier" }
+        const about = { producer_id: o.buyer_partner_id, design_id: o.drop_design_id, resource_type: "inventory_order", resource_id: o.id, url: `/orders/purchases/${o.id}` }
+        if (await send(container, n, about)) sent.push(n.key)
+      })
+    }
+  })
   return sent
 }

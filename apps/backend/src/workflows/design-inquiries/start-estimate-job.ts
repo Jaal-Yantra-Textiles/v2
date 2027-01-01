@@ -593,6 +593,8 @@ export async function startBillJobs(container: any, billId: string): Promise<str
   // A clubbed bill: the fabric bought for this job is set aside for its run.
   // Runs on every call, so a repeat webhook heals one that was interrupted.
   await (require("../../lib/supplier-to-maker") as typeof import("../../lib/supplier-to-maker")).tieBillOrdersToJobs(container, billId)
+  // Fabric pointed at one of these makers before the job had a run.
+  await tieDropOrdersForBill(container, billId)
   return started
 }
 
@@ -650,4 +652,24 @@ async function startWaitingBillJobs(container: any, billId: string): Promise<str
     }
   }
   return started
+}
+
+/** Never throws: the jobs have gone out either way. */
+async function tieDropOrdersForBill(container: any, billId: string): Promise<void> {
+  try {
+    const svc: any = container.resolve(ORDER_INVENTORY_MODULE)
+    const bill = await svc.retrievePurchaseBill(billId, { relations: ["jobs"] })
+    const { tieDropOrdersToRun } = require("../../lib/purchase-drop") as typeof import("../../lib/purchase-drop")
+    for (const j of (bill?.jobs ?? []) as any[]) {
+      if (j.status !== "sent" || !j.production_run_id) continue
+      await tieDropOrdersToRun(container, {
+        design_id: j.design_id,
+        maker_partner_id: j.maker_partner_id,
+        production_run_id: j.production_run_id,
+        buyer_partner_id: bill.buyer_partner_id,
+      })
+    }
+  } catch {
+    /* best-effort */
+  }
 }

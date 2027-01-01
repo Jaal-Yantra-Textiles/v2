@@ -1,3 +1,4 @@
+import { claimShipStart } from "../../lib/purchase-drop"
 import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/framework/utils"
 import type { MedusaContainer } from "@medusajs/framework/types"
 
@@ -77,6 +78,8 @@ async function requestInTurn(
   container: MedusaContainer,
   input: RequestManualInventoryShipmentInput
 ): Promise<PendingInventoryShipment> {
+  // A producer's purchase with no place chosen is never handed to a courier.
+  await claimShipStart(container, input.orderId)
   const carrier = String(input.carrier || "").trim().toLowerCase()
   if (!isManualBookingCarrier(carrier)) {
     throw new MedusaError(

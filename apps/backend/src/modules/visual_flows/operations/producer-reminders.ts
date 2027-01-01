@@ -4,7 +4,7 @@ import { OperationContext, OperationDefinition, OperationResult } from "./types"
 import { interpolateVariables } from "./utils"
 
 /**
- * producer_reminders — one round of the four reminders to producers
+ * producer_reminders — one round of the five reminders to producers
  * (lib/producer-nudges.ts), as a flow node (founder, 2027-01-01: once a night,
  * from a visual flow).
  *
@@ -27,7 +27,7 @@ export const producerRemindersOperation: OperationDefinition = {
   type: "producer_reminders",
   name: "Send producer reminders",
   description:
-    "Sends the reminders to producers that are due now (fabric not picked, price not accepted, fabric reached the maker, price about to end): bell, phone and email. Pair it with a schedule trigger, once a night. Set the start date; without one it sends nothing. Running it again sends nothing twice.",
+    "Sends the reminders to producers that are due now (fabric not picked, price not accepted, fabric reached the maker, price about to end, paid fabric with no place chosen): bell, phone and email. Pair it with a schedule trigger, once a night. Set the start date; without one it sends nothing. Running it again sends nothing twice.",
   icon: "bell-alert",
   category: "communication",
   optionsSchema: producerRemindersOptionsSchema,

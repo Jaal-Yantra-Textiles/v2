@@ -1,3 +1,4 @@
+import { claimShipStart } from "../../lib/purchase-drop"
 import { createStep, createWorkflow, StepResponse, WorkflowResponse, when, transform } from "@medusajs/framework/workflows-sdk";
 import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/framework/utils";
 import type { RemoteQueryFunction } from "@medusajs/types";
@@ -278,6 +279,11 @@ const validateAndFetchOrderStep = createStep(
     if (!(((order as any).status === "Processing") || ((order as any).status === "Partial"))) {
       throw new MedusaError(MedusaError.Types.NOT_ALLOWED, `Inventory order ${input.orderId} not in an updatable state (status: ${order.status})`)
     }
+
+    // A producer's purchase with no place chosen is not the supplier's to send
+    // yet. Taken after the ownership and status checks, so only a real ship
+    // action by the order's own supplier freezes the place.
+    await claimShipStart(container, input.orderId)
 
     if (!Array.isArray(input.lines) || input.lines.length === 0) {
       throw new MedusaError(MedusaError.Types.INVALID_DATA, `lines must be a non-empty array`)

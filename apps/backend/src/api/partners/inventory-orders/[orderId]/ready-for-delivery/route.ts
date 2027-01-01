@@ -13,6 +13,7 @@
 import { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework";
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils";
 import { getPartnerFromAuthContext, assertPartnerOwnsInventoryOrder } from "../../../helpers";
+import { claimShipStart } from "../../../../../lib/purchase-drop";
 import { updateInventoryOrderWorkflow } from "../../../../../workflows/inventory_orders/update-inventory-order";
 
 // Only a partially-fulfilled order may be marked Ready for Delivery: completion
@@ -45,6 +46,9 @@ export async function POST(req: AuthenticatedMedusaRequest, res: MedusaResponse)
       message: `Cannot mark "Ready for Delivery" from status '${current ?? "unknown"}' — complete (fulfill) the order first; only a partially-fulfilled (Partial) order can be marked ready.`,
     });
   }
+
+  // A producer's purchase with no place chosen is not ready to go anywhere.
+  await claimShipStart(req.scope, orderId);
 
   const { result, errors } = await updateInventoryOrderWorkflow(req.scope).run({
     input: { id: orderId, update: { status: "Ready for Delivery" } },

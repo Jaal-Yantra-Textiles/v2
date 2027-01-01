@@ -118,6 +118,18 @@ const InventoryOrder = model.define("inventory_orders", {
    */
   origin_bill_id: model.text().nullable(),
   origin_location_id: model.text().nullable(),
+  /**
+   * Where a producer's purchase is dropped. `later` = paid for, but the buyer
+   * has not said where it goes: the order has NO destination warehouse and the
+   * supplier may not ship it. Null = an order from before this choice existed.
+   * `drop_design_id` is the buyer's design the fabric is for (its makers are
+   * the ones that can be chosen). `drop_ship_started_at` is set by the first
+   * ship action of the supplier; from then on the place cannot change.
+   */
+  drop_choice: model.enum(["own_warehouse", "maker", "later"]).nullable(),
+  drop_decided_at: model.dateTime().nullable(),
+  drop_design_id: model.text().nullable(),
+  drop_ship_started_at: model.dateTime().nullable(),
 }).cascades({
   delete: ['orderlines']
 });
