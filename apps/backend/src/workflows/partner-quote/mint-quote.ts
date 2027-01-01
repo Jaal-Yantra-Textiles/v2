@@ -33,6 +33,7 @@ import {
   classifyQuoteJurisdiction,
   resolveQuoteTax,
 } from "../../modules/partner-quote/lib/quote-tax"
+import { requestOfReplaced } from "../../lib/quotes/request-deposit"
 import { fetchExchangeRate } from "../../lib/fx/exchange-rate"
 import { pickDefaultCurrency } from "../../lib/resolve-store-currency"
 import {
@@ -914,15 +915,7 @@ const supersedePriorQuotesStep = createStep(
      * Otherwise the buyer's deposit would see its quote disappear with nothing
      * in its place, and go back while a better offer is waiting for them.
      */
-    let enquiryId = input.enquiry_id
-    const answered = priors.filter((p: any) => p.enquiry_id && p.partner_id === input.partner_id)
-    if (!enquiryId && answered.length) {
-      const [request] = await service.listPartnerQuoteEnquiries(
-        { id: answered.map((p: any) => p.enquiry_id), buyer_partner_id: null, status: "open" },
-        { take: 1, order: { created_at: "DESC" } }
-      )
-      enquiryId = request?.id ?? null
-    }
+    const enquiryId = input.enquiry_id || (await requestOfReplaced(service, priors, input.partner_id))
 
     const undo: RetiredQuote[] = []
 

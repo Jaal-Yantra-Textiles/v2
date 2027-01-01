@@ -10,10 +10,13 @@
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 
 import { PARTNER_CAPABILITY_MODULE } from "../../partner_capability"
+import { isSellable } from "../../partner_capability/lib/rate-kind"
 import { getTechnique } from "../../partner_capability/lib/techniques"
 import { attachCapabilityMedia } from "../../../workflows/partner/capability-media"
 import { fetchExchangeRate } from "../../../lib/fx/exchange-rate"
 import { loadPartnerProfile } from "../../../api/store/custom/partners/profile-lib/load-profile"
+import { priceVersion } from "./auto-quote-rules"
+import { optionMargin } from "./brief-margin"
 import { fibreView, loadFibreMaterials } from "./brief-fibre"
 import { askedQuestions, buildBriefOrder, estimateFromOrder, pieceCount, readPart, type BriefPartLike } from "./brief-parts"
 import { timelineOption } from "./brief-timeline"
@@ -330,13 +333,28 @@ export const buildBriefView = async (
   const partsOf = (o: any): BriefPartLike[] => [...(o.parts ?? [])].sort(byPosition).map((p: any) => readPart({ ...p, option_id: o.id }))
   const allParts = options.flatMap(partsOf)
   const partById = new Map(allParts.map((p: BriefPartLike) => [p.id, p]))
-  const staffQuantity = new Map<string, number>(options.flatMap((o: any) => (o.parts ?? []).map((p: any) => [p.id, Number(p.quantity)])))
+  const staffFields = new Map<string, any>(
+    options.flatMap((o: any) =>
+      (o.parts ?? []).map((p: any) => [
+        p.id,
+        {
+          staff_quantity: Number(p.quantity),
+          unit_weight_grams: p.unit_weight_grams ?? null,
+          hs_code: p.hs_code ?? null,
+          handmade_shawl: !!p.handmade_shawl,
+        },
+      ])
+    )
+  )
   /** A step in a hidden part is hidden too. */
   const isLive = (s: any) => !s.hidden && !partById.get(s.part_id)?.hidden
   const choices = options.flatMap((o: any) => (o.steps ?? []).flatMap((s: any) => s.choices ?? []))
 
   const partnerIds = [...new Set<string>([brief.partner_id, ...choices.map((c: any) => c.partner_id)])]
-  const rateIds = [...new Set<string>(choices.map((c: any) => c.rate_id).filter(Boolean))]
+  // What a maker charges us is not even read for the buyer's page.
+  const rateIds = [
+    ...new Set<string>(choices.flatMap((c: any) => [c.rate_id, ...(opts.audience === "admin" ? [c.cost_rate_id] : [])]).filter(Boolean)),
+  ]
   const sampleIds = [...new Set<string>(choices.flatMap((c: any) => (Array.isArray(c.sample_ids) ? c.sample_ids : [])))]
 
   // Every read filtered by id — an empty id list must not become "no filter".
@@ -440,7 +458,9 @@ export const buildBriefView = async (
     const shownParts = parts.filter((p: BriefPartLike) => !p.hidden)
     const steps = [...visible].sort(byPosition).map((s: any) => {
       const stepChoices = [...(s.choices ?? [])].sort(byPosition).map((c: any) => {
-        const rate = c.rate_id ? rateById.get(c.rate_id) : null
+        const attached = c.rate_id ? rateById.get(c.rate_id) : null
+        // Staff can say later that a rate is what we pay. It is then no price for a buyer.
+        const rate = attached && isSellable(attached) ? attached : null
         const partner = partnerById.get(c.partner_id)
         return {
           id: c.id,
@@ -461,7 +481,14 @@ export const buildBriefView = async (
               material: x.material ?? null,
               photos: (x.media ?? []).map((m: any) => m.url).filter(Boolean),
             })),
-          ...(opts.audience === "admin" ? { rate_id: c.rate_id ?? null } : {}),
+          ...(opts.audience === "admin"
+            ? {
+                rate_id: c.rate_id ?? null,
+                rate: rate && { kind: rate.kind ?? null, tax_basis: rate.tax_basis, min_qty: rate.min_qty ?? null, max_qty: rate.max_qty ?? null },
+                cost_rate_id: c.cost_rate_id ?? null,
+                cost: estimateChoice(c.cost_rate_id ? rateById.get(c.cost_rate_id) : null, s.qty_per_piece, now),
+              }
+            : {}),
         }
       })
       return {
@@ -524,7 +551,7 @@ export const buildBriefView = async (
       steps,
       estimate: estimateOption(counted, brief.currency_code, quantity),
       timeline: shownParts.length ? slowest(shownParts.map(timelineOf)) : timelineOf(),
-      ...(parts.length ? { parts: opts.audience === "admin" ? parts.map((p) => ({ ...p, staff_quantity: staffQuantity.get(p.id) })) : parts } : {}),
+      ...(parts.length ? { parts: opts.audience === "admin" ? parts.map((p) => ({ ...p, ...staffFields.get(p.id) })) : parts } : {}),
       story: {
         headline: o.story ?? null,
         points: counted
@@ -541,6 +568,27 @@ export const buildBriefView = async (
       },
     }
   })
+
+  const price_version = priceVersion({
+    currency_code: briefCurrency,
+    gst_rate: brief.gst_rate,
+    delivery_included: brief.delivery_included,
+    options: options
+      .filter((o: any) => !o.hidden)
+      .map((o: any) => ({
+        id: o.id,
+        parts: (o.parts ?? []).filter((p: any) => !p.hidden),
+        steps: (optionViews.find((v: any) => v.id === o.id)?.steps ?? []).filter(isLive),
+      })),
+  })
+  if (opts.audience === "admin") {
+    for (const o of optionViews as any[]) {
+      o.margin = optionMargin(countedSteps(o.steps.filter(isLive)), (o.parts ?? []).filter((p: BriefPartLike) => !p.hidden), {
+        currency: briefCurrency,
+        quantity,
+      })
+    }
+  }
 
   const lead = partnerById.get(brief.partner_id)
 
@@ -602,6 +650,8 @@ export const buildBriefView = async (
     submitted_at: brief.submitted_at ?? null,
     expires_at: brief.expires_at ?? null,
     estimate_disclaimer: ESTIMATE_DISCLAIMER,
+    /** The page sends it back with the brief, so we know which prices the buyer looked at, and in which currency. */
+    price_version: `${price_version}:${fx.display_currency}`,
     options: optionViews,
     questions: asked.map((q: any) => ({
       id: q.id,
@@ -638,6 +688,12 @@ export const buildBriefView = async (
     buyer_email: brief.buyer_email ?? null,
     deposit_pct: brief.deposit_pct ?? null,
     balance_trigger: brief.balance_trigger ?? null,
+    destination_postal_code: brief.destination_postal_code ?? null,
+    destination_city: brief.destination_city ?? null,
+    auto_quote: !!brief.auto_quote,
+    auto_quote_with_notes: !!brief.auto_quote_with_notes,
+    auto_quote_max_total: brief.auto_quote_max_total == null ? null : Number(brief.auto_quote_max_total),
+    auto_quote_result: brief.auto_quote_result ?? null,
     opened_at: brief.opened_at ?? null,
     view_count: brief.view_count ?? 0,
     last_viewed_at: brief.last_viewed_at ?? null,

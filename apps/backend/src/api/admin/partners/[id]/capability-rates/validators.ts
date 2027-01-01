@@ -1,10 +1,13 @@
 import { z } from "@medusajs/framework/zod"
 
+import { RATE_KINDS } from "../../../../../modules/partner_capability/lib/rate-kind"
 import { RATE_UNITS, TECHNIQUE_SLUGS } from "../../../../../modules/partner_capability/lib/techniques"
 
 /** #2596 — a partner's rate estimate for one technique. `partner_id` comes from the URL. */
 const rateFields = {
   technique: z.enum(TECHNIQUE_SLUGS),
+  /** What the maker charges us, or what we sell at. null = not said. */
+  kind: z.enum(RATE_KINDS).nullable().optional(),
   sample_id: z.string().min(1).nullable().optional(),
   unit: z.enum(RATE_UNITS).optional(),
   min_qty: z.number().int().positive().nullable().optional(),
@@ -32,5 +35,6 @@ export type AdminUpdateCapabilityRateReq = z.infer<typeof AdminUpdateCapabilityR
 
 export const AdminListCapabilityRatesQuery = z.object({
   technique: z.string().optional(),
+  kind: z.enum(RATE_KINDS).optional(),
 })
 export type AdminListCapabilityRatesQuery = z.infer<typeof AdminListCapabilityRatesQuery>

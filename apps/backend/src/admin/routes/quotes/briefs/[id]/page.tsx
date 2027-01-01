@@ -23,6 +23,7 @@ import { TwoColumnPageSkeleton } from "../../../../components/table/skeleton"
 import { AdminBrief, useQuoteBrief, useMakeBriefQuote, useUpdateBriefOption, useUpdateQuoteBrief } from "../../../../hooks/api/quote-briefs"
 import { BriefColour, briefAnswerText, colourText } from "../../../../../lib/brief-answer-text"
 import { BRIEF_STATUS } from "../page"
+import { AutoQuoteCard, AutoQuoteDrawer } from "./auto-quote"
 import {
   AddWorkshopDrawer,
   AddWorkshopTarget,
@@ -55,6 +56,14 @@ const grouped = (v: number) => Number(v).toLocaleString("en-IN")
 const money = (cur: string, low: number, high: number) =>
   `${String(cur).toUpperCase()} ${grouped(low)}${high !== low ? `–${grouped(high)}` : ""}`
 
+/** For staff only: the buyer's page never gets a cost. */
+const marginText = (m: any) =>
+  m.missing.length
+    ? `Costs us ${money(m.currency_code, m.cost_low, m.cost_high)} so far (not known: ${m.missing.join(", ")})`
+    : `Costs us ${money(m.currency_code, m.cost_low, m.cost_high)}, we keep ${money(m.currency_code, m.margin_low, m.margin_high)}${
+        m.percent_low === null ? "" : ` (${m.percent_low}${m.percent_high !== m.percent_low ? `–${m.percent_high}` : ""}%)`
+      }`
+
 const SectionHeader = ({ title, subtitle, menu }: { title: string; subtitle?: string; menu?: React.ReactNode }) => (
   <div className="flex items-center justify-between px-6 py-4">
     <div>
@@ -72,7 +81,7 @@ const SectionHeader = ({ title, subtitle, menu }: { title: string; subtitle?: st
 const BriefPage = () => {
   const { id } = useParams()
   const { data, isLoading, isError } = useQuoteBrief(id!)
-  const [drawer, setDrawer] = useState<null | "link" | "status" | "update" | "terms">(null)
+  const [drawer, setDrawer] = useState<null | "link" | "status" | "update" | "terms" | "auto">(null)
   const [rateTarget, setRateTarget] = useState<ChoiceTarget | null>(null)
   const [addTarget, setAddTarget] = useState<AddWorkshopTarget | null>(null)
   const [styleTarget, setStyleTarget] = useState<StyleTarget | null>(null)
@@ -227,6 +236,7 @@ const BriefPage = () => {
 
         <TwoColumnPage.Sidebar>
           <BuyerCard brief={b} />
+          <AutoQuoteCard brief={b} onEdit={() => setDrawer("auto")} />
 
           {/* ---- updates on her page ---- */}
           <Container className="divide-y p-0">
@@ -269,6 +279,7 @@ const BriefPage = () => {
       <PartDrawer briefId={b.id} target={part} onClose={() => setPart(null)} />
       <StepPartDrawer briefId={b.id} target={step} onClose={() => setStep(null)} />
       <TermsDrawer brief={b} open={drawer === "terms"} onClose={() => setDrawer(null)} />
+      <AutoQuoteDrawer brief={b} open={drawer === "auto"} onClose={() => setDrawer(null)} />
       <QuestionDrawer
         briefId={b.id}
         parts={b.options.flatMap((o: any) => o.parts ?? [])}
@@ -516,11 +527,18 @@ const OptionTable = ({
             )
           }
           return (
-            <Text size="small">
-              {money(c.estimate.currency_code, c.estimate.low, c.estimate.high)}
-              {c.estimate.rate_confirmed ? "" : " (unconfirmed)"}
-              {c.estimate.stale ? " · stale" : ""}
-            </Text>
+            <div>
+              <Text size="small">
+                {money(c.estimate.currency_code, c.estimate.low, c.estimate.high)}
+                {c.estimate.rate_confirmed ? "" : " (unconfirmed)"}
+                {c.estimate.stale ? " · stale" : ""}
+              </Text>
+              {c.cost && (
+                <Text size="xsmall" className="text-ui-fg-muted">
+                  Costs us {money(c.cost.currency_code, c.cost.low, c.cost.high)}
+                </Text>
+              )}
+            </div>
           )
         },
       }),
@@ -602,6 +620,11 @@ const OptionTable = ({
                   }`
                 : "No estimate yet"}
             </Text>
+            {o.margin && (
+              <Text size="small" className="text-ui-fg-subtle">
+                {marginText(o.margin)}
+              </Text>
+            )}
           </div>
           <StyleMenu briefId={briefId} option={o} lastShown={lastShown} locked={ratesLocked} onEdit={onEditStyle} onAddPart={onAddPart} />
         </DataTable.Toolbar>

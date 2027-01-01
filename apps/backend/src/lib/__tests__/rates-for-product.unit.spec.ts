@@ -24,6 +24,12 @@ describe("a maker's rate for the product asked about", () => {
     expect(prices([rate(1, "s_shirt", { status: "proposed" }), rate(500, null)], "shirt")).toEqual([1, 500])
   })
 
+  it("our own shirt price does not push the maker's general price aside", () => {
+    const ours = [rate(900, "s_shirt", { kind: "sell" }), rate(700, "s_shirt", { kind: "maker_cost" })]
+    expect(prices([...ours, rate(500, null)], "shirt")).toEqual([900, 700, 500])
+    expect(prices([...ours, rate(800, null, { kind: "sell" })], "shirt")).toEqual([900, 700])
+  })
+
   it("reads one and many as the same product, and a t-shirt as another", () => {
     for (const [a, b] of [["Shirts", "shirt"], ["Dresses", "dress"], ["Dress", "dress"], ["Hand bag", "hand_bags"], ["sarees", "Saree"]]) expect([a, sameProduct(a, b)]).toEqual([a, true])
     for (const [a, b] of [["t-shirt", "shirt"], ["", ""], [null, null], ["jacket", "shirt"]]) expect([a, sameProduct(a, b)]).toEqual([a, false])

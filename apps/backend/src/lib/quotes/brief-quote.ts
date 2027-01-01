@@ -35,7 +35,9 @@ const withTyped = (lines: ReturnType<typeof linesFromBrief>["lines"], old: any[]
   return lines.map((l, position) => {
     const at = left.findIndex((o) => key(o) === key(l))
     const before = at < 0 ? {} : left.splice(at, 1)[0]
-    return { ...l, position, ...Object.fromEntries(TYPED.flatMap((k) => (before[k] == null ? [] : [[k, before[k]]]))) }
+    // A weight from the brief was typed by staff too.
+    const weight = l.quoted_unit_weight_grams == null ? {} : { quoted_weight_source: "manual" }
+    return { ...l, ...weight, position, ...Object.fromEntries(TYPED.flatMap((k) => (before[k] == null ? [] : [[k, before[k]]]))) }
   })
 }
 
@@ -57,11 +59,14 @@ const wasSent = async (container: MedusaContainer, id: string): Promise<boolean>
 
 export const dropDraft = (container: MedusaContainer, id: string): Promise<void> => service(container).deleteQuoteWithLines(id)
 
+/** Throws when the draft must not be made. Runs on the same reading of the brief that fills it. */
+type OnlyIf = (read: { view: any; quote: ReturnType<typeof linesFromBrief> }) => Promise<void>
+
 type MadeDraft = { draft_id: string; created: boolean; to_check: string[] }
 
 export const makeBriefQuoteDraft = async (
   container: MedusaContainer,
-  input: { brief_id: string; actor: string | null; refill?: boolean }
+  input: { brief_id: string; actor: string | null; refill?: boolean; only_if?: OnlyIf }
 ): Promise<MadeDraft> => {
   const open = await openDraft(container, input.brief_id)
   if (open) {
@@ -98,11 +103,13 @@ const readyBrief = async (container: MedusaContainer, briefId: string) => {
   return brief
 }
 
-const createDraft = async (container: MedusaContainer, input: { brief_id: string; actor: string | null }): Promise<MadeDraft> => {
+const createDraft = async (container: MedusaContainer, input: { brief_id: string; actor: string | null; only_if?: OnlyIf }): Promise<MadeDraft> => {
   const { view, quote, fingerprint } = await readyBrief(container, input.brief_id)
   // Somebody pressed the button at the same moment: theirs is the draft.
   const theirs = await openDraft(container, view.id)
   if (theirs) return { draft_id: theirs.id, created: false, to_check: quote.to_check }
+
+  await input.only_if?.({ view, quote })
 
   const currency = String(view.fx.base_currency)
   const country = String(view.destination_country_code).toLowerCase()
@@ -120,6 +127,8 @@ const createDraft = async (container: MedusaContainer, input: { brief_id: string
       currency_code: currency,
       region_id: region?.region_id ?? null,
       email_sent_to: view.buyer_email,
+      destination_postal_code: row.destination_postal_code,
+      destination_city: row.destination_city,
       recipient_name: view.recipient_name,
       recipient_company: view.recipient_company,
       delivery_included: view.delivery_included,

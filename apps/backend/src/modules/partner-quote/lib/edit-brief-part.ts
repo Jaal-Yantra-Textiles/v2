@@ -3,8 +3,9 @@ import { ContainerRegistrationKeys, generateEntityId, MedusaError } from "@medus
 /** Once a brief is quoted or closed, what she was quoted on must not move. */
 const LOCKED = ["quoted", "closed"]
 
-export type BriefPartInput = { title: string; quantity: number; min_quantity?: number | null; size?: string | null; position?: number }
-export type BriefPartEdit = { title?: string; quantity?: number; min_quantity?: number | null; size?: string | null; position?: number; hidden?: boolean }
+type QuoteFields = { unit_weight_grams?: number | null; hs_code?: string | null; handmade_shawl?: boolean }
+export type BriefPartInput = QuoteFields & { title: string; quantity: number; min_quantity?: number | null; size?: string | null; position?: number }
+export type BriefPartEdit = QuoteFields & { title?: string; quantity?: number; min_quantity?: number | null; size?: string | null; position?: number; hidden?: boolean }
 
 /** A question's part must be in this brief, and a part's question names no other styles. */
 export const assertQuestionPart = (
@@ -59,8 +60,8 @@ export const addBriefPart = async (
     assertLeast(part.quantity, part.min_quantity)
     const id = generateEntityId(undefined, "qbpart")
     await trx.raw(
-      `insert into partner_quote_brief_part (id, option_id, title, quantity, min_quantity, size, position) values (?, ?, ?, ?, ?, ?, ?)`,
-      [id, optionId, part.title, part.quantity, part.min_quantity ?? null, part.size ?? null, part.position ?? option.parts]
+      `insert into partner_quote_brief_part (id, option_id, title, quantity, min_quantity, size, position, unit_weight_grams, hs_code, handmade_shawl) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [id, optionId, part.title, part.quantity, part.min_quantity ?? null, part.size ?? null, part.position ?? option.parts, part.unit_weight_grams ?? null, part.hs_code ?? null, !!part.handmade_shawl]
     )
     return { id }
   })
@@ -99,7 +100,7 @@ export const editBriefPart = async (container: any, briefId: string, partId: str
       }
     }
 
-    const fields = (["title", "quantity", "min_quantity", "size", "position", "hidden"] as const).filter((f) => edit[f] !== undefined)
+    const fields = (["title", "quantity", "min_quantity", "size", "position", "unit_weight_grams", "hs_code", "handmade_shawl", "hidden"] as const).filter((f) => edit[f] !== undefined)
     if (!fields.length) return
     await trx.raw(`update partner_quote_brief_part set ${fields.map((f) => `${f} = ?`).join(", ")}, updated_at = now() where id = ?`, [
       ...fields.map((f) => edit[f] as any),

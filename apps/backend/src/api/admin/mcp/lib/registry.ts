@@ -50,6 +50,7 @@ import {
   productSpecSchemaProps,
 } from "../../../../modules/product-spec/tool-schema"
 import { CAPABILITY_ACTIONS } from "../../../../modules/partner_capability/lib/actions"
+import { RATE_KINDS } from "../../../../modules/partner_capability/lib/rate-kind"
 import { RATE_UNITS, TECHNIQUE_SLUGS } from "../../../../modules/partner_capability/lib/techniques"
 
 /**
@@ -6745,8 +6746,8 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     method: "GET",
     path: "/admin/partners/:id/capability-rates",
     pathParams: ["id"],
-    queryParams: ["technique"],
-    inputSchema: obj({ id: STR("Partner id."), technique: STR("Only this technique slug.") }, ["id"]),
+    queryParams: ["technique", "kind"],
+    inputSchema: obj({ id: STR("Partner id."), technique: STR("Only this technique slug."), kind: { type: "string", enum: [...RATE_KINDS], description: "Only what the maker charges us (maker_cost) or what we sell at (sell)." } }, ["id"]),
     nextSteps: ["create_partner_capability_rate", "update_partner_capability_rate"],
   },
   {
@@ -6758,11 +6759,12 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     pathParams: ["id"],
     write: true,
     sensitive: true,
-    bodyParams: ["technique", "sample_id", "unit", "min_qty", "max_qty", "currency_code", "price_low", "price_high", "setup_fee", "lead_days", "tax_basis", "source", "status", "observed_at", "notes"],
+    bodyParams: ["technique", "kind", "sample_id", "unit", "min_qty", "max_qty", "currency_code", "price_low", "price_high", "setup_fee", "lead_days", "tax_basis", "source", "status", "observed_at", "notes"],
     inputSchema: obj(
       {
         id: STR("Partner id."),
         technique: { type: "string", enum: [...TECHNIQUE_SLUGS], description: "Technique slug — see list_capability_techniques." },
+        kind: { type: ["string", "null"], enum: [...RATE_KINDS, null], description: "maker_cost = what the maker charges us (never shown to a buyer or another partner). sell = what we sell at (never shown to the maker; the only kind an automatic quote uses). null = not said. ASK which one it is." },
         sample_id: STR("Optional capability sample ('pcap_...') this rate was quoted against. Must be this partner's."),
         unit: { type: "string", enum: [...RATE_UNITS], description: "What one price covers. Defaults to the technique's usual unit." },
         min_qty: INT("Smallest order this range holds for (omit = any)."),
@@ -6793,12 +6795,13 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     previewPath: "/admin/partners/:id/capability-rates",
     write: true,
     sensitive: true,
-    bodyParams: ["technique", "sample_id", "unit", "min_qty", "max_qty", "currency_code", "price_low", "price_high", "setup_fee", "lead_days", "tax_basis", "source", "status", "observed_at", "notes"],
+    bodyParams: ["technique", "kind", "sample_id", "unit", "min_qty", "max_qty", "currency_code", "price_low", "price_high", "setup_fee", "lead_days", "tax_basis", "source", "status", "observed_at", "notes"],
     inputSchema: obj(
       {
         id: STR("Partner id."),
         rateId: STR("Rate id ('pcrate_...')."),
         technique: { type: "string", enum: [...TECHNIQUE_SLUGS], description: "Technique slug — see list_capability_techniques." },
+        kind: { type: ["string", "null"], enum: [...RATE_KINDS, null], description: "maker_cost = what the maker charges us (never shown to a buyer or another partner). sell = what we sell at (never shown to the maker; the only kind an automatic quote uses). null = not said. ASK which one it is." },
         sample_id: STR("Optional capability sample ('pcap_...') this rate was quoted against. Must be this partner's."),
         unit: { type: "string", enum: [...RATE_UNITS], description: "What one price covers. Defaults to the technique's usual unit." },
         min_qty: INT("Smallest order this range holds for (omit = any)."),
@@ -10955,7 +10958,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     pathParams: ["id"],
     write: true,
     sensitive: true,
-    bodyParams: ["title", "intro", "sample_quantity", "sample_days", "delivery_included", "gst_rate", "deposit_pct", "balance_trigger", "status", "quote_id"],
+    bodyParams: ["title", "intro", "sample_quantity", "sample_days", "delivery_included", "gst_rate", "deposit_pct", "balance_trigger", "buyer_email", "destination_postal_code", "destination_city", "auto_quote", "auto_quote_with_notes", "auto_quote_max_total", "status", "quote_id"],
     inputSchema: obj(
       {
         id: STR("Brief id."),
@@ -10967,6 +10970,12 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
         gst_rate: NUM("GST in percent, shown as its own line on a style with parts. null = the page says tax is added and names no number. Never guess it."),
         deposit_pct: INT("Deposit in percent for this buyer, put on the quote made from the brief. null = 30%."),
         balance_trigger: { type: "string", enum: ["dispatch", "sample_approved", "manual"], description: "What makes the rest due. Default: before dispatch." },
+        buyer_email: STR("Where the quote goes. null clears."),
+        destination_postal_code: STR("Delivery postcode for the quote. null clears."),
+        destination_city: STR("Delivery city for the quote. null clears."),
+        auto_quote: BOOL("true = send the quote by itself as soon as the buyer submits, with nobody checking it. It waits for staff, and says why, unless every step has a confirmed price before GST marked as what we sell at, the maker is picked where prices differ, delivery is included, and the email, postcode, GST rate, weights and highest total are filled in. Only on a clear yes from staff."),
+        auto_quote_with_notes: BOOL("true = send it also when the buyer wrote words of their own. Default false."),
+        auto_quote_max_total: NUM("The most an automatic quote may come to, with GST, in the brief's currency. Without it none goes."),
         status: { type: "string", enum: ["draft", "open", "submitted", "sampling", "quoted", "closed"], description: "Moving past draft needs a link (open_quote_brief) first. 'quoted'/'closed' freeze the partners and rates." },
         quote_id: STR("The quote this brief became."),
       },
@@ -11274,7 +11283,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     pathParams: ["id", "optionId"],
     write: true,
     sensitive: true,
-    bodyParams: ["title", "quantity", "min_quantity", "size", "position"],
+    bodyParams: ["title", "quantity", "min_quantity", "size", "position", "unit_weight_grams", "hs_code", "handmade_shawl"],
     inputSchema: obj(
       {
         id: STR("Brief id."),
@@ -11284,6 +11293,9 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
         min_quantity: INT("Let the buyer change the number of pieces, but never below this. Omit = the number is fixed."),
         size: STR("In words, e.g. '70 x 200 cm'."),
         position: INT("Place among the parts, 0 first. Omit = last."),
+        unit_weight_grams: INT("Weight of one piece, for the quote. Staff only."),
+        hs_code: STR("HSN of the piece, 4 to 8 digits, for the quote. Staff only."),
+        handmade_shawl: BOOL("true = staff confirmed it is a handmade shawl: 5% GST at any price. Needs HSN 6214 or 6117."),
       },
       ["id", "optionId", "title", "quantity"]
     ),
@@ -11299,7 +11311,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     pathParams: ["id", "partId"],
     write: true,
     sensitive: true,
-    bodyParams: ["title", "quantity", "min_quantity", "size", "position", "hidden"],
+    bodyParams: ["title", "quantity", "min_quantity", "size", "position", "unit_weight_grams", "hs_code", "handmade_shawl", "hidden"],
     inputSchema: obj(
       {
         id: STR("Brief id."),
@@ -11309,6 +11321,9 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
         min_quantity: INT("Let the buyer change the number of pieces, but never below this. null = the number is fixed at quantity."),
         size: STR("New size in words; null clears."),
         position: INT("Place among the parts, 0 first."),
+        unit_weight_grams: INT("Weight of one piece, for the quote. Staff only."),
+        hs_code: STR("HSN of the piece, 4 to 8 digits, for the quote. Staff only."),
+        handmade_shawl: BOOL("true = staff confirmed it is a handmade shawl: 5% GST at any price. Needs HSN 6214 or 6117."),
         hidden: BOOL("true = take the part off the buyer's page; false = show it again."),
       },
       ["id", "partId"]
@@ -11461,12 +11476,13 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     pathParams: ["id", "choiceId"],
     write: true,
     sensitive: true,
-    bodyParams: ["rate_id", "sample_ids", "note"],
+    bodyParams: ["rate_id", "cost_rate_id", "sample_ids", "note"],
     inputSchema: obj(
       {
         id: STR("Brief id."),
         choiceId: STR("Choice id (qbch_...) from get_quote_brief."),
         rate_id: { type: ["string", "null"], description: "The partner's rate id, or null to clear." },
+        cost_rate_id: { type: ["string", "null"], description: "The rate that says what this partner charges US, for the margin in get_quote_brief. The buyer never sees it. null clears." },
         sample_ids: { type: "array", items: { type: "string" }, description: "Replaces the samples shown; [] clears." },
         note: { type: ["string", "null"], description: "Note, or null to clear." },
       },

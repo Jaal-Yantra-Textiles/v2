@@ -13,11 +13,13 @@ import {
 import { MedusaError } from "@medusajs/framework/utils"
 
 import { PARTNER_CAPABILITY_MODULE } from "../../modules/partner_capability"
+import { isMakersOwn, type RateKind } from "../../modules/partner_capability/lib/rate-kind"
 import { getTechnique, type RateUnit } from "../../modules/partner_capability/lib/techniques"
 import { linkCapabilityRows, unlinkCapabilityRows } from "./capability-index-links"
 import { assertPartnerExistsStep } from "./steps/assert-partner-exists"
 
 export type CapabilityRateFields = {
+  kind?: RateKind | null
   technique?: string
   sample_id?: string | null
   unit?: RateUnit
@@ -54,9 +56,10 @@ const assertRateIsCoherent = (row: CapabilityRateFields) => {
   }
 }
 
-const findOwnedRate = async (service: any, partnerId: string, rateId: string) => {
+const findOwnedRate = async (service: any, partnerId: string, rateId: string, byPartner?: boolean) => {
   const [row] = await service.listPartnerCapabilityRates({ id: rateId, partner_id: partnerId })
-  if (!row) {
+  // What we sell at is not theirs to know about.
+  if (!row || (byPartner && !isMakersOwn(row))) {
     throw new MedusaError(
       MedusaError.Types.NOT_FOUND,
       `capability rate ${rateId} does not belong to partner ${partnerId}`
@@ -122,14 +125,16 @@ export const createCapabilityRateWorkflow = createWorkflow(
 export type UpdateCapabilityRateInput = CapabilityRateFields & {
   partner_id: string
   rate_id: string
+  /** The partner does this, not staff. */
+  by_partner?: boolean
 }
 
 const updateCapabilityRateStep = createStep(
   "update-capability-rate-step",
   async (input: UpdateCapabilityRateInput, { container }) => {
     const service: any = container.resolve(PARTNER_CAPABILITY_MODULE)
-    const before = await findOwnedRate(service, input.partner_id, input.rate_id)
-    const { partner_id, rate_id, ...patch } = input
+    const before = await findOwnedRate(service, input.partner_id, input.rate_id, input.by_partner)
+    const { partner_id, rate_id, by_partner, ...patch } = input
     const merged = { ...before, ...patch }
     assertRateIsCoherent(merged)
     await assertSampleOwned(service, partner_id, patch.sample_id)
@@ -156,9 +161,9 @@ export const updateCapabilityRateWorkflow = createWorkflow(
 
 const deleteCapabilityRateStep = createStep(
   "delete-capability-rate-step",
-  async (input: { partner_id: string; rate_id: string }, { container }) => {
+  async (input: { partner_id: string; rate_id: string; by_partner?: boolean }, { container }) => {
     const service: any = container.resolve(PARTNER_CAPABILITY_MODULE)
-    await findOwnedRate(service, input.partner_id, input.rate_id)
+    await findOwnedRate(service, input.partner_id, input.rate_id, input.by_partner)
     await unlinkCapabilityRows(container, input.partner_id, "rate", [input.rate_id])
     await service.softDeletePartnerCapabilityRates(input.rate_id)
     return new StepResponse({ id: input.rate_id, deleted: true }, input)
@@ -173,7 +178,7 @@ const deleteCapabilityRateStep = createStep(
 
 export const deleteCapabilityRateWorkflow = createWorkflow(
   "delete-capability-rate",
-  function (input: { partner_id: string; rate_id: string }) {
+  function (input: { partner_id: string; rate_id: string; by_partner?: boolean }) {
     return new WorkflowResponse(deleteCapabilityRateStep(input))
   }
 )

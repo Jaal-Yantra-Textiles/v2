@@ -25,6 +25,7 @@ export const POST = async (
       ...(req.validatedBody as PartnerUpdateCapabilityRateReq),
       partner_id: partner.id,
       rate_id: req.params.rateId,
+      by_partner: true,
       source: "partner_quoted",
       status: "confirmed",
       observed_at: new Date(),
@@ -36,7 +37,7 @@ export const POST = async (
 export const DELETE = async (req: AuthenticatedMedusaRequest, res: MedusaResponse) => {
   const partner = await requirePartner(req)
   const { result } = await deleteCapabilityRateWorkflow(req.scope).run({
-    input: { partner_id: partner.id, rate_id: req.params.rateId },
+    input: { partner_id: partner.id, rate_id: req.params.rateId, by_partner: true },
   })
   res.json(result)
 }

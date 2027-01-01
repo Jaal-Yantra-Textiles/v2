@@ -103,7 +103,7 @@ describe("a brief as the lines of a quote", () => {
     const steps = [step("Weave", null, [est(1000)])]
     const v = view(steps, { option: { parts: undefined }, questions: [{ id: "q", key: "quantity", part_id: null, option_id: null, kind: "number", label: "How many", answer: 12 }] })
     expect(linesFromBrief(v).lines).toEqual([
-      { title: "Two sizes", size: null, quantity: 12, agreed_unit_amount: 1000, charged_once: false, note: "Weave: Maker 1" },
+      { title: "Two sizes", size: null, quantity: 12, agreed_unit_amount: 1000, charged_once: false, note: "Weave: Maker 1", quoted_unit_weight_grams: null, hs_code: null, handmade_shawl: false },
     ])
     v.questions = []
     expect(linesFromBrief(v).to_check).toEqual(["Two sizes: the buyer gave no number of pieces."])

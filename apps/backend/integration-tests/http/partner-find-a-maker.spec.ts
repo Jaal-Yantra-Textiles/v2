@@ -113,6 +113,29 @@ setupSharedTestSuite(() => {
     expect(empty.status).toBe(400)
   })
 
+  it("🔴 never shows a producer what a maker charges us, or what we sell at (#2608)", async () => {
+    const producer = await login("k")
+    await makeProducer(producer.id)
+    const open = await maker("Three Prices", {})
+    await rate(open)
+    await rate(open, { price_low: 61117.5, price_high: null, kind: "maker_cost" })
+    await rate(open, { price_low: 72223.5, price_high: null, kind: "sell" })
+    // Staff wrote our price down for them. That is not the maker saying "ask me".
+    const ours = await maker("Only Our Price", {})
+    await rate(ours, { kind: "sell" })
+
+    const bodies = [
+      (await api.get("/partners/makers", { ...producer.headers, params: { technique: "hand_embroidery", quantity: 10 } })).data,
+      (await api.get("/partners/makers", { ...producer.headers, params: { q: "Three Prices" } }).catch((e) => e.response)).data,
+      (await api.get(`/partners/makers/${open}`, producer.headers)).data,
+    ]
+    expect(bodies[2].rates.map((r: any) => Number(r.price_low))).toEqual([1000])
+    expect(bodies[0].makers.find((m: any) => m.partner.id === open).rates.map((r: any) => r.price_low)).toEqual([1000])
+    for (const body of bodies) expect(JSON.stringify(body)).not.toMatch(/61117\.5|72223\.5/)
+    expect(bodies[0].makers.map((m: any) => m.partner.id)).not.toContain(ours)
+    expect((await api.get(`/partners/makers/${ours}`, producer.headers).catch((e) => e.response)).status).toBe(404)
+  })
+
   it("free-text material never hides a maker who has the technique (#2732)", async () => {
     const producer = await login("m")
     await makeProducer(producer.id)

@@ -1,6 +1,7 @@
 import { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/framework/utils"
 
+import { BRIEF_AUTO_QUOTE_EVENT } from "../../../../../lib/quotes/auto-quote"
 import { withBriefLock } from "../../../../../lib/quotes/locks"
 import { PARTNER_QUOTE_MODULE } from "../../../../../modules/partner-quote"
 import { BriefAnswerError, missingRequired, questionApplies, validateBriefAnswer } from "../../../../../modules/partner-quote/lib/brief-answers"
@@ -64,7 +65,16 @@ export const GET = async (req: MedusaRequest, res: MedusaResponse) => {
 export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
   const { brief } = await loadBrief(req)
   // A quote being sent holds this lock, so her save never undoes "quoted".
-  res.json({ brief: await withBriefLock(req.scope, brief.id, () => saveBrief(req)) })
+  const saved = await withBriefLock(req.scope, brief.id, () => saveBrief(req))
+  // Outside the lock, which the quote needs too. Her send is saved whatever becomes of it.
+  if ((req.validatedBody as StoreSubmitQuoteBriefReqType).submit && brief.auto_quote) {
+    await (req.scope.resolve(Modules.EVENT_BUS) as any)
+      .emit({ name: BRIEF_AUTO_QUOTE_EVENT, data: { id: brief.id } })
+      .catch((e: any) =>
+        (req.scope.resolve(ContainerRegistrationKeys.LOGGER) as any).error(`[brief] automatic quote not started for ${brief.id}: ${e?.message ?? e}`)
+      )
+  }
+  res.json({ brief: saved })
 }
 
 const saveBrief = async (req: MedusaRequest) => {
@@ -220,6 +230,7 @@ const saveBrief = async (req: MedusaRequest) => {
       id: brief.id,
       status: "submitted",
       submitted_at: brief.submitted_at ?? now,
+      seen_price_version: body.price_version ?? null,
     })
     await service.createPartnerQuoteBriefUpdates({
       brief_id: brief.id,

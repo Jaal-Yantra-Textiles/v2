@@ -1,5 +1,6 @@
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils"
 
+import { isPublicCard, MAKERS_OWN, PUBLIC_CARD } from "../modules/partner_capability/lib/rate-kind"
 import { PARTNER_CAPABILITY_MODULE } from "../modules/partner_capability"
 import { attachCapabilityMedia } from "../workflows/partner/capability-media"
 import { CapabilitySearchInput, PartnerMatch, searchCapabilities } from "./capability-search"
@@ -42,7 +43,7 @@ export const openMakers = async (
   })
   const service = container.resolve(PARTNER_CAPABILITY_MODULE)
   const rates = await service.listPartnerCapabilityRates(
-    { partner_id: partnerIds },
+    { partner_id: partnerIds, ...MAKERS_OWN },
     { select: ["id", "partner_id"], take: partnerIds.length * 50 }
   )
   const rateCount = new Map<string, number>()
@@ -96,7 +97,7 @@ export const searchMakers = async (
   // card so the producer still sees prices.
   if (!input.technique) {
     const all = await service.listPartnerCapabilityRates(
-      { partner_id: kept.map((m) => m.partner.id) },
+      { partner_id: kept.map((m) => m.partner.id), ...PUBLIC_CARD },
       { take: kept.length * 50, order: { observed_at: "DESC" } }
     )
     const shown = await ratesForProduct(container, all as any[], input.product_type)
@@ -105,6 +106,7 @@ export const searchMakers = async (
         .filter((r) => r.partner_id === m.partner.id)
         .map((r) => ({
           id: r.id,
+          kind: null,
           technique: r.technique,
           unit: r.unit,
           min_qty: r.min_qty ?? null,
@@ -140,7 +142,7 @@ export const searchMakers = async (
   )
 
   return kept.map((m) => {
-    const rates = m.rates.filter((r) => r.status === "confirmed")
+    const rates = m.rates.filter((r) => r.status === "confirmed" && isPublicCard(r))
     return {
       partner: open.get(m.partner.id)!,
       evidence: m.evidence.slice(0, MAX_SAMPLES_PER_MAKER).map((e) => ({ ...e, media: mediaBySample.get(e.id) ?? [] })),

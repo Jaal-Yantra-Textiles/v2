@@ -3,8 +3,9 @@ import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/util
 
 import { briefOfDraft, dropDraft, readDraft } from "../../../../../lib/quotes/brief-quote"
 import { withDraftLock } from "../../../../../lib/quotes/locks"
+import { gstProblems, madeToOrderProblems } from "../../../../../lib/quotes/line-problems"
 import { quotesEndedBy } from "../../../../../lib/quotes/quote-cart"
-import { gstProblems, madeToOrderProblems } from "../../../../../lib/quotes/made-to-order-lines"
+import { depositOfDraft } from "../../../../../lib/quotes/request-deposit"
 import { PARTNER_QUOTE_MODULE } from "../../../../../modules/partner-quote"
 
 /**
@@ -150,6 +151,7 @@ const draftView = async (req: MedusaRequest, service: any, id: string) => {
     problems: madeToOrderProblems(lines),
     gst_problems: gstProblems(lines, quote.agreed_gst_rate),
     ends_quotes: await quotesEndedBy(req.scope, quote),
+    already_paid: await depositOfDraft(req.scope, quote, lines),
   }
 }
 

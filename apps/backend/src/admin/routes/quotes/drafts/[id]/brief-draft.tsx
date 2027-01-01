@@ -8,6 +8,7 @@ import { ActionMenu } from "../../../../components/common/action-menu"
 import { TwoColumnPage } from "../../../../components/pages/two-column-pages"
 import { briefQueryKeys, useMakeBriefQuote } from "../../../../hooks/api/quote-briefs"
 import { AdminQuoteDraft, useDeleteQuoteDraft, useMintQuoteDraft, useUpdateQuoteDraft } from "../../../../hooks/api/quotes"
+import { quoteAmountDue } from "../../../../../modules/partner-quote/lib/quote-amount-due"
 import { DrawerFooter, Field, TRIGGER_WORDS, TriggerSelect } from "../../briefs/[id]/parts"
 import { MintedPanel, type MintedQuoteResult } from "../../create/minted-panel"
 
@@ -118,6 +119,7 @@ export const BriefDraft = ({ draft }: { draft: AdminQuoteDraft }) => {
   const gst = d.agreed_gst_rate ? round2((goods * d.agreed_gst_rate) / 100) : 0
   const total = round2(goods + gst)
   const depositPct = d.deposit_pct ?? 30
+  const due = quoteAmountDue({ total, already_paid: d.already_paid, deposit_pct: d.deposit_pct })
   const pieces = lines.reduce((n, l) => n + (l.charged_once ? 0 : l.quantity), 0)
   const missing: string[] = [...(d.problems ?? []), ...(d.gst_problems ?? []), ...(d.email_sent_to ? [] : ["Fill in the buyer's email."])]
 
@@ -242,13 +244,23 @@ export const BriefDraft = ({ draft }: { draft: AdminQuoteDraft }) => {
                   {priced ? money(total) : "-"}
                 </Text>
               </div>
+              {priced && due.already_paid > 0 && (
+                <div className="flex justify-between">
+                  <Text size="small" className="text-ui-fg-subtle">
+                    Already paid with the request
+                  </Text>
+                  <Text size="small" className="text-ui-fg-subtle">
+                    -{money(due.already_paid)}
+                  </Text>
+                </div>
+              )}
               {priced && depositPct > 0 && d.delivery_included && (
                 <div className="flex justify-between">
                   <Text size="small" className="text-ui-fg-subtle">
-                    To pay now ({depositPct}%)
+                    To pay now ({depositPct}%{due.already_paid > 0 ? " of the rest" : ""})
                   </Text>
                   <Text size="small" className="text-ui-fg-subtle">
-                    {money(round2((total * depositPct) / 100))}
+                    {money(due.deposit_amount)}
                   </Text>
                 </div>
               )}

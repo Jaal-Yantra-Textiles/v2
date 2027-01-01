@@ -7,7 +7,7 @@ import { normalizeProductType } from "../modules/designs/lib/product-type"
  * their price. A rate with no sample, or one whose sample names no product, is
  * a general one: it counts where the maker has no rate for that very product.
  */
-type Rate = { partner_id?: string | null; technique?: string | null; sample_id?: string | null; status?: string | null }
+type Rate = { partner_id?: string | null; technique?: string | null; sample_id?: string | null; status?: string | null; kind?: string | null }
 
 /** PURE. "Shirts" and "shirt" are one product; "t-shirt" and "shirt" are not. */
 export const sameProduct = (a: unknown, b: unknown): boolean => {
@@ -18,7 +18,8 @@ export const sameProduct = (a: unknown, b: unknown): boolean => {
 /** PURE. `typeOf`: the product each sample shows. */
 export function pickRatesForProduct<T extends Rate>(rates: T[], productType: string, typeOf: Map<string, string | null>): T[] {
   const typeOfRate = (r: T) => normalizeProductType(r.sample_id ? typeOf.get(r.sample_id) : null)
-  const line = (r: T) => `${r.partner_id}:${r.technique}`
+  // Per meaning too (#2608): our own price for a shirt must not hide the maker's general one.
+  const line = (r: T) => `${r.partner_id}:${r.technique}:${r.kind ?? ""}`
   const isFor = (r: T) => sameProduct(typeOfRate(r), productType)
   // A figure we only derived never pushes the maker's own general price aside.
   const own = new Set(rates.filter((r) => isFor(r) && (r.status ?? "confirmed") === "confirmed").map(line))

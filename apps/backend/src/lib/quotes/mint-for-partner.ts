@@ -30,6 +30,7 @@ export const mintQuoteForPartner = async (
     brief_id?: string | null
     draft_id?: string | null
     agreed?: MintQuoteInput["agreed"]
+    automatic?: boolean
   }
 ) => {
   const partnerId = String(body.partner_id || "").trim()
@@ -226,9 +227,11 @@ export const mintQuoteForPartner = async (
       // 🔑 `admin`, not `partner`. An admin-minted quote must never look like
       // one the partner made themselves — that is the first question asked when
       // a buyer challenges a price.
-      actor_type: "admin",
+      actor_type: opts.automatic ? "system" : "admin",
       actor_id: opts.actor_id,
-      message: `Minted by an admin on behalf of ${partner.name || partner.id}.`,
+      message: opts.automatic
+        ? "Sent by itself when the buyer sent the brief."
+        : `Minted by an admin on behalf of ${partner.name || partner.id}.`,
       data: { line_count: body.lines.length, partner_id: partner.id },
     })
     .catch(() => {})
@@ -248,7 +251,7 @@ export const mintQuoteForPartner = async (
     partnerName: partner?.name ?? null,
     lineCount: body.lines.length,
     totalQuantity: totalQuotedQuantity(body.lines.filter((l: any) => !l.charged_once)),
-    actorType: "admin",
+    actorType: opts.automatic ? "system" : "admin",
     actorId: opts.actor_id,
   })
 

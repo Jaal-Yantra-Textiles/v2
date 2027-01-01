@@ -64,7 +64,7 @@ export async function deliverQuoteEmail(
      */
     totalQuantity: number
     /** Who is being told, for the timeline. */
-    actorType: "partner" | "admin"
+    actorType: "partner" | "admin" | "system"
     actorId?: string | null
   }
 ): Promise<QuoteEmailDelivery> {
@@ -280,7 +280,7 @@ async function recordDeliveryEvent(
   input: {
     quoteId?: string | null
     type: string
-    actorType: "partner" | "admin"
+    actorType: "partner" | "admin" | "system"
     actorId: string | null
     message: string
     data: Record<string, unknown>
