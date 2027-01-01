@@ -2488,6 +2488,7 @@
       "for_production_run_id",
       "id",
       "is_sample",
+      "jyt_fee_bps",
       "metadata",
       "order_date",
       "orderlines",

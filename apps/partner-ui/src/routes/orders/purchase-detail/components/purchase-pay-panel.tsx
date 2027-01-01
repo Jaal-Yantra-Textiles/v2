@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next"
 
 import { FormSkeleton } from "../../../../components/common/skeleton"
 import { BillContents, isDesignBill } from "../../../../components/purchase-bill/bill-contents"
+import { CardPayButton } from "../../../../components/purchase-bill/card-pay"
 import {
   Purchase,
   PurchaseBill,
@@ -44,13 +45,16 @@ export const PurchasePayPanel = ({ purchase }: { purchase: Purchase }) => {
 const StartPayment = ({ purchase }: { purchase: Purchase }) => {
   const [mode, setMode] = useState<"full" | "deposit">("full")
   const { mutateAsync, isPending } = useCreatePurchaseBill()
-  const deposit = Math.max(1, Math.round(Math.round(purchase.total_price) / 2))
-  const due = mode === "full" ? Math.round(purchase.total_price) : deposit
+  // What the bill will ask: the supplier's price with JYT's fee.
+  const total = Math.round(purchase.buyer_total ?? purchase.total_price)
+  const deposit = Math.max(1, Math.round(total / 2))
+  const due = mode === "full" ? total : deposit
 
   const pay = async () => {
     await mutateAsync(
       { purchase_ids: [purchase.id], payment_mode: mode },
-      { onSuccess: ({ bill }) => openLink(bill), onError: (e) => toast.error(e.message) }
+      // A store outside India chooses how to pay on the bill itself: no rupee page opened for it.
+      { onSuccess: ({ bill }) => (bill.card_currency ? true : openLink(bill)), onError: (e) => toast.error(e.message) }
     )
   }
 
@@ -73,7 +77,7 @@ const StartPayment = ({ purchase }: { purchase: Purchase }) => {
             type="button"
           >
             {m === "full"
-              ? `Pay in full · ${formatMoney(Math.round(purchase.total_price), purchase.currency_code)}`
+              ? `Pay in full · ${formatMoney(total, purchase.currency_code)}`
               : `50% deposit · ${formatMoney(deposit, purchase.currency_code)}`}
           </Button>
         ))}
@@ -163,10 +167,11 @@ const BillPanel = ({ billId, sent }: { billId: string; sent: boolean }) => {
         </Text>
       )}
       {bill.due_now && !bill.balance_on_hold && (
-        <div>
-          <Button size="small" isLoading={isPaying} onClick={pay}>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button size="small" variant={bill.card_currency ? "secondary" : "primary"} isLoading={isPaying} onClick={pay}>
             Pay {stepLabel(bill.due_now.kind)} · {formatMoney(bill.due_now.amount, bill.currency_code)}
           </Button>
+          {bill.card_currency ? <CardPayButton bill={bill} /> : null}
         </div>
       )}
     </div>

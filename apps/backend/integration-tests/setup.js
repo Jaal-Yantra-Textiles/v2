@@ -198,3 +198,8 @@ jest.mock("p-map", () => {
 }, { virtual: true })
 
 MetadataStorage.clear()
+// JYT's margin on a producer's purchase (lib/buyer-fee.ts) is 10% by default.
+// The specs written before it assert bills at the supplier's price, and test
+// other rules; they run with the margin off. `purchase-fee-scenario.spec.ts`
+// turns it on and owns every rule about it.
+process.env.JYT_PURCHASE_FEE_BPS = process.env.JYT_PURCHASE_FEE_BPS || "0"

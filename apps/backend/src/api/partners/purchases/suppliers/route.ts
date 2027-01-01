@@ -10,13 +10,15 @@
 import { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 
 import { PLAN_FEATURE_PRODUCER, partnerHasPlanFeature } from "../../../../lib/partner-plan-features"
+import { purchaseFeeBps } from "../../../../modules/inventory_orders/lib/buyer-fee"
 import { resolvePartnerHomeLocation } from "../../lib/partner-home-location"
 import { listSupplierPartners } from "../lib/suppliers"
 
 export const GET = async (req: AuthenticatedMedusaRequest, res: MedusaResponse) => {
   const { partner, location_id } = await resolvePartnerHomeLocation(req.auth_context, req.scope)
   const producer = await partnerHasPlanFeature(req.scope, partner.id, PLAN_FEATURE_PRODUCER)
-  const base = { producer, has_warehouse: !!location_id }
+  // JYT's fee on top of a supplier's price, so the form can show the total before buying.
+  const base = { producer, has_warehouse: !!location_id, jyt_fee_percent: purchaseFeeBps() / 100 }
   if (!producer) {
     return res.json({ ...base, suppliers: [] })
   }

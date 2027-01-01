@@ -1,7 +1,7 @@
 import { ContainerRegistrationKeys, MedusaError, generateEntityId } from "@medusajs/framework/utils"
 
 import { ORDER_INVENTORY_MODULE } from "../modules/inventory_orders"
-import { orderPayableCeiling } from "../modules/inventory_orders/lib/order-charges"
+import { buyerPayable } from "../modules/inventory_orders/lib/buyer-fee"
 import {
   billReleased,
   billSettledSoFar,
@@ -103,7 +103,7 @@ export async function takePurchaseOffBill(
     if (isReleased({ ...bill, payments, adjustments })) throw refuse(PURCHASE_JUST_PAID)
 
     const others: any[] = await table("inventory_orders")
-      .select("id", "total_price")
+      .select("id", "total_price", "jyt_fee_bps")
       .where({ bill_id: billId })
       .whereNot({ id: order.id })
       .whereNot({ status: "Cancelled" })
@@ -123,7 +123,7 @@ export async function takePurchaseOffBill(
     } else {
       const ids = [order.id, ...others.map((o) => o.id)]
       const charges: any[] = await table("inventory_order_charge").select("inventory_orders_id", "type", "amount").whereIn("inventory_orders_id", ids)
-      const ceiling = (o: any) => orderPayableCeiling(o, charges.filter((c) => c.inventory_orders_id === o.id) as any)
+      const ceiling = (o: any) => buyerPayable(o, charges.filter((c) => c.inventory_orders_id === o.id) as any)
       const rest = others.map(ceiling)
       const already = adjustments
         .filter((a) => a.kind === "credit" && a.status !== "cancelled" && a.inventory_order_id === order.id)

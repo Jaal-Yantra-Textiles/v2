@@ -104,7 +104,7 @@ const PurchaseRow = ({ purchase: p }: { purchase: Purchase }) => {
             {materials || "No materials"} · Ordered {p.order_date ? new Date(p.order_date).toLocaleDateString() : "—"}
           </Text>
         </div>
-        <Text size="small" weight="plus">{formatMoney(p.total_price, p.currency_code)}</Text>
+        <Text size="small" weight="plus">{formatMoney(p.buyer_total ?? p.total_price, p.currency_code)}</Text>
       </div>
     </Link>
   )

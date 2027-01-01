@@ -76,6 +76,8 @@ export interface CreateInventoryOrderInput {
   drop_choice?: "own_warehouse" | "maker" | "later" | null;
   drop_decided_at?: Date | null;
   drop_design_id?: string | null;
+  /** JYT's margin on a producer's purchase, set by the server only (lib/buyer-fee.ts). */
+  jyt_fee_bps?: number | null;
   no_destination?: boolean;
 }
 

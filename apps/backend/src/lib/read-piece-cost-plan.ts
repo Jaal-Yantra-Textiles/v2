@@ -7,7 +7,7 @@ import { DESIGN_MODULE } from "../modules/designs"
 import { fullPriceHolds } from "../modules/design_inquiry/lib/sample"
 import { ORDER_INVENTORY_MODULE } from "../modules/inventory_orders"
 import { JYT_MATERIAL_CURRENCY, jytMaterialConfig, jytPack, whyNotOffered } from "../modules/inventory_orders/lib/jyt-material"
-import { orderPayableCeiling } from "../modules/inventory_orders/lib/order-charges"
+import { buyerPayable } from "../modules/inventory_orders/lib/buyer-fee"
 import { resolveCoreLocationIds } from "../workflows/consumption-logs/lib/apply-to-inventory"
 import { resolvePartnerLocation } from "../workflows/production-runs/lib/partner-location"
 import { readDesignFabric } from "./design-fabric"
@@ -244,7 +244,7 @@ async function readBought(container: any, input: { producer_partner_id: string; 
     const live = (o.orderlines ?? []).filter((l: any) => l && !l.deleted_at)
     const value = (l: any) => Number(l.price) * Number(l.quantity)
     const goods = live.reduce((s: number, l: any) => s + value(l), 0)
-    const asked = orderPayableCeiling(o, (o.charges ?? []).filter((c: any) => c && !c.deleted_at))
+    const asked = buyerPayable(o, (o.charges ?? []).filter((c: any) => c && !c.deleted_at))
     for (const l of live) {
       const id = [l.inventory_items].flat().filter(Boolean)[0]?.id
       if (id && goods > 0) add(id, Number(l.quantity), (asked * value(l)) / goods)

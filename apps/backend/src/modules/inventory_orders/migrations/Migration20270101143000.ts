@@ -11,6 +11,7 @@ export class Migration20270101143000 extends Migration {
     this.addSql(`alter table if exists "inventory_orders" add column if not exists "drop_decided_at" timestamptz null;`)
     this.addSql(`alter table if exists "inventory_orders" add column if not exists "drop_design_id" text null;`)
     this.addSql(`alter table if exists "inventory_orders" add column if not exists "drop_ship_started_at" timestamptz null;`)
+    this.addSql(`alter table if exists "inventory_orders" add column if not exists "jyt_fee_bps" integer null;`)
 
     this.addSql(`alter table if exists "inventory_purchase_bill_payment" add column if not exists "provider" text check ("provider" in ('payu', 'stripe')) not null default 'payu';`)
     this.addSql(`alter table if exists "inventory_purchase_bill_payment" add column if not exists "stripe_account" text check ("stripe_account" in ('main', 'au')) null;`)
@@ -32,7 +33,7 @@ export class Migration20270101143000 extends Migration {
     for (const c of ["provider", "stripe_account", "stripe_session_id", "stripe_payment_intent_id", "stripe_url", "charge_currency", "charged_amount", "raw_charged_amount", "fx_rate", "fx_rate_date", "fx_source", "quote_expires_at"]) {
       this.addSql(`alter table if exists "inventory_purchase_bill_payment" drop column if exists "${c}";`)
     }
-    for (const c of ["drop_choice", "drop_decided_at", "drop_design_id", "drop_ship_started_at"]) {
+    for (const c of ["drop_choice", "drop_decided_at", "drop_design_id", "drop_ship_started_at", "jyt_fee_bps"]) {
       this.addSql(`alter table if exists "inventory_orders" drop column if exists "${c}";`)
     }
   }

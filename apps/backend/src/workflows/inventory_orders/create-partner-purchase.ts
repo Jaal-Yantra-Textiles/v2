@@ -9,6 +9,7 @@ import {
 
 import { resolvePartnerHomeLocationById } from "../../api/partners/lib/partner-home-location"
 import { PLAN_FEATURE_PRODUCER, partnerHasPlanFeature } from "../../lib/partner-plan-features"
+import { purchaseFeeBps } from "../../modules/inventory_orders/lib/buyer-fee"
 import { createInventoryOrderWorkflow } from "./create-inventory-orders"
 import { buyableItemIds } from "../../lib/partner-trade"
 
@@ -201,6 +202,8 @@ export const createPartnerPurchaseWorkflow = createWorkflow(
         drop_choice: input.drop_choice ?? (input.deliver_to_partner_id ? "maker" : "own_warehouse"),
         drop_decided_at: input.drop_choice === "later" ? null : new Date(),
         drop_design_id: input.drop_design_id ?? null,
+        // JYT's margin: from the server's setting, never from the request.
+        jyt_fee_bps: purchaseFeeBps() || null,
         no_destination: input.drop_choice === "later",
         metadata: input.notes ? { buyer_notes: input.notes } : undefined,
       }

@@ -16,7 +16,7 @@ import {
 } from "../../../hooks/api/partner-purchases"
 import { DropPicker, DropValue, dropPayload, dropProblem } from "../../../components/purchase-drop/drop-picker"
 import { DeliveryAddressForm } from "../common/delivery-address-form"
-import { formatMoney } from "../common/purchase-format"
+import { feeLine, formatMoney } from "../common/purchase-format"
 import { JytMaterialsSection } from "./jyt-materials-section"
 
 /**
@@ -69,7 +69,7 @@ const inrPrice = (m: CatalogMaterial) =>
 const PurchaseForm = () => {
   const navigate = useNavigate()
   const { handleSuccess } = useRouteModal()
-  const { producer, has_warehouse, isPending: eligibilityPending } = usePurchaseSuppliers()
+  const { producer, has_warehouse, jyt_fee_percent, isPending: eligibilityPending } = usePurchaseSuppliers()
   // A buyer with no address of their own can still buy: the fabric can go to a maker, or be decided later.
   const { materials, isPending: catalogPending } = usePurchaseCatalog({ enabled: producer })
   const [supplierId, setSupplierId] = useState<string | null>(null)
@@ -119,6 +119,8 @@ const PurchaseForm = () => {
     [materials, lines, supplierId]
   )
   const total = chosen.reduce((s, { l }) => s + l.quantity * l.price, 0)
+  // Shown before buying; the server works the real figure out again.
+  const fee = Math.round(total * (jyt_fee_percent ?? 0)) / 100
 
   const add = (m: CatalogMaterial) => {
     if (supplierId && supplierId !== m.supplier.id) return
@@ -333,7 +335,14 @@ const PurchaseForm = () => {
               : "Add materials from one seller."}
           </Text>
           <div className="ml-auto flex items-center gap-x-3">
-            <Text size="small" weight="plus">{formatMoney(total, "inr")}</Text>
+            <div className="flex flex-col items-end">
+              <Text size="small" weight="plus">{formatMoney(total + fee, "inr")}</Text>
+              {fee > 0 ? (
+                <Text size="xsmall" className="text-ui-fg-muted">
+                  {feeLine(total, { percent: jyt_fee_percent ?? 0, amount: fee }, "inr")}
+                </Text>
+              ) : null}
+            </div>
             <RouteFocusModal.Close asChild>
               <Button size="small" variant="secondary">Cancel</Button>
             </RouteFocusModal.Close>

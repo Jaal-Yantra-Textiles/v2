@@ -9,7 +9,7 @@ import {
 import { acquireLockStep, releaseLockStep } from "@medusajs/medusa/core-flows"
 
 import { ORDER_INVENTORY_MODULE } from "../../modules/inventory_orders"
-import { orderPayableCeiling } from "../../modules/inventory_orders/lib/order-charges"
+import { buyerPayable } from "../../modules/inventory_orders/lib/buyer-fee"
 import { balanceHeldForQualityCheck } from "../../modules/inventory_orders/lib/purchase-bill-job"
 import {
   BillMode,
@@ -113,6 +113,7 @@ const loadOrders = async (container: any, ids: string[]): Promise<PurchaseOrderR
       "supplier_partner_id",
       "currency_code",
       "total_price",
+      "jyt_fee_bps",
       "bill.id",
       "charges.type",
       "charges.amount",
@@ -151,7 +152,7 @@ export const putPurchasesOnBillStep = createStep(
       input.payment_mode === "deposit"
         ? Math.min(99, Math.max(1, Math.round(input.deposit_pct ?? DEFAULT_DEPOSIT_PCT)))
         : null
-    const total = billTotalFromCeilings(orders.map((o) => orderPayableCeiling(o as any, o.charges ?? [])))
+    const total = billTotalFromCeilings(orders.map((o) => buyerPayable(o as any, o.charges ?? [])))
     if (total <= 0) {
       throw new MedusaError(MedusaError.Types.INVALID_DATA, "These purchases add up to nothing to pay.")
     }

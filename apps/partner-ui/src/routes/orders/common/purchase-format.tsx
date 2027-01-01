@@ -14,6 +14,10 @@ export const formatMoney = (amount: number, currency: string) => {
   }
 }
 
+/** "Supplier's price ₹4,800.00 + JYT fee (10%) ₹480.00": how a purchase's total is made up. */
+export const feeLine = (supplierPrice: number, fee: { percent: number; amount: number }, currency: string) =>
+  `Supplier's price ${formatMoney(supplierPrice, currency)} + JYT fee (${fee.percent}%) ${formatMoney(fee.amount, currency)}`
+
 export const formatQty = (n: number) => String(Math.round((Number(n) || 0) * 1000) / 1000)
 
 /**

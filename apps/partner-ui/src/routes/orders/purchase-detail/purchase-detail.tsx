@@ -5,7 +5,7 @@ import { ListSkeleton } from "../../../components/common/skeleton"
 import { SingleColumnPage } from "../../../components/layout/pages"
 import { useExtension } from "../../../providers/extension-provider"
 import { Purchase, usePartnerPurchase } from "../../../hooks/api/partner-purchases"
-import { formatMoney, formatQty, purchaseStatusBadge } from "../common/purchase-format"
+import { feeLine, formatMoney, formatQty, purchaseStatusBadge } from "../common/purchase-format"
 import { PurchaseDropSection } from "../../../components/purchase-drop/purchase-drop-section"
 import { PurchasePayPanel } from "./components/purchase-pay-panel"
 
@@ -49,7 +49,14 @@ export const PurchaseDetail = () => {
                     : ""}
                 </Text>
               </div>
-              <Text size="large" weight="plus" className="shrink-0">{formatMoney(purchase.total_price, purchase.currency_code)}</Text>
+              <div className="flex shrink-0 flex-col items-end">
+                <Text size="large" weight="plus">{formatMoney(purchase.buyer_total ?? purchase.total_price, purchase.currency_code)}</Text>
+                {purchase.jyt_fee ? (
+                  <Text size="xsmall" className="text-ui-fg-muted">
+                    {feeLine(purchase.total_price, purchase.jyt_fee, purchase.currency_code)}
+                  </Text>
+                ) : null}
+              </div>
             </div>
 
             <PurchasePayPanel purchase={purchase} />

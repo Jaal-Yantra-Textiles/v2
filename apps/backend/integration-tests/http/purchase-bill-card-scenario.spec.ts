@@ -173,7 +173,9 @@ setupSharedTestSuite(() => {
       }
       return b
     }
-    const settle = () => new Promise((r) => setTimeout(r, 2500))
+    // Medusa hands a payment webhook to its subscribers 5 seconds after it arrives. A check that
+    // something did NOT happen has to wait past that, or it passes before the webhook is even read.
+    const settle = () => new Promise((r) => setTimeout(r, 8000))
     const adminFeed = async (title: string) =>
       (await (container.resolve(Modules.NOTIFICATION) as any).listNotifications({ channel: "feed", template: "admin-ui" }, { take: 400 })).filter(
         (n: any) => n.data?.title === title && String(n.data?.description ?? "").includes(bill.id)

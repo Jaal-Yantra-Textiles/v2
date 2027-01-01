@@ -130,6 +130,13 @@ const InventoryOrder = model.define("inventory_orders", {
   drop_decided_at: model.dateTime().nullable(),
   drop_design_id: model.text().nullable(),
   drop_ship_started_at: model.dateTime().nullable(),
+  /**
+   * JYT's margin on a producer's purchase from a supplier partner, in basis
+   * points of the goods, frozen at purchase (see lib/buyer-fee.ts). The buyer
+   * pays goods + this; the supplier is owed the goods. Null = no fee (every
+   * order before this, and every order that is not such a purchase).
+   */
+  jyt_fee_bps: model.number().nullable(),
 }).cascades({
   delete: ['orderlines']
 });

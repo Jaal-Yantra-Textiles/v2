@@ -1,5 +1,6 @@
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 
+import { buyerFee, buyerPayable, buyerUnitPrice, orderFeeBps } from "../../../../modules/inventory_orders/lib/buyer-fee"
 import { latestQualityCheck } from "../../../../modules/inventory_orders/lib/quality-check"
 
 /**
@@ -11,6 +12,10 @@ const PURCHASE_FIELDS = [
   "status",
   "currency_code",
   "total_price",
+  // JYT's margin, and the courier or tax lines: together, what the buyer pays.
+  "jyt_fee_bps",
+  "charges.type",
+  "charges.amount",
   "quantity",
   "order_date",
   "expected_delivery_date",
@@ -54,6 +59,10 @@ function shape(o: any, supplierNames: Map<string, string>, replacedBy: Map<strin
     status: o.status,
     currency_code: o.currency_code,
     total_price: Number(o.total_price ?? 0),
+    /** JYT's fee on top of the supplier's price, or null when this purchase carries none. */
+    jyt_fee: orderFeeBps(o) ? { percent: orderFeeBps(o) / 100, amount: buyerFee(o) } : null,
+    /** What you pay for this purchase: the supplier's price, courier and tax lines, and JYT's fee. */
+    buyer_total: buyerPayable(o, (o.charges ?? []).filter(Boolean)),
     quantity: Number(o.quantity ?? 0),
     order_date: o.order_date,
     expected_delivery_date: o.expected_delivery_date,
@@ -107,6 +116,8 @@ function shape(o: any, supplierNames: Map<string, string>, replacedBy: Map<strin
         unit_of_measure: l.inventory_items?.[0]?.unit_of_measure ?? l.inventory_items?.unit_of_measure ?? null,
         quantity: ordered,
         price: Number(l.price ?? 0),
+        /** One unit with JYT's fee. `price` stays the supplier's price: it is what is posted back. */
+        buyer_unit_price: buyerUnitPrice(o, Number(l.price ?? 0)),
         received,
       }
     }),

@@ -23,7 +23,7 @@ import { DESIGN_MODULE } from "../modules/designs"
 import { ORDER_INVENTORY_MODULE } from "../modules/inventory_orders"
 import { billEffectiveTotal, billSettledSoFar } from "../modules/inventory_orders/lib/purchase-bill"
 import { DesignFabric, FABRIC_ALREADY_PAID, FabricState, fabricRefusal } from "../modules/inventory_orders/lib/clubbed-bill"
-import { orderPayableCeiling } from "../modules/inventory_orders/lib/order-charges"
+import { buyerPayable } from "../modules/inventory_orders/lib/buyer-fee"
 import { getInventoryOrderRoute, setInventoryOrderRoute } from "../workflows/inventory_orders/lib/repoint-route"
 import { resolveMakerWarehouse } from "./jyt-materials"
 import { deactivatePayuLink } from "./payments/payu-link-admin"
@@ -48,6 +48,7 @@ const PURCHASE_FIELDS = [
   "for_production_run_id",
   "currency_code",
   "total_price",
+  "jyt_fee_bps",
   "created_at",
   "bill.id",
   "charges.type",
@@ -187,7 +188,7 @@ export async function readDesignFabric(
         seller: { id: sellers.length === 1 ? sellers[0] : null, name: null },
         amount: bill
           ? billAsks(bill, bill.adjustments)
-          : Math.round(orderPayableCeiling(o, live(o.charges) as any)),
+          : Math.round(buyerPayable(o, live(o.charges) as any)),
         bill_id: bill?.id ?? null,
         material_ids: [],
         purchase_ids: rows.map((r) => r.id),

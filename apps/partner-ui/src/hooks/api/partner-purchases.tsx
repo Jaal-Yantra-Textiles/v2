@@ -37,7 +37,12 @@ export type Purchase = {
   id: string
   status: string
   currency_code: string
+  /** The supplier's price for the goods. */
   total_price: number
+  /** JYT's fee on top of the supplier's price; null when this purchase carries none. */
+  jyt_fee?: { percent: number; amount: number } | null
+  /** What you pay: the supplier's price, courier and tax lines, and JYT's fee. */
+  buyer_total?: number
   quantity: number
   order_date: string | null
   expected_delivery_date: string | null
@@ -103,6 +108,8 @@ export type PurchaseSupplier = { id: string; name: string; handle: string | null
 export type PurchaseSuppliersResponse = {
   producer: boolean
   has_warehouse: boolean
+  /** JYT's fee on top of a supplier's price, in percent. */
+  jyt_fee_percent?: number
   suppliers: PurchaseSupplier[]
 }
 
@@ -237,6 +244,7 @@ export const usePurchaseSuppliers = (options?: QOpts<PurchaseSuppliersResponse>)
     ...rest,
     producer: data?.producer ?? false,
     has_warehouse: data?.has_warehouse ?? false,
+    jyt_fee_percent: data?.jyt_fee_percent ?? 0,
     suppliers: data?.suppliers ?? [],
   }
 }
@@ -283,6 +291,16 @@ export { finishedPriceQueryKeys }
 /** #2732 S1b — a bill groups purchases; the producer pays the bill once through JYT. */
 export const purchaseBillsQueryKeys = queryKeysFactory("partner-purchase-bills" as const)
 
+/** What a card payment will charge: the rupee amount, the rate and its day, and the exact charge. */
+export type CardQuote = {
+  amount_inr: number
+  charge_currency: string
+  charged_amount: number
+  fx_rate: number
+  fx_rate_date: string
+  fx_source?: string
+}
+
 export type PurchaseBill = {
   id: string
   status: "awaiting_payment" | "deposit_paid" | "paid" | "cancelled"
@@ -308,6 +326,10 @@ export type PurchaseBill = {
   balance_on_hold?: boolean
   pay_link: string | null
   pay_link_reason: string | null
+  /** A store that does not sell in rupees may pay by card in this currency; null for rupee stores. */
+  card_currency?: string | null
+  /** An open card page and the price frozen on it, while it is still good. */
+  card_page?: (CardQuote & { url: string; expires_at: string }) | null
   orders: {
     id: string
     status: string
@@ -378,6 +400,28 @@ export const usePayPurchaseBill = (
     ...options,
     mutationFn: async () =>
       sdk.client.fetch<{ bill: PurchaseBill }>(`/partners/purchase-bills/${billId}/pay`, { method: "POST" }),
+    onSuccess: (data, variables, onMutateResult, context) => {
+      invalidateBillAndPurchases()
+      options?.onSuccess?.(data, variables, onMutateResult, context)
+    },
+  })
+
+/** A card page for what is due now, in the store's own currency. Takes no input: the server sets the price. */
+export const usePayPurchaseBillByCard = (
+  billId: string,
+  options?: UseMutationOptions<
+    { bill: PurchaseBill; card: { url: string; expires_at: string; quote: CardQuote } },
+    FetchError,
+    void
+  >
+) =>
+  useMutation({
+    ...options,
+    mutationFn: async () =>
+      sdk.client.fetch<{ bill: PurchaseBill; card: { url: string; expires_at: string; quote: CardQuote } }>(
+        `/partners/purchase-bills/${billId}/pay-card`,
+        { method: "POST" }
+      ),
     onSuccess: (data, variables, onMutateResult, context) => {
       invalidateBillAndPurchases()
       options?.onSuccess?.(data, variables, onMutateResult, context)

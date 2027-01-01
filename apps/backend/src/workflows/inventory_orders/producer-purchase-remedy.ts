@@ -11,6 +11,7 @@ import { acquireLockStep, releaseLockStep } from "@medusajs/medusa/core-flows"
 import { resolvePartnerHomeLocationById } from "../../api/partners/lib/partner-home-location"
 import { alertAdmin, sendBillOrdersToSuppliers } from "../../lib/payments/purchase-bill-payu"
 import { ORDER_INVENTORY_MODULE } from "../../modules/inventory_orders"
+import { buyerPayable, buyerShareOf } from "../../modules/inventory_orders/lib/buyer-fee"
 import { orderPayableCeiling } from "../../modules/inventory_orders/lib/order-charges"
 import {
   billRefundDue,
@@ -48,6 +49,7 @@ const ORDER_FIELDS = [
   "supplier_partner_id",
   "currency_code",
   "total_price",
+  "jyt_fee_bps",
   "replaces_order_id",
   "bill.id",
   "bill.status",
@@ -223,8 +225,10 @@ export async function bookCreditForCheck(
   if (!billId) return { cancelled: [], created: null, bill_id: null }
 
   const chain = await loadReplacementChain(container, args.order.id)
-  const ceiling = orderPayableCeiling(args.order, args.order.charges ?? [])
-  const credit = creditForCheck(args.check, Math.max(0, chain.length - 1), ceiling)
+  // What comes off the BUYER's bill: the whole purchase as they paid for it, or
+  // the credited part of the goods with its share of JYT's fee.
+  const raw = creditForCheck(args.check, Math.max(0, chain.length - 1), buyerPayable(args.order, args.order.charges ?? []))
+  const credit = raw?.reason === "partial_credit" ? { ...raw, amount: buyerShareOf(args.order, raw.amount) } : raw
 
   const earlier = (await activeCreditsFor(svc, billId, args.order.id)).filter((c) => isCheckCredit(c.reason))
   for (const c of earlier) await svc.updatePurchaseBillAdjustments({ id: c.id, status: "cancelled" })
@@ -360,6 +364,8 @@ type ValidatedReplacement = {
   bill_id: string
   buyer_partner_id: string
   supplier_partner_id: string
+  /** The failed purchase's fee share: the replacement is billed the same way. */
+  jyt_fee_bps: number | null
   currency_code: string
   to_location_id: string
   from_location_id: string
@@ -430,6 +436,7 @@ export const validateReplacementStep = createStep(
       bill_id: order.bill.id,
       buyer_partner_id: order.buyer_partner_id,
       supplier_partner_id: input.supplier_partner_id,
+      jyt_fee_bps: order.jyt_fee_bps ?? null,
       currency_code: String(order.currency_code || "inr").toLowerCase(),
       to_location_id: where.to_location_id,
       from_location_id: where.from_location_id,
@@ -452,7 +459,8 @@ export const attachReplacementStep = createStep(
     const { v } = input
     await svc.updateInventoryOrders({ id: input.new_order_id, bill_id: v.bill_id, replaces_order_id: v.failed_order_id })
 
-    const saving = round2(v.budget - v.new_total)
+    // The saving is in the suppliers' prices; the buyer gets it back with its share of JYT's fee.
+    const saving = buyerShareOf({ jyt_fee_bps: v.jyt_fee_bps }, round2(v.budget - v.new_total))
     let creditId: string | null = null
     if (saving > 0) {
       const row = await svc.createPurchaseBillAdjustments({
@@ -525,6 +533,7 @@ export const replaceProducerPurchaseWorkflow = createWorkflow(
         payment_terms: "on_receipt" as const,
         buyer_partner_id: v.buyer_partner_id,
         supplier_partner_id: v.supplier_partner_id,
+        jyt_fee_bps: v.jyt_fee_bps,
         metadata: input.notes ? { buyer_notes: input.notes } : undefined,
       }
     })
@@ -585,7 +594,7 @@ export const returnPurchaseMoneyStep = createStep(
     if (!input.notes?.trim()) {
       throw new MedusaError(MedusaError.Types.INVALID_DATA, "Say why the money is going back — the producer reads it.")
     }
-    const amount = round2(orderPayableCeiling(order, order.charges ?? []))
+    const amount = round2(buyerPayable(order, order.charges ?? []))
     const row = await svc.createPurchaseBillAdjustments({
       bill_id: order.bill.id,
       kind: "credit",
