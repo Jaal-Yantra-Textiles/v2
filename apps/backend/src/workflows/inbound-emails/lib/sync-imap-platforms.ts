@@ -102,7 +102,14 @@ async function storeNew(
       folder: email.folder,
       received_at: email.receivedAt,
       status: "received",
-      ...(platform ? { metadata: { platform_id: platform.id, platform_name: platform.name } } : {}),
+      ...(platform || email.attachmentNames?.length
+        ? {
+            metadata: {
+              ...(platform ? { platform_id: platform.id, platform_name: platform.name } : {}),
+              ...(email.attachmentNames?.length ? { attachment_names: email.attachmentNames } : {}),
+            },
+          }
+        : {}),
     })
     created++
   }

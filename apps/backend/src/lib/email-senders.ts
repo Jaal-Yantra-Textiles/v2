@@ -21,3 +21,22 @@ export const DEFAULT_REPLY_TO = process.env.EMAIL_REPLY_TO || "hello@jaalyantra.
 export function replyToFor(templateReplyTo?: string | null): string {
   return (templateReplyTo || "").trim() || DEFAULT_REPLY_TO
 }
+
+/**
+ * The mailbox address our inbox sync reads for order mail: a mail rule files
+ * everything sent to it into the folder that is synced every five minutes.
+ * `INBOUND_ORDERS_EMAIL` overrides it.
+ */
+export const INBOUND_ORDERS_EMAIL =
+  process.env.INBOUND_ORDERS_EMAIL || "orders-inventory-external@jaalyantra.com"
+
+/**
+ * PURE. The Reply-To of the order email to a partner, so that a reply reaches
+ * the mailbox that is read and is saved on the order
+ * (lib/partner-order-reply.ts). `PARTNER_ORDER_REPLY_TO` overrides it and may
+ * carry the order number ("orders+{ref}@example.com").
+ */
+export function partnerOrderReplyTo(ref: string, env: Record<string, string | undefined> = process.env): string {
+  const own = (env.PARTNER_ORDER_REPLY_TO || "").trim()
+  return (own || env.INBOUND_ORDERS_EMAIL || INBOUND_ORDERS_EMAIL).replace("{ref}", String(ref).toLowerCase())
+}

@@ -9,6 +9,7 @@ import { InventoryOrderTasksSection } from "../../../../components/inventory-ord
 import { InventoryOrderPaymentsSection } from "../../../../components/inventory-orders/inventory-order-payments-section";
 import { InventoryOrderShipmentsSection } from "../../../../components/inventory-orders/inventory-order-shipments-section";
 import { InventoryOrderFeedbacksSection } from "../../../../components/inventory-orders/inventory-order-feedbacks-section";
+import { InventoryOrderPartnerEmailsSection } from "../../../../components/inventory-orders/inventory-order-partner-emails-section";
 import { InventoryOrderChangeBanner } from "../../../../components/inventory-orders/inventory-order-change-banner";
 import { inventoryOrderLoader } from "./loader";
 import { INVENTORY_ORDER_DETAIL_FIELDS } from "./constants";
@@ -63,6 +64,8 @@ const InventoryOrderDetailPage = () => {
       {/* #2732 S1c — a producer's purchase: our check gates the supplier's pay;
           a failure is replaced or refunded here. Renders nothing otherwise. */}
       <InventoryOrderQualitySection inventoryOrder={inventoryOrder} />
+      {/* What the partner wrote back to the order email. Renders nothing until there is a reply. */}
+      <InventoryOrderPartnerEmailsSection orderId={inventoryOrder.id} />
       <InventoryOrderFeedbacksSection orderId={inventoryOrder.id} />
       </TwoColumnPage.Main>
       <TwoColumnPage.Sidebar>

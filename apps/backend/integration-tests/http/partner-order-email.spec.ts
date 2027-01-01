@@ -483,13 +483,21 @@ setupSharedTestSuite(() => {
       received_at: new Date(),
       status: "received",
     })
+    // Stored is enough: the reply is saved from that moment, with no flow and no AI step
+    // (partner-order-email-reply.spec.ts tries this door hard).
+    let mine: any[] = []
+    for (let i = 0; i < 60 && !mine.length; i++) {
+      mine = await orders().listInventoryOrderActivities({ inventory_order_id: orderId, kind: "partner_email_reply" }, { take: null })
+      if (!mine.length) await sleep(250)
+    }
+    expect(mine).toHaveLength(1)
+    expect(mine[0]).toMatchObject({ actor_type: "partner", partner_id: w.partnerId, summary: "The partner replied by email: We are 2 m short on the cotton." })
+    // The flow "Inbound Order Updates" runs this workflow for the same email: it finds the reply saved.
     const { result } = await logInboundOrderUpdateWorkflow(getContainer()).run({
       input: { inbound_email_id: reply.id, extracted: { summary: "We are 2 m short on the cotton." } },
     })
-    expect(result).toMatchObject({ outcome: "logged", inventory_order_id: orderId })
-    const mine: any[] = await orders().listInventoryOrderActivities({ inventory_order_id: orderId, kind: "partner_email_reply" }, { take: null })
-    expect(mine).toHaveLength(1)
-    expect(mine[0]).toMatchObject({ actor_type: "partner", partner_id: w.partnerId, summary: "The partner replied by email: We are 2 m short on the cotton." })
+    expect(["logged", "already_logged"]).toContain((result as any).outcome)
+    expect((result as any).inventory_order_id).toBe(orderId)
     expect(await orders().listInventoryOrderActivities({ inventory_order_id: other.orderId, kind: "partner_email_reply" }, { take: null })).toEqual([])
     expect(await w.status(orderId)).toBe("Pending")
 

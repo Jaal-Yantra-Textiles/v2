@@ -2,7 +2,8 @@
  * GET /admin/inventory-orders/:id/activities
  *
  * Returns the inventory order's activity/timeline log (#778 H4), newest first.
- * Supports `limit` (default 50, max 100) and `offset` pagination.
+ * Supports `limit` (default 50, max 100) and `offset` pagination, and `kind`
+ * to read one kind of row (e.g. `partner_email_reply`).
  *
  * Response: { activities: InventoryOrderActivity[], count, limit, offset }
  */
@@ -17,8 +18,10 @@ export const GET = async (req: MedusaRequest, res: MedusaResponse) => {
   const limit = Math.min(Math.max(Number(req.query.limit) || 50, 1), 100);
   const offset = Math.max(Number(req.query.offset) || 0, 0);
 
+  const kind = typeof req.query.kind === "string" && req.query.kind ? req.query.kind : undefined;
+
   const [activities, count] = await service.listAndCountInventoryOrderActivities(
-    { inventory_order_id: id },
+    { inventory_order_id: id, ...(kind ? { kind } : {}) },
     { order: { occurred_at: "DESC" }, take: limit, skip: offset }
   );
 

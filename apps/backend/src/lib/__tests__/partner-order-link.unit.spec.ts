@@ -151,6 +151,15 @@ describe("Ship from the link: a courier on JYT's account", () => {
     expect(yes({ ...SHIP, weight_grams: 0 })).toBe(false)
     expect(yes({ ...SHIP, pickup_date: "tomorrow" })).toBe(false)
     expect(yes({ ...SHIP, declared_value: -1 })).toBe(false)
+    // A link is open to whoever holds it: the numbers stay within what a parcel can be.
+    expect(yes({ ...SHIP, weight_grams: 1_000_000 })).toBe(true)
+    expect(yes({ ...SHIP, weight_grams: 1_000_001 })).toBe(false)
+    expect(yes({ ...SHIP, dimensions_cm: { length: 500, breadth: 500, height: 500 } })).toBe(true)
+    expect(yes({ ...SHIP, dimensions_cm: { length: 501 } })).toBe(false)
+    expect(yes({ ...SHIP, dimensions_cm: { length: 30, width: 20 } })).toBe(false)
+    expect(yes({ ...SHIP, declared_value: 10_000_001 })).toBe(false)
+    expect(yes({ ...SHIP, preferred_courier_id: "x".repeat(41) })).toBe(false)
+    expect(yes({ ...SHIP, preferred_courier_id: "dtdc-b2b" })).toBe(true)
     // …and what the form does not have is refused, not ignored.
     for (const extra of [{ pickup_stock_location_id: "sloc_01FAKE" }, { delivered_quantities: {} }, { cod_amount: 100 }, { freight_mode: "fod" }, { billing_address: {} }, { insurance: true }, { anything: 1 }]) {
       expect(yes({ ...SHIP, ...extra })).toBe(false)

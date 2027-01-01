@@ -35,7 +35,7 @@ import { resolveInventoryOrderDestination } from "../workflows/inventory_orders/
 import { formatLineAmount, formatMoney } from "../workflows/inventory_orders/lib/order-whatsapp-text"
 import { recordInventoryOrderActivity } from "../workflows/inventory_orders/lib/record-inventory-order-activity"
 import { isShipmentAllowed } from "../workflows/inventory_orders/lib/shipment-guard"
-import { UPDATES_FROM_EMAIL } from "./email-senders"
+import { UPDATES_FROM_EMAIL, partnerOrderReplyTo } from "./email-senders"
 import { emailPartner } from "./estimate-emails"
 import { orderParcelEnds } from "./courier-booking/book"
 import { priceParcel, priceView, readPriceQuery } from "./courier-booking/price"
@@ -266,8 +266,8 @@ export async function emailOrderToPartner(
   const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
   const { data: partners } = await query.graph({ entity: "partner", fields: ["id", "name"], filters: { id: input.partner_id } })
   const partnerName = oneLine(partners?.[0]?.name)
-  // Optional: a reply address that carries the order number, e.g. "orders+{ref}@example.com".
-  const replyTo = (process.env.PARTNER_ORDER_REPLY_TO || "").trim().replace("{ref}", order.ref.toLowerCase())
+  // A reply must reach the mailbox that is read, not the general one: see lib/partner-order-reply.ts.
+  const replyTo = partnerOrderReplyTo(order.ref)
 
   const to = await emailPartner(container, {
     partner_id: input.partner_id,
@@ -283,7 +283,7 @@ export async function emailOrderToPartner(
       cancel_url: partnerOrderLinkUrl(token.raw, "cancel"),
       ship_url: partnerOrderLinkUrl(token.raw, "ship"),
       current_year: String(now.getFullYear()),
-      ...(replyTo ? { _template_reply_to: replyTo } : {}),
+      _template_reply_to: replyTo,
     }),
     trigger_type: "partner_order_email",
     inquiry_id: order.id,
