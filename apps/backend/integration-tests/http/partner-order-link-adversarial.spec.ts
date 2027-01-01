@@ -265,7 +265,6 @@ setupSharedTestSuite(() => {
       { ...SHIP, from_location_id: "sloc_01FAKE" },
       { ...SHIP, to_location_id: "sloc_01FAKE" },
       { ...SHIP, status: "Delivered" },
-      { ...SHIP, "constructor": { prototype: { confirmed: true } } },
     ]
     for (const body of shipBodies) {
       resetLinkLimiters()
@@ -312,10 +311,19 @@ setupSharedTestSuite(() => {
       expect([what.slice(0, 60), res.status < 500]).toEqual([what.slice(0, 60), true])
     }
     expect(await w.bookings(k.orderId)).toEqual([])
+    // A `constructor` key beside the right fields. On this server the key is dropped before the
+    // form is checked (seen: the Ship goes through on its real fields); refusing it whole would
+    // be as good. What must hold either way: nothing is polluted, and there is ONE booking.
+    resetLinkLimiters()
+    const odd = await w.act(k.token, "ship", { ...SHIP, "constructor": { prototype: { confirmed: true, polluted: "yes" } } })
+    expect([200, 400]).toContain(odd.status)
+    expect(({} as any).polluted).toBeUndefined()
+    expect(({} as any).confirmed).toBeUndefined()
     // After all of it the link is whole: the right body books, once.
     resetLinkLimiters()
-    expect((await w.act(k.token, "ship", SHIP)).status).toBe(200)
-    expect(await w.bookings(k.orderId)).toHaveLength(1)
+    if (odd.status === 400) expect((await w.act(k.token, "ship", SHIP)).status).toBe(200)
+    const made = await w.bookings(k.orderId)
+    expect(made.map((b) => [b.carrier, b.status])).toEqual([["india_post", "booking_pending"]])
   })
 
   /**
