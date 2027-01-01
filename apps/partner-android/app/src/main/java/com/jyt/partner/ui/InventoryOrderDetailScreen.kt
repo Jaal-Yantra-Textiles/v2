@@ -374,6 +374,7 @@ fun InventoryOrderDetailScreen(
                                 shipment.pickupScheduledDate?.takeIf { it.isNotBlank() }?.let {
                                     StatRow("Pickup", formatYmd(it))
                                 }
+                                com.jyt.partner.models.ParcelWords.safeLink(shipment.trackingUrl)?.let { TrackLink(it) }
                                 val shipmentId = shipment.id
                                 if (shipmentId != null && shipment.status != "cancelled" && !shipment.isBookingPending &&
                                     !(shipment.awb ?: shipment.trackingNumber).isNullOrBlank()

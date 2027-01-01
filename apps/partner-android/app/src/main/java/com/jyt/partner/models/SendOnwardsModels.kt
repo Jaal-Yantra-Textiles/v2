@@ -32,6 +32,8 @@ data class RunSendTo(
 @Serializable
 data class GoodsTransfersResponse(
     @SerialName("goods_transfers") val goodsTransfers: List<GoodsTransfer> = emptyList(),
+    /** How a parcel can go by India Post through JYT; null when it cannot. */
+    @SerialName("india_post") val indiaPost: IndiaPostOffer? = null,
 )
 
 /** One hop of a run's goods. */
@@ -45,9 +47,14 @@ data class GoodsTransfer(
     val reason: String? = null,
     /** "draft" | "in_transit" | "delivered" | "cancelled". */
     val status: String? = null,
-    /** "not_booked" | "booked" | "unresolved". */
+    /** "not_booked" | "waiting_confirm" | "booked" | "unresolved". */
     @SerialName("carrier_state") val carrierState: String? = null,
     val shipment: Shipment? = null,
+    /** An India Post parcel booked through JYT. Null for every other hop. */
+    @SerialName("courier_booking") val courierBooking: CourierBooking? = null,
+    /** Where the parcel is, as the server reads the courier. Null on a run
+     *  no producer asked for, and from older servers. */
+    val parcel: Parcel? = null,
     @SerialName("shipped_at") val shippedAt: String? = null,
     @SerialName("created_at") val createdAt: String? = null,
 ) {
@@ -94,7 +101,11 @@ data class CreatedGoodsTransfer(
     val awb: String? = null,
     @SerialName("tracking_url") val trackingUrl: String? = null,
     @SerialName("label_url") val labelUrl: String? = null,
-)
+    /** "waiting_confirm": sent to JYT's India Post account, nothing booked yet. */
+    @SerialName("booking_stage") val bookingStage: String? = null,
+) {
+    val isWaitingForJyt: Boolean get() = bookingStage == "waiting_confirm"
+}
 
 /** The screen's rules, kept free of Compose so they can be tested. */
 object SendOnwards {
@@ -109,8 +120,58 @@ object SendOnwards {
 
     /** Whether the parcel is ready for [carrier]: a weight in grams above 0
      *  when the courier needs one. */
-    fun isParcelReady(carrier: String?, weightGrams: Int?): Boolean =
-        !needsWeight(carrier) || (weightGrams != null && weightGrams > 0)
+    fun isParcelReady(
+        carrier: String?,
+        weightGrams: Int?,
+        dimensions: CreateGoodsTransferBody.Dimensions? = null,
+    ): Boolean {
+        val weighed = weightGrams != null && weightGrams > 0
+        if (carrier == INDIA_POST) {
+            // India Post prices the packed parcel: the weight and all three sizes.
+            return weighed && listOf(dimensions?.length, dimensions?.breadth, dimensions?.height)
+                .all { it != null && it > 0 }
+        }
+        return !needsWeight(carrier) || weighed
+    }
+
+    const val INDIA_POST = "india_post"
+
+    /** India Post goes through JYT's account, so it is offered only when the
+     *  server says it can be (`india_post` on the transfers read), to a
+     *  location with a complete address, and never to a customer. With no
+     *  answer from the server (offline, older server) it is not offered. */
+    fun offersIndiaPost(offer: IndiaPostOffer?, sendTo: RunSendTo?): Boolean =
+        offer != null && sendTo?.kind == "location" && canBookCourier(sendTo)
+
+    /** The couriers booked at once, then India Post when offered. */
+    fun carriers(offer: IndiaPostOffer?, sendTo: RunSendTo?): List<String> =
+        if (offersIndiaPost(offer, sendTo)) CARRIERS + INDIA_POST else CARRIERS
+
+    /** JYT has still to confirm this India Post parcel: nothing is booked yet. */
+    fun isWaitingForJyt(transfer: GoodsTransfer): Boolean =
+        transfer.status != "cancelled" &&
+            (transfer.carrierState == "waiting_confirm" || transfer.courierBooking?.state == "waiting_confirm")
+
+    /** The courier's own word when the server gives one, else the hop's. */
+    fun hopStatus(transfer: GoodsTransfer): String = when {
+        transfer.status == "cancelled" -> "Cancelled"
+        isWaitingForJyt(transfer) -> ParcelWords.WAITING_FOR_JYT
+        else -> transfer.parcel?.statusText ?: statusLabel(transfer.status)
+    }
+
+    /** What the sender does now with an India Post parcel: wait, or (once JYT
+     *  confirmed) print, pack and keep it ready. Null for other hops. */
+    fun bookingNote(transfer: GoodsTransfer): String? {
+        if (transfer.status == "cancelled" || transfer.status == "delivered") return null
+        if (isWaitingForJyt(transfer)) return ParcelWords.WAITING_NOTE
+        if (transfer.courierBooking?.state != "confirmed") return null
+        if (transfer.parcel?.state !in listOf("sent", "not_sent", null)) return null
+        return ParcelWords.longDate(transfer.courierBooking?.pickupDate)?.let { ParcelWords.readyNote(it) }
+    }
+
+    /** Where to follow the parcel: https only. */
+    fun trackingLink(transfer: GoodsTransfer): String? =
+        ParcelWords.safeLink(transfer.parcel?.trackingLink) ?: ParcelWords.safeLink(transfer.shipment?.trackingUrl)
 
     /** Offered once the work is finished or completed, never on a cancelled run. */
     fun isOffered(run: ProductionRun): Boolean =
@@ -164,7 +225,11 @@ object SendOnwards {
     fun carrierLine(transfer: GoodsTransfer): String? {
         val shipment = transfer.shipment
         if (shipment == null) {
-            return if (transfer.carrierState == "unresolved") "Courier booked" else "No courier"
+            return when {
+                isWaitingForJyt(transfer) -> carrierLabel(INDIA_POST)
+                transfer.carrierState == "unresolved" -> "Courier booked"
+                else -> "No courier"
+            }
         }
         val number = shipment.awb?.trim()?.takeIf { it.isNotEmpty() }
             ?: shipment.trackingNumber?.trim()?.takeIf { it.isNotEmpty() }

@@ -496,6 +496,13 @@ actor PartnerAPI {
     try await get(path: "partners/designs/\(id)/moodboards")
   }
 
+  /// GET /partners/designs/{id}/plan — the design's steps, read here for
+  /// their parcels. Only the design's owner may read it (404 otherwise).
+  func designPlan(id: String) async throws -> DesignPlan? {
+    let response: DesignPlanResponse = try await get(path: "partners/designs/\(id)/plan")
+    return response.plan
+  }
+
   func productionRuns(designId: String? = nil, limit: Int = 20, offset: Int = 0) async throws -> ProductionRunListResponse {
     var path = "partners/production-runs?limit=\(limit)&offset=\(offset)"
     if let designId {
@@ -514,9 +521,12 @@ actor PartnerAPI {
 
   /// The hops recorded for this run, newest first.
   func runGoodsTransfers(runId: String) async throws -> [RunGoodsTransfer] {
-    let response: RunGoodsTransfersResponse = try await get(
-      path: "partners/production-runs/\(runId)/transfers")
-    return response.goods_transfers ?? []
+    try await runGoodsTransfersPage(runId: runId).goods_transfers ?? []
+  }
+
+  /// The hops, and with them whether India Post can be used for this run.
+  func runGoodsTransfersPage(runId: String) async throws -> RunGoodsTransfersResponse {
+    try await get(path: "partners/production-runs/\(runId)/transfers")
   }
 
   /// Book a courier to the run's destination, or (no carrier) record the

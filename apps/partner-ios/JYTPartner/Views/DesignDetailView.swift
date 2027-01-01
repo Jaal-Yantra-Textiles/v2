@@ -12,6 +12,9 @@ struct DesignDetailView: View {
 
   @State private var design: DesignDetail?
   @State private var runs: [ProductionRun] = []
+  /// The design's parcels, from its plan. Empty for a design that is not
+  /// this partner's own (the plan is the owner's) or when the read failed.
+  @State private var parcels: [DesignParcelRow] = []
   /// The design's boards (#2017). nil when the call failed — the legacy
   /// `design.moodboard` blob is the fallback then.
   @State private var boards: MoodboardBoardsResponse?
@@ -46,6 +49,7 @@ struct DesignDetailView: View {
           colorsSection(design)
           sizesSection(design)
           materialsSection(design)
+          parcelsSection
           productionRunsSection
         }
         .navigationTitle(design.name ?? "Design")
@@ -105,6 +109,11 @@ struct DesignDetailView: View {
     // partner status + completion shown above.
     if let runsPage = try? await PartnerAPI.shared.productionRuns(designId: designID) {
       self.runs = runsPage.production_runs
+    }
+    // Parcels come from the owner's plan; anyone else gets none.
+    if design?.is_owner == true,
+       let plan = try? await PartnerAPI.shared.designPlan(id: designID) {
+      self.parcels = plan.parcels
     }
   }
 
@@ -343,6 +352,23 @@ struct DesignDetailView: View {
               Label("Add material", systemImage: "plus.circle")
             }
           }
+        }
+      }
+    }
+  }
+
+  /// Where each parcel of this design is. Hidden when there is none.
+  @ViewBuilder
+  private var parcelsSection: some View {
+    if !parcels.isEmpty {
+      Section("Parcels") {
+        ForEach(parcels) { parcel in
+          ParcelRow(
+            title: parcel.title,
+            caption: parcel.phase,
+            status: parcel.status,
+            courierLine: parcel.courierLine,
+            link: parcel.link)
         }
       }
     }

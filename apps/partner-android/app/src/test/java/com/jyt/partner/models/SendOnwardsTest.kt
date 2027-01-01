@@ -38,7 +38,7 @@ class SendOnwardsTest {
         val sendTo = run(
             ""","send_to":{"kind":"location","name":"Dharamshala Warehouse","summary":"Dharamshala 176215",
               "location_id":"sloc_1","address_1":"Khanyara Road","address_2":null,"city":"Dharamshala",
-              "province":"HP","postal_code":"176215","country_code":"in","phone":"9800000000","missing":[],
+              "province":"HP","postal_code":"176215","country_code":"in","phone":"9000000000","missing":[],
               "something_new":{"a":1}}"""
         ).sendTo!!
         assertEquals("Dharamshala Warehouse", SendOnwards.destinationName(sendTo))
@@ -142,5 +142,151 @@ class SendOnwardsTest {
                 CreateGoodsTransferBody(carrier = "dtdc", weightGrams = 750),
             ),
         )
+    }
+
+    // ── The courier's word, and waiting for JYT ─────────────────────────────
+
+    private fun hop(body: String): GoodsTransfer = json.decodeFromString(GoodsTransfer.serializer(), body)
+
+    @Test
+    fun `a waiting India Post parcel never reads as booked`() {
+        val page = json.decodeFromString(
+            GoodsTransfersResponse.serializer(),
+            """{"goods_transfers":[
+              {"id":"gtrf_3","quantity":4,"to_location_id":"sloc_1","status":"draft","carrier_state":"waiting_confirm",
+               "shipment":{"carrier":"india_post","awb":null,"status":"booking_pending"},
+               "courier_booking":{"state":"waiting_confirm","pickup_date":"2027-01-05","charged_to_you":null},
+               "parcel":{"transfer_id":"gtrf_3","state":"not_sent","carrier_name":"India Post",
+                         "tracking_number":null,"tracking_link":null,"tracking_available":false}}
+            ],"india_post":{"first_date":"2027-01-05","today_before":"14:00","windows":["10:00 and 17:00"]}}"""
+        )
+        val waiting = page.goodsTransfers.single()
+        assertTrue(SendOnwards.isWaitingForJyt(waiting))
+        assertEquals("Waiting for JYT to confirm", SendOnwards.hopStatus(waiting))
+        assertEquals(ParcelWords.WAITING_NOTE, SendOnwards.bookingNote(waiting))
+        assertNull(SendOnwards.trackingLink(waiting))
+        assertEquals("India Post", SendOnwards.carrierLine(waiting))
+        assertEquals("The postman collects it from you between 10:00 and 17:00.", page.indiaPost?.pickupHint)
+        assertEquals("The postman collects it from you.", IndiaPostOffer().pickupHint)
+    }
+
+    @Test
+    fun `a confirmed parcel shows the courier's word and what to do`() {
+        val confirmed = hop(
+            """{"id":"gtrf_4","status":"draft","carrier_state":"booked",
+              "shipment":{"carrier":"india_post","awb":"NA000000001IN","tracking_url":"https://track.example.com/NA000000001IN","status":"created"},
+              "courier_booking":{"state":"confirmed","pickup_date":"2027-01-05"},
+              "parcel":{"state":"sent","tracking_number":"NA000000001IN",
+                        "tracking_link":"https://track.example.com/NA000000001IN","tracking_available":false}}"""
+        )
+        assertFalse(SendOnwards.isWaitingForJyt(confirmed))
+        assertEquals("Tracking not available yet", SendOnwards.hopStatus(confirmed))
+        assertEquals(
+            "Print the label, pack the parcel and keep it ready for the postman on 5 January 2027.",
+            SendOnwards.bookingNote(confirmed),
+        )
+        assertEquals("https://track.example.com/NA000000001IN", SendOnwards.trackingLink(confirmed))
+        assertEquals("India Post · AWB NA000000001IN", SendOnwards.carrierLine(confirmed))
+    }
+
+    @Test
+    fun `the courier's states read as on the partner web`() {
+        fun status(state: String, status: String = "in_transit") = SendOnwards.hopStatus(
+            hop(
+                """{"id":"g","status":"$status","carrier_state":"booked","shipment":{"carrier":"dtdc","awb":"D1"},
+                  "parcel":{"state":"$state","tracking_number":"D1","tracking_available":true}}"""
+            )
+        )
+        assertEquals("Sent", status("sent"))
+        assertEquals("On the way", status("on_the_way"))
+        assertEquals("Out for delivery", status("out_for_delivery"))
+        assertEquals("Delivered, not counted in yet", status("delivered_not_counted"))
+        assertEquals("Received", status("received", "delivered"))
+        assertEquals("Lost on the way", status("lost", "delivered"))
+        // A state this app does not know falls back to the hop's own status.
+        assertEquals("On the way", status("held_at_customs"))
+        // A cancelled hop is cancelled, whatever the courier row still says.
+        assertEquals("Cancelled", status("sent", "cancelled"))
+        // An older server sends no parcel: the old words stay.
+        assertEquals("Recorded", SendOnwards.hopStatus(hop("""{"id":"g","status":"draft"}""")))
+    }
+
+    @Test
+    fun `a received parcel never says tracking not available`() {
+        assertEquals("Received", ParcelWords.status("received", "N1", false))
+        assertEquals("Sent", ParcelWords.status("sent", "  ", false))
+        assertEquals("Sent", ParcelWords.status("sent", "N1", null))
+        assertNull(ParcelWords.status(null, "N1", false))
+    }
+
+    @Test
+    fun `only an https link without a login can be opened`() {
+        assertEquals("https://track.example.com/a?b=1", ParcelWords.safeLink("https://track.example.com/a?b=1"))
+        assertNull(ParcelWords.safeLink("http://track.example.com/a"))
+        assertNull(ParcelWords.safeLink("javascript:alert(1)"))
+        assertNull(ParcelWords.safeLink("https://user:secret@track.example.com/a"))
+        assertNull(ParcelWords.safeLink("tel:9000000000"))
+        assertNull(ParcelWords.safeLink("not a link"))
+        assertNull(ParcelWords.safeLink("   "))
+        assertNull(ParcelWords.safeLink(null))
+    }
+
+    @Test
+    fun `a pickup date that is not a date gives no note`() {
+        assertEquals("5 January 2027", ParcelWords.longDate("2027-01-05"))
+        assertNull(ParcelWords.longDate("2027-13-40"))
+        assertNull(ParcelWords.longDate("soon"))
+        assertNull(ParcelWords.longDate(null))
+        assertNull(
+            SendOnwards.bookingNote(
+                hop("""{"id":"g","status":"draft","courier_booking":{"state":"confirmed","pickup_date":"soon"}}""")
+            )
+        )
+    }
+
+    // ── India Post in the courier choice ────────────────────────────────────
+
+    @Test
+    fun `India Post is offered only when the server offers it to a location`() {
+        val offer = IndiaPostOffer(firstDate = "2027-01-05")
+        val place = RunSendTo(kind = "location", name = "Workshop", locationId = "sloc_1")
+        val customer = RunSendTo(kind = "customer", name = "A buyer")
+        val incomplete = RunSendTo(kind = "location", locationId = "sloc_1", missing = listOf("pincode"))
+        assertEquals(listOf("dtdc", "delhivery", "shiprocket", "india_post"), SendOnwards.carriers(offer, place))
+        assertEquals("India Post", carrierLabel(SendOnwards.carriers(offer, place).last()))
+        // No answer from the server (offline, older server): not offered.
+        assertEquals(SendOnwards.CARRIERS, SendOnwards.carriers(null, place))
+        assertFalse(SendOnwards.offersIndiaPost(offer, customer))
+        assertFalse(SendOnwards.offersIndiaPost(offer, incomplete))
+        assertFalse(SendOnwards.offersIndiaPost(offer, null))
+    }
+
+    @Test
+    fun `India Post needs the weight and all three sizes`() {
+        val full = CreateGoodsTransferBody.Dimensions(30.0, 20.0, 10.0)
+        val partial = CreateGoodsTransferBody.Dimensions(30.0, 20.0, null)
+        assertTrue(SendOnwards.isParcelReady("india_post", 500, full))
+        assertFalse(SendOnwards.isParcelReady("india_post", 500, partial))
+        assertFalse(SendOnwards.isParcelReady("india_post", null, full))
+        assertFalse(SendOnwards.isParcelReady("india_post", 500))
+        // The other couriers keep their own rule.
+        assertTrue(SendOnwards.isParcelReady("delhivery", null, partial))
+        assertFalse(SendOnwards.isParcelReady("dtdc", null, full))
+    }
+
+    @Test
+    fun `the answer to an India Post parcel is waiting, not booked`() {
+        val sent = json.decodeFromString(
+            CreateGoodsTransferResponse.serializer(),
+            """{"goods_transfer":{"transfer_id":"gtrf_5","status":"draft","carrier":"india_post",
+              "shipment_id":"ship_1","booking_stage":"waiting_confirm"}}"""
+        ).goodsTransfer
+        assertTrue(sent.isWaitingForJyt)
+        assertNull(sent.awb)
+        val booked = json.decodeFromString(
+            CreateGoodsTransferResponse.serializer(),
+            """{"goods_transfer":{"transfer_id":"gtrf_6","carrier":"dtdc","awb":"D1"}}"""
+        ).goodsTransfer
+        assertFalse(booked.isWaitingForJyt)
     }
 }
