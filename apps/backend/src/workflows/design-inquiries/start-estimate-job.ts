@@ -20,6 +20,7 @@ import { makingIn, pickedFabric } from "../../modules/design_inquiry/lib/fabric-
 import { ORDER_INVENTORY_MODULE } from "../../modules/inventory_orders"
 import { billReleased } from "../../modules/inventory_orders/lib/purchase-bill"
 import { MATERIAL_HOLD_MESSAGE } from "../../modules/inventory_orders/lib/jyt-material"
+import { ownFabricOnJob } from "../../modules/inventory_orders/lib/own-fabric"
 import { isSamplePriced, jobPattern } from "../../modules/inventory_orders/lib/sample-price"
 import { makerOwedForJob, makerOwedOnJob } from "../../modules/inventory_orders/lib/purchase-bill-job"
 import { plannedSizes } from "../../lib/design-sizes"
@@ -169,7 +170,8 @@ const loadBilledJobStep = createStep(
     const [asked]: any[] = await inquiries.listDesignInquiries({ id: job.design_inquiry_id }, { take: 1 })
     technique = asked?.facets?.technique ?? null
     if (asked?.purpose === "sample") runType = "sample"
-    const picked = pickedFabric(asked)
+    const own = ownFabricOnJob(job)
+    const picked = own ? null : pickedFabric(asked)
     const agreed = picked ? makingIn(response, picked.inventory_item_id) : { unit_price: Number(response.unit_price ?? 0), total: Number(response.indicative_price ?? job.amount) }
 
     let afterRunId: string | null = null
@@ -201,9 +203,9 @@ const loadBilledJobStep = createStep(
       // the bill carries it rounded to whole rupees for PayU. A replacement's
       // job carries its own price: the lost pieces only.
       // A sample: their price, their 10% and the pattern.
-      total: isSamplePriced(job) ? makerOwedOnJob(job, []).total : replacement ? Number(job.amount) : agreed.total,
+      total: isSamplePriced(job) ? makerOwedOnJob(job, []).total : replacement ? Number(job.amount) : agreed.total + (own?.amount ?? 0),
       // #2791 — the maker's run carries what the MAKER is paid (JYT's share off).
-      maker_total: isSamplePriced(job) ? makerOwedOnJob(job, []).total : makerOwedForJob(replacement ? Number(job.amount) : agreed.total, [], job.commission_bps),
+      maker_total: isSamplePriced(job) ? makerOwedOnJob(job, []).total : makerOwedForJob(replacement ? Number(job.amount) : agreed.total + (own?.amount ?? 0), [], job.commission_bps, own),
       fixed_pay: jobPattern(job) || null,
       commission_bps: job.commission_bps ?? null,
       currency_code: String(job.bill?.currency_code || "inr").toLowerCase(),
@@ -215,7 +217,7 @@ const loadBilledJobStep = createStep(
       replacement,
       task_template_ids: Array.isArray(job.task_template_ids) && job.task_template_ids.length ? job.task_template_ids : null,
       technique,
-      picked_fabric: picked?.name ?? null,
+      picked_fabric: own ? `your own ${own.name}` : picked?.name ?? null,
       inspection_location_id: job.inspection_location_id ?? null,
       run_type: runType,
       planned_output: await plannedSizes(container, {

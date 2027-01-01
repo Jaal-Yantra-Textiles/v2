@@ -42,7 +42,9 @@ async function pick(container: any, input: Parameters<typeof pickSampleFabric>[1
   if (!wanted) throw new MedusaError(MedusaError.Types.INVALID_DATA, "That fabric is not one of the choices on this request")
 
   const accepted = (inquiry.responses ?? []).find((r: any) => r.accepted_at)
-  const same = inquiry.picked_fabric_id === input.inventory_item_id
+  // Taken in the maker's own fabric: whatever was picked before is not what the sample is made in now.
+  const inTheirs = accepted ? await inMakersOwn(container, accepted.id) : false
+  const same = !inTheirs && inquiry.picked_fabric_id === input.inventory_item_id
   if (same && accepted) return { accept_again: false }
   if (!same) await letGoOfEarlierPick(container, inquiry, accepted, input)
 
@@ -70,6 +72,14 @@ async function pick(container: any, input: Parameters<typeof pickSampleFabric>[1
   })
   await planWithPicked(container, inquiry, input.inventory_item_id)
   return { accept_again: !same && !!accepted }
+}
+
+const inMakersOwn = async (container: any, responseId: string): Promise<boolean> => {
+  const [job] = await (container.resolve(ORDER_INVENTORY_MODULE) as any).listPurchaseBillJobs(
+    { design_inquiry_response_id: responseId, status: ["awaiting_payment", "sent"] },
+    { take: 1 }
+  )
+  return !!job?.own_fabric
 }
 
 /** The design's plan counts what was picked, so what one piece and the full order cost follow it. Picking again repeats this. */

@@ -17,6 +17,7 @@ import { EMPTY_PARCEL, parcelFields, readParcel } from "../../../lib/packed-parc
 import { money } from "../../../lib/payment-submission-money"
 import { makerSample } from "../../../lib/sample-price"
 import { FabricPhoto, FabricState } from "../../designs/design-detail/components/sample-price-lines"
+import { OwnFabric } from "./own-fabric"
 
 /**
  * #2753 S2c — a producer asked this maker to price their design.
@@ -258,6 +259,8 @@ export const EstimateAnswer = ({ detail }: { detail: PartnerInquiryDetail }) => 
           {choice.length ? (
             <FabricList materials={choice} prices={ownPrices} onPrice={(o, v) => setOwnPrices((now) => ({ ...now, [o]: v }))} unit={unit} usual={unitPrice} disabled={closed || declining} picked={f.picked_fabric ?? null} />
           ) : null}
+
+          {declining ? null : <OwnFabric detail={detail} />}
 
           <WorkMessages
             about={{ about_type: "design_inquiry", about_id: inquiry.id }}

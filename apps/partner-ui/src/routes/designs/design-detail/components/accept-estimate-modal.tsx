@@ -15,7 +15,7 @@ import { chosenPrice, fabricRows, startTicked, type FabricRow, type PayMode } fr
 import { money } from "../../../../lib/payment-submission-money"
 import { resolveRunSteps } from "../../../../lib/run-steps"
 import { priceFor, sampleRows, TAKE } from "../../../../lib/sample-price"
-import { FabricChoice, SampleLines } from "./sample-price-lines"
+import { FabricChoice, FabricSource, SampleLines } from "./sample-price-lines"
 
 export type AcceptChoice = {
   steps: string[] | null
@@ -24,6 +24,8 @@ export type AcceptChoice = {
   purchase_ids?: string[]
   /** On a sample: the fabric it is made from, when it is a choice. */
   fabric?: string
+  /** Made in the maker's own fabric instead. */
+  maker_fabric_offer_id?: string
   /** JYT fabric to take for it first. */
   take?: SampleFabricLine[]
   /** The job's amount as shown. */
@@ -88,25 +90,31 @@ export const AcceptEstimateModal = ({
   // Never accepted before the courier terms are on the screen.
   const loading = (!laterStage && reading) || readingCourier || readingFreight
   // A sample: its own lines, and maybe a choice of fabrics. One must be picked.
-  const sample = estimate.sample_price ?? null
+  // The maker's own fabric in place of it: then its price is the rest, without the fabric replaced.
+  const own = estimate.maker_fabric ?? null
+  const [ownPicked, setOwnPicked] = useState(false)
+  const theirs = own && (own.required || ownPicked) ? own : null
+  const sample = (theirs ? theirs.sample_price : estimate.sample_price) ?? null
   const [fabric, setFabric] = useState<string | null>(request.fabric_pick?.picked_id ?? null)
   const chosen = sample ? priceFor(sample, fabric) : null
   const changing = estimate.state === "accepted"
   const known = laterStage
     ? []
-    : fabricRows(
+    : withoutLines(theirs?.replaced_line_ids, fabricRows(
         price?.quotes.find((q) => q.response_id === estimate.response_id),
         price?.fabric ?? []
-      )
+      ))
   const rows = sample ? sampleRows(known, sample, chosen) : known
   const ticked = picked ?? startTicked(rows)
   // Once accepted it is on the bill and can no longer change.
   const { inspection, isPending: readingInspection } = useRequestInspection(designId, request.id, !changing)
   const setInspection = useSetInspection(designId, request.id)
-  const quote = inspection?.quotes.find((q) => q.response_id === estimate.response_id) ?? null
+  const answered = inspection?.quotes.find((q) => q.response_id === estimate.response_id) ?? null
+  // The maker's own fabric changes what the order is worth, and so the fee.
+  const quote = theirs ? answered?.own_fabric ?? answered : answered
   const inspected = !changing && !!inspection?.wanted
   const sum = chosenPrice({
-    making: sample ? chosen?.job?.amount ?? 0 : estimate.total,
+    making: theirs ? theirs.job_amount : sample ? chosen?.job?.amount ?? 0 : estimate.total,
     pieces: estimate.quantity,
     rows,
     ticked,
@@ -127,8 +135,11 @@ export const AcceptEstimateModal = ({
           ] as [string, string],
         ]
       : []),
-    ...(!sample && (sum.fabric > 0 || sum.inspection > 0)
-      ? ([[t("partner.designs.acceptEstimate.making"), m(sum.making)]] as Array<[string, string]>)
+    ...(!sample && (sum.fabric > 0 || sum.inspection > 0 || theirs)
+      ? ([
+          [t("partner.designs.acceptEstimate.making"), m(sum.making - (theirs?.amount ?? 0))],
+          ...(theirs ? [[t("partner.designs.makerFabric.withGst"), m(theirs.amount)]] : []),
+        ] as Array<[string, string]>)
       : []),
     ...(!sample && sum.fabric > 0 ? ([[t("partner.designs.acceptEstimate.fabricTotal"), m(sum.fabric)]] as Array<[string, string]>) : []),
     ...(sum.inspection > 0 ? ([[t("partner.designs.inspection.line"), m(sum.inspection)]] as Array<[string, string]>) : []),
@@ -149,7 +160,8 @@ export const AcceptEstimateModal = ({
       : []),
   ]
   const now = mode === "full" ? sum.total : sum.deposit_now
-  const waiting = !!sample && (!chosen?.job || (changing && fabric === request.fabric_pick?.picked_id))
+  const blocked = theirs?.blocked ?? null
+  const waiting = !!blocked || !!sample && (!chosen?.job || (changing && fabric === request.fabric_pick?.picked_id))
   const take = sample && chosen?.job ? chosen.fabric.filter((f) => !f.taken && ticked.includes(`${TAKE}${f.inventory_item_id}`)) : []
   /** Asked for, and nobody can say what it costs yet: the reason stands beside the switch. */
   const inspectionOpen = !changing && (readingInspection || setInspection.isPending || courierMoving || (inspected && !quote?.price))
@@ -164,11 +176,12 @@ export const AcceptEstimateModal = ({
       ...(inspection ? { expected_inspection_amount: sum.inspection } : {}),
       ...(sample && chosen?.job
         ? {
-            ...(request.fabric_pick && fabric ? { fabric } : {}),
+            ...(request.fabric_pick && fabric && !theirs ? { fabric } : {}),
             take,
             expected_amount: chosen.job.amount,
           }
         : {}),
+      ...(theirs ? { maker_fabric_offer_id: theirs.offer_id, expected_amount: sum.making } : {}),
     })
 
   return (
@@ -200,6 +213,18 @@ export const AcceptEstimateModal = ({
                 </InfoLayer>
               </div>
 
+              {own ? (
+                <FabricSource
+                  own={own}
+                  currency={cur}
+                  value={!!theirs}
+                  onChange={(v) => {
+                    setOwnPicked(v)
+                    setPicked(null)
+                  }}
+                />
+              ) : null}
+
               {sample?.options ? (
                 <FabricChoice
                   request={request}
@@ -213,7 +238,7 @@ export const AcceptEstimateModal = ({
                 />
               ) : sample ? (
                 <div className="shadow-borders-base rounded-lg p-4">
-                  <SampleLines price={sample} currency={cur} />
+                  <SampleLines price={sample} currency={cur} own={theirs} />
                 </div>
               ) : null}
 
@@ -364,6 +389,10 @@ export const AcceptEstimateModal = ({
     </FocusModal>
   )
 }
+
+/** Fabric the maker's own makes unneeded is not offered for this bill. */
+const withoutLines = (ids: string[] | undefined, rows: FabricRow[]) =>
+  ids?.length ? rows.filter((r) => !r.material_ids.some((id) => ids.includes(id))) : rows
 
 const STATE_WORDS = { part_paid: "partPaid", paid: "paid", on_account: "onAccount" } as const
 

@@ -256,3 +256,41 @@ export const useUpdateMaterialAsk = (id: string) => {
     onSuccess: () => invalidate(),
   })
 }
+
+/** A fabric a maker offers from their own stock. The producer sees it only once it is verified. */
+export type AdminMakerFabric = {
+  id: string
+  name: string
+  price_per_metre: number
+  metres_per_piece: number
+  metres_available: number
+  metres_needed: number
+  pieces: number
+  photo_urls: string[]
+  status: "pending" | "verified" | "rejected" | "withdrawn"
+  reason: string | null
+  maker: { id: string; name: string | null }
+  producer: { id: string | null; name: string | null }
+  design: { id: string | null; name: string | null }
+  request_id: string
+  purpose: "sample" | "production"
+  instead_of: string | null
+  decided_at: string | null
+  created_at: string
+}
+
+export const useMakerFabrics = (params: { status?: string; limit: number; offset: number }) => {
+  const { data, ...rest } = useQuery<{ fabric_offers: AdminMakerFabric[]; count: number }, FetchError>({
+    queryKey: jytMaterialQueryKeys.list({ makerFabrics: true, ...params }),
+    queryFn: () => sdk.client.fetch(`/admin/maker-fabrics`, { method: "GET", query: params }),
+  })
+  return { ...rest, offers: data?.fabric_offers ?? [], count: data?.count ?? 0 }
+}
+
+export const useDecideMakerFabric = (id: string) => {
+  const invalidate = useInvalidate()
+  return useMutation<{ fabric_offer: AdminMakerFabric }, FetchError, { decision: "verify" | "reject"; reason?: string }>({
+    mutationFn: (body) => sdk.client.fetch(`/admin/maker-fabrics/${id}/decision`, { method: "POST", body }),
+    onSettled: () => invalidate(),
+  })
+}

@@ -31,7 +31,7 @@ import { stepsPayload } from "../../../../lib/run-steps"
 import { AcceptEstimateModal, type AcceptChoice } from "./accept-estimate-modal"
 import { EstimateDrawer } from "./estimate-drawer"
 import { CancelRequest, FullOrderLine, SampleBadge, SampleDecision, SampleFirst } from "./sample-actions"
-import { SampleTotalLine } from "./sample-price-lines"
+import { MakerFabricLine, SampleTotalLine } from "./sample-price-lines"
 
 // #2947 — the stage order and the "what next" rule live in the pure lib; the
 // path that used to sit here as a row of badges is now the next-step card at
@@ -400,6 +400,7 @@ const StageBlock = ({
               ) : null}
               <FullOrderLine estimate={e} />
               <SampleTotalLine request={r} estimate={e} />
+              <MakerFabricLine estimate={e} />
               {e.state === "turned_down" && e.turned_down_reason ? (
                 <Text size="small" className="text-ui-fg-subtle mt-1 break-words">
                   {t("partner.designs.plan.turnedDownReason", { reason: e.turned_down_reason })}

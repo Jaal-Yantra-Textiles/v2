@@ -6,6 +6,7 @@
  * task), and the maker is paid only once the producer's bill is paid in full.
  * The deposit is untouched: it is what sends the job to the maker.
  */
+import { type OwnFabricPrice, ownFabricOnJob } from "./own-fabric"
 import { type BillAdjustmentLike, type BillLike, type BillPaymentLike, billHasAnyPayment, billRemainingOwed } from "./purchase-bill"
 
 import { isSamplePriced, jobPattern } from "./sample-price"
@@ -186,10 +187,14 @@ export const jobCommission = (net: number, commissionBps: number | null | undefi
 export const makerOwedForJob = (
   amount: number | string,
   checks: JobCheckLike[] | null | undefined,
-  commissionBps?: number | null
+  commissionBps?: number | null,
+  /** Their own fabric inside `amount`: JYT's share is on their work, never on it. */
+  own?: Pick<OwnFabricPrice, "amount" | "maker"> | null
 ) => {
   const net = jobNetAmount(amount, checks)
-  return Math.max(0, round2(net - jobCommission(net, commissionBps)))
+  const fabric = Math.min(net, own?.amount ?? 0)
+  const notTheirs = own ? Math.min(fabric, round2(own.amount - own.maker)) : 0
+  return Math.max(0, round2(net - jobCommission(round2(net - fabric), commissionBps) - notTheirs))
 }
 
 type JobForPay = {
@@ -199,6 +204,7 @@ type JobForPay = {
   maker_amount?: unknown
   pattern_amount?: unknown
   pattern_kept_at?: string | Date | null
+  own_fabric?: unknown
 }
 
 /**
@@ -208,7 +214,7 @@ type JobForPay = {
  */
 export function makerOwedOnJob(job: JobForPay, checks: JobCheckLike[] | null | undefined): { total: number; fixed: number; pieces: number } {
   if (!isSamplePriced(job)) {
-    const total = makerOwedForJob(job.amount, checks, job.commission_bps)
+    const total = makerOwedForJob(job.amount, checks, job.commission_bps, ownFabricOnJob(job))
     return { total, fixed: 0, pieces: total }
   }
   const fixed = jobPattern(job)

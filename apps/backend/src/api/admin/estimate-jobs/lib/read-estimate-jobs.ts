@@ -3,6 +3,7 @@ import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 import { ORDER_INVENTORY_MODULE } from "../../../../modules/inventory_orders"
 import { viewInspection } from "../../../../modules/inventory_orders/lib/inspection-fee"
 import { fabricsOnJob } from "../../../../modules/inventory_orders/lib/fabric-pieces"
+import { ownFabricOnJob, ownFabricView } from "../../../../modules/inventory_orders/lib/own-fabric"
 import { samplePriceOnJob } from "../../../../modules/inventory_orders/lib/sample-price"
 import { billPaidByCredit,
   billPaidSoFar,
@@ -108,11 +109,14 @@ async function shape(container: any, jobs: any[]) {
       maker_owed: Math.round((owed.fixed + owed.pieces * (run ? runJobShare(run, j) : 1)) * 100) / 100,
       // #2791 — JYT's share of the work, off the maker's pay (null rate = older job, no share).
       commission_bps: j.commission_bps ?? null,
-      jyt_commission: jobCommission(jobNetAmount(j.amount, checks), j.commission_bps),
+      // Never on the maker's own fabric.
+      jyt_commission: jobCommission(Math.max(0, jobNetAmount(j.amount, checks) - (ownFabricOnJob(j)?.amount ?? 0)), j.commission_bps),
       /** A sample's price in its parts; null on every other job. */
       sample_price: samplePriceOnJob(j),
       /** JYT's paid inspection: its price, since when we owe the report, and the reports. Null without one. */
       inspection: viewInspection(j),
+      /** The maker's own fabric, inside `amount`. */
+      own_fabric: ownFabricView(j),
       /** A sample made in several fabrics: each one, and whether its pieces passed. Null on every other job. */
       fabrics: fabricsOnJob(j, checks),
       maker_run: run

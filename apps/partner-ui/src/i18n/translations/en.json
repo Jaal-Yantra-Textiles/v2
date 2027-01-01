@@ -6366,6 +6366,50 @@
         "lineSame": "Sample total {{total}} with any of the fabrics, before courier.",
         "lineRange": "Sample total {{from}} to {{to}}, depending on the fabric, before courier.",
         "linePicked": "Sample total {{total}} in {{name}}, before courier."
+      },
+      "ownFabric": {
+        "title": "Your own fabric",
+        "hint": "You can offer a fabric you have. JYT checks it first. The producer sees it only after that.",
+        "formHint": "JYT looks at it before the producer does. If you change it later, JYT looks again.",
+        "facts": "{{price}} a metre, {{per}} m a piece, {{available}} m to give",
+        "pending": "JYT is checking it",
+        "verified": "The producer can choose it",
+        "rejected": "JYT did not accept it",
+        "chosen": "The producer chose it",
+        "fixed": "The producer approved the sample in this fabric. You can still change how many metres you have.",
+        "add": "Offer your fabric",
+        "change": "Change it",
+        "takeBack": "Take it back",
+        "takeBackText": "The producer can no longer choose this fabric. You can offer one again later.",
+        "insteadOf": "In place of",
+        "name": "What it is",
+        "price": "Price a metre (INR)",
+        "perPiece": "Metres for one piece",
+        "have": "Metres you have",
+        "photos": "Photos",
+        "addPhoto": "Add a photo",
+        "removePhoto": "Remove this photo",
+        "uploading": "Uploading",
+        "youGet": "You get {{amount}} for {{metres}} m, on top of your work.",
+        "send": "Send to JYT",
+        "sent": "Sent. JYT will check it.",
+        "failed": "This could not be saved. Try again."
+      },
+      "makerFabric": {
+        "title": "The fabric",
+        "hint": "This maker also has a fabric of their own. JYT has checked it.",
+        "requiredHint": "You approved the sample in this maker's own fabric, so the full order is made in it.",
+        "about": "{{metres}} m at {{price}} a metre. They have {{available}} m.",
+        "asked": "The fabric on your request",
+        "askedText": "As you asked for it",
+        "own": "The maker's own fabric",
+        "ownText": "{{total}} in all, before the courier",
+        "gst": "GST on their fabric",
+        "fee": "JYT's fee on their fabric",
+        "withGst": "Their fabric, with GST",
+        "line": "Can also make it in their own {{name}}.",
+        "lineRequired": "Made in their own {{name}}, like your sample.",
+        "lineTotal": "{{total}} in all."
       }
     },
     "terms": {
@@ -6795,6 +6839,7 @@
       "send": "Send"
     },
     "purchaseBill": {
+      "ownFabric": "with their own {{name}}, {{metres}} m",
       "making_one": "Making {{count}} piece",
       "making_other": "Making {{count}} pieces",
       "fabric": "Fabric",

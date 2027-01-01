@@ -14,6 +14,7 @@ import {
 } from "../../lib/sample-stage"
 import { DESIGN_INQUIRY_MODULE } from "../../modules/design_inquiry"
 import type { EstimateFacets } from "../../modules/design_inquiry/lib/estimate"
+import { type FabricOffer, inMakersFabric } from "../../modules/design_inquiry/lib/own-fabric-offer"
 import { facetsInUse, oneOfEach } from "../../modules/design_inquiry/lib/fabric-options"
 import { type SamplePurpose, fullOrderFacets, fullPriceUntilOnceApproved } from "../../modules/design_inquiry/lib/sample"
 import { grantProspectAccessStep } from "./create-design-inquiry"
@@ -49,6 +50,8 @@ type StagePlan = {
   /** The maker's own answer to carry over: verdict, notes. Null when someone else finished the sample. */
   answer: any | null
   price: FullOrderPrice | null
+  /** The sample was made in this maker's own fabric: the full order is too. */
+  own_fabric: { offer: FabricOffer; option: number } | null
 }
 
 const uniqueHit = (e: any) => e?.code === "23505" || /already exists|duplicate key|unique/i.test(String(e?.message ?? ""))
@@ -80,14 +83,21 @@ const planDecisionStep = createStep("decide-sample-plan", async (input: DecideSa
   if (blocked) throw new MedusaError(MedusaError.Types.NOT_ALLOWED, blocked)
   const fabric = chosenFabric(chain, input)
   const prices = await readFullOrderPrices(container, chain.stages.map((s) => s.accepted.id))
+  const offerIds = chain.stages.map((s) => s.own_offer_id).filter(Boolean) as string[]
+  const offers: FabricOffer[] = offerIds.length
+    ? await (container.resolve(DESIGN_INQUIRY_MODULE) as any).listDesignInquiryFabricOffers({ id: offerIds }, { take: null })
+    : []
   const stages: StagePlan[] = chain.stages.map((s) => {
+    const offer = offers.find((o) => o.id === s.own_offer_id)
+    const own = offer ? inMakersFabric(s.inquiry, offer) : null
     // The job moved to another maker: the price was never theirs, and must not reach them.
     const same = s.maker_id === s.accepted.partner_id
     return {
-      sample: s.inquiry.id === fabric?.inquiry_id ? { ...s.inquiry, picked_fabric_id: fabric!.fabric_id } : s.inquiry,
+      sample: s.inquiry.id === fabric?.inquiry_id ? { ...s.inquiry, picked_fabric_id: fabric!.fabric_id } : own?.inquiry ?? s.inquiry,
       maker_id: s.maker_id as string,
       answer: same ? s.accepted : null,
       price: same ? prices.get(s.accepted.id) ?? null : null,
+      own_fabric: same && offer && own ? { offer, option: own.option } : null,
     }
   })
   return new StepResponse({ stages, full_quantity: Number(inquiry.full_quantity) })
@@ -199,6 +209,23 @@ const createFullOrderRequestsStep = createStep(
                 }
               : {}),
         })
+        if (s.own_fabric) {
+          const o = s.own_fabric.offer
+          await service.createDesignInquiryFabricOffers({
+            inquiry_id: inquiry.id,
+            response_id: response.id,
+            partner_id: o.partner_id,
+            name: o.name,
+            price_per_metre: Number(o.price_per_metre),
+            metres_per_piece: o.metres_per_piece,
+            metres_available: o.metres_available,
+            photo_urls: o.photo_urls,
+            replaces_option: s.own_fabric.option,
+            // Seen, and now also made up into a sample the producer approved.
+            status: "verified",
+            from_offer_id: o.id,
+          })
+        }
         made[made.length - 1] = { inquiry_id: inquiry.id, response_id: response.id, maker_id: s.maker_id, confirm: !agreed }
       }
     } catch (e: any) {

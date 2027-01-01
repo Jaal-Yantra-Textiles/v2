@@ -120,6 +120,14 @@ function stageOf(r: EstimateRequest, last: boolean, losses: Losses, replaced: Ma
   }
 }
 
+/** Made in the maker's own fabric and nothing of JYT's: no JYT fabric to choose, order or send. */
+const inMakersFabric = (chain: EstimateRequest[]): boolean => {
+  const first = chain[0]
+  if (!first || !(acceptedOf(first)?.bill?.own_fabric || first.estimates.some((e) => e.maker_fabric?.required))) return false
+  const jyt = (((first.facets as any)?.materials ?? []) as any[]).filter((m) => m.source === "jyt")
+  return first.fabric_mode === "pick_one" || jyt.length <= 1
+}
+
 const emptyStage = (over: Partial<StageFacts> = {}): StageFacts => ({
   request_id: null, request: "none", maker: null, days: null, run: null, parcels: [], can_count_in_by_hand: false, loss: "none",
   check: { open: false, allowed: false, done_at: null }, inspection: "none", balance_due: false, media_ids: [], ...over,
@@ -366,6 +374,8 @@ export async function readDesignPlan(
   const several = showSample && sampleChain[0]?.fabric_mode === "each"
   const samplePiecesIn = (itemId: string) =>
     several ? Number((((sampleChain[0].facets as any)?.materials ?? []) as any[]).find((m) => m.inventory_item_id === itemId)?.pieces ?? 0) : samplePieces
+  const sampleInTheirs = inMakersFabric(sampleChain)
+  const fullInTheirs = fullTail ? inMakersFabric(fullChain) : sampleInTheirs
   const named = [...fullChain, ...sampleChain].flatMap((r) => ((r.facets as any)?.materials ?? []) as any[]).filter((m) => m.source === "jyt")
   const has = (id: string | null | undefined) => options.find((o) => o.inventory_item_id === id) ?? null
   let chosen = q.material_id
@@ -490,8 +500,8 @@ export async function readDesignPlan(
         {
           key: "sample",
           pieces: samplePieces,
-          fabric: several ? null : fabricFor.sample,
-          choose_fabric: choose && !several,
+          fabric: several || sampleInTheirs ? null : fabricFor.sample,
+          choose_fabric: choose && !several && !sampleInTheirs,
           several_fabrics: several,
           show_choose: true,
           stages: sampleStages.length ? sampleStages : [emptyStage()],
@@ -504,7 +514,7 @@ export async function readDesignPlan(
   if (showFull) {
     phases.push(
       planPhase(
-        { key: "full", pieces: quantity, fabric: fabricFor.full, choose_fabric: choose, show_choose: !showSample, stages: fullStages, decide: "no" },
+        { key: "full", pieces: quantity, fabric: fullInTheirs ? null : fabricFor.full, choose_fabric: choose && !fullInTheirs, show_choose: !showSample, stages: fullStages, decide: "no" },
         now,
         { blocked: showSample }
       )
@@ -513,7 +523,7 @@ export async function readDesignPlan(
 
   // ── who is on it
   const partners: PlanPartner[] = []
-  if (chosen && weaver?.name) {
+  if (chosen && weaver?.name && !(sampleInTheirs && fullInTheirs)) {
     partners.push({ id: weaver.id, name: weaver.name, role: "fabric", state: fabricPartnerState(phases), days: weaveDays })
   }
   const working = fullTail ? fullChain : sampleChain
@@ -533,7 +543,7 @@ export async function readDesignPlan(
     }
   })
 
-  return { quantity, needs: choose && !several ? ["choose_fabric"] : [], phases, partners, fabric_options }
+  return { quantity, needs: choose && !several && !(sampleInTheirs && fullInTheirs) ? ["choose_fabric"] : [], phases, partners, fabric_options }
 }
 
 const mediaIds = (design: any): string[] =>

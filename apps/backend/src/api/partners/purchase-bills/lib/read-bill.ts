@@ -2,6 +2,7 @@ import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 
 import { ORDER_INVENTORY_MODULE } from "../../../../modules/inventory_orders"
 import { viewInspection } from "../../../../modules/inventory_orders/lib/inspection-fee"
+import { ownFabricView } from "../../../../modules/inventory_orders/lib/own-fabric"
 import { samplePriceOnJob } from "../../../../modules/inventory_orders/lib/sample-price"
 
 import {
@@ -137,6 +138,8 @@ export async function readPurchaseBill(container: any, buyerPartnerId: string | 
       sample_price: samplePriceOnJob(j),
       /** JYT's paid inspection, on this bill besides `amount`; null without one. */
       inspection: viewInspection(j),
+      /** The maker's own fabric, inside `amount`: its metres, price and GST. */
+      own_fabric: ownFabricView(j),
       quantity: Number(j.quantity),
       design_id: j.design_id,
       design_inquiry_id: j.design_inquiry_id,

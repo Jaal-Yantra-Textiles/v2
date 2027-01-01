@@ -5,12 +5,13 @@
  * order" is worth.
  *
  * 🔴 A figure that is not known is said, never counted as 0: the fee would be
- * short without a word. The producer's own fabric, and what a maker brings (it
- * is in their price), are not counted.
+ * short without a word. The producer's own fabric is not counted, nor what a
+ * maker brings inside their price. A maker's own fabric with its own price is.
  */
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 
 import { DESIGN_INQUIRY_MODULE } from "../modules/design_inquiry"
+import { type FabricOffer, replacedItems, withoutReplaced } from "../modules/design_inquiry/lib/own-fabric-offer"
 import type { RequestMaterial } from "../modules/design_inquiry/lib/sample"
 import { ORDER_INVENTORY_MODULE } from "../modules/inventory_orders"
 import { INSPECTION_RULE, type InspectionPrice, priceInspection } from "../modules/inventory_orders/lib/inspection-fee"
@@ -24,6 +25,7 @@ import {
 } from "../modules/inventory_orders/lib/jyt-material"
 import { paise } from "../modules/inventory_orders/lib/paise"
 import { readDesignFabric } from "./design-fabric"
+import { ownFabricFor, readFabricOffers as readMakerFabrics } from "./maker-fabric-offer"
 import { type PlanOffer } from "./piece-cost-plan"
 import { readFabricOffers } from "./read-piece-cost-plan"
 
@@ -129,12 +131,15 @@ async function readPurchased(container: any, input: { producer_partner_id: strin
  * order it needs the maker's price; a later stage counts the earlier makers'
  * accepted prices and the first stage's fabric.
  *
+ * `own_fabrics`: by response id, the maker's own fabric the producer takes with
+ * that answer, in place of the one on the request.
+ *
  * `inquiries` come with their `responses`. Throws when a record cannot be read:
  * the caller that agrees a price must not go on without it.
  */
 export async function readInspectionQuotes(
   container: any,
-  input: { producer_partner_id: string; design_id: string; inquiries: any[] }
+  input: { producer_partner_id: string; design_id: string; inquiries: any[]; own_fabrics?: ReadonlyMap<string, FabricOffer> }
 ): Promise<Map<string, InspectionQuote>> {
   const out = new Map<string, InspectionQuote>()
   const orders: any[] = []
@@ -155,10 +160,14 @@ export async function readInspectionQuotes(
     }
     chains.set(i.id, chain)
   }
-  const materialsOf = (chain: any[]): RequestMaterial[] => (chain[0].facets?.materials ?? []).filter(bought)
+  const materialsOf = (chain: any[], own?: FabricOffer | null): RequestMaterial[] =>
+    ((own ? withoutReplaced(chain[0], own) : chain[0]).facets?.materials ?? []).filter(bought)
   const itemIds = Array.from(new Set([...chains.values()].flatMap((c) => materialsOf(c).map((m) => m.inventory_item_id)).filter(Boolean))) as string[]
   const read = await readFabric(container, input, itemIds)
   const cfg = jytMaterialConfig()
+  // An earlier maker already on the job in their own fabric: it is part of this order too.
+  const inOwn = read.jobs.filter((j) => j.own_fabric && j.status !== "cancelled").map((j) => j.design_inquiry_response_id as string)
+  const owns = new Map([...(await readMakerFabrics(container, inOwn)), ...(input.own_fabrics ?? [])])
 
   for (const i of orders) {
     const chain = chains.get(i.id)!
@@ -176,6 +185,10 @@ export async function readInspectionQuotes(
       const makers = [...before, r]
       const making = makers.reduce((sum, m) => sum + paise(Number(m.indicative_price)), 0)
       const firstMaker = makers[0].partner_id as string
+      const own = owns.get(makers[0].id) ?? null
+      const ownPrice = own ? ownFabricFor(own, Number(makers[0].quantity ?? chain[0].facets?.quantity ?? 1)) : null
+      /** Fabric theirs stands in for: whatever was taken of it is not cut for this order. */
+      const unneeded = own ? replacedItems(chain[0], own) : []
       const ofThis = new Set(makers.map((m) => m.id))
       const mine = new Set(read.jobs.filter((j) => ofThis.has(j.design_inquiry_response_id) && j.status !== "cancelled").map((j) => j.bill_id))
       const others = new Set(read.jobs.filter((j) => !ofThis.has(j.design_inquiry_response_id) && j.status !== "cancelled").map((j) => j.bill_id))
@@ -189,6 +202,7 @@ export async function readInspectionQuotes(
         // Taken for a sample, a free replacement, at another maker, or on another job's bill: not this order's.
         if (l.for_sample_response_id || l.replaces_line_id || others.has(l.bill_id)) continue
         if (l.maker_partner_id && l.maker_partner_id !== firstMaker) continue
+        if (unneeded.includes(l.inventory_item_id)) continue
         const all = Number(l.quantity)
         // On this order's own bill it is this order's; anywhere else only what is not cut yet.
         const metres = mine.has(l.bill_id) ? all : Math.min(all, lineHeldQuantity(l))
@@ -196,10 +210,10 @@ export async function readInspectionQuotes(
         add(l.inventory_item_id, l.title ?? "Fabric", metres, ((Number(l.cost_amount) + countedFee(l.fee_amount)) * metres) / all)
       }
       const purchased = await readPurchased(container, input, read.purchase_ids, [...mine].filter(Boolean))
-      for (const p of purchased) add(p.item_id ?? `name:${p.name}`, p.name, p.quantity, p.value)
+      for (const p of purchased) if (!p.item_id || !unneeded.includes(p.item_id)) add(p.item_id ?? `name:${p.name}`, p.name, p.quantity, p.value)
 
       const pieces = Number(r.quantity ?? i.facets?.quantity ?? 1)
-      const fabrics: OrderFabric[] = materialsOf(chain).map((m) => {
+      const fabrics: OrderFabric[] = materialsOf(chain, own).map((m) => {
         const key = m.inventory_item_id ?? `name:${m.name}`
         const have = taken.get(key) ?? { quantity: 0, value: 0 }
         taken.delete(key)
@@ -225,7 +239,7 @@ export async function readInspectionQuotes(
                   ? `Say how much ${worth.unknown} one piece needs. The inspection is a share of the whole order, fabric included.`
                   : `There is no price for ${worth.unknown} now. The inspection is a share of the whole order, fabric included. Ask JYT for it, or go on without the inspection.`,
             }
-          : { price: priceInspection((making + paise(worth.value)) / 100), why: null }
+          : { price: priceInspection((making + paise(worth.value) + paise(ownPrice ? ownPrice.cost + ownPrice.fee : 0)) / 100), why: null }
       )
     }
   }

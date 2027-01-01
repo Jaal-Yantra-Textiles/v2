@@ -198,6 +198,8 @@ export const PartnerAcceptEstimateReq = z.object({
   purchase_ids: z.array(z.string().min(1)).max(50).optional(),
   /** What the producer was shown for this maker's work. Refused when it is no longer that. */
   expected_amount: z.number().positive().optional(),
+  /** The maker's own fabric instead of the one on the request: `maker_fabric.offer_id` on their estimate. */
+  maker_fabric_offer_id: z.string().min(1).optional(),
   /** Send true once the courier terms (GET .../courier-estimate) were shown. */
   courier_terms_shown: z.boolean().optional(),
   /** What the producer was shown for JYT's inspection, 0 for none. Refused when it is no longer that. */

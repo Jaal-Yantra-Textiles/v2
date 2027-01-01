@@ -283,7 +283,7 @@ export type PurchaseBill = {
     supplier: { id: string; name: string | null } | null
   }[]
   /** Makers' work on this bill. */
-  jobs?: { id: string; status: string; amount: number; inspection?: { price: { amount: number } } | null; quantity: number; design_id: string; maker: { id: string; name: string | null } }[]
+  jobs?: { id: string; status: string; amount: number; inspection?: { price: { amount: number } } | null; quantity: number; design_id: string; maker: { id: string; name: string | null }; own_fabric?: { name: string; metres: number } | null }[]
   /** JYT's own fabric on this bill. */
   materials?: JytMaterialLine[]
   payments: { id: string; kind: string; amount: number; status: string; paid_at: string | null }[]

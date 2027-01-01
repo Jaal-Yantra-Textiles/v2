@@ -6,7 +6,11 @@ import { beforeAll, describe, expect, it, vi } from "vitest"
 
 import en from "../../../i18n/translations/en.json"
 
-vi.mock("../../../hooks/api/partner-inquiries", () => ({ useSubmitPartnerInquiry: () => ({ isPending: false }) }))
+vi.mock("../../../hooks/api/partner-inquiries", () => ({
+  useSubmitPartnerInquiry: () => ({ isPending: false }),
+  useOfferOwnFabric: () => ({ isPending: false }),
+  useWithdrawOwnFabric: () => ({ isPending: false }),
+}))
 vi.mock("../../../components/work-messages", () => ({ WorkMessages: () => null }))
 vi.mock("../../../components/common/info-layer", () => ({ InfoLayer: () => null }))
 vi.mock("../../../components/common/photo-strip", () => ({ PhotoStrip: () => null }))

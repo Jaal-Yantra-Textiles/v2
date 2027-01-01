@@ -2753,6 +2753,40 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     nextSteps: ["get_estimate_job"],
   },
   {
+    name: "list_maker_fabrics",
+    description:
+      "Fabrics makers offer from their own stock on a producer's price request: photo, price a metre, metres needed and metres they have, the maker, the producer and the design, and which of the request's fabrics it takes the place of. status pending = waits for JYT: the producer does not see it until it is verified. Read.",
+    method: "GET",
+    path: "/admin/maker-fabrics",
+    queryParams: ["status", "limit", "offset"],
+    inputSchema: obj({
+      status: { type: "string", enum: ["pending", "verified", "rejected", "withdrawn"], description: "Only these." },
+      limit: NUM("Max rows (default 20)."),
+      offset: NUM("Skip this many."),
+    }),
+    nextSteps: ["decide_maker_fabric"],
+  },
+  {
+    name: "decide_maker_fabric",
+    description:
+      "Verify a maker's own fabric, or say no (list_maker_fabrics). verify: the producer sees it and can take it at the maker's price. reject: needs a reason, which the maker reads; they may offer again. Decided once, and the maker is told. Sensitive: requires confirm:true. Only verify what a person at JYT has really checked, and never invent the reason.",
+    method: "POST",
+    path: "/admin/maker-fabrics/:id/decision",
+    pathParams: ["id"],
+    bodyParams: ["decision", "reason"],
+    write: true,
+    sensitive: true,
+    inputSchema: obj(
+      {
+        id: STR("Offer id, dinqfo_...."),
+        decision: { type: "string", enum: ["verify", "reject"], description: "verify or reject." },
+        reason: STR("Why not, in words the maker can read. Needed to reject."),
+      },
+      ["id", "decision"]
+    ),
+    nextSteps: ["list_maker_fabrics"],
+  },
+  {
     name: "list_jyt_material_lines",
     description:
       "List JYT's own material lines on producers' bills (#2990): fabric a producer attached to a design. Each row: status (awaiting_payment · active · lapsed · cancelled · closed), terms (prepaid · on_account), quantity / accepted / consumed / leftover, cost, fee and GST apart, `pack` when whole packs were sold at the pack price and `supplier_pack_discount` (what JYT owes the supplier less for them), freight billed (half) next to the actual freight and what JYT absorbed, a leftover_review flag, a cancel_review flag (cut fabric on cancelled work, not settled yet), any cut_settlement (cut metres paid for, the rest back to JYT) and any quality_failure. needs_look 'true' = only lines waiting for a person. Read.",

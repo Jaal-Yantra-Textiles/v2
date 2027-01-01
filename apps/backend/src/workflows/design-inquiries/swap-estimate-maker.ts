@@ -119,6 +119,13 @@ const planSwapStep = createStep(
       throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "This run is not the job's current maker run, or the job is closed.")
     }
 
+    if (job.own_fabric) {
+      throw new MedusaError(
+        MedusaError.Types.NOT_ALLOWED,
+        "This job is made in the maker's own fabric, so it cannot move to another maker. Ask JYT to stop it, then ask another maker for a price."
+      )
+    }
+
     // The first maker made the pattern and keeps its pay; a new maker needs one of their own.
     if (run.started_at && jobPattern(job) > 0) {
       throw new MedusaError(

@@ -5872,6 +5872,43 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
       "Stamps the response as submitted and makes it visible to the designer beside every other partner's. Re-running updates the answer rather than sending a second one. Refused once the inquiry is closed.",
     nextSteps: ["get_design_inquiry", "list_design_inquiries"],
   },
+  {
+    name: "offer_own_fabric",
+    description:
+      "As a maker, offer a fabric of your own on a price request (get_design_inquiry: `response.can_offer_fabric`). JYT checks it first and the producer sees nothing until then; `response.fabric_offer` shows whether it is pending, verified or rejected, with the reason. Calling it again replaces the offer and JYT checks it again. You are paid your own price for the metres used, beside your work. Needs a photo already uploaded. Sensitive: once verified, the producer can take it at this price.",
+    method: "POST",
+    path: "/partners/inquiries/:inquiryId/fabric-offer",
+    pathParams: ["inquiryId"],
+    bodyParams: ["name", "price_per_metre", "metres_per_piece", "metres_available", "photo_urls", "replaces_option"],
+    write: true,
+    sensitive: true,
+    previewPath: "/partners/inquiries/:inquiryId",
+    inputSchema: obj(
+      {
+        inquiryId: STR("The request (from list_design_inquiries)."),
+        name: STR("What the fabric is."),
+        price_per_metre: { type: "number", description: "Your price for one metre, before tax. Never guess it." },
+        metres_per_piece: { type: "number", description: "Metres one piece takes." },
+        metres_available: { type: "number", description: "Metres you have to give." },
+        photo_urls: { type: "array", items: { type: "string" }, description: "One to six uploaded photos of it." },
+        replaces_option: INT("Which of the request's materials it takes the place of, counted from 0. Leave out when there is one, or when the producer picks one of several."),
+      },
+      ["inquiryId", "name", "price_per_metre", "metres_per_piece", "metres_available", "photo_urls"]
+    ),
+    nextSteps: ["get_design_inquiry", "withdraw_own_fabric"],
+  },
+  {
+    name: "withdraw_own_fabric",
+    description:
+      "As a maker, take back the fabric you offered on a price request. Refused once the producer accepted your price, or when their approved sample was made in it. Sensitive: the producer can no longer choose it.",
+    method: "DELETE",
+    path: "/partners/inquiries/:inquiryId/fabric-offer",
+    pathParams: ["inquiryId"],
+    write: true,
+    sensitive: true,
+    inputSchema: obj({ inquiryId: STR("The request.") }, ["inquiryId"]),
+    nextSteps: ["get_design_inquiry"],
+  },
 
   // ---- The capability library: the photographs a partner answers WITH ------
   //
@@ -6243,11 +6280,12 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
     method: "POST",
     path: "/partners/designs/:designId/estimate-requests/:requestId/accept",
     pathParams: ["designId", "requestId"],
-    bodyParams: ["response_id", "payment_mode", "deposit_pct", "task_template_ids", "jyt_material_line_ids", "purchase_ids", "expected_amount", "courier_terms_shown", "expected_inspection_amount"],
+    bodyParams: ["response_id", "payment_mode", "deposit_pct", "task_template_ids", "jyt_material_line_ids", "purchase_ids", "expected_amount", "maker_fabric_offer_id", "courier_terms_shown", "expected_inspection_amount"],
     write: true,
     sensitive: true,
     inputSchema: obj(
       {
+        maker_fabric_offer_id: STR("Take the maker's own fabric instead of the one on the request: `maker_fabric.offer_id` on their estimate. Read its lines first (metres, price a metre, GST), and send its `job_amount` as expected_amount."),
         courier_terms_shown: { type: "boolean", description: "true once you read the courier terms (get_courier_estimate) to the producer and they agreed. Left out: the courier is not billed to them." },
         designId: STR("Your design id."),
         requestId: STR("The estimate request id."),

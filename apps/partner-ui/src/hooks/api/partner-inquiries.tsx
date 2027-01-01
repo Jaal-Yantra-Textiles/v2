@@ -144,6 +144,23 @@ export type EstimatePrefill = {
 
 export type InquiryKind = "questions" | "estimate"
 
+export type MakerFabricOffer = {
+  id: string
+  name: string
+  price_per_metre: number
+  metres_per_piece: number
+  metres_available: number
+  photo_urls: string[]
+  replaces_option: number | null
+  status: "pending" | "verified" | "rejected"
+  /** Why JYT said no. */
+  reason: string | null
+  /** The approved sample was made in it: only the metres they have can change. */
+  fixed: boolean
+  /** The producer took it. */
+  chosen?: boolean
+}
+
 export type InquiryResponse = {
   id: string
   verdict?: InquiryVerdict | null
@@ -168,6 +185,9 @@ export type InquiryResponse = {
   pattern_fee?: number | null
   /** Null on a request priced without the sample lines. */
   sample_price?: MakerSamplePrice | null
+  /** Their own fabric on this request. Absent on older servers. */
+  fabric_offer?: MakerFabricOffer | null
+  can_offer_fabric?: boolean
   channel?: string
   invited_at?: string | null
   submitted_at?: string | null
@@ -360,6 +380,23 @@ export const useSavePartnerInquiryAnswers = (
     },
   })
 }
+
+/** Offer a fabric of their own, or change the offer. JYT verifies it before the producer sees it. */
+export const useOfferOwnFabric = (inquiryId: string) =>
+  useMutation<
+    { fabric_offer: MakerFabricOffer },
+    FetchError,
+    Pick<MakerFabricOffer, "name" | "price_per_metre" | "metres_per_piece" | "metres_available" | "photo_urls"> & { replaces_option?: number | null }
+  >({
+    mutationFn: (body) => sdk.client.fetch(`/partners/inquiries/${inquiryId}/fabric-offer`, { method: "POST", body }),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: partnerInquiriesQueryKeys.detail(inquiryId) }),
+  })
+
+export const useWithdrawOwnFabric = (inquiryId: string) =>
+  useMutation<{ fabric_offer: null }, FetchError, void>({
+    mutationFn: () => sdk.client.fetch(`/partners/inquiries/${inquiryId}/fabric-offer`, { method: "DELETE" }),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: partnerInquiriesQueryKeys.detail(inquiryId) }),
+  })
 
 /** Grams and centimetres. */
 export type PackedParcel = { weight_grams: number; length: number; breadth: number; height: number }

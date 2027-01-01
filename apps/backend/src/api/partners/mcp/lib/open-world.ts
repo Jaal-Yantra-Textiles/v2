@@ -40,6 +40,7 @@ export const PARTNER_OPEN_WORLD_TOOLS: ReadonlySet<string> = new Set([
   "confirm_pieces_received",
   "swap_job_maker",
   "submit_design_inquiry",
+  "offer_own_fabric",
   "accept_seller_shipment",
   "decline_seller_shipment",
   "order_stock_from_maker",

@@ -8,6 +8,7 @@ import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 
 import { DESIGN_INQUIRY_MODULE } from "../modules/design_inquiry"
 import { readItemPhotos } from "./jyt-materials"
+import { readMakerFabricChoices } from "./maker-fabric-offer"
 import { readRequestFabric } from "./request-fabric"
 import { readSampleHolds } from "./sample-first"
 import { readSamplePrices, type SamplePrice } from "./sample-price"
@@ -18,6 +19,7 @@ import { type FabricMode, oneOfEach, picksOne } from "../modules/design_inquiry/
 import { daysIfApproved } from "../modules/design_inquiry/lib/sample"
 import { ORDER_INVENTORY_MODULE } from "../modules/inventory_orders"
 import { viewInspection } from "../modules/inventory_orders/lib/inspection-fee"
+import { ownFabricView } from "../modules/inventory_orders/lib/own-fabric"
 import { samplePriceOnJob } from "../modules/inventory_orders/lib/sample-price"
 import { billEffectiveTotal, billPaidSoFar, billWaivedSoFar, nextBillStep } from "../modules/inventory_orders/lib/purchase-bill"
 import { MAX_REWORK_TRIES, balanceHeldForQualityCheck, estimateJobState, reworkCount } from "../modules/inventory_orders/lib/purchase-bill-job"
@@ -155,6 +157,8 @@ export async function listEstimateRequests(scope: any, designId: string, produce
         sample_price: samplePriceOnJob(job),
         /** JYT's paid inspection: what it cost, and its reports. Null without one. */
         inspection: viewInspection(job),
+        /** The maker's own fabric on this job; null when it is in the producer's. */
+        own_fabric: ownFabricView(job),
         /** The steps picked for this job (null = JYT's defaults): ordering again starts from them. */
         task_template_ids: job.task_template_ids ?? null,
         rework_task_id: job.rework_task_id ?? null,
@@ -191,6 +195,7 @@ export async function listEstimateRequests(scope: any, designId: string, produce
     scope,
     inquiries.filter((i) => (i.fabric_mode ?? "all") !== "all").flatMap((i) => (i.facets?.materials ?? []).map((m: any) => m.inventory_item_id))
   )
+  const makerFabrics = await readMakerFabricChoices(scope, { producer_partner_id: producerId, design_id: designId, inquiries: inquiries.filter((i) => !i.cancelled_at) })
   const now = new Date()
   return inquiries.map((i) => ({
     id: i.id,
@@ -260,6 +265,8 @@ export async function listEstimateRequests(scope: any, designId: string, produce
       full_order: fullOrderOf(fullOrders.get(r.id), i, r, !!sampleState.get(i.id)?.decision),
       /** On a sample: every line of what it costs, before the courier. Once accepted, see `bill.sample_price`. */
       sample_price: samplePrices.get(r.id) ?? null,
+      /** This maker's own fabric, verified by JYT: take it with `maker_fabric_offer_id`. One that waits for JYT is not here. */
+      maker_fabric: makerFabrics.get(r.id) ?? null,
       /** Fabrics of the choice this maker sews at another price. */
       fabric_prices: r.fabric_prices ?? [],
       accepted_at: r.accepted_at ?? null,

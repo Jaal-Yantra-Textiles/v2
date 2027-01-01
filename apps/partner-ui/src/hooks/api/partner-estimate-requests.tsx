@@ -73,6 +73,32 @@ export type SamplePrice = {
 }
 export type SampleOption = Omit<SamplePrice, "options"> & { inventory_item_id: string; name: string; picked: boolean }
 
+/** The maker's own fabric, verified by JYT, for the pieces asked for. */
+export type MakerFabric = {
+  offer_id: string
+  name: string
+  photo_urls: string[]
+  price_per_metre: number
+  metres_per_piece: number
+  metres: number
+  metres_available: number
+  /** The request's fabric it stands in for. */
+  instead_of: string | null
+  cost: number
+  fee: number
+  gst: number
+  amount: number
+  /** Their work and their fabric: what the job puts on the bill. */
+  job_amount: number | null
+  /** On a sample: the rest of its price. */
+  sample_price: SamplePrice | null
+  total: number | null
+  /** The approved sample was made in it, so the full order is too. */
+  required: boolean
+  blocked: string | null
+  replaced_line_ids: string[]
+}
+
 export type MakerEstimate = {
   response_id: string
   maker: { id: string; name: string | null }
@@ -109,6 +135,8 @@ export type MakerEstimate = {
   full_order?: FullOrderPrice | null
   /** On a sample: every line of its price. Absent on older servers. */
   sample_price?: SamplePrice | null
+  /** Absent on older servers. */
+  maker_fabric?: MakerFabric | null
   /** The sample that comes before this price. */
   sample_request_id?: string | null
 }
@@ -398,6 +426,8 @@ export const useAcceptEstimate = (
       expected_amount?: number
       /** The inspection's amount shown, 0 for none. */
       expected_inspection_amount?: number
+      /** The maker's own fabric instead of the one on the request. */
+      maker_fabric_offer_id?: string
       /** The job's steps, in order. Left out: JYT's steps for the technique. */
       task_template_ids?: string[]
       /** They read that they pay the courier. Never sent otherwise: it is what lets it be billed. */
