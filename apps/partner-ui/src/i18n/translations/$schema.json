@@ -21010,6 +21010,9 @@
                     "noTracking": {
                       "type": "string"
                     },
+                    "waitingForJyt": {
+                      "type": "string"
+                    },
                     "not_sent": {
                       "type": "string"
                     },
@@ -21034,6 +21037,7 @@
                   },
                   "required": [
                     "noTracking",
+                    "waitingForJyt",
                     "not_sent",
                     "sent",
                     "on_the_way",

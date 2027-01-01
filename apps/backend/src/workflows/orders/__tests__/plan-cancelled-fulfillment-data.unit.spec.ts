@@ -115,6 +115,8 @@ describe("planCancelledFulfillmentData", () => {
       // and the reason a shipment failed goes with them.
       last_webhook: null,
       tracking_events: null,
+      // A delivery India Post reported for the dead waybill must not ring staff about the next one.
+      india_post_reported_delivery: null,
       cancelled_shipments: [RECORD],
     }
     expect(planCancelledFulfillmentData(null, RECORD)).toEqual(expected)

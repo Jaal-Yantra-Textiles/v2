@@ -22,7 +22,7 @@ jest.mock("../../src/workflows/inventory_orders/lib/manual-booking-alert", () =>
 
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
 
-import { openIndiaPostParcels } from "../../src/lib/india-post/follow-parcels"
+import { openIndiaPostParcels, pollIndiaPostTracking, resetIndiaPostTrackingWait } from "../../src/lib/india-post/follow-parcels"
 import { forgetIndiaPostQuotes } from "../../src/lib/india-post/quote"
 import { INDIA_POST_STORE_PROVIDER } from "../../src/lib/india-post/store-parcel"
 import { createAdminUser, getAuthHeaders } from "../helpers/create-admin-user"
@@ -323,6 +323,41 @@ setupSharedTestSuite(() => {
     const [now] = await parcels(order.id)
     expect(now.data.waybill).toBe("ET000000015IN")
     expect([...openIndiaPostParcels([now])]).toEqual([["ET000000015IN", parcel.id]])
+  })
+
+  it("follows a number staff typed as 'India Post' in small letters, and a row saved the old way", async () => {
+    const order = await orderByIndiaPost()
+    await send(order)
+    const [parcel] = await parcels(order.id)
+    const added = await answer(
+      api.post(`/admin/orders/${order.id}/external-awb`, { fulfillment_id: parcel.id, carrier: "India Post", awb: " et000000031in " }, admin)
+    )
+    expect(added.status).toBe(200)
+    const [now] = await parcels(order.id)
+    expect(now.data).toMatchObject({ carrier: "india_post", waybill: "ET000000031IN" })
+    expect([...openIndiaPostParcels([now])]).toEqual([["ET000000031IN", parcel.id]])
+
+    // A row from before: `india post`, number in small letters, on the data and on the label.
+    const pg: any = getContainer().resolve(ContainerRegistrationKeys.PG_CONNECTION)
+    await pg.raw(
+      `update fulfillment set data = data || '{"carrier":"india post","waybill":"et000000031in","tracking_number":"et000000031in"}'::jsonb where id = ?`,
+      [parcel.id]
+    )
+    await pg.raw(`update fulfillment_label set tracking_number = lower(tracking_number) where fulfillment_id = ?`, [parcel.id])
+    const shipped = async () => (await graph("fulfillment", ["id", "shipped_at", "delivered_at", "data"], { id: parcel.id }))[0]
+    expect((await shipped()).shipped_at).toBeFalsy()
+
+    // India Post's lookup answers in capitals; the old row is still found and moves.
+    process.env.INDIA_POST_API_URL = relay.url
+    process.env.INDIA_POST_API_KEY = relay.key
+    resetIndiaPostTrackingWait()
+    relay.tracking = { ET000000031IN: [{ event: "Item Booked", at: "2027-01-05T10:00:00Z" }] }
+    await pollIndiaPostTracking(getContainer())
+    expect(relay.calls.filter((c) => c.path.includes("tracking")).at(-1)!.body.bulk).toContain("ET000000031IN")
+    const moved = await shipped()
+    expect(moved.shipped_at).toBeTruthy()
+    expect(moved.delivered_at).toBeFalsy()
+    expect(moved.data.tracking_events.at(-1)).toMatchObject({ status: "Picked up", scan: "Item Booked", location: "Test S.O" })
   })
 
   it("cancelling before it is booked tells the team not to book it", async () => {

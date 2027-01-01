@@ -10,6 +10,17 @@ import { syncOrderShipmentTrackingWorkflow } from "../../../../workflows/orders/
 import { describePushBody, pushPayloads } from "./push-body"
 
 /**
+ * GET/HEAD /webhooks/shipping/track
+ *
+ * A sender's "test this URL" button may knock with GET. It gets a 200 and the
+ * same two letters whoever asks: no token is read, nothing is looked up or
+ * written, and nothing about which couriers push here is said.
+ */
+export const GET = async (_req: MedusaRequest, res: MedusaResponse) => {
+  res.status(200).send("OK")
+}
+
+/**
  * POST /webhooks/shipping/track (#888)
  *
  * General-purpose carrier tracking receiver. Today the only push source is
@@ -144,9 +155,10 @@ async function processTrackingPushes(
 }
 
 /**
- * India Post. Movement is applied from the push. A delivery is confirmed with
- * their tracking first, and when that has no answer yet the hourly poll
- * (`jobs/poll-india-post-tracking`) brings it.
+ * India Post. Movement is applied from the push. A delivery is written on the
+ * parcel's history as reported, then confirmed with their tracking; when that
+ * has no answer yet the hourly poll (`jobs/poll-india-post-tracking`) brings
+ * it, and staff are told after a day without one.
  */
 async function processIndiaPostPushes(scope: any, payloads: any[]): Promise<void> {
   const logger: any = scope.resolve(ContainerRegistrationKeys.LOGGER)
@@ -157,8 +169,10 @@ async function processIndiaPostPushes(scope: any, payloads: any[]): Promise<void
   for (const push of pushes) {
     if (!push) continue
     try {
+      // A delivery is written down as reported first: their tracking may be
+      // shut (403) for hours, and the push must not vanish in that time.
+      await processTrackingPush(scope, push.tracking, { notify_customer: true, unconfirmed: push.confirm })
       if (push.confirm) await pollIndiaPostTracking(scope, { only: push.tracking.awb })
-      else await processTrackingPush(scope, push.tracking, { notify_customer: true })
     } catch (error) {
       logger.error(`[Shipping Webhook] Failed to process AWB ${push.tracking.awb}:`, error as Error)
     }
@@ -168,13 +182,13 @@ async function processIndiaPostPushes(scope: any, payloads: any[]): Promise<void
 async function processTrackingPush(
   scope: any,
   tracking: any,
-  options: { notify_customer?: boolean } = {}
+  options: { notify_customer?: boolean; unconfirmed?: boolean } = {}
 ): Promise<void> {
   const logger: any = scope.resolve(ContainerRegistrationKeys.LOGGER)
   const body = tracking.raw
 
   const { result } = await syncInventoryShipmentTrackingWorkflow(scope).run({
-    input: { tracking: { ...tracking, raw: body } },
+    input: { tracking: { ...tracking, raw: body }, unconfirmed: options.unconfirmed },
   })
 
   if (result.matched) {

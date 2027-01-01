@@ -27,7 +27,16 @@ export type PlanStep = {
   days_source: "maker_price" | "jyt_set" | "carrier" | "none"
   started_at: string | null
   done_at: string | null
-  parcel: null | { state: string; carrier: string | null; tracking_number: string | null; tracking_url: string | null }
+  parcel: null | {
+    state: string
+    carrier: string | null
+    tracking_number: string | null
+    tracking_url: string | null
+    /** False: the courier has not scanned it yet, so nothing may be said about where it is. */
+    tracking_available: boolean
+    /** The courier is not booked yet: JYT is doing that. Not "not sent yet" by the sender. */
+    waiting_for_jyt: boolean
+  }
   tiles: { media_ids: string[]; material_ids: string[]; partner_ids: string[]; sizes: boolean; time: boolean }
   action: StepAction
   request_id: string | null
@@ -190,7 +199,17 @@ export function phaseFabric(p: PhaseFacts): PhaseFabric | null {
 const YOU: Who = { kind: "you", name: null }
 const JYT: Who = { kind: "jyt", name: "JYT" }
 const boxOf = (p: Parcel | null | undefined): PlanStep["parcel"] =>
-  p ? { state: p.state, carrier: p.carrier_name, tracking_number: p.tracking_number, tracking_url: p.tracking_link } : null
+  p
+    ? {
+        state: p.state,
+        carrier: p.carrier_name,
+        tracking_number: p.tracking_number,
+        tracking_url: p.tracking_link,
+        // By hand or the maker's own courier: there is no tracking to wait for.
+        tracking_available: !!(p.tracking_available || p.by_hand || p.own_courier),
+        waiting_for_jyt: p.problem === "waiting_for_courier",
+      }
+    : null
 
 function step(phase: string, key: StepKey, who: Who, over: Partial<PlanStep> = {}): PlanStep {
   return {

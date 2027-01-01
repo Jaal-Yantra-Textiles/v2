@@ -13,7 +13,9 @@ import {
 } from "@medusajs/medusa/core-flows"
 import type { TrackingResult } from "../../modules/shipping-providers/provider-interface"
 import { buildAttachAwbLabels, deriveFulfillmentState } from "./shiprocket-attach-awb"
-import { appendTrackingEvent } from "../inventory_orders/lib/shipment-tracking"
+import { appendTrackingEvents, trackingEventRecords } from "../inventory_orders/lib/shipment-tracking"
+import { isIndiaPost, parcelNumberSpellings, sameParcelNumber } from "../../lib/carrier-name"
+import { noteReportedDelivery } from "../../lib/india-post/reported-delivery"
 
 /**
  * Core-order counterpart of `syncInventoryShipmentTracking` (#888 → #1111).
@@ -35,7 +37,13 @@ export type SyncOrderShipmentTrackingInput = {
   tracking: Pick<
     TrackingResult,
     "carrier" | "awb" | "current_status" | "current_status_code" | "estimated_delivery"
-  > & { raw?: any }
+  > & { raw?: any; events?: TrackingResult["events"] }
+  /**
+   * A delivery the courier pushed and its tracking has not confirmed (India
+   * Post). Written on the history and marked for the hourly lookup; nothing is
+   * shipped, delivered, emailed or closed.
+   */
+  unconfirmed?: boolean
   /**
    * The fulfillment the caller already knows carries this AWB. A poller that
    * found the parcel on `fulfillment.data.waybill` passes it, so a parcel whose
@@ -147,11 +155,13 @@ export async function syncOrderShipmentTracking(
   const { data: fulfillments } = await query.graph({
     entity: "fulfillment",
     fields: FULFILLMENT_FIELDS,
-    filters: { labels: { tracking_number: awb } },
+    // Without case: a push says NA…IN, an old label may hold what a person typed.
+    filters: { labels: { tracking_number: parcelNumberSpellings(awb) } },
   })
-  let fulfillment = (fulfillments || []).find((f: any) =>
-    (f?.labels || []).some((l: any) => l?.tracking_number === awb)
+  const carrying = (fulfillments || []).filter((f: any) =>
+    (f?.labels || []).some((l: any) => sameParcelNumber(l?.tracking_number, awb))
   )
+  let fulfillment = carrying.find((f: any) => !f.canceled_at) ?? carrying[0]
   // The caller's hint, accepted only when that fulfillment's own data names
   // this AWB — a hint never points a scan at someone else's parcel.
   if (!fulfillment && input.fulfillment_id) {
@@ -162,7 +172,7 @@ export async function syncOrderShipmentTracking(
     })
     const f = hinted?.[0]
     const dataAwb = String(f?.data?.waybill || f?.data?.tracking_number || "").trim()
-    if (f && dataAwb === awb) fulfillment = f
+    if (f && sameParcelNumber(dataAwb, awb)) fulfillment = f
   }
   if (!fulfillment) {
     // Not a core-order shipment we know (or the inventory path already handled
@@ -175,24 +185,23 @@ export async function syncOrderShipmentTracking(
 
   // Always record the scan (even when the status doesn't move) — the history is
   // how Shiprocket's under-documented status ids get confirmed empirically.
-  const data = appendTrackingEvent(
-    fulfillment.data,
-    {
-      at: null,
-      received_at: new Date().toISOString(),
-      status: String(tracking.current_status || ""),
-      status_code: tracking.current_status_code ?? null,
-    },
-    tracking.raw
-  )
+  const heardAt = new Date().toISOString()
+  const lines = trackingEventRecords(tracking, heardAt, {
+    scans: isIndiaPost(tracking.carrier),
+    unconfirmed: !!input.unconfirmed,
+  })
+  let data = appendTrackingEvents(fulfillment.data, lines, tracking.raw)
+  if (input.unconfirmed) data = noteReportedDelivery(data, heardAt, lines[lines.length - 1]?.at ?? null)
   await fulfillmentModule.updateFulfillment(fulfillmentId, { data })
 
-  const derived = deriveFulfillmentState(
-    tracking.current_status_code != null
-      ? Number(tracking.current_status_code)
-      : undefined,
-    tracking.current_status
-  )
+  const derived = input.unconfirmed
+    ? "pending"
+    : deriveFulfillmentState(
+        tracking.current_status_code != null
+          ? Number(tracking.current_status_code)
+          : undefined,
+        tracking.current_status
+      )
   const action = resolveFulfillmentSyncAction(derived, fulfillment)
 
   const result: SyncOrderShipmentTrackingResult = {

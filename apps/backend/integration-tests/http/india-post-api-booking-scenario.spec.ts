@@ -385,7 +385,7 @@ setupSharedTestSuite(() => {
     await push(event("ITEM_DELIVERY", "Item Delivered"))
     await until((s) => s.status === "delivered")
     // A late scan does not bring it back, and an unknown number is simply answered.
-    await push(event("BAG_CLOSE", "Bag Close"))
+    await push(event("BAG_CLOSE", "Bag Close", { event_time: "23:10:00" }))
     expect((await push(event("BAG_CLOSE", "Bag Close", { article_number: "ZZ999999999IN" }))).status).toBe(200)
     await until(says("In transit"))
     expect((await shipment()).status).toBe("delivered")

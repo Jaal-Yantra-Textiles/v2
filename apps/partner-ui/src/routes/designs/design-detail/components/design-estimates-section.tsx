@@ -6,6 +6,7 @@ import { Link } from "react-router-dom"
 import { ListSkeleton } from "../../../../components/common/skeleton"
 import { InspectionOnJob } from "../../../../components/work-orders/jyt-inspection"
 import { CheckDrawer } from "../../../../components/work-orders/run-quality-section"
+import { ParcelLine } from "../../../../components/work-orders/parcel-line"
 import { RunStagePanel } from "../../../../components/work-orders/run-stage-panel"
 import { usePartnerDesignInventory, type PartnerDesignInventoryItem } from "../../../../hooks/api/partner-design-inventory"
 import { PartnerDesign } from "../../../../hooks/api/partner-designs"
@@ -416,6 +417,12 @@ const StageBlock = ({
       <InspectionOnJob inspection={taken?.bill?.inspection} />
 
       <SampleDecision request={r} designId={design.id} />
+
+      {(taken?.job?.delivery?.parcels ?? [])
+        .filter((p) => p.state !== "received" && p.state !== "lost")
+        .map((p, i) => (
+          <ParcelLine key={i} parcel={p} className="text-ui-fg-subtle txt-small break-words" />
+        ))}
 
       {taken?.job ? (
         <RunStagePanel runId={taken.job.maker_run_id} designId={design.id} materials={materials} />

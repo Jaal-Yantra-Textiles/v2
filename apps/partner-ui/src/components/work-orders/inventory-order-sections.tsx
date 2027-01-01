@@ -16,6 +16,7 @@ import {
 import { getStatusBadgeColor } from "../../lib/status-badge"
 import { getStylizedAmount } from "../../lib/money-amount-helpers"
 import { CourierBookingNote } from "./courier-booking-note"
+import { savedScanLine } from "../../lib/saved-scan"
 
 const fmtQty = (n: number) => {
   if (!Number.isFinite(n)) return "0"
@@ -243,15 +244,16 @@ const ShipmentTrackingHistory = ({
       </button>
       {open && (
         <div className="mt-1 flex flex-col gap-y-0.5">
-          {[...events].reverse().map((ev, i) => (
-            <Text key={i} size="xsmall" className="text-ui-fg-subtle">
-              {String(ev?.status || "")}
-              {ev?.received_at
-                ? ` · ${getFullDate({ date: ev.received_at, includeTime: true })}`
-                : ""}
-              {ev?.location ? ` · ${ev.location}` : ""}
-            </Text>
-          ))}
+          {[...events].reverse().map((ev, i) => {
+            const line = savedScanLine(ev)
+            return (
+              <Text key={i} size="xsmall" className="text-ui-fg-subtle">
+                {line.word}
+                {line.when ? ` · ${getFullDate({ date: line.when, includeTime: true })}` : ""}
+                {line.place ? ` · ${line.place}` : ""}
+              </Text>
+            )
+          })}
         </div>
       )}
     </div>

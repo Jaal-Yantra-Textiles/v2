@@ -44,6 +44,7 @@ import {
   getStatusBadgeColor,
 } from "../../../lib/work-status"
 import { DesignOrderProductionSection } from "../../../components/designs/design-order-production-section"
+import { carrierName } from "../../../lib/carrier-name"
 
 // ─── Status helpers ─────────────────────────────────────────────────────────
 
@@ -914,7 +915,7 @@ const OrderSection = ({
           <div className="flex items-center gap-x-2 mb-2">
             <Text size="xsmall" className="text-ui-fg-subtle">Tracking</Text>
             {order.tracking.carrier && (
-              <Badge size="2xsmall" color="grey">{order.tracking.carrier}</Badge>
+              <Badge size="2xsmall" color="grey">{carrierName(order.tracking.carrier)}</Badge>
             )}
             {order.tracking.current_status && (
               <Badge size="2xsmall" color="blue">{order.tracking.current_status}</Badge>

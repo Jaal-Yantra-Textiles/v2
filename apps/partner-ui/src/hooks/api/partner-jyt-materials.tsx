@@ -7,6 +7,7 @@ import { queryKeysFactory } from "../../lib/query-key-factory"
 import { type JytPack, unitCostFor } from "../../lib/jyt-pack"
 import type { JytCutSettlement } from "../../lib/jyt-material-line"
 import { inventoryItemsQueryKeys } from "./inventory"
+import type { PortalParcel } from "../../lib/parcel-line"
 
 /**
  * #2990 — JYT's own material for a producer's design.
@@ -106,6 +107,8 @@ export type JytMaterialLine = {
   freight_producer_share?: number | null
   amount: number
   expires_at: string | null
+  /** The box on its way to the maker, when there is one. */
+  parcel?: PortalParcel | null
   where: "at_jyt" | "on_the_way" | "at_maker"
   maker: { id: string; name: string | null } | null
   shortfall_quantity?: number | null
@@ -228,6 +231,8 @@ export type IncomingJytMaterial = {
   /** What JYT sent. */
   quantity: number
   design: { id: string; name: string | null }
+  /** The box this fabric travels in. Absent on older servers. */
+  parcel?: PortalParcel | null
   transfer_id: string
   received_at: string | null
   accepted_quantity: number | null

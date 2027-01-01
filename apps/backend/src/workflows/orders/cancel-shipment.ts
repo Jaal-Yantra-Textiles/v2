@@ -104,6 +104,9 @@ const CARRIER_DATA_KEYS = [
   // shipment failed dies with the refs.
   "last_webhook",
   "tracking_events",
+  // "India Post said delivered, not confirmed" is about the dead waybill: left
+  // behind, it would ring staff about the next one (lib/india-post/reported-delivery).
+  "india_post_reported_delivery",
 ] as const
 
 /**

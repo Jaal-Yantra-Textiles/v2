@@ -46,6 +46,28 @@ describe("the list", () => {
     expect(woven).toContain("Total time not known yet")
   })
 
+  it("shows an open step's parcel on its row: courier, number, link and where it is", () => {
+    const html = list(wovenPlan)
+    expect(html).toMatch(/data-testid="step-parcel-s_sample_courier"[^>]*><a href="https:\/\/example\.test\/TEST123"[^>]*>Swift Parcels TEST123<\/a> · On the way/)
+    // The link is not inside the row's button.
+    expect(html).not.toMatch(/<button[^>]*>(?:(?!<\/button>).)*<a /s)
+  })
+  it("an India Post parcel not scanned yet, or still being booked, is not said to be on the road", () => {
+    const row = (parcel: any, state = "in_progress") => {
+      const full = wovenPlan.phases.find((p) => p.steps.some((s) => s.id === "s_sample_courier"))!
+      const step = full.steps.find((s) => s.id === "s_sample_courier")!
+      return text(list({ ...wovenPlan, phases: [{ ...full, steps: [{ ...step, state: state as PlanStepState, parcel }] }] }))
+    }
+    const unscanned = row({ state: "sent", carrier: "India Post", tracking_number: "ZZ000000021IN", tracking_url: null, tracking_available: false, waiting_for_jyt: false })
+    expect(unscanned).toContain("India Post ZZ000000021IN · Tracking not available yet")
+    expect(unscanned).not.toContain("· Sent")
+    const booking = row({ state: "not_sent", carrier: "India Post", tracking_number: null, tracking_url: null, tracking_available: false, waiting_for_jyt: true }, "waiting")
+    expect(booking).toContain("|Waiting for JYT|")
+    expect(booking).not.toContain("Not sent yet")
+    // A finished step keeps its row short.
+    expect(row({ state: "received", carrier: "India Post", tracking_number: "ZZ000000021IN", tracking_url: null, tracking_available: true }, "done")).not.toContain("ZZ000000021IN")
+  })
+
   it("shows every state in words, and marks only the step pointed at", () => {
     const words: Record<PlanStepState, string> = {
       done: "Done", your_turn: "Your turn", in_progress: "In progress", waiting: "Waiting", later: "Later", problem: "Problem",
