@@ -334,6 +334,8 @@ export type PurchaseBill = {
     id: string
     status: string
     total_price: number
+    /** What this purchase puts on the bill, JYT's fee included. */
+    buyer_total?: number
     title?: string | null
     /** Sent straight to this maker, not to your warehouse. */
     deliver_to?: { id: string; name: string | null } | null

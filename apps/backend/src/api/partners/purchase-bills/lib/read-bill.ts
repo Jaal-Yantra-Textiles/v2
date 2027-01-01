@@ -18,6 +18,7 @@ import {
 import { balanceHeldForQualityCheck, estimateJobState } from "../../../../modules/inventory_orders/lib/purchase-bill-job"
 import { materialHoldForJob, toMaterialLineView } from "../../../../lib/jyt-materials"
 import { cardPaymentFor } from "../../../../lib/payments/purchase-bill-stripe"
+import { buyerPayable } from "../../../../modules/inventory_orders/lib/buyer-fee"
 import { MATERIAL_HOLD_MESSAGE } from "../../../../modules/inventory_orders/lib/jyt-material"
 
 /**
@@ -59,14 +60,17 @@ export async function readPurchaseBill(container: any, buyerPartnerId: string | 
   }
 
   const titles = new Map<string, string>()
+  /** What each purchase puts on the bill: the supplier's price, courier and tax lines, and JYT's fee. */
+  const buyerTotals = new Map<string, number>()
   const orderIds = (bill.orders ?? []).map((o: any) => o.id)
   if (orderIds.length) {
     const { data: rows } = await query.graph({
       entity: "inventory_orders",
-      fields: ["id", "orderlines.material_name", "orderlines.inventory_items.title"],
+      fields: ["id", "total_price", "jyt_fee_bps", "charges.type", "charges.amount", "orderlines.material_name", "orderlines.inventory_items.title"],
       filters: { id: orderIds },
     })
     for (const o of rows ?? []) {
+      buyerTotals.set(o.id, buyerPayable(o, (o.charges ?? []).filter(Boolean)))
       const names = (o.orderlines ?? []).map((l: any) => l?.material_name ?? l?.inventory_items?.[0]?.title).filter(Boolean)
       if (names.length) titles.set(o.id, names.join(", "))
     }
@@ -134,6 +138,7 @@ export async function readPurchaseBill(container: any, buyerPartnerId: string | 
       id: o.id,
       status: o.status,
       total_price: Number(o.total_price ?? 0),
+      buyer_total: buyerTotals.get(o.id) ?? Number(o.total_price ?? 0),
       /** What was ordered, for a bill that also holds a maker's work. */
       title: titles.get(o.id) ?? null,
       /** Sent straight to this maker, not to the producer's warehouse. */

@@ -49,7 +49,7 @@ export const BillContents = ({ billId }: { billId: string }) => {
         o.status === "Cancelled"
           ? t("partner.purchaseBill.cancelled")
           : [from(o.supplier?.name), to(o.deliver_to?.name)].filter(Boolean).join(", "),
-      amount: Math.round(o.total_price),
+      amount: Math.round(o.buyer_total ?? o.total_price),
     })),
     // One line for all of it: added when a parcel is booked, at what it cost.
     ...(Number(bill.courier_total) > 0

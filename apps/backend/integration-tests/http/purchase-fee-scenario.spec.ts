@@ -68,6 +68,9 @@ setupSharedTestSuite(() => {
     const bill = await w.bill(billId)
     expect(Number(bill.total)).toBe(5280)
     expect(bill.status).toBe("paid")
+    const billRead = (await api.get(`/partners/purchase-bills/${billId}`, w.rina.headers)).data.bill
+    expect(billRead).toMatchObject({ total: 5280, paid: 5280 })
+    expect(billRead.orders[0]).toMatchObject({ total_price: 4800, buyer_total: 5280 })
     const list = (await api.get("/partners/purchases", w.rina.headers)).data.purchases.find((p: any) => p.id === id)
     expect(list).toMatchObject({ total_price: 4800, buyer_total: 5280 })
 
