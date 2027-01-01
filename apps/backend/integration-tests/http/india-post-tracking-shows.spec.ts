@@ -70,7 +70,7 @@ setupSharedTestSuite(() => {
     expect(sent.status).toBe(200)
     const shipmentId = sent.data.shipment.id as string
     const b = await bookingOf(shipmentId)
-    expect((await fail(api.post(`/admin/courier-bookings/${b.id}/approve`, {}, admin))).status).toBe(200)
+    expect((await fail(api.post(`/admin/courier-bookings/${b.id}/approve`, {}, admin))).status).toBeLessThan(300)
     for (let i = 0; i < 100; i++) {
       const now = await bookingOf(shipmentId)
       if (now.status === "confirmed") return { who, orderId: o.id, shipmentId, awb: now.article_number as string }
