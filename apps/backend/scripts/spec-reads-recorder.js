@@ -19,6 +19,7 @@ const path = require('path');
 const childProcess = require('child_process');
 
 const STATE = Symbol.for('jyt.spec-reads-recorder');
+const NODE_MODULES = `${path.sep}node_modules${path.sep}`;
 
 function install(outputFile) {
   const append = fs.appendFileSync.bind(fs);
@@ -52,6 +53,10 @@ function install(outputFile) {
         } catch (error) {
           // Not there: the absence itself is what the spec saw.
         }
+        // Installed packages are the lockfile's business, and jest's own module
+        // loads would make this file enormous. (A workspace package resolves
+        // to its real folder under packages/, so it is kept.)
+        if (p.includes(NODE_MODULES)) return;
       } else {
         p = '';
       }

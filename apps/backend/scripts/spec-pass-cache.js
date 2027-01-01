@@ -474,21 +474,25 @@ function recordTraced({ specs, tracedPlan, ledger, dir, root, env = process.env,
   if (!env.SPEC_READS_FILE) return 0;
   const units = specs.filter((spec) => specScope(spec) === 'repo' && tracedPlan[spec] && tracedPlan[spec].code);
   if (!units.length) return 0;
-  const lines = focused.readRecorderLines(env.SPEC_READS_FILE, root);
   const entries = readTreeEntries(root);
   const disk = focused.diskProbe(root);
   const traces = focused.loadTraces(dir);
   const closures = focused.unitClosures(units, root, entries);
+  // jest's own module loads are recorded too. What the import walk already
+  // holds is in the code key; keeping it out here keeps the trace small and
+  // stops a well-imported folder from collapsing into "the whole folder".
+  const wanted = new Set(units);
+  const lines = focused.readRecorderLines(
+    env.SPEC_READS_FILE,
+    root,
+    (spec, line) => !wanted.has(spec) || (line.k === 'f' && closures.get(spec).files.has(line.p))
+  );
   let added = 0;
   for (const spec of units) {
     const own = lines.get(spec);
     if (!own || !own.some((line) => line.k === 's')) continue;
     const plan = tracedPlan[spec];
-    // jest's own module loads are recorded too. What the import walk already
-    // holds is in the code key; keeping it out here keeps the trace small and
-    // stops a well-imported folder from collapsing into "the whole folder".
-    const known = closures.get(spec).files;
-    const reads = focused.readsFromLines(own.filter((line) => line.k !== 'f' || !known.has(line.p)));
+    const reads = focused.readsFromLines(own);
     const opaque = (plan.flags && plan.flags[0]) || (reads.spawned ? 'it starts a process' : '');
     focused.addTrace(traces, spec, {
       code: plan.code,
@@ -545,7 +549,15 @@ function recordToFile({ ledgerFile, planFile, summaryFile, specs = [], root = re
   } catch (error) {
     console.error(`spec pass ledger: scenario recordings not kept (${error.message})`);
   }
-  if (traced) console.error(`spec pass ledger: kept ${traced} traced unit pass(es)`);
+  if (env.SPEC_READS_FILE && known.some((spec) => specScope(spec) === 'repo')) {
+    let size = 'missing';
+    try {
+      size = `${Math.round(fs.statSync(env.SPEC_READS_FILE).size / 1024)} KB`;
+    } catch (error) {
+      size = 'missing';
+    }
+    console.error(`spec pass ledger: kept ${traced} traced unit pass(es) (reads file: ${size})`);
+  }
   return { added, specs: known };
 }
 

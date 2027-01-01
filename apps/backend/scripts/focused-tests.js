@@ -757,29 +757,60 @@ function planUnitSpecs(specs, root, entries, runner) {
   return planUnits(specs, repoContext(root, entries), fileReader(root), entries, runner);
 }
 
-/** Recorder lines grouped by repo-relative spec path. */
-function readRecorderLines(file, root) {
-  const bySpec = new Map();
-  let text = '';
+/** Call `onLine(text)` for every line of a file, without loading it whole. */
+function eachLine(file, onLine) {
+  let fd = null;
   try {
-    text = fs.readFileSync(file, 'utf8');
+    fd = fs.openSync(file, 'r');
   } catch (error) {
-    return bySpec;
+    return false;
   }
+  try {
+    const buffer = Buffer.alloc(1 << 20);
+    let rest = '';
+    for (;;) {
+      const size = fs.readSync(fd, buffer, 0, buffer.length, null);
+      if (!size) break;
+      const parts = (rest + buffer.toString('utf8', 0, size)).split('\n');
+      rest = parts.pop();
+      for (const part of parts) if (part) onLine(part);
+    }
+    if (rest) onLine(rest);
+  } finally {
+    fs.closeSync(fd);
+  }
+  return true;
+}
+
+/**
+ * Recorder lines grouped by repo-relative spec path. The file of a whole unit
+ * suite is large (jest's module loads are in it), so it is read in pieces and
+ * `skip(spec, line)` drops a line before it is kept.
+ */
+function readRecorderLines(file, root, skip = () => false) {
+  const bySpec = new Map();
+  const seen = new Map();
   const rel = (p) => path.relative(root, p).split(path.sep).join('/');
-  for (const raw of text.split('\n')) {
-    if (!raw) continue;
+  eachLine(file, (raw) => {
     let line = null;
     try {
       line = JSON.parse(raw);
     } catch (error) {
-      continue;
+      return;
     }
-    if (!line || !line.s) continue;
+    if (!line || !line.s) return;
     const spec = rel(line.s);
-    if (!bySpec.has(spec)) bySpec.set(spec, []);
-    bySpec.get(spec).push({ k: line.k, p: line.k === 'p' || line.k === 's' ? '' : rel(line.p) });
-  }
+    const kept = { k: line.k, p: line.k === 'p' || line.k === 's' ? '' : rel(line.p) };
+    if (kept.k !== 's' && kept.k !== 'p' && ((kept.k === 'f' && IGNORED_READ(kept.p)) || skip(spec, kept))) return;
+    if (!bySpec.has(spec)) {
+      bySpec.set(spec, []);
+      seen.set(spec, new Set());
+    }
+    const key = `${kept.k}\0${kept.p}`;
+    if (seen.get(spec).has(key)) return;
+    seen.get(spec).add(key);
+    bySpec.get(spec).push(kept);
+  });
   return bySpec;
 }
 
@@ -788,27 +819,20 @@ function readRecorderLines(file, root) {
  * `file`: the recorder's output (one JSON line per spec). Returns how many.
  */
 function foldExercised({ file, passed, dir, root, meta = {}, now = Date.now() }) {
-  let text = '';
-  try {
-    text = fs.readFileSync(file, 'utf8');
-  } catch (error) {
-    return 0;
-  }
   const rel = (p) => path.relative(root, p).split(path.sep).join('/');
   const ok = new Set(passed);
   const exercised = loadExercised(dir);
   let added = 0;
-  for (const raw of text.split('\n')) {
-    if (!raw) continue;
+  eachLine(file, (raw) => {
     let line = null;
     try {
       line = JSON.parse(raw);
     } catch (error) {
-      continue;
+      return;
     }
-    if (!line || !line.s || !line.files) continue;
+    if (!line || !line.s || !line.files) return;
     const spec = rel(line.s);
-    if (!ok.has(spec)) continue;
+    if (!ok.has(spec)) return;
     const files = {};
     for (const [abs, ids] of Object.entries(line.files)) {
       const p = rel(abs);
@@ -816,7 +840,7 @@ function foldExercised({ file, passed, dir, root, meta = {}, now = Date.now() })
     }
     exercised.specs[spec] = { date: new Date(now).toISOString(), sha: meta.sha || '', run: meta.run || '', files };
     added += 1;
-  }
+  });
   if (added) writeJson(exercisedPath(dir), exercised);
   return added;
 }
