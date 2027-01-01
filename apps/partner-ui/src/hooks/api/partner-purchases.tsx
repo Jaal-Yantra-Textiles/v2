@@ -61,7 +61,41 @@ export type Purchase = {
     checked_at: string | null
   } | null
   supplier: { id: string; name: string | null } | null
+  /** Who it is going to: null = the buyer's own warehouse, or nowhere yet. */
+  deliver_to?: { maker_partner_id: string; maker_name: string | null; production_run_id: string | null } | null
+  /** Where it is dropped. `undecided`: paid or not, the supplier will hold it until a place is chosen. */
+  drop?: { choice: DropChoice; undecided: boolean; decided_at: string | null; design_id: string | null }
   lines: PurchaseLine[]
+}
+
+export type DropChoice = "own_warehouse" | "maker" | "later"
+export type DropWarehouse = { id: string; name: string | null; city: string | null }
+export type DropMaker = {
+  maker_partner_id: string
+  maker_name: string | null
+  /** The open job the fabric is set aside for; null = their job has not started. */
+  run_id: string | null
+  state: "working" | "not_started"
+}
+export type DropOptions = { warehouses: DropWarehouse[]; makers: DropMaker[] }
+export type PurchaseDrop = DropOptions & {
+  drop: {
+    choice: DropChoice
+    decided: boolean
+    design_id: string | null
+    maker_partner_id: string | null
+    run_id: string | null
+    warehouse_id: string | null
+    can_change: boolean
+    locked_reason: string | null
+  }
+}
+/** What the server takes: ids only. Every address is looked up there. */
+export type DropPayload = {
+  to: DropChoice
+  warehouse_id?: string
+  maker_partner_id?: string
+  run_id?: string
 }
 
 export type PurchaseSupplier = { id: string; name: string; handle: string | null; logo: string | null }
@@ -156,6 +190,8 @@ export type CreatePurchasePayload = {
   notes?: string
   /** One of your designs this fabric is for: it can then be paid with the making. */
   design_id?: string
+  /** Where it is dropped: ids only. Left out, it goes to your own warehouse. */
+  drop?: DropPayload
 }
 
 type QOpts<T> = Omit<UseQueryOptions<T, FetchError, T, QueryKey>, "queryFn" | "queryKey">
@@ -345,5 +381,50 @@ export const usePayPurchaseBill = (
     onSuccess: (data, variables, onMutateResult, context) => {
       invalidateBillAndPurchases()
       options?.onSuccess?.(data, variables, onMutateResult, context)
+    },
+  })
+
+export const purchaseDropQueryKeys = queryKeysFactory("partner-purchase-drop" as const)
+
+/** The places a NEW purchase can go: own warehouses, and the makers on a design. */
+export const usePurchaseDropOptions = (designId: string | null, options?: QOpts<DropOptions>) => {
+  const { data, ...rest } = useQuery({
+    queryKey: purchaseDropQueryKeys.list({ design: designId ?? "" }),
+    queryFn: async () =>
+      sdk.client.fetch<DropOptions>(
+        `/partners/purchases/drop-options${designId ? `?design_id=${encodeURIComponent(designId)}` : ""}`,
+        { method: "GET" }
+      ),
+    ...options,
+  })
+  return { ...rest, warehouses: data?.warehouses ?? [], makers: data?.makers ?? [] }
+}
+
+/** Where one purchase is going, whether that can change, and what can be picked. */
+export const usePurchaseDrop = (id: string, options?: QOpts<PurchaseDrop>) => {
+  const { data, ...rest } = useQuery({
+    queryKey: purchaseDropQueryKeys.detail(id),
+    queryFn: async () => sdk.client.fetch<PurchaseDrop>(`/partners/purchases/${id}/drop`, { method: "GET" }),
+    ...options,
+  })
+  return { ...rest, drop: data?.drop, warehouses: data?.warehouses ?? [], makers: data?.makers ?? [] }
+}
+
+export const useSetPurchaseDrop = (
+  id: string,
+  options?: UseMutationOptions<{ purchase: Purchase } & PurchaseDrop, FetchError, DropPayload>
+) =>
+  useMutation({
+    ...options,
+    mutationFn: async (payload) =>
+      sdk.client.fetch<{ purchase: Purchase } & PurchaseDrop>(`/partners/purchases/${id}/drop`, {
+        method: "POST",
+        body: payload,
+      }),
+    onSuccess: (...args) => {
+      queryClient.invalidateQueries({ queryKey: purchaseDropQueryKeys.all })
+      queryClient.invalidateQueries({ queryKey: partnerPurchasesQueryKeys.all })
+      queryClient.invalidateQueries({ queryKey: partnerIncomingDeliveriesQueryKeys.all })
+      options?.onSuccess?.(...args)
     },
   })

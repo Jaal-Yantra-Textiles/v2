@@ -97,10 +97,10 @@ setupSharedTestSuite(() => {
     await makeProducer(buyer.id)
     const supplier = await login("Weaver")
     const makerB = await login("StitcherB")
-    const makerC = await login("DyerC")
+    const makerC = await login("EmbroidererC")
     const outsider = await login("Outsider")
     await makeProducer(outsider.id)
-    for (const [m, technique] of [[makerB, "stitching"], [makerC, "dyeing"]] as const) {
+    for (const [m, technique] of [[makerB, "stitching"], [makerC, "hand_embroidery"]] as const) {
       await createCapabilityRateWorkflow(container).run({
         input: { partner_id: m.id, technique, unit: "piece", price_low: 800, price_high: 1000, setup_fee: 0, lead_days: 10, source: "partner_quoted", status: "confirmed" } as any,
       })
@@ -120,7 +120,7 @@ setupSharedTestSuite(() => {
     }
     const supplierHome = await warehouse(supplier.id, "Weaver", "Varanasi")
     const bHome = await warehouse(makerB.id, "StitcherB", "Jaipur")
-    const cHome = await warehouse(makerC.id, "DyerC", "Sanganer")
+    const cHome = await warehouse(makerC.id, "EmbroidererC", "Sanganer")
     const outsiderHome = await warehouse(outsider.id, "Outsider", "Delhi")
     const jytHome = (await adminPost("/admin/stock-locations", { name: `JYT ${Date.now().toString(36)}` })).stock_location.id as string
     await adminPost("/admin/location-ownership", { stock_location_id: jytHome, is_core: true })
@@ -154,7 +154,7 @@ setupSharedTestSuite(() => {
     // Maker B: paid, so their run is open. Maker C: accepted, not paid: a later stage that has not started.
     const bBill = await accept(makerB, "stitching")
     await payBill(bBill)
-    const cBill = await accept(makerC, "dyeing")
+    const cBill = await accept(makerC, "hand_embroidery")
     const bills: any = container.resolve(ORDER_INVENTORY_MODULE)
     const [bJob] = await bills.listPurchaseBillJobs({ bill_id: bBill })
     const runId = bJob.production_run_id as string

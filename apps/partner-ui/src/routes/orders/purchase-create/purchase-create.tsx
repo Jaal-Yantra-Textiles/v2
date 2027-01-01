@@ -11,8 +11,10 @@ import {
   CatalogMaterial,
   useCreatePartnerPurchase,
   usePurchaseCatalog,
+  usePurchaseDropOptions,
   usePurchaseSuppliers,
 } from "../../../hooks/api/partner-purchases"
+import { DropPicker, DropValue, dropPayload, dropProblem } from "../../../components/purchase-drop/drop-picker"
 import { DeliveryAddressForm } from "../common/delivery-address-form"
 import { formatMoney } from "../common/purchase-format"
 import { JytMaterialsSection } from "./jyt-materials-section"
@@ -68,9 +70,8 @@ const PurchaseForm = () => {
   const navigate = useNavigate()
   const { handleSuccess } = useRouteModal()
   const { producer, has_warehouse, isPending: eligibilityPending } = usePurchaseSuppliers()
-  const { materials, isPending: catalogPending } = usePurchaseCatalog({
-    enabled: producer && has_warehouse,
-  })
+  // A buyer with no address of their own can still buy: the fabric can go to a maker, or be decided later.
+  const { materials, isPending: catalogPending } = usePurchaseCatalog({ enabled: producer })
   const [supplierId, setSupplierId] = useState<string | null>(null)
   const [lines, setLines] = useState<Record<string, Line>>({})
   const [search, setSearch] = useState("")
@@ -84,6 +85,12 @@ const PurchaseForm = () => {
   const { designs } = usePartnerDesigns({ bucket: "yours", limit: 100 })
   const forDesign = designs.some((d) => d.id === designId) ? designId : ""
   const { mutateAsync, isPending: isSaving } = useCreatePartnerPurchase()
+  const [drop, setDrop] = useState<DropValue>({ to: "own_warehouse", warehouse_id: "", maker: "" })
+  const dropOptions = usePurchaseDropOptions(forDesign || null, { enabled: producer })
+  // An address kept on the store, not as a linked warehouse, is still "my warehouse".
+  const ownWarehouses =
+    dropOptions.warehouses.length || !has_warehouse ? dropOptions.warehouses : [{ id: "", name: "Your delivery address", city: null }]
+  const dropIssue = dropProblem(drop, ownWarehouses, !!forDesign)
 
   const sellers = useMemo(() => {
     const m = new Map<string, string>()
@@ -146,8 +153,13 @@ const PurchaseForm = () => {
       toast.error(`Enter the price per ${unitLabel(unpriced.m.unit)} for ${unpriced.m.title}.`)
       return
     }
+    if (dropIssue) {
+      toast.error(dropIssue)
+      return
+    }
     await mutateAsync(
       {
+        drop: dropPayload(drop, ownWarehouses),
         supplier_partner_id: supplierId,
         order_lines: chosen.map(({ m, l }) => ({
           inventory_item_id: m.id,
@@ -160,7 +172,11 @@ const PurchaseForm = () => {
       },
       {
         onSuccess: ({ purchase }) => {
-          toast.success("Purchase created. Pay for it to send it to the supplier.")
+          toast.success(
+            drop.to === "later"
+              ? "Purchase created. Pay for it, and choose where it goes before the supplier ships."
+              : "Purchase created. Pay for it to send it to the supplier."
+          )
           handleSuccess()
           navigate(`/orders/purchases/${purchase.id}`)
         },
@@ -169,7 +185,7 @@ const PurchaseForm = () => {
     )
   }
 
-  const blocked = !eligibilityPending && (!producer || !has_warehouse)
+  const blocked = !eligibilityPending && !producer
 
   return (
     <>
@@ -186,17 +202,6 @@ const PurchaseForm = () => {
                 <Link to="/settings/plan?for=producer">See the Growth plan</Link>
               </Button>
             </div>
-          ) : !has_warehouse ? (
-            <>
-              {/* JYT's fabric goes to the maker, so it needs no address of your own. */}
-              <JytMaterialsSection />
-              <div className="flex max-w-[560px] flex-col gap-y-3">
-                <Text size="small" className="text-ui-fg-subtle">
-                  To buy from other partners, add your delivery address first.
-                </Text>
-                <DeliveryAddressForm />
-              </div>
-            </>
           ) : (
             <>
               <div className="flex flex-col gap-3 md:flex-row md:items-center">
@@ -282,6 +287,25 @@ const PurchaseForm = () => {
                       <Text size="small" className="text-ui-fg-subtle">{t("partner.purchaseCreate.designText")}</Text>
                     </div>
                   ) : null}
+                  <div className="flex flex-col gap-y-2 md:col-span-2">
+                    <Text size="small" weight="plus">Where should this go?</Text>
+                    <DropPicker
+                      value={drop}
+                      onChange={setDrop}
+                      warehouses={ownWarehouses}
+                      makers={dropOptions.makers}
+                      hasDesign={!!forDesign}
+                      isPending={dropOptions.isPending}
+                    />
+                    {drop.to === "own_warehouse" && !ownWarehouses.length ? (
+                      <div className="flex max-w-[560px] flex-col gap-y-3">
+                        <Text size="small" className="text-ui-fg-subtle">
+                          To have it sent to you, add your delivery address first.
+                        </Text>
+                        <DeliveryAddressForm />
+                      </div>
+                    ) : null}
+                  </div>
                   <div className="flex flex-col gap-y-2">
                     <Text size="small" weight="plus">Expected delivery (optional)</Text>
                     <Input type="date" value={expected} onChange={(e) => setExpected(e.target.value)} />

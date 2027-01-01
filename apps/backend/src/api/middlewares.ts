@@ -5423,6 +5423,14 @@ export default defineMiddlewares({
       ],
     },
     {
+      matcher: "/partners/purchases/drop-options",
+      method: "GET",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+      ],
+    },
+    {
       // Buy now, choose the drop place later: what can be picked, and the choice.
       matcher: "/partners/purchases/:id/drop",
       method: "GET",

@@ -6,6 +6,7 @@ import { SingleColumnPage } from "../../../components/layout/pages"
 import { useExtension } from "../../../providers/extension-provider"
 import { Purchase, usePartnerPurchase } from "../../../hooks/api/partner-purchases"
 import { formatMoney, formatQty, purchaseStatusBadge } from "../common/purchase-format"
+import { PurchaseDropSection } from "../../../components/purchase-drop/purchase-drop-section"
 import { PurchasePayPanel } from "./components/purchase-pay-panel"
 
 /**
@@ -52,6 +53,8 @@ export const PurchaseDetail = () => {
             </div>
 
             <PurchasePayPanel purchase={purchase} />
+
+            <PurchaseDropSection purchase={purchase} />
 
             <QualityCheckPanel purchase={purchase} />
 

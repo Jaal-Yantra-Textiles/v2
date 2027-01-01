@@ -27,6 +27,7 @@ import { DesignProductionSection } from "./components/design-production-section"
 import { DesignOwnerActionsSection } from "./components/design-owner-actions-section"
 import { DesignInventoryBomSection } from "./components/design-inventory-bom-section"
 import { DesignJytMaterialsSection } from "./components/design-jyt-materials-section"
+import { DesignDropSection } from "./components/design-drop-section"
 import { CostPlanSection } from "./components/cost-plan-section"
 import { DesignEstimatesSection } from "./components/design-estimates-section"
 import { DesignNextStepSection } from "./components/design-next-step-section"
@@ -582,6 +583,7 @@ export const DesignDetail = ({ designId }: DesignDetailProps = {}) => {
 
         {/* #2990 — JYT's own fabric attached to this design: owner only (a
             maker's fetch would be refused), and it carries the owner's prices. */}
+        {design && design.is_owner && <DesignDropSection design={design} />}
         {design && design.is_owner && <DesignJytMaterialsSection design={design} />}
 
         {/* Start production now lives in the owner command header above
