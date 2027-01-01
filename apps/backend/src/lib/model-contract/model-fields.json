@@ -25,6 +25,88 @@
       "website_id"
     ]
   },
+  "AccessAssignment (modules/access/models/access-assignment.ts)": {
+    "file": "modules/access/models/access-assignment.ts",
+    "fields": [
+      "assigned_by",
+      "created_at",
+      "deleted_at",
+      "id",
+      "role_id",
+      "scope_id",
+      "scope_type",
+      "subject_id",
+      "subject_type",
+      "trial_role_id",
+      "updated_at"
+    ]
+  },
+  "AccessChange (modules/access/models/access-change.ts)": {
+    "file": "modules/access/models/access-change.ts",
+    "fields": [
+      "action",
+      "actor_id",
+      "actor_type",
+      "created_at",
+      "deleted_at",
+      "detail",
+      "id",
+      "role_after",
+      "role_before",
+      "role_id",
+      "subject_id",
+      "subject_type",
+      "trial_after",
+      "trial_before",
+      "updated_at"
+    ]
+  },
+  "AccessRefusal (modules/access/models/access-refusal.ts)": {
+    "file": "modules/access/models/access-refusal.ts",
+    "fields": [
+      "area",
+      "blocked",
+      "count",
+      "created_at",
+      "day",
+      "deleted_at",
+      "id",
+      "last_at",
+      "level_needed",
+      "method",
+      "role_id",
+      "route",
+      "subject_id",
+      "subject_type",
+      "updated_at"
+    ]
+  },
+  "AccessRole (modules/access/models/access-role.ts)": {
+    "file": "modules/access/models/access-role.ts",
+    "fields": [
+      "created_at",
+      "created_by",
+      "deleted_at",
+      "description",
+      "id",
+      "name",
+      "owner_partner_id",
+      "side",
+      "updated_at"
+    ]
+  },
+  "AccessRolePermission (modules/access/models/access-role-permission.ts)": {
+    "file": "modules/access/models/access-role-permission.ts",
+    "fields": [
+      "area",
+      "created_at",
+      "deleted_at",
+      "id",
+      "level",
+      "role_id",
+      "updated_at"
+    ]
+  },
   "Ad (modules/socials/models/Ad.ts)": {
     "file": "modules/socials/models/Ad.ts",
     "fields": [

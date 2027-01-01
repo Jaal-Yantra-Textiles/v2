@@ -4697,6 +4697,61 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     }),
   },
 
+  // ===== Roles and permissions (JYT's own; staff first) =====================
+  {
+    name: "list_access_roles",
+    description:
+      "List the staff roles: the ready-made ones (Full access, Operations, Production, Accounts, Customer support, Catalogue & content, View only) and any custom roles. Each role carries its grid: for every area (orders, designs, production, materials, partners, money, shipping, products, storefronts, marketing, messages, ai, company, team, ops) one level out of none < view < manage < approve, plus how many people hold it and how many are trying it out. Use it to find a role_id for assign_access_role.",
+    method: "GET",
+    path: "/admin/access/roles",
+    inputSchema: obj({}),
+    nextSteps: ["list_access_team", "assign_access_role"],
+  },
+  {
+    name: "list_access_team",
+    description:
+      "List every staff user with the role they hold, the trial role they are trying out (if any), whether they are suspended, and whether they are the only person with Full access. Also says which mode the server is in: 'watch' (only the two locks refuse: Company & investors, and changing roles, scopes and keys), 'on' (roles decide every route) or 'off'.",
+    method: "GET",
+    path: "/admin/access/team",
+    inputSchema: obj({}),
+    nextSteps: ["get_access_watch_report", "assign_access_role"],
+  },
+  {
+    name: "get_access_watch_report",
+    description:
+      "The watch report: what each person's TRIAL role would have refused (blocked:false, nothing was stopped) and what the two locks really refused (blocked:true), one row per person, route and day with a count. Use it to judge whether a trial role fits someone's daily work before roles are enforced. An EMPTY report means nothing was recorded in the window: nobody has a trial role, or their trial role covered everything they did.",
+    method: "GET",
+    path: "/admin/access/watch-report",
+    queryParams: ["days", "subject_id"],
+    inputSchema: obj({
+      days: { type: "integer", description: "How many days back, today included (default 7, max 90)." },
+      subject_id: STR("Only this staff user id (or API key id)."),
+    }),
+    nextSteps: ["list_access_team"],
+  },
+  {
+    name: "assign_access_role",
+    description:
+      "Give a staff user (or a secret API key) a role, a trial role, or both. Sensitive: requires confirm:true. `role_id` is the role that COUNTS; `trial_role_id` blocks nothing and only feeds the watch report. Send null to clear either; leave a field out to keep it. Refused when: the caller is not a Full access person (a key follows the person who made it); it would change the caller's own role; it would take Full access from the only person who holds it. Every change is recorded with who made it.",
+    method: "POST",
+    path: "/admin/access/assignments",
+    previewPath: "/admin/access/team",
+    write: true,
+    sensitive: true,
+    bodyParams: ["subject_type", "subject_id", "role_id", "trial_role_id"],
+    inputSchema: obj(
+      {
+        subject_type: STR("'user' (default) or 'api_key'."),
+        subject_id: STR("Staff user id ('user_…') or secret API key id ('apk_…')."),
+        role_id: { type: ["string", "null"], description: "Role id from list_access_roles, e.g. 'accrole_operations'. null = no role." },
+        trial_role_id: { type: ["string", "null"], description: "Role to try out during the watch period. null = stop the trial." },
+      },
+      ["subject_id"]
+    ),
+    sideEffects: "Changes what this person may do (role_id) or what the watch report measures them against (trial_role_id). Writes a row to the access change log.",
+    nextSteps: ["list_access_team", "get_access_watch_report"],
+  },
+
   // ===== Assistant capability (carried over from the deprecated V4 chat) ===
   {
     name: "resolve_admin_query",

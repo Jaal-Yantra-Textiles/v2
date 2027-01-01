@@ -15,6 +15,9 @@ describe("partner's own admin API on a dedicated store: what stays closed", () =
       "/partners/admin-api/products/%2E%2e/users/u_1",
       "/partners/admin-api/Users",
       "/partners/admin-api/invites?x=1",
+      "/partners/admin-api/access/assignments",
+      "/partners/admin-api/Access/roles/accrole_full_access",
+      "/partners/admin-api/access/me",
     ]) expect({ url, closed: closed(url) }).toEqual({ url, closed: true })
   })
   it("cannot leave /admin", () => {

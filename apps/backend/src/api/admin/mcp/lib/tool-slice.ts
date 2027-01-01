@@ -47,6 +47,8 @@ export type AdminToolDomain =
  */
 const PREFIX_DOMAINS: ReadonlyArray<readonly [string, AdminToolDomain]> = [
   ["/admin/mcp/usage", "observability"],
+  // Roles and permissions: who may do what, and the watch report.
+  ["/admin/access", "observability"],
   ["/admin/mcp", "core"],
   // Data Plumbing / maintenance jobs are audited operational corrections, so
   // they ride the observability slice alongside the usage ledger.
@@ -454,6 +456,7 @@ const DOMAIN_KEYWORDS: Record<Exclude<AdminToolDomain, "core">, string[]> = {
   ],
   observability: [
     "mcp", "tool usage", "telemetry", "observability", "ledger", "audit",
+    "staff role", "staff roles", "permissions", "full access", "watch report", "trial role",
     "failing", "failures", "error rate",
     // Data Plumbing vocabulary. An operator describing a data problem rarely
     // says "maintenance job" — they say "the stock is wrong" or "reversed", so
