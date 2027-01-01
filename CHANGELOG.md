@@ -1,3 +1,19 @@
+# [13.213.0](https://github.com/Jaal-Yantra-Textiles/v2/compare/v13.212.0...v13.213.0) (2027-01-01)
+
+
+### Bug Fixes
+
+* **india-post:** a pushed delivery is kept, hand-typed numbers are followed, parcels show on every screen ([#3224](https://github.com/Jaal-Yantra-Textiles/v2/issues/3224)) ([66c991f](https://github.com/Jaal-Yantra-Textiles/v2/commit/66c991faacc3750fd12d7e7a3823b5e5a34174e9))
+* **ci:** monthly partner-bills job looped on the in-memory engine from the 1st ([#3227](https://github.com/Jaal-Yantra-Textiles/v2/issues/3227)) ([67f668e](https://github.com/Jaal-Yantra-Textiles/v2/commit/67f668e7b9dd7001d7096566efca5bfc426ce20b))
+
+
+### Features
+
+* **quotes:** a brief may send its own quote, and staff see the margin ([#2608](https://github.com/Jaal-Yantra-Textiles/v2/issues/2608)) ([#3219](https://github.com/Jaal-Yantra-Textiles/v2/issues/3219)) ([ea58cd2](https://github.com/Jaal-Yantra-Textiles/v2/commit/ea58cd2689699b75598b6a5f3430154edbbece5a))
+* **estimates:** JYT's paid inspection of a maker's pieces ([#3214](https://github.com/Jaal-Yantra-Textiles/v2/issues/3214)) ([4f58c8b](https://github.com/Jaal-Yantra-Textiles/v2/commit/4f58c8b9fadb747dcffe51c475a5c162daef55a9))
+* **samples:** one sample request in several fabrics ([#2753](https://github.com/Jaal-Yantra-Textiles/v2/issues/2753)) ([#3216](https://github.com/Jaal-Yantra-Textiles/v2/issues/3216)) ([0bfd004](https://github.com/Jaal-Yantra-Textiles/v2/commit/0bfd0041666d8b8a78184ee14620b5e92ca9daf8))
+* **flows:** producer reminders nightly and the partner order email, both through visual flows ([#3221](https://github.com/Jaal-Yantra-Textiles/v2/issues/3221)) ([fa7cd22](https://github.com/Jaal-Yantra-Textiles/v2/commit/fa7cd22445d2d76d1160815bbb0247473d3783b1)), closes [#3212](https://github.com/Jaal-Yantra-Textiles/v2/issues/3212) [#3100](https://github.com/Jaal-Yantra-Textiles/v2/issues/3100)
+
 # [13.212.0](https://github.com/Jaal-Yantra-Textiles/v2/compare/v13.211.0...v13.212.0) (2026-12-31)
 
 
