@@ -49,6 +49,10 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 
+// Focused selection (traced unit inputs, scenario recordings). It requires this
+// file back only inside its own CLI, so the cycle is harmless.
+const focused = require('./focused-tests');
+
 const FORMAT_VERSION = 1;
 const MAX_AGE_DAYS = 30;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -313,8 +317,7 @@ function toRepoPath(spec, root, cwd = process.cwd()) {
   return toPosix(path.relative(root, full));
 }
 
-function fingerprintAll(repoSpecs, root, env = process.env) {
-  const entries = readTreeEntries(root);
+function fingerprintAll(repoSpecs, root, env = process.env, entries = readTreeEntries(root)) {
   const runner = runnerInputs(env);
   const scopeHashes = {};
   const out = new Map();
@@ -354,12 +357,32 @@ function loadPlan(file) {
   return new Map(Object.entries((parsed && parsed.specs) || {}));
 }
 
-function savePlan(file, fingerprints) {
+/** The traced half of the plan: unit spec → { own, code, runner, flags }. */
+function loadTracedPlan(file) {
+  const parsed = file ? readJson(file, null) : null;
+  return (parsed && parsed.traced) || {};
+}
+
+function savePlan(file, fingerprints, traced = {}) {
   if (!file) return;
   const merged = loadPlan(file);
   for (const [spec, fp] of fingerprints) merged.set(spec, fp);
+  const mergedTraced = { ...loadTracedPlan(file), ...traced };
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, JSON.stringify({ specs: Object.fromEntries(merged) }));
+  fs.writeFileSync(file, JSON.stringify({ specs: Object.fromEntries(merged), traced: mergedTraced }));
+}
+
+/**
+ * How unit specs are skipped on this run.
+ *   'traced': by their real inputs (imports + files read), see focused-tests.js.
+ *             Pull requests use this.
+ *   'repo':   the coarse rule (any non-spec file in the repository). The main
+ *             push uses this, so it is a net for the traced rule itself.
+ * FOCUSED_TESTS=off forces the coarse rule everywhere.
+ */
+function unitMode(env = process.env) {
+  if (String(env.FOCUSED_TESTS || '').toLowerCase() === 'off') return 'repo';
+  return String(env.SPEC_PASS_UNIT_MODE || '').toLowerCase() === 'traced' ? 'traced' : 'repo';
 }
 
 function runMeta(env = process.env) {
@@ -393,9 +416,99 @@ function readOffInputs(root, env = process.env) {
 /** Fingerprint the specs now (before the tests) and keep them in the plan. */
 function planSpecs({ specs, planFile, root = repoRoot(), cwd = process.cwd(), env = process.env }) {
   const repoSpecs = specs.map((s) => toRepoPath(s, root, cwd));
-  const fingerprints = fingerprintAll(repoSpecs, root, env);
-  savePlan(planFile, fingerprints);
-  return { repoSpecs, fingerprints };
+  const entries = readTreeEntries(root);
+  const fingerprints = fingerprintAll(repoSpecs, root, env, entries);
+  // The traced plan of the unit specs. A problem here only means "no traced
+  // skip and no trace recorded": the coarse fingerprints above still stand.
+  let traced = {};
+  try {
+    const units = repoSpecs.filter((spec) => specScope(spec) === 'repo');
+    if (units.length) traced = focused.planUnitSpecs(units, root, entries, runnerInputs(env));
+  } catch (error) {
+    console.error(`spec pass ledger: no traced plan (${error.message})`);
+    traced = {};
+  }
+  savePlan(planFile, fingerprints, traced);
+  return { repoSpecs, fingerprints, traced, entries };
+}
+
+/**
+ * Traced decisions for the unit specs among `repoSpecs`: Map spec →
+ * { run, kind, why, entry }. Specs in `always` and integration specs are left
+ * out (the coarse rule decides those).
+ */
+function decideTraced({ repoSpecs, traced, entries, ledger, dir, root, always = [], now = Date.now() }) {
+  const traces = focused.loadTraces(dir);
+  const disk = focused.diskProbe(root);
+  const pinned = new Set(always);
+  const decisions = new Map();
+  for (const spec of repoSpecs) {
+    if (specScope(spec) !== 'repo' || pinned.has(spec)) continue;
+    let hit = null;
+    const decision = focused.decideUnit({
+      spec,
+      plan: traced[spec],
+      traces: traces.specs[spec] || [],
+      hasPass: (fp) => {
+        const entry = ledger.entries[fp];
+        if (entry && entry.spec === spec && isFresh(entry, now)) {
+          hit = entry;
+          return true;
+        }
+        return false;
+      },
+      readsDigest: (reads) => focused.readsHash(reads, entries, disk),
+    });
+    decisions.set(spec, { ...decision, entry: hit });
+  }
+  return decisions;
+}
+
+/**
+ * After a jest run: keep a trace (what the spec imports and what it read) for
+ * every unit spec that passed cleanly, and a traced pass for those that can be
+ * traced. Needs the recorder's output (SPEC_READS_FILE); without a start
+ * marker for a spec nothing is kept for it, so it simply runs next time.
+ */
+function recordTraced({ specs, tracedPlan, ledger, dir, root, env = process.env, now = Date.now() }) {
+  if (!env.SPEC_READS_FILE) return 0;
+  const units = specs.filter((spec) => specScope(spec) === 'repo' && tracedPlan[spec] && tracedPlan[spec].code);
+  if (!units.length) return 0;
+  const entries = readTreeEntries(root);
+  const disk = focused.diskProbe(root);
+  const traces = focused.loadTraces(dir);
+  const closures = focused.unitClosures(units, root, entries);
+  // jest's own module loads are recorded too. What the import walk already
+  // holds is in the code key; keeping it out here keeps the trace small and
+  // stops a well-imported folder from collapsing into "the whole folder".
+  const wanted = new Set(units);
+  const lines = focused.readRecorderLines(
+    env.SPEC_READS_FILE,
+    root,
+    (spec, line) => !wanted.has(spec) || (line.k === 'f' && closures.get(spec).files.has(line.p))
+  );
+  let added = 0;
+  for (const spec of units) {
+    const own = lines.get(spec);
+    if (!own || !own.some((line) => line.k === 's')) continue;
+    const plan = tracedPlan[spec];
+    const reads = focused.readsFromLines(own);
+    const opaque = (plan.flags && plan.flags[0]) || (reads.spawned ? 'it starts a process' : '');
+    focused.addTrace(traces, spec, {
+      code: plan.code,
+      own: plan.own,
+      runner: plan.runner,
+      reads: { files: reads.files, dirs: reads.dirs, trees: reads.trees },
+      opaque,
+      date: new Date(now).toISOString(),
+    });
+    if (opaque) continue;
+    const fp = focused.tracedFingerprint(spec, plan.code, focused.readsHash(reads, entries, disk));
+    recordPasses({ ledger, specs: [spec], fingerprints: new Map([[spec, fp]]), meta: runMeta(env), now });
+    added += 1;
+  }
+  focused.writeJson(focused.tracesPath(dir), traces);
+  return added;
 }
 
 /**
@@ -418,7 +531,33 @@ function recordToFile({ ledgerFile, planFile, summaryFile, specs = [], root = re
   const file = ledgerFile || defaultLedgerPath(root);
   const ledger = loadLedger(file);
   const added = recordPasses({ ledger, specs: known, fingerprints, meta: runMeta(env) });
+  // Focused selection: traces of the unit specs, and what the scenario specs
+  // exercised. Neither may cost a coarse pass that was just recorded.
+  let traced = 0;
+  try {
+    traced = recordTraced({ specs: known, tracedPlan: loadTracedPlan(planFile), ledger, dir: path.dirname(file), root, env });
+  } catch (error) {
+    console.error(`spec pass ledger: traces not kept (${error.message})`);
+  }
   saveLedger(file, ledger);
+  try {
+    if (env.SPEC_EXERCISED_FILE) {
+      focused.foldExercised({ file: env.SPEC_EXERCISED_FILE, passed: known, dir: path.dirname(file), root, meta: runMeta(env) });
+      // Folded (or failed and so not wanted): start the next jest run clean.
+      if (fs.existsSync(env.SPEC_EXERCISED_FILE)) fs.writeFileSync(env.SPEC_EXERCISED_FILE, '');
+    }
+  } catch (error) {
+    console.error(`spec pass ledger: scenario recordings not kept (${error.message})`);
+  }
+  if (env.SPEC_READS_FILE && known.some((spec) => specScope(spec) === 'repo')) {
+    let size = 'missing';
+    try {
+      size = `${Math.round(fs.statSync(env.SPEC_READS_FILE).size / 1024)} KB`;
+    } catch (error) {
+      size = 'missing';
+    }
+    console.error(`spec pass ledger: kept ${traced} traced unit pass(es) (reads file: ${size})`);
+  }
   return { added, specs: known };
 }
 
@@ -432,6 +571,7 @@ function parseArgs(argv) {
     else if (arg === '--plan') options.plan = argv[(i += 1)];
     else if (arg === '--summary') options.summary = argv[(i += 1)];
     else if (arg === '--always') options.always.push(argv[(i += 1)]);
+    else if (arg === '--report') options.report = true;
     else if (arg === '--specs-file') {
       // One spec per line: the whole unit suite is too long for a shell variable.
       const lines = fs.readFileSync(argv[(i += 1)], 'utf8').split('\n');
@@ -461,21 +601,48 @@ function main(argv) {
 
   if (command === 'filter') {
     if (!options.specs.length) return 0;
-    const { repoSpecs, fingerprints } = planSpecs({ specs: options.specs, planFile: options.plan, root });
+    const { repoSpecs, fingerprints, traced, entries } = planSpecs({ specs: options.specs, planFile: options.plan, root });
     const given = new Map(repoSpecs.map((spec, i) => [spec, options.specs[i]]));
     const off = offReason(readOffInputs(root));
-    const { run, skipped } = filterSpecs({
-      specs: repoSpecs,
-      fingerprints,
-      ledger: loadLedger(ledgerFile),
-      always: options.always.map((s) => toRepoPath(s, root)),
-      off,
-    });
+    const ledger = loadLedger(ledgerFile);
+    const always = options.always.map((s) => toRepoPath(s, root));
+    // The coarse rule first: a spec that passed with nothing at all changed.
+    let { run, skipped } = filterSpecs({ specs: repoSpecs, fingerprints, ledger, always, off });
+    // Then, on a pull request, the traced rule for the unit specs still to run.
+    const mode = unitMode();
+    let decisions = new Map();
+    if (!off && mode === 'traced') {
+      try {
+        decisions = decideTraced({ repoSpecs: run, traced, entries, ledger, dir: path.dirname(ledgerFile), root, always });
+      } catch (error) {
+        console.error(`::warning title=Spec pass ledger::traced selection failed (${error.message}): running every unit spec.`);
+        decisions = new Map();
+      }
+      const alsoSkipped = run.filter((spec) => decisions.has(spec) && !decisions.get(spec).run);
+      skipped = skipped.concat(alsoSkipped.map((spec) => ({ spec, entry: decisions.get(spec).entry || {} })));
+      run = run.filter((spec) => !alsoSkipped.includes(spec));
+    }
+    // The summary first, then the long lists.
+    if (options.report) {
+      const runSet = new Set(run);
+      const summary = focused.unitSummary(
+        repoSpecs.map((spec) => ({ spec, run: runSet.has(spec), kind: off ? 'off' : (decisions.get(spec) || {}).kind || 'unknown' })),
+        { off, mode }
+      );
+      console.error(summary);
+      focused.appendSummary(summary);
+    }
     if (skipped.length > 20) console.error(`::group::${skipped.length} spec file(s) skipped, each passed before`);
     for (const { spec, entry } of skipped) {
       console.error(`${spec}: skipped, passed before on ${String(entry.sha).slice(0, 9)} run ${entry.run}`);
     }
     if (skipped.length > 20) console.error('::endgroup::');
+    if (decisions.size) {
+      const running = run.filter((spec) => decisions.has(spec));
+      if (running.length > 20) console.error(`::group::${running.length} unit spec file(s) run, and why`);
+      for (const spec of running) console.error(`${spec}: runs, ${decisions.get(spec).why}`);
+      if (running.length > 20) console.error('::endgroup::');
+    }
     if (off) {
       console.error(`::notice title=Spec pass ledger::Off for this run (${off}): running all ${repoSpecs.length} spec file(s).`);
     } else if (skipped.length) {
@@ -508,6 +675,15 @@ function main(argv) {
   if (command === 'merge') {
     const merged = mergeLedgers(loadLedger(ledgerFile), options.specs.map((file) => loadLedger(file)));
     saveLedger(ledgerFile, merged);
+    // Each shard's traces and scenario recordings lie beside its ledger.
+    try {
+      const dir = path.dirname(ledgerFile);
+      const dirs = options.specs.map((file) => path.dirname(file));
+      focused.writeJson(focused.tracesPath(dir), focused.mergeTraces(focused.loadTraces(dir), dirs.map((d) => focused.loadTraces(d))));
+      focused.writeJson(focused.exercisedPath(dir), focused.mergeExercised(focused.loadExercised(dir), dirs.map((d) => focused.loadExercised(d))));
+    } catch (error) {
+      console.error(`spec pass ledger: traces and recordings not merged (${error.message})`);
+    }
     console.error(`spec pass ledger: ${Object.keys(merged.entries).length} pass(es) after merging ${options.specs.length} file(s)`);
     return 0;
   }
@@ -521,6 +697,7 @@ module.exports = {
   OFF_LABEL,
   OFF_TOKEN,
   cleanPasses,
+  decideTraced,
   emptyLedger,
   filterSpecs,
   fingerprintAll,
@@ -535,10 +712,16 @@ module.exports = {
   readTreeEntries,
   recordPasses,
   recordToFile,
+  readOffInputs,
+  recordTraced,
+  runnerInputs,
   scopeHash,
   specScope,
+  unitMode,
 };
 
 if (require.main === module) {
-  process.exit(main(process.argv.slice(2)));
+  // exitCode, not exit(): on a pipe the long lists above are written in the
+  // background, and exit() cut them off (522 of 1,216 lines reached the log).
+  process.exitCode = main(process.argv.slice(2));
 }

@@ -23,7 +23,12 @@ module.exports = {
   
   // Add setup file for shared environment
   setupFilesAfterEnv: [
-    "<rootDir>/setup.js"
+    "<rootDir>/setup.js",
+    // Focused selection (scripts/focused-tests.js): when CI names a file,
+    // record which source functions each scenario spec runs. It only observes.
+    ...(process.env.SPEC_EXERCISED_FILE
+      ? [require("path").resolve(__dirname, "../scripts/exercised-files-recorder.js")]
+      : []),
   ],
   
   // Global setup and teardown for shared environment
