@@ -89,30 +89,33 @@ setupSharedTestSuite(() => {
     expect((await claim(w, id, 1)).status).toBe(400)
   })
 
-  it("a buyer who posts their own fee or price fields changes nothing", async () => {
+  it("a buyer who posts their own fee or price fields is refused, and a plain purchase still carries the fee", async () => {
     const w = await world()
-    const res = await answer(
-      api.post(
-        "/partners/purchases",
-        {
-          supplier_partner_id: w.loom.id,
-          order_lines: [{ inventory_item_id: w.silk, quantity: 2, price: 1000, buyer_unit_price: 1, jyt_fee_bps: 0 }],
-          jyt_fee_bps: 0,
-          jyt_fee: null,
-          jyt_fee_amount: 0,
-          buyer_total: 1,
-          total_price: 1,
-        },
-        w.rina.headers
-      )
-    )
+    const line = { inventory_item_id: w.silk, quantity: 2, price: 1000 }
+    const post = (body: any) => answer(api.post("/partners/purchases", { supplier_partner_id: w.loom.id, ...body }, w.rina.headers))
+    for (const extra of [{ jyt_fee_bps: 0 }, { jyt_fee: null }, { buyer_total: 1 }, { total_price: 1 }]) {
+      const res = await post({ order_lines: [line], ...extra })
+      expect({ extra, status: res.status }).toEqual({ extra, status: 400 })
+    }
+    // Inside a line such a field is either refused or dropped; it never reaches the order.
+    const inLine = await post({ order_lines: [{ ...line, buyer_unit_price: 1, jyt_fee_bps: 0 }] })
+    expect([201, 400]).toContain(inLine.status)
+    if (inLine.status === 201) {
+      expect(Number((await row(w, inLine.data.purchase.id)).jyt_fee_bps)).toBe(1000)
+      expect(await read(w.rina, inLine.data.purchase.id)).toMatchObject({ total_price: 2000, buyer_total: 2200 })
+    }
+
+    const res = await post({ order_lines: [line] })
     expect(res.status).toBe(201)
     const id = res.data.purchase.id
     expect(Number((await row(w, id)).jyt_fee_bps)).toBe(1000)
     expect(await read(w.rina, id)).toMatchObject({ total_price: 2000, buyer_total: 2200 })
-    const bill = await answer(api.post("/partners/purchase-bills", { purchase_ids: [id], payment_mode: "full", total: 1, jyt_fee_bps: 0 }, w.rina.headers))
-    expect(Number((await w.bill(bill.data.bill.id)).total)).toBe(2200)
-    expect(await w.payBill(bill.data.bill.id)).toBe(2200)
+    // The bill takes no amount from the buyer either.
+    const forged = await answer(api.post("/partners/purchase-bills", { purchase_ids: [id], payment_mode: "full", total: 1, jyt_fee_bps: 0 }, w.rina.headers))
+    expect(forged.status).toBe(400)
+    const bill = await billFor(w, [id])
+    expect(Number((await w.bill(bill.id)).total)).toBe(2200)
+    expect(await w.payBill(bill.id)).toBe(2200)
   })
 
   it("the share is frozen on the order: a purchase made without it stays without it, one made at 10% stays at 10%", async () => {
@@ -143,6 +146,8 @@ setupSharedTestSuite(() => {
     const bill = await w.bill(id)
     expect(billEffectiveTotal(bill, bill.adjustments)).toBe(2200)
     expect(due(bill)).toMatchObject({ kind: "full", amount: 2200 })
+    // The link for the old amount died with the cancellation; a new one asks for what is left.
+    expect((await answer(api.post(`/partners/purchase-bills/${id}/pay`, {}, w.rina.headers))).status).toBe(200)
     expect(await w.payBill(id)).toBe(2200)
   })
 

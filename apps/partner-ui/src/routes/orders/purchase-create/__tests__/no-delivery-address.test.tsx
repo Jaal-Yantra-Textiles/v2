@@ -11,6 +11,7 @@ vi.mock("../../../../hooks/api/partner-purchases", () => ({
   usePurchaseCatalog: () => ({ materials: [], isPending: false }),
   useCreatePartnerPurchase: () => ({ mutateAsync: vi.fn(), isPending: false }),
   usePartnerPurchases: () => ({ purchases: [], isPending: false, isError: false }),
+  usePurchaseDropOptions: () => ({ warehouses: [], makers: [], isPending: false }),
 }))
 vi.mock("../../../../hooks/api/partner-designs", () => ({ usePartnerDesigns: () => ({ designs: [] }) }))
 vi.mock("../../../../providers/extension-provider", () => ({ useExtension: () => ({ getWidgets: () => [] }) }))
@@ -51,10 +52,13 @@ describe("a producer with no delivery address yet", () => {
     expect(html).toContain("create")
   })
 
-  it("can still take JYT's fabric, and sees the address form once", () => {
+  // Fabric can go straight to a maker or be placed later, so the address is asked for
+  // only when "My warehouse" is chosen for a purchase, not before browsing.
+  it("can still take JYT's fabric and browse, and is not asked for an address before choosing anything", () => {
     const html = render(<PurchaseCreate />)
     expect(html).toContain("JYT-FABRIC")
-    expect(html.split("ADDRESS-FORM").length - 1).toBe(1)
+    expect(html).not.toContain("ADDRESS-FORM")
+    expect(html).not.toContain("add your delivery address first")
   })
 
   it("closing goes back to the design it was opened from, else to the list", () => {

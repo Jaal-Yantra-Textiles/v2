@@ -105,7 +105,7 @@ export const recordQualityCheckStep = createStep(
     const svc: any = container.resolve(ORDER_INVENTORY_MODULE)
     const { data } = await query.graph({
       entity: "inventory_orders",
-      fields: ["id", "status", "buyer_partner_id", "supplier_partner_id", "total_price", "bill.id", "charges.type", "charges.amount"],
+      fields: ["id", "status", "buyer_partner_id", "supplier_partner_id", "total_price", "jyt_fee_bps", "bill.id", "charges.type", "charges.amount"],
       filters: { id: input.inventory_order_id },
     })
     const order = data?.[0] ?? null
