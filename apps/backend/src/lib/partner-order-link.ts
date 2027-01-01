@@ -396,8 +396,32 @@ const viaLink = (container: any, link: any, kind: string, summary: string, paylo
     payload: { link_id: link.id, ...payload },
   })
 
+/**
+ * One action at a time per order. Confirm and Cancel each read the order
+ * ("is it still Pending?") and then change it. Pressed at the very same
+ * moment, both read Pending and both went through: the partner was told
+ * "confirmed" on an order that ended up cancelled. A database lock named
+ * after the order is held while one of them runs, on whichever server it
+ * lands. The second does not wait for it (a queue of waiting presses would
+ * each hold a database connection): it is told to try again, and by then the
+ * order says what happened.
+ */
+export const ORDER_BUSY_WORDS = "This order is being updated. Please try again in a moment."
+async function oneAtATime<T>(container: any, orderId: string, work: () => Promise<T>): Promise<T> {
+  const pg: any = container.resolve(ContainerRegistrationKeys.PG_CONNECTION)
+  return pg.transaction(async (trx: any) => {
+    const got = await trx.raw("select pg_try_advisory_xact_lock(hashtext(?)) as got", [`partner-order-link:${orderId}`])
+    if (!got?.rows?.[0]?.got) throw new MedusaError(MedusaError.Types.NOT_ALLOWED, ORDER_BUSY_WORDS)
+    return work()
+  })
+}
+
 /** Confirm = the portal's Start. */
 export async function confirmOrderViaLink(container: any, link: any, now = new Date()): Promise<void> {
+  return oneAtATime(container, link.inventory_order_id, () => confirmOrder(container, link, now))
+}
+
+async function confirmOrder(container: any, link: any, now: Date): Promise<void> {
   const order = await liveOrder(container, link, now)
   if (order.status !== "Pending") {
     throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "This order is already confirmed.")
@@ -413,6 +437,10 @@ export async function confirmOrderViaLink(container: any, link: any, now = new D
 export async function cancelOrderViaLink(container: any, link: any, input: { reason: string }, now = new Date()): Promise<void> {
   const reason = oneLine(input.reason)
   if (!reason) throw new MedusaError(MedusaError.Types.INVALID_DATA, "Please tell us why.")
+  return oneAtATime(container, link.inventory_order_id, () => cancelOrder(container, link, reason, now))
+}
+
+async function cancelOrder(container: any, link: any, reason: string, now: Date): Promise<void> {
   const order = await liveOrder(container, link, now)
   if (order.status !== "Pending") {
     throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "This order can no longer be cancelled here. Reply to the email and we will help.")
