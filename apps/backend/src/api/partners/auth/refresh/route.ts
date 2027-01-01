@@ -8,7 +8,11 @@ import {
   TWO_STEP_REQUIRED_CODE,
   TWO_STEP_REQUIRED_MESSAGE,
 } from "../../../../lib/auth/partner-two-step"
-import { PHONE_PIN_AUTH_PROVIDER } from "../../../../modules/phone-pin-auth"
+import {
+  LOGIN_SWITCHED_OFF_CODE,
+  LOGIN_SWITCHED_OFF_MESSAGE,
+  matchTeamRow,
+} from "../../../../lib/partner-actor"
 import { bearerFrom, verifyPartnerRefreshToken } from "./verify-refresh-token"
 
 /**
@@ -86,20 +90,12 @@ export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
   }
 
   const providerIdentities: any[] = authIdentity.provider_identities ?? []
-  const email = providerIdentities
-    .find((p) => p?.provider === "emailpass")
-    ?.entity_id?.toLowerCase?.()
-  const phone = providerIdentities.find((p) => p?.provider === PHONE_PIN_AUTH_PROVIDER)?.entity_id
-  const admins: any[] = (partner.admins ?? []).filter(Boolean)
-  const admin =
-    (email && admins.find((a) => a?.email?.toLowerCase?.() === email)) ||
-    (phone && admins.find((a) => a?.phone && a.phone === phone)) ||
-    null
+  const admin: any = matchTeamRow(partner.admins, providerIdentities)
   if (!admin) {
     return unauthorized("No partner admin for this identity")
   }
   if (admin.is_active === false) {
-    return unauthorized("Partner admin is inactive")
+    return res.status(401).json({ message: LOGIN_SWITCHED_OFF_MESSAGE, code: LOGIN_SWITCHED_OFF_CODE })
   }
 
   /**

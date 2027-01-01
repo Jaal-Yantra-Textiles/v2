@@ -54,9 +54,8 @@
  * }
  */
 import { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework"
-import { Modules } from "@medusajs/framework/utils"
 import { getPartnerFromAuthContext } from "../helpers"
-import type { IAuthModuleService } from "@medusajs/types"
+import { partnerActorForRequest } from "../../../lib/partner-actor"
 import { PRODUCTION_POLICY_MODULE } from "../../../modules/production_policy"
 import type ProductionPolicyService from "../../../modules/production_policy/service"
 import { partnerMakesForJyt, termsStatus, termsStatusFor } from "../../../lib/seller-terms"
@@ -81,27 +80,10 @@ export const GET = async (
 
     // Identify the currently logged-in admin by their auth identity email
     let currentAdminId: string | null = null
-    if (req.auth_context.auth_identity_id) {
-        try {
-            const authModule = req.scope.resolve(Modules.AUTH) as IAuthModuleService
-            const providerIdentities = await authModule.listProviderIdentities({
-                auth_identity_id: req.auth_context.auth_identity_id,
-            } as any)
-            const emailIdentity = (providerIdentities || []).find(
-                (pi: any) => pi.provider === "emailpass"
-            )
-            if (emailIdentity?.entity_id) {
-                const admins = Array.isArray(partner.admins) ? partner.admins : []
-                const matchedAdmin = admins.find(
-                    (a: any) => a.email?.toLowerCase() === emailIdentity.entity_id.toLowerCase()
-                )
-                if (matchedAdmin) {
-                    currentAdminId = matchedAdmin.id
-                }
-            }
-        } catch {
-            // fallback — don't fail the request
-        }
+    try {
+        currentAdminId = (await partnerActorForRequest(req))?.admin?.id ?? null
+    } catch {
+        // fallback: don't fail the request
     }
 
     // #1228 — the partner's `auto_accept_production_runs` opt-in is gated a

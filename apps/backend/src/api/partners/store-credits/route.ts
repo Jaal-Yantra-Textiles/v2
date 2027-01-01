@@ -11,6 +11,7 @@ import {
 } from "../../../lib/store-credit/grants"
 import { GIVE_NEEDS_CONFIRM, type PartnerGiveStoreCreditBody } from "../../../lib/store-credit/validators"
 import { getPartnerFromAuthContext } from "../helpers"
+import { personOrPartner } from "../../../lib/partner-actor"
 
 const partnerOf = async (req: AuthenticatedMedusaRequest) => {
   const partner = await getPartnerFromAuthContext(req.auth_context, req.scope)
@@ -68,7 +69,7 @@ export const POST = async (req: AuthenticatedMedusaRequest<PartnerGiveStoreCredi
       expires_at: body.expires_at ?? null,
       notify_customer: body.notify_customer !== false,
       preview: Boolean(body.preview),
-      created_by: req.auth_context?.actor_id ?? null,
+      created_by: await personOrPartner(req),
       created_by_type: "partner",
       idempotency_key: body.idempotency_key ?? null,
     })

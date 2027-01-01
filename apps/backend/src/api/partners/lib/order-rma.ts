@@ -17,6 +17,7 @@ import {
   validatePartnerOrderEntityOwnership,
   validatePartnerOrderOwnership,
 } from "../helpers"
+import { personOrPartner } from "../../../lib/partner-actor"
 
 /**
  * Returns, claims and exchanges of a partner's own orders: admin's routes,
@@ -215,7 +216,7 @@ export const beginRma = (kind: RmaKind): Handler => async (req, res) => {
     claim: flows.beginClaimOrderWorkflow,
     exchange: flows.beginExchangeOrderWorkflow,
   }[kind] as any
-  const { result } = await begin(req.scope).run({ input: { ...body, created_by: req.auth_context.actor_id } })
+  const { result } = await begin(req.scope).run({ input: { ...body, created_by: await personOrPartner(req) } })
 
   const orders: any = req.scope.resolve(Modules.ORDER)
   const [order, row] = await Promise.all([
@@ -283,7 +284,7 @@ export const confirmRma = (kind: RmaKind): Handler => async (req, res) => {
   const o = await own(req, kind)
   await assertMayChange(req, kind, o.orderId)
   const { result } = await CONFIRM[kind](req.scope).run({
-    input: { [KINDS[kind].idKey]: o.id, confirmed_by: req.auth_context.actor_id },
+    input: { [KINDS[kind].idKey]: o.id, confirmed_by: await personOrPartner(req) },
   })
   const row = await readOne(req, kind, o.id, [...req.queryConfig.fields, ...(kind === "return" ? [] : ["return_id"])])
   if (kind === "return") {
@@ -363,7 +364,7 @@ export const confirmReceive: Handler = async (req, res) => {
   const o = await own(req, "return")
   const { result } = await flows
     .confirmReturnReceiveWorkflow(req.scope)
-    .run({ input: { return_id: o.id, confirmed_by: req.auth_context.actor_id } })
+    .run({ input: { return_id: o.id, confirmed_by: await personOrPartner(req) } })
     .catch((e: any) => {
       // Core throws a bare Error here, which a caller sees as a 500.
       if (!String(e?.message).startsWith("Cannot receive the Return at location")) throw e

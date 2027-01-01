@@ -4,9 +4,8 @@
  * login itself: its email, else its phone.
  */
 import type { MedusaContainer } from "@medusajs/framework/types"
-import { Modules } from "@medusajs/framework/utils"
 
-import { PHONE_PIN_AUTH_PROVIDER } from "../modules/phone-pin-auth"
+import { loginIdentitiesFor, matchTeamRow } from "./partner-actor"
 
 type AdminRow = { email?: string | null; phone?: string | null; is_active?: boolean | null }
 
@@ -17,14 +16,7 @@ export async function activeAdminForLogin<T extends AdminRow>(
   admins: (T | null)[] | null | undefined
 ): Promise<T | null> {
   if (!authIdentityId) return null
-  const identity = await (container.resolve(Modules.AUTH) as any)
-    .retrieveAuthIdentity(authIdentityId, { relations: ["provider_identities"] })
-    .catch(() => null)
-  const logins: any[] = identity?.provider_identities ?? []
-  const email = logins.find((p) => p?.provider === "emailpass")?.entity_id?.toLowerCase?.()
-  const phone = logins.find((p) => p?.provider === PHONE_PIN_AUTH_PROVIDER)?.entity_id
-  const rows = (admins ?? []).filter((a): a is T => !!a)
-  const admin =
-    (email && rows.find((a) => a.email?.toLowerCase?.() === email)) || (phone && rows.find((a) => a.phone && a.phone === phone)) || null
+  const logins = await loginIdentitiesFor(container, authIdentityId).catch(() => [])
+  const admin = matchTeamRow(admins, logins)
   return admin && admin.is_active !== false ? admin : null
 }

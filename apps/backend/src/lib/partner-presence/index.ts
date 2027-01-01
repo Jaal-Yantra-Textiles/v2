@@ -1,5 +1,7 @@
 import jwt from "jsonwebtoken"
 
+import { matchTeamRow } from "../partner-actor"
+
 /**
  * When did a partner last sign in, and when were they last in the app?
  *
@@ -86,21 +88,7 @@ type AdminIdentityRow = { id: string; email?: string | null; phone?: string | nu
 export const matchAdminForIdentity = <T extends AdminIdentityRow>(
   admins: T[] | null | undefined,
   providerIdentities: ProviderIdentity[] | null | undefined
-): T | null => {
-  const rows = (admins ?? []).filter(Boolean)
-  const identities = (providerIdentities ?? []).filter(Boolean)
-  const email = identities.find((p) => p.provider === "emailpass")?.entity_id?.toLowerCase?.()
-  if (email) {
-    const byEmail = rows.find((a) => a.email?.toLowerCase?.() === email)
-    if (byEmail) return byEmail
-  }
-  for (const identity of identities) {
-    if (identity.provider === "emailpass" || !identity.entity_id) continue
-    const byPhone = rows.find((a) => !!a.phone && a.phone === identity.entity_id)
-    if (byPhone) return byPhone
-  }
-  return null
-}
+): T | null => matchTeamRow(admins, providerIdentities)
 
 export type PresenceAdminRow = {
   last_login?: DateLike

@@ -4,6 +4,7 @@ import type { IAuthModuleService } from "@medusajs/framework/types"
 
 import { PHONE_PIN_AUTH_PROVIDER } from "../../../modules/phone-pin-auth"
 import { normalizePhoneE164 } from "../../../lib/phone/normalize-phone"
+import { forgetLoginIdentities } from "../../../lib/partner-actor"
 
 export type SyncPartnerAdminPhoneIdentityInput = {
   /** The admin's auth identity. Null/undefined = admin has no login; nothing to sync. */
@@ -46,6 +47,8 @@ export const syncPartnerAdminPhoneIdentityStep = createStep(
     }
 
     const authModule = container.resolve(Modules.AUTH) as IAuthModuleService
+    // This login's phone is about to change: drop what lib/partner-actor remembers of it.
+    forgetLoginIdentities(authIdentityId)
 
     const existing = await authModule.listProviderIdentities({
       auth_identity_id: authIdentityId,

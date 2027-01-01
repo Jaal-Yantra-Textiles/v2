@@ -39,6 +39,11 @@ import {
   resolveOauthIssuer,
 } from "../../../lib/mcp-oauth"
 import { verifyPartnerOauthClaims } from "../../../lib/mcp-oauth-partner"
+import {
+  isSwitchedOff,
+  LOGIN_SWITCHED_OFF_MESSAGE,
+  partnerActorForRequest,
+} from "../../../lib/partner-actor"
 import { MCP_OAUTH_MODULE } from "../../../modules/mcp_oauth"
 import type McpOauthService from "../../../modules/mcp_oauth/service"
 import {
@@ -114,6 +119,24 @@ const authenticateOrChallenge = async (
       return false
     }
     unauthorized(req, res, "invalid_token", verdict.message)
+    return false
+  }
+
+  // The person who connected the app has since been switched off: the
+  // connection stops with them, at once (the tools' own /partners calls are
+  // refused by the same rule).
+  let actor
+  try {
+    actor = await partnerActorForRequest(req, authContext)
+  } catch {
+    res.status(503).json({
+      error: "temporarily_unavailable",
+      error_description: "Could not check that this sign-in is still allowed; refusing the request.",
+    })
+    return false
+  }
+  if (isSwitchedOff(actor)) {
+    unauthorized(req, res, "invalid_token", LOGIN_SWITCHED_OFF_MESSAGE)
     return false
   }
 

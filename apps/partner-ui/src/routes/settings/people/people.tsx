@@ -7,21 +7,25 @@ import {
   Heading,
   Input,
   Label,
+  Prompt,
   Select,
   Text,
   createDataTableColumnHelper,
   toast,
+  usePrompt,
 } from "@medusajs/ui"
-import { Plus } from "@medusajs/icons"
+import { CheckCircle, Plus, User, XCircle } from "@medusajs/icons"
 import { useMemo, useState } from "react"
 import { useTranslation } from "react-i18next"
 
+import { ActionMenu } from "../../../components/common/action-menu"
 import { SingleColumnPage } from "../../../components/layout/pages"
 import { _DataTable } from "../../../components/table/data-table"
 import { useMe } from "../../../hooks/api/users"
 import {
   usePartnerAdmins,
   useAddPartnerAdmin,
+  useChangePartnerAdmin,
   usePartnerPeople,
 } from "../../../hooks/api/partner-admins"
 import { useDataTable } from "../../../hooks/use-data-table"
@@ -37,8 +41,11 @@ type PersonRow = {
   phone?: string | null
   role?: string | null
   is_admin: boolean
+  is_active?: boolean
   created_at?: string | null
 }
+
+type TeamRole = "owner" | "admin" | "manager"
 
 export const SettingsPeople = () => {
   const { t } = useTranslation()
@@ -47,7 +54,14 @@ export const SettingsPeople = () => {
 
   if (isError) throw error
 
-  const { admins, isPending } = usePartnerAdmins({ enabled: !!partnerId })
+  const { admins, isPending, canManageTeam, currentAdminId } = usePartnerAdmins({
+    enabled: !!partnerId,
+  })
+  const { mutateAsync: changeAdmin, isPending: isChanging } = useChangePartnerAdmin()
+  const prompt = usePrompt()
+  // The team member whose role is being changed, and the role picked for them.
+  const [roleFor, setRoleFor] = useState<PersonRow | null>(null)
+  const [newRole, setNewRole] = useState<TeamRole>("admin")
   const { people, isPending: isPeoplePending } = usePartnerPeople(partnerId)
   const { mutateAsync: addAdmin, isPending: isAdding } = useAddPartnerAdmin()
 
@@ -60,6 +74,7 @@ export const SettingsPeople = () => {
       email: a.email,
       phone: a.phone,
       role: a.role || "admin",
+      is_active: a.is_active !== false,
       is_admin: true,
       created_at: a.created_at,
     }))
@@ -103,8 +118,45 @@ export const SettingsPeople = () => {
     setPhone("")
     setRole("admin")
     setPassword("")
-    setCreateAsAdmin(true)
+    // Only an owner can add someone who signs in; anyone can list a person.
+    setCreateAsAdmin(canManageTeam)
     setDrawerOpen(true)
+  }
+
+  const nameOf = (row: PersonRow) =>
+    [row.first_name, row.last_name].filter(Boolean).join(" ") || row.email
+
+  const handleAccess = async (row: PersonRow, on: boolean) => {
+    if (!on) {
+      const confirmed = await prompt({
+        title: t("partner.people.access.switchOff"),
+        description: t("partner.people.access.switchOffConfirm", { name: nameOf(row) }),
+        confirmText: t("partner.people.access.switchOff"),
+        cancelText: t("partner.people.drawer.cancel"),
+      })
+      if (!confirmed) return
+    }
+    try {
+      await changeAdmin({ id: row.id, is_active: on })
+      toast.success(
+        t(on ? "partner.people.access.switchedOn" : "partner.people.access.switchedOff", {
+          name: nameOf(row),
+        })
+      )
+    } catch (e) {
+      toast.error(extractErrorMessage(e, t("partner.people.access.failed")))
+    }
+  }
+
+  const handleRole = async () => {
+    if (!roleFor) return
+    try {
+      await changeAdmin({ id: roleFor.id, role: newRole })
+      toast.success(t("partner.people.access.roleChanged", { name: nameOf(roleFor) }))
+      setRoleFor(null)
+    } catch (e) {
+      toast.error(extractErrorMessage(e, t("partner.people.access.failed")))
+    }
   }
 
   const handleAdd = async () => {
@@ -116,7 +168,7 @@ export const SettingsPeople = () => {
     if (createAsAdmin) {
       // Create via API — registers auth credentials + sends email
       try {
-        const result = await addAdmin({
+        await addAdmin({
           email: email.trim(),
           first_name: firstName.trim() || undefined,
           last_name: lastName.trim() || undefined,
@@ -125,10 +177,7 @@ export const SettingsPeople = () => {
           password: password || undefined,
         })
         toast.success(t("partner.people.toast.adminAdded"), {
-          description: t("partner.people.toast.adminAddedDescription", {
-            email,
-            password: result.temp_password,
-          }),
+          description: t("partner.people.toast.adminAddedEmailed", { email }),
         })
         setDrawerOpen(false)
       } catch (e) {
@@ -220,7 +269,7 @@ export const SettingsPeople = () => {
       }),
       columnHelper.accessor("role", {
         header: () => t("partner.people.columns.role"),
-        cell: ({ getValue }) => {
+        cell: ({ getValue, row }) => {
           const r = getValue() || "member"
           const color =
             r === "owner"
@@ -231,9 +280,16 @@ export const SettingsPeople = () => {
                   ? "orange"
                   : "grey"
           return (
-            <Badge size="2xsmall" color={color} className="capitalize">
-              {r}
-            </Badge>
+            <div className="flex items-center gap-x-1">
+              <Badge size="2xsmall" color={color} className="capitalize">
+                {r}
+              </Badge>
+              {row.original.is_admin && row.original.is_active === false && (
+                <Badge size="2xsmall" color="red">
+                  {t("partner.people.access.switchedOffBadge")}
+                </Badge>
+              )}
+            </div>
           )
         },
       }),
@@ -253,8 +309,60 @@ export const SettingsPeople = () => {
           )
         },
       }),
+      // Owner only: change a role, switch access off or on. Never on yourself
+      // for access (the server refuses it too), never on a non-login person.
+      ...(canManageTeam
+        ? [
+            columnHelper.display({
+              id: "actions",
+              cell: ({ row }) => {
+                const person = row.original
+                if (!person.is_admin) return null
+                const off = person.is_active === false
+                return (
+                  <ActionMenu
+                    groups={[
+                      {
+                        actions: [
+                          {
+                            icon: <User />,
+                            label: t("partner.people.access.changeRole"),
+                            onClick: () => {
+                              setNewRole((person.role as TeamRole) || "admin")
+                              setRoleFor(person)
+                            },
+                          },
+                        ],
+                      },
+                      ...(person.id === currentAdminId
+                        ? []
+                        : [
+                            {
+                              actions: [
+                                off
+                                  ? {
+                                      icon: <CheckCircle />,
+                                      label: t("partner.people.access.switchOn"),
+                                      onClick: () => handleAccess(person, true),
+                                    }
+                                  : {
+                                      icon: <XCircle />,
+                                      label: t("partner.people.access.switchOff"),
+                                      onClick: () => handleAccess(person, false),
+                                    },
+                              ],
+                            },
+                          ]),
+                    ]}
+                  />
+                )
+              },
+            }),
+          ]
+        : []),
     ],
-    [columnHelper, t]
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [columnHelper, t, canManageTeam, currentAdminId]
   )
 
   const { table } = useDataTable({
@@ -364,6 +472,7 @@ export const SettingsPeople = () => {
                 <Checkbox
                   id="create-as-admin"
                   checked={createAsAdmin}
+                  disabled={!canManageTeam}
                   onCheckedChange={(v) => setCreateAsAdmin(!!v)}
                 />
                 <div>
@@ -374,9 +483,11 @@ export const SettingsPeople = () => {
                     {t("partner.people.drawer.createAsAdmin")}
                   </Label>
                   <Text size="xsmall" className="text-ui-fg-subtle mt-0.5">
-                    {createAsAdmin
-                      ? t("partner.people.drawer.adminHint")
-                      : t("partner.people.drawer.teamHint")}
+                    {!canManageTeam
+                      ? t("partner.people.access.ownerOnlyHint")
+                      : createAsAdmin
+                        ? t("partner.people.drawer.adminHint")
+                        : t("partner.people.drawer.teamHint")}
                   </Text>
                 </div>
               </div>
@@ -466,6 +577,37 @@ export const SettingsPeople = () => {
           </Drawer.Footer>
         </Drawer.Content>
       </Drawer>
+
+      <Prompt open={!!roleFor} onOpenChange={(o) => (!o ? setRoleFor(null) : null)} variant="confirmation">
+        <Prompt.Content>
+          <Prompt.Header>
+            <Prompt.Title>{t("partner.people.access.changeRole")}</Prompt.Title>
+            <Prompt.Description>
+              {t("partner.people.access.changeRoleFor", { name: roleFor ? nameOf(roleFor) : "" })}
+            </Prompt.Description>
+          </Prompt.Header>
+          <div className="px-6 pb-2">
+            <Select value={newRole} onValueChange={(v) => setNewRole(v as TeamRole)}>
+              <Select.Trigger>
+                <Select.Value />
+              </Select.Trigger>
+              <Select.Content>
+                <Select.Item value="owner">{t("partner.people.access.roleOwner")}</Select.Item>
+                <Select.Item value="admin">{t("partner.people.access.roleAdmin")}</Select.Item>
+                <Select.Item value="manager">{t("partner.people.access.roleManager")}</Select.Item>
+              </Select.Content>
+            </Select>
+          </div>
+          <Prompt.Footer>
+            <Button variant="secondary" size="small" onClick={() => setRoleFor(null)} disabled={isChanging}>
+              {t("partner.people.drawer.cancel")}
+            </Button>
+            <Button size="small" onClick={handleRole} isLoading={isChanging}>
+              {t("partner.people.access.save")}
+            </Button>
+          </Prompt.Footer>
+        </Prompt.Content>
+      </Prompt>
     </SingleColumnPage>
   )
 }

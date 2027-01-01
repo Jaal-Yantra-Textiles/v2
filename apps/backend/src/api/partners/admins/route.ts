@@ -1,7 +1,9 @@
 import { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils"
-import { getPartnerFromAuthContext } from "../helpers"
+import { actedBy, partnerActorForRequest, teamAddVerdict } from "../../../lib/partner-actor"
 import addPartnerAdminWorkflow from "../../../workflows/partners/add-partner-admin"
+import { getPartnerFromAuthContext } from "../helpers"
+import type { AddTeamMemberBody } from "./validators"
 
 /**
  * GET /partners/admins
@@ -36,54 +38,71 @@ export const GET = async (
   })
 
   const admins = (data?.[0] as any)?.admins || []
-  res.json({ admins, count: admins.length })
+  // So the team page shows its owner-only actions to an owner and nobody else.
+  const actor = await partnerActorForRequest(req)
+  res.json({
+    admins,
+    count: admins.length,
+    current_admin_id: actor?.admin?.id ?? null,
+    can_manage_team: !!actor?.acts_as_owner,
+  })
 }
 
 /**
  * POST /partners/admins
- * Add a new admin to the current partner. Registers auth and sends welcome email.
+ * Add a team member to the current partner. OWNER ONLY (or, for a partner with
+ * no active owner, its earliest team member: `actingOwnerId`). Registers the
+ * sign-in and emails the new person their sign-in details; the password is
+ * NOT in this answer.
  */
 export const POST = async (
-  req: AuthenticatedMedusaRequest,
+  req: AuthenticatedMedusaRequest<AddTeamMemberBody>,
   res: MedusaResponse
 ) => {
-  const partner = await getPartnerFromAuthContext(req.auth_context, req.scope)
-  if (!partner) {
+  const actor = await partnerActorForRequest(req)
+  if (!actor) {
     throw new MedusaError(
       MedusaError.Types.UNAUTHORIZED,
       "No partner associated with this account"
     )
   }
 
-  const body = req.body as {
-    email: string
-    first_name?: string
-    last_name?: string
-    phone?: string
-    role?: "owner" | "admin" | "manager"
-    password?: string
+  const body = req.validatedBody
+  const role = body.role ?? "admin"
+  const verdict = teamAddVerdict({ team: actor.team, actorId: actor.admin?.id, role })
+  if (!verdict.ok) {
+    return res.status(verdict.status).json({ message: verdict.message })
   }
 
-  if (!body.email) {
-    throw new MedusaError(MedusaError.Types.INVALID_DATA, "Email is required")
-  }
-
+  const by = await actedBy(req)
   const { result } = await addPartnerAdminWorkflow(req.scope).run({
     input: {
-      partner_id: partner.id,
+      partner_id: actor.partner_id,
       admin: {
         email: body.email,
         first_name: body.first_name,
         last_name: body.last_name,
         phone: body.phone,
-        role: body.role || "admin",
+        role,
+        metadata: {
+          added_by: { admin_id: by?.admin_id ?? null, name: by?.name ?? null, at: new Date().toISOString() },
+        },
       },
       password: body.password,
     },
   })
 
+  const a: any = result.admin
   res.status(201).json({
-    admin: result.admin,
-    temp_password: result.tempPassword,
+    admin: {
+      id: a.id,
+      first_name: a.first_name,
+      last_name: a.last_name,
+      email: a.email,
+      phone: a.phone,
+      role: a.role,
+      is_active: a.is_active,
+      created_at: a.created_at,
+    },
   })
 }

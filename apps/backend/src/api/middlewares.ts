@@ -103,6 +103,15 @@ import {
   verifyPartnerOauthClaims,
 } from "../lib/mcp-oauth-partner";
 import {
+  addTeamMemberSchema,
+  changeTeamMemberSchema,
+} from "./partners/admins/validators";
+import {
+  enforceStaffNotSuspended,
+  refuseSwitchedOffPartnerLogin,
+  refuseSwitchedOffSignIn,
+} from "../lib/access-guards";
+import {
   identityHasTwoStep,
   isPhoneAppRequest,
   needsTwoStepLookup,
@@ -1259,6 +1268,61 @@ const TWO_STEP_GUARD_SKIPS = [
 ];
 
 /**
+ * The partner claims behind a request that has not met `authenticate` yet, in
+ * the order `authenticate` would read them: cookie session, then bearer.
+ * Verified here with the framework's own function; null when there are none
+ * or they do not verify (left for `authenticate` to refuse).
+ */
+const partnerClaimsBeforeAuthenticate = (req: MedusaRequest): any => {
+  const sessionContext = (req as any).session?.auth_context;
+  if (sessionContext?.actor_type === "partner") {
+    return sessionContext;
+  }
+  const header = req.headers.authorization;
+  if (!header || !/^bearer\s/i.test(header)) {
+    return null;
+  }
+  const { projectConfig } = req.scope.resolve(
+    ContainerRegistrationKeys.CONFIG_MODULE
+  ) as any;
+  const http = projectConfig?.http ?? {};
+  return getAuthContextFromJwtToken(
+    header,
+    http.jwtSecret,
+    ["bearer"],
+    ["partner"],
+    http.jwtPublicKey,
+    http.jwtVerifyOptions ?? http.jwtOptions
+  );
+};
+
+/**
+ * Refuse a PARTNER login that its owner has switched off, on every
+ * `/partners/*` request, whichever door minted the session and however long
+ * its token still has to run. Rules and cost: `lib/partner-actor.ts` (one
+ * indexed read per signed-in request).
+ *
+ * The link-token pages are left alone for the same reason the two-step guard
+ * leaves them: a stale sign-in in the browser must not break a page that
+ * needs no sign-in. `/partners/auth/refresh` and `/partners/wa-auth` apply
+ * the rule themselves.
+ */
+const enforcePartnerLoginActive = async (
+  req: MedusaRequest,
+  res: MedusaResponse,
+  next: MedusaNextFunction
+) => {
+  if ((req.method || "GET").toUpperCase() === "OPTIONS") {
+    return next();
+  }
+  const path = (req.originalUrl || "").split("?")[0].replace(/\/+$/, "");
+  if (TWO_STEP_GUARD_SKIPS.some((p) => path === p || path.startsWith(`${p}/`))) {
+    return next();
+  }
+  return refuseSwitchedOffPartnerLogin(req, res, next, partnerClaimsBeforeAuthenticate(req));
+};
+
+/**
  * Refuse a PARTNER session that still owes its second step.
  *
  * The framework's `authenticate` already refuses a token that says
@@ -1286,27 +1350,7 @@ const enforcePartnerTwoStep = async (
   if (TWO_STEP_GUARD_SKIPS.some((p) => path === p || path.startsWith(`${p}/`))) {
     return next();
   }
-  let claims: any = null;
-  const sessionContext = (req as any).session?.auth_context;
-  if (sessionContext?.actor_type === "partner") {
-    claims = sessionContext;
-  } else {
-    const header = req.headers.authorization;
-    if (header && /^bearer\s/i.test(header)) {
-      const { projectConfig } = req.scope.resolve(
-        ContainerRegistrationKeys.CONFIG_MODULE
-      ) as any;
-      const http = projectConfig?.http ?? {};
-      claims = getAuthContextFromJwtToken(
-        header,
-        http.jwtSecret,
-        ["bearer"],
-        ["partner"],
-        http.jwtPublicKey,
-        http.jwtVerifyOptions ?? http.jwtOptions
-      );
-    }
-  }
+  const claims: any = partnerClaimsBeforeAuthenticate(req);
   if (!needsTwoStepLookup(claims)) {
     return next();
   }
@@ -1602,6 +1646,12 @@ export default defineMiddlewares({
       matcher: "/admin/*",
       middlewares: [enforceMcpOauthRevocation],
     },
+    // A suspended staff user is refused at once, whatever session or token
+    // they still hold. Same method-less shape as its neighbours.
+    {
+      matcher: "/admin/*",
+      middlewares: [enforceStaffNotSuspended],
+    },
     // Per-credential scope guard (#1306 Track C).
     //
     // No `method`/`methods` key on purpose: Medusa's routes sorter buckets a
@@ -1747,6 +1797,32 @@ export default defineMiddlewares({
       matcher: "/partners/designer-invites/:token/accept",
       method: "POST",
       middlewares: [recordPartnerSignInFromResponse],
+    },
+    // A switched-off partner login is not handed a token. Registered after the
+    // entries above so it reads the answer first and no sign-in is recorded.
+    {
+      matcher: "/auth/partner/:auth_provider",
+      method: "POST",
+      middlewares: [refuseSwitchedOffSignIn],
+    },
+    {
+      matcher: "/auth/partner/:auth_provider/callback",
+      middlewares: [refuseSwitchedOffSignIn],
+    },
+    {
+      matcher: "/auth/mfa/challenges/:id/verify",
+      method: "POST",
+      middlewares: [refuseSwitchedOffSignIn],
+    },
+    {
+      matcher: "/auth/token/refresh",
+      method: "POST",
+      middlewares: [refuseSwitchedOffSignIn],
+    },
+    {
+      matcher: "/partners/designer-invites/:token/accept",
+      method: "POST",
+      middlewares: [refuseSwitchedOffSignIn],
     },
     // The phone apps cannot ask for the code yet: say so on their login screen.
     {
@@ -2017,6 +2093,14 @@ export default defineMiddlewares({
         createCorsPartnerMiddleware(),
       ],
     },
+    // A switched-off partner login is refused on every /partners request.
+    // Method-less = global, so it still runs ahead of each route's own
+    // `authenticate`; placed AFTER the CORS entry above so the portal can
+    // read the 401 and end the session.
+    {
+      matcher: "/partners*",
+      middlewares: [enforcePartnerLoginActive],
+    },
     // Apply locale resolution for partner GET routes (reads x-medusa-locale header or ?locale= param)
     {
       matcher: "/partners*",
@@ -2160,6 +2244,16 @@ export default defineMiddlewares({
       middlewares: [
         createCorsPartnerMiddleware(),
         authenticate("partner", ["session", "bearer"]),
+        validateAndTransformBody(wrapSchema(addTeamMemberSchema)),
+      ],
+    },
+    {
+      matcher: "/partners/admins/:adminId",
+      method: "PATCH",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+        validateAndTransformBody(wrapSchema(changeTeamMemberSchema)),
       ],
     },
 

@@ -2,6 +2,7 @@ import { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/
 import { requestOrderEditRequestWorkflow } from "@medusajs/medusa/core-flows"
 import { assertNotWorkOrder } from "../../../helpers"
 import { resolvePartnerOrderEditOrderId } from "../resolve-order-edit-order"
+import { personOrPartner } from "../../../../../lib/partner-actor"
 
 export const POST = async (
   req: AuthenticatedMedusaRequest,
@@ -14,7 +15,7 @@ export const POST = async (
   const { result } = await requestOrderEditRequestWorkflow(req.scope).run({
     input: {
       order_id: orderId,
-      requested_by: req.auth_context.actor_id,
+      requested_by: await personOrPartner(req),
     },
   })
 

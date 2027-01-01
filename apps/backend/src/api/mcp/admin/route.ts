@@ -30,6 +30,7 @@ import {
   handleAdminMcpRequest,
   adminMcpMethodNotAllowed,
 } from "../../admin/mcp/lib/handler"
+import { staffIsSuspended, STAFF_SUSPENDED_MESSAGE } from "../../../lib/access-guards"
 import { MCP_OAUTH_MODULE } from "../../../modules/mcp_oauth"
 import type McpOauthService from "../../../modules/mcp_oauth/service"
 
@@ -131,6 +132,22 @@ const authenticateOrChallenge = async (
     void (req.scope.resolve(MCP_OAUTH_MODULE) as McpOauthService)
       .updateMcpOauthTokens([{ id: tokenId, last_used_at: new Date() }])
       .catch(() => {})
+  }
+
+  // A suspended staff user's token opens nothing here either (the /admin/*
+  // routes the tools call refuse it by the same rule).
+  let suspended: boolean
+  try {
+    suspended = await staffIsSuspended(req.scope, authContext)
+  } catch {
+    res.status(503).json({
+      error: "temporarily_unavailable",
+      error_description: "Could not check that this sign-in is still allowed; refusing the request.",
+    })
+    return false
+  }
+  if (suspended) {
+    return unauthorized(req, res, "invalid_token", STAFF_SUSPENDED_MESSAGE), false
   }
 
   ;(req as any).auth_context = authContext

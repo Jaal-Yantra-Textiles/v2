@@ -7,6 +7,12 @@ import {
   verifyPartnerDeeplink,
 } from "../../../modules/social-provider/whatsapp-deeplink"
 import { partnerHasTwoStep, TWO_STEP_REQUIRED_CODE } from "../../../lib/auth/partner-two-step"
+import {
+  listPartnerTeam,
+  LOGIN_SWITCHED_OFF_CODE,
+  LOGIN_SWITCHED_OFF_MESSAGE,
+  matchTeamRow,
+} from "../../../lib/partner-actor"
 import { PARTNER_MODULE } from "../../../modules/partner"
 
 /**
@@ -74,11 +80,27 @@ export const GET = async (req: MedusaRequest, res: MedusaResponse) => {
   //    just need one — which one doesn't matter for downstream API
   //    authorization since the actor_id is the parent partner's id.
   const authModule = req.scope.resolve(Modules.AUTH) as any
-  const identities = await authModule.listAuthIdentities({
-    app_metadata: { partner_id: partner.id },
-  })
+  const identities: any[] = await authModule.listAuthIdentities(
+    { app_metadata: { partner_id: partner.id } },
+    { relations: ["provider_identities"] }
+  )
 
-  const authIdentity = identities?.[0]
+  // "Which one doesn't matter" stopped being true once a team member's login
+  // can be switched off: a session minted as a switched-off login is refused
+  // on every request. So the link signs in as a login of an ACTIVE team
+  // member; a login that matches no team row is used only if there is none.
+  // If every login of the partner is switched off, the link opens nothing.
+  const team = await listPartnerTeam(req.scope, partner.id)
+  const matched = (identities ?? []).map((identity) => ({
+    identity,
+    row: matchTeamRow(team, identity?.provider_identities),
+  }))
+  const authIdentity =
+    matched.find((m) => m.row && m.row.is_active !== false)?.identity ??
+    matched.find((m) => !m.row)?.identity
+  if (!authIdentity && matched.length) {
+    return res.status(401).json({ message: LOGIN_SWITCHED_OFF_MESSAGE, code: LOGIN_SWITCHED_OFF_CODE })
+  }
   if (!authIdentity) {
     throw new MedusaError(
       MedusaError.Types.NOT_FOUND,
