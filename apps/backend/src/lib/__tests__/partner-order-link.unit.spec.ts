@@ -1,6 +1,6 @@
 import Handlebars from "handlebars"
 
-import { PartnerOrderLinkShipSchema } from "../../api/partners/order-links/validators"
+import { PartnerOrderLinkCancelSchema, PartnerOrderLinkShipSchema } from "../../api/partners/order-links/validators"
 import { bookInventoryOrderShipmentAsPartner } from "../inventory-order-partner-shipment"
 import {
   linkShipLimiter,
@@ -160,6 +160,10 @@ describe("Ship from the link: a courier on JYT's account", () => {
     expect(yes({ ...SHIP, declared_value: 10_000_001 })).toBe(false)
     expect(yes({ ...SHIP, preferred_courier_id: "x".repeat(41) })).toBe(false)
     expect(yes({ ...SHIP, preferred_courier_id: "dtdc-b2b" })).toBe(true)
+    // Text the database cannot hold is refused before anything is taken or booked.
+    for (const field of ["carrier", "notes", "eway_bill", "preferred_courier_id"]) expect(yes({ ...SHIP, [field]: "a\u0000b" })).toBe(false)
+    expect(PartnerOrderLinkCancelSchema.safeParse({ reason: "no\u0000cotton" }).success).toBe(false)
+    expect(PartnerOrderLinkCancelSchema.safeParse({ reason: " No cotton\nthis month " }).data).toEqual({ reason: "No cotton\nthis month" })
     // …and what the form does not have is refused, not ignored.
     for (const extra of [{ pickup_stock_location_id: "sloc_01FAKE" }, { delivered_quantities: {} }, { cod_amount: 100 }, { freight_mode: "fod" }, { billing_address: {} }, { insurance: true }, { anything: 1 }]) {
       expect(yes({ ...SHIP, ...extra })).toBe(false)

@@ -199,10 +199,10 @@ setupSharedTestSuite(() => {
       expect([text.slice(0, 24), type, res.status >= 400 && res.status < 500]).toEqual([text.slice(0, 24), type, true])
     }
     expect(await w.status(c.orderId)).toBe("Pending")
-    // Text a database cannot hold must not crash the request either.
+    // Text a database cannot hold is refused, not passed on to crash there.
     const nul = await w.act(c.token, "cancel", { reason: "no\u0000cotton" })
-    expect(nul.status).toBeLessThan(500)
-    if (nul.status === 200) expect(String((await w.order(c.orderId)).cancellation_reason)).not.toContain("\u0000")
+    expect(nul.status).toBe(400)
+    expect(await w.facts(c.orderId)).toMatchObject({ status: "Pending", cancellation_reason: null })
 
     // Dangerous keys are refused like any field the form does not have, and nothing is polluted.
     const p = await w.sentOrder()
@@ -251,6 +251,8 @@ setupSharedTestSuite(() => {
       { ...SHIP, dimensions_cm: { length: -30, breadth: 20, height: 10 } },
       { ...SHIP, notes: ["leave at the gate"] },
       { ...SHIP, notes: { text: "x" } },
+      { ...SHIP, notes: "leave at the gate\u0000" }, // text the database cannot hold
+      { ...SHIP, carrier: "india_post\u0000" },
       { ...SHIP, confirmed: "true" },
       { ...SHIP, confirmed: 1 },
       { ...SHIP, confirmed: [true] },

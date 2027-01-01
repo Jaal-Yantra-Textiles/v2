@@ -2,8 +2,16 @@ import { z } from "@medusajs/framework/zod"
 
 import { PartnerInventoryShipmentBodySchema } from "../../../lib/inventory-order-partner-shipment"
 
+/**
+ * Text the database cannot hold (a NUL character) is refused here. Without
+ * this it reached the database, which threw, and the page got a crash: on
+ * Ship that would have used up the link's one booking on a failed save.
+ */
+const holdable = (s: string) => !s.includes("\u0000")
+const NOT_HOLDABLE = "This text has a character that cannot be saved."
+
 export const PartnerOrderLinkCancelSchema = z.object({
-  reason: z.string().trim().min(1).max(1000),
+  reason: z.string().trim().min(1).max(1000).refine(holdable, NOT_HOLDABLE),
 })
 export type PartnerOrderLinkCancelReq = z.infer<typeof PartnerOrderLinkCancelSchema>
 
@@ -27,7 +35,9 @@ export const PartnerOrderLinkShipSchema = PartnerInventoryShipmentBodySchema.pic
   notes: true,
 })
   .extend({
-    carrier: z.string().trim().min(1).max(40),
+    carrier: z.string().trim().min(1).max(40).refine(holdable, NOT_HOLDABLE),
+    eway_bill: z.string().trim().max(20).refine(holdable, NOT_HOLDABLE).optional(),
+    notes: z.string().trim().max(500).refine(holdable, NOT_HOLDABLE).optional(),
     confirmed: z.literal(true),
     // The portal's form is used by someone signed in. This one is open to
     // whoever holds the link, so the numbers are held to what a parcel can be:
@@ -44,7 +54,7 @@ export const PartnerOrderLinkShipSchema = PartnerInventoryShipmentBodySchema.pic
       .strict()
       .optional(),
     declared_value: z.number().positive().max(LINK_PARCEL_MAX.declared_value).optional(),
-    preferred_courier_id: z.union([z.string().trim().min(1).max(40), z.number().int().positive().max(1e9)]).optional(),
+    preferred_courier_id: z.union([z.string().trim().min(1).max(40).refine(holdable, NOT_HOLDABLE), z.number().int().positive().max(1e9)]).optional(),
   })
   .strict()
 export type PartnerOrderLinkShipReq = z.infer<typeof PartnerOrderLinkShipSchema>
