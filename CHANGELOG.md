@@ -1,3 +1,18 @@
+# [13.214.0](https://github.com/Jaal-Yantra-Textiles/v2/compare/v13.213.0...v13.214.0) (2027-01-01)
+
+
+### Bug Fixes
+
+* **payments:** Afterpay stays on offer for an Australian deposit ([#3226](https://github.com/Jaal-Yantra-Textiles/v2/issues/3226)) ([5be585c](https://github.com/Jaal-Yantra-Textiles/v2/commit/5be585c4af0d4de261e3bc83ab8b7596065d256d))
+* **access:** owner-only team changes; switched-off partner logins and suspended staff are refused at once ([#3231](https://github.com/Jaal-Yantra-Textiles/v2/issues/3231)) ([00fa9a9](https://github.com/Jaal-Yantra-Textiles/v2/commit/00fa9a9ab9973a0b1b5fcba921bd47e86021d560))
+
+
+### Features
+
+* **makers:** a maker offers their own fabric, verified by JYT first ([#2753](https://github.com/Jaal-Yantra-Textiles/v2/issues/2753)) ([#3217](https://github.com/Jaal-Yantra-Textiles/v2/issues/3217)) ([4f3fcbf](https://github.com/Jaal-Yantra-Textiles/v2/commit/4f3fcbf92710809a8d46e01c8f0be459427f0a10))
+* **inventory-orders:** partner replies to the order email land on the order by themselves; adversarial API specs for the order link ([#3225](https://github.com/Jaal-Yantra-Textiles/v2/issues/3225)) ([88b323d](https://github.com/Jaal-Yantra-Textiles/v2/commit/88b323d6f41d84fd4003b153797c2a21e0beefe1)), closes [#3224](https://github.com/Jaal-Yantra-Textiles/v2/issues/3224)
+* **design-orders:** set a design line's quantity; send a design order to its customer ([#3229](https://github.com/Jaal-Yantra-Textiles/v2/issues/3229)) ([85d84d9](https://github.com/Jaal-Yantra-Textiles/v2/commit/85d84d93f897570c9509cbf675c827d4b95911f3))
+
 # [13.213.0](https://github.com/Jaal-Yantra-Textiles/v2/compare/v13.212.0...v13.213.0) (2027-01-01)
 
 
