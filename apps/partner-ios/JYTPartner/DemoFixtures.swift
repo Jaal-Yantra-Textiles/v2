@@ -401,7 +401,7 @@ private enum F {
     "id": "order_draft_1", "display_id": 1074, "status": "draft", "email": "vikram@example.com",
     "currency_code": "inr", "created_at": d("2026-11-26"),
     "subtotal": 13_000.0, "tax_total": 650.0, "total": 13_650.0,
-    "metadata": ["customer_type": "business", "company_name": "Kora Studio", "gstin": "24AAACK0000A1Z5"],
+    "metadata": ["customer_type": "business", "company_name": "Kora Studio", "gstin": "24ABCDE1234F1Z5"],
     "customer": ["first_name": "Vikram", "last_name": "Shah", "email": "vikram@example.com", "company_name": "Kora Studio"],
     "shipping_address": ["first_name": "Vikram", "last_name": "Shah", "company": "Kora Studio",
                          "address_1": "14 Law Garden Road", "city": "Ahmedabad", "province": "GJ",
@@ -421,7 +421,7 @@ private enum F {
     row["shipping_address"] = [
       "first_name": "Vikram", "last_name": "Shah", "company": "Kora Studio",
       "address_1": "14 Law Garden Road", "city": "Ahmedabad", "province": "GJ",
-      "postal_code": "380006", "country_code": "in", "phone": "+91 98250 00000",
+      "postal_code": "380006", "country_code": "in", "phone": "+91 90000 00012",
     ]
     row["items"] = [
       ["id": "li_1", "title": "Ajrakh Panel Jacket", "subtitle": "M / Indigo", "thumbnail": jacket,

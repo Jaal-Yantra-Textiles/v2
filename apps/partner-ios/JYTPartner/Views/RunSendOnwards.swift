@@ -8,6 +8,8 @@ struct RunSendOnwardsSection: View {
   let sendTo: RunSendTo?
 
   @State private var transfers: [RunGoodsTransfer] = []
+  /// How India Post can collect for this run; nil = not offered.
+  @State private var indiaPost: RunIndiaPostOffer?
   @State private var showSheet = false
 
   /// Finished or completed, never cancelled.
@@ -50,7 +52,7 @@ struct RunSendOnwardsSection: View {
     .task { await loadTransfers() }
     .sheet(isPresented: $showSheet) {
       if let sendTo {
-        RunSendOnwardsSheet(runID: runID, sendTo: sendTo) {
+        RunSendOnwardsSheet(runID: runID, sendTo: sendTo, indiaPost: indiaPost) {
           Task { await loadTransfers() }
         }
       }
@@ -60,8 +62,9 @@ struct RunSendOnwardsSection: View {
   /// A failed read leaves the list as it was; the run itself still reads.
   @MainActor
   private func loadTransfers() async {
-    if let list = try? await PartnerAPI.shared.runGoodsTransfers(runId: runID) {
-      transfers = list
+    if let page = try? await PartnerAPI.shared.runGoodsTransfersPage(runId: runID) {
+      transfers = page.goods_transfers ?? []
+      indiaPost = page.india_post
     }
   }
 }
@@ -93,39 +96,80 @@ private struct RunSendToAddress: View {
   }
 }
 
+/// One parcel: what it is, where it stands, its courier and number, and a
+/// link to follow it. Shared by a run's hops and a design's parcels.
+struct ParcelRow: View {
+  let title: String
+  var caption: String?
+  let status: String?
+  let courierLine: String?
+  let link: URL?
+  var statusIsProblem = false
+  var note: String?
+  var labelLink: URL?
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 3) {
+      HStack(alignment: .firstTextBaseline) {
+        Text(title).font(.body)
+        Spacer()
+        if let status, !status.isEmpty {
+          Text(status)
+            .font(.caption)
+            .multilineTextAlignment(.trailing)
+            .foregroundStyle(statusIsProblem ? Color.red : Color.secondary)
+        }
+      }
+      if let caption, !caption.isEmpty {
+        Text(caption).font(.caption).foregroundStyle(.secondary)
+      }
+      if let courierLine, !courierLine.isEmpty {
+        Text(courierLine)
+          .font(.footnote)
+          .monospaced()
+          .foregroundStyle(.secondary)
+          .textSelection(.enabled)
+      }
+      if let note, !note.isEmpty {
+        Text(note).font(.caption).foregroundStyle(.secondary)
+      }
+      if let link {
+        Link("Track", destination: link).font(.footnote)
+      }
+      if let labelLink {
+        Link("Open label", destination: labelLink).font(.footnote)
+      }
+    }
+    .padding(.vertical, 2)
+  }
+}
+
 private struct RunTransferRow: View {
   let transfer: RunGoodsTransfer
   let sendTo: RunSendTo?
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 3) {
-      HStack {
-        Text(title).font(.body)
-        Spacer()
-        Text(transfer.statusText)
-          .font(.caption)
-          .foregroundStyle(transfer.status == "cancelled" ? Color.red : Color.secondary)
-      }
-      if let shipment = transfer.shipment {
-        let number = shipment.awb ?? shipment.tracking_number
-        Text(
-          [shipment.carrier.map { carrierLabel($0) }, number.map { "AWB \($0)" }]
-            .compactMap { $0 }.joined(separator: " · ")
-        )
-        .font(.footnote)
-        .monospaced()
-        .foregroundStyle(.secondary)
-        .textSelection(.enabled)
-        if let link = shipment.tracking_url.flatMap(URL.init(string:)) {
-          Link("Track shipment", destination: link).font(.footnote)
-        }
-        if let link = shipment.label_url.flatMap(URL.init(string:)) {
-          Link("Open label", destination: link).font(.footnote)
-        }
-      } else {
-        Text("No courier").font(.footnote).foregroundStyle(.secondary)
-      }
+    ParcelRow(
+      title: title,
+      status: transfer.statusText,
+      courierLine: courierLine,
+      link: transfer.trackingLink,
+      statusIsProblem: transfer.status == "cancelled",
+      note: transfer.bookingNote,
+      labelLink: ParcelWords.safeLink(transfer.shipment?.label_url))
+  }
+
+  /// "India Post · AWB 123"; a hop with no courier says so.
+  private var courierLine: String {
+    guard let shipment = transfer.shipment else {
+      return transfer.isWaitingForJYT ? carrierLabel(RunSendOnwardsCarriers.indiaPost) : "No courier"
     }
+    let number = [shipment.awb, shipment.tracking_number]
+      .compactMap { $0 }.first { !$0.isEmpty }
+    return [
+      shipment.carrier.map { carrierLabel($0) }.flatMap { $0.isEmpty ? nil : $0 },
+      number.map { "AWB \($0)" },
+    ].compactMap { $0 }.joined(separator: " · ")
   }
 
   private var title: String {
@@ -141,13 +185,23 @@ private struct RunTransferRow: View {
 struct RunSendOnwardsSheet: View {
   let runID: String
   let sendTo: RunSendTo
+  /// India Post through JYT, when the server offers it for this run.
+  var indiaPost: RunIndiaPostOffer?
   var onDone: () -> Void
 
   @Environment(\.dismiss) private var dismiss
 
   /// "" = record without a courier.
   private static let noCourier = ""
-  private static let carriers = RunSendOnwardsCarriers.options
+  private var carriers: [(id: String, label: String)] {
+    RunSendOnwardsCarriers.options(offer: indiaPost, sendTo: sendTo)
+  }
+  /// India Post is not booked from here: the parcel is sent to JYT, who confirm it.
+  private var byIndiaPost: Bool { carrier == RunSendOnwardsCarriers.indiaPost }
+  private var dimensions: InventoryShipmentDimensions {
+    InventoryShipmentDimensions(
+      length: positive(length), breadth: positive(breadth), height: positive(height))
+  }
 
   @State private var carrier = RunSendOnwardsSheet.noCourier
   @State private var weightKg = ""
@@ -163,7 +217,8 @@ struct RunSendOnwardsSheet: View {
   private var weightGrams: Int? { positive(weightKg).map { Int(($0 * 1000).rounded()) } }
   private var weightRequired: Bool { booking && RunSendOnwardsCarriers.needsWeight(carrier) }
   private var packageReady: Bool {
-    RunSendOnwardsCarriers.isPackageReady(carrier: booking ? carrier : nil, weightGrams: weightGrams)
+    RunSendOnwardsCarriers.isPackageReady(
+      carrier: booking ? carrier : nil, weightGrams: weightGrams, dimensions: dimensions)
   }
 
   var body: some View {
@@ -191,7 +246,7 @@ struct RunSendOnwardsSheet: View {
             if submitting {
               ProgressView()
             } else {
-              Button(booking ? "Book" : "Record") {
+              Button(byIndiaPost ? "Send to JYT" : booking ? "Book" : "Record") {
                 Task { await submit() }
               }
               .fontWeight(.semibold)
@@ -213,7 +268,10 @@ struct RunSendOnwardsSheet: View {
         Picker("Courier", selection: $carrier) {
           Text("Record without courier").tag(Self.noCourier)
           if sendTo.canBookCourier {
-            ForEach(Self.carriers, id: \.id) { Text("Book \($0.label)").tag($0.id) }
+            ForEach(carriers, id: \.id) { option in
+              Text(option.id == RunSendOnwardsCarriers.indiaPost ? option.label : "Book \(option.label)")
+                .tag(option.id)
+            }
           }
         }
         .pickerStyle(.inline)
@@ -223,6 +281,12 @@ struct RunSendOnwardsSheet: View {
       } footer: {
         if !sendTo.canBookCourier {
           Text("A courier cannot be booked until JYT completes this address (missing \((sendTo.missing ?? []).joined(separator: ", "))).")
+        } else if byIndiaPost {
+          Text([
+            "JYT books this parcel with India Post. The tracking number shows here once it is booked. Keep the parcel packed.",
+            (indiaPost ?? RunIndiaPostOffer()).pickupHint,
+            "If it's your own parcel, the cost comes off your JYT balance when JYT confirms it.",
+          ].joined(separator: "\n\n"))
         } else if booking {
           Text("Booking creates the AWB and label from your registered pickup address.")
         } else {
@@ -238,7 +302,9 @@ struct RunSendOnwardsSheet: View {
       } header: {
         Text("Package")
       } footer: {
-        if weightRequired {
+        if byIndiaPost {
+          Text("India Post needs the weight and all three box sizes.")
+        } else if weightRequired {
           Text("DTDC needs the parcel's weight. Size is optional.")
         } else {
           Text("Optional. Leave the weight blank to use 0.5 kg.")
@@ -264,11 +330,16 @@ struct RunSendOnwardsSheet: View {
     JYTList {
       Section {
         Label(
-          transfer.awb?.isEmpty == false ? "Courier booked" : "Recorded, no courier booked",
-          systemImage: "checkmark.circle.fill"
+          transfer.isWaitingForJYT
+            ? "Sent. Waiting for JYT to confirm."
+            : transfer.awb?.isEmpty == false ? "Courier booked" : "Recorded, no courier booked",
+          systemImage: transfer.isWaitingForJYT ? "clock" : "checkmark.circle.fill"
         )
-        .foregroundStyle(.green)
+        .foregroundStyle(transfer.isWaitingForJYT ? Color.secondary : Color.green)
         .font(.headline)
+        if transfer.isWaitingForJYT {
+          Text(ParcelWords.waitingNote).font(.footnote).foregroundStyle(.secondary)
+        }
       }
       if let awb = transfer.awb, !awb.isEmpty {
         Section("Tracking") {
@@ -278,8 +349,8 @@ struct RunSendOnwardsSheet: View {
           LabeledContent("AWB") {
             Text(awb).monospaced().textSelection(.enabled)
           }
-          if let link = transfer.tracking_url.flatMap(URL.init(string:)) {
-            Link("Track shipment", destination: link)
+          if let link = ParcelWords.safeLink(transfer.tracking_url) {
+            Link("Track", destination: link)
           }
           if let link = transfer.label_url.flatMap(URL.init(string:)) {
             Link("Open label", destination: link)
@@ -306,8 +377,7 @@ struct RunSendOnwardsSheet: View {
     submitting = true
     submitError = nil
     defer { submitting = false }
-    let dims = InventoryShipmentDimensions(
-      length: positive(length), breadth: positive(breadth), height: positive(height))
+    let dims = dimensions
     let trimmedNotes = notes.trimmingCharacters(in: .whitespacesAndNewlines)
     let body = CreateRunTransferBody(
       carrier: booking ? carrier : nil,

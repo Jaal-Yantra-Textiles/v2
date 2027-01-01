@@ -19,7 +19,7 @@ final class GoodsTransferModelsTests: XCTestCase {
         "kind":"location","name":"Dharamshala Warehouse","summary":"Dharamshala 176215",
         "location_id":"sloc_1","address_1":"Khanyara Road","address_2":null,
         "city":"Dharamshala","province":"HP","postal_code":"176215",
-        "country_code":"in","phone":"9800000000","missing":[],"later_field":1}}
+        "country_code":"in","phone":"9000000000","missing":[],"later_field":1}}
       """)
     let sendTo = try XCTUnwrap(run.send_to)
     XCTAssertFalse(sendTo.isCustomer)
@@ -96,5 +96,132 @@ final class GoodsTransferModelsTests: XCTestCase {
     XCTAssertTrue(RunSendOnwardsCarriers.isPackageReady(carrier: "delhivery", weightGrams: nil))
     XCTAssertTrue(RunSendOnwardsCarriers.isPackageReady(carrier: "shiprocket", weightGrams: nil))
     XCTAssertTrue(RunSendOnwardsCarriers.isPackageReady(carrier: nil, weightGrams: nil))
+  }
+
+  // MARK: - The courier's word, and waiting for JYT
+
+  func testAWaitingIndiaPostParcelNeverReadsAsBooked() throws {
+    let page = try decode(RunGoodsTransfersResponse.self, """
+      {"goods_transfers":[
+        {"id":"gtrf_3","quantity":4,"to_location_id":"sloc_1","status":"draft",
+         "carrier_state":"waiting_confirm",
+         "shipment":{"carrier":"india_post","awb":null,"status":"booking_pending"},
+         "courier_booking":{"state":"waiting_confirm","pickup_date":"2027-01-05","charged_to_you":null},
+         "parcel":{"transfer_id":"gtrf_3","state":"not_sent","carrier_name":"India Post",
+                   "tracking_number":null,"tracking_link":null,"tracking_available":false}}
+      ],"india_post":{"first_date":"2027-01-05","today_before":"14:00","windows":["10:00 and 17:00"]}}
+      """)
+    let hop = try XCTUnwrap(page.goods_transfers?.first)
+    XCTAssertTrue(hop.isWaitingForJYT)
+    XCTAssertEqual(hop.statusText, "Waiting for JYT to confirm")
+    XCTAssertEqual(hop.bookingNote, ParcelWords.waitingNote)
+    XCTAssertNil(hop.trackingLink)
+    XCTAssertEqual(page.india_post?.pickupHint, "The postman collects it from you between 10:00 and 17:00.")
+    XCTAssertEqual(RunIndiaPostOffer().pickupHint, "The postman collects it from you.")
+  }
+
+  func testAConfirmedParcelShowsTheCouriersWordAndWhatToDo() throws {
+    let hop = try decode(RunGoodsTransfer.self, """
+      {"id":"gtrf_4","status":"draft","carrier_state":"booked",
+       "shipment":{"carrier":"india_post","awb":"NA000000001IN","tracking_url":"https://track.example.com/NA000000001IN","status":"created"},
+       "courier_booking":{"state":"confirmed","pickup_date":"2027-01-05"},
+       "parcel":{"state":"sent","tracking_number":"NA000000001IN",
+                 "tracking_link":"https://track.example.com/NA000000001IN","tracking_available":false}}
+      """)
+    XCTAssertFalse(hop.isWaitingForJYT)
+    XCTAssertEqual(hop.statusText, "Tracking not available yet")
+    XCTAssertEqual(
+      hop.bookingNote,
+      "Print the label, pack the parcel and keep it ready for the postman on 5 January 2027.")
+    XCTAssertEqual(hop.trackingLink?.absoluteString, "https://track.example.com/NA000000001IN")
+  }
+
+  func testTheCouriersStatesReadAsOnThePartnerWeb() throws {
+    func hop(_ state: String, status: String = "in_transit") throws -> RunGoodsTransfer {
+      try decode(RunGoodsTransfer.self, """
+        {"id":"g","status":"\(status)","carrier_state":"booked",
+         "shipment":{"carrier":"dtdc","awb":"D1"},
+         "parcel":{"state":"\(state)","tracking_number":"D1","tracking_available":true}}
+        """)
+    }
+    XCTAssertEqual(try hop("sent").statusText, "Sent")
+    XCTAssertEqual(try hop("on_the_way").statusText, "On the way")
+    XCTAssertEqual(try hop("out_for_delivery").statusText, "Out for delivery")
+    XCTAssertEqual(try hop("delivered_not_counted").statusText, "Delivered, not counted in yet")
+    XCTAssertEqual(try hop("received", status: "delivered").statusText, "Received")
+    XCTAssertEqual(try hop("lost", status: "delivered").statusText, "Lost on the way")
+    // A state this app does not know falls back to the hop's own status.
+    XCTAssertEqual(try hop("held_at_customs").statusText, "On the way")
+    // A cancelled hop is cancelled, whatever the courier row still says.
+    XCTAssertEqual(try hop("sent", status: "cancelled").statusText, "Cancelled")
+    XCTAssertNil(try hop("sent", status: "cancelled").bookingNote)
+  }
+
+  func testAReceivedParcelNeverSaysTrackingNotAvailable() {
+    XCTAssertEqual(
+      ParcelWords.status(state: "received", trackingNumber: "N1", trackingAvailable: false), "Received")
+    XCTAssertEqual(
+      ParcelWords.status(state: "sent", trackingNumber: "  ", trackingAvailable: false), "Sent")
+    XCTAssertEqual(
+      ParcelWords.status(state: "sent", trackingNumber: "N1", trackingAvailable: nil), "Sent")
+    XCTAssertNil(ParcelWords.status(state: nil, trackingNumber: "N1", trackingAvailable: false))
+  }
+
+  func testOnlyAnHttpsLinkWithoutALoginCanBeOpened() {
+    XCTAssertNotNil(ParcelWords.safeLink("https://track.example.com/a?b=1"))
+    XCTAssertNil(ParcelWords.safeLink("http://track.example.com/a"))
+    XCTAssertNil(ParcelWords.safeLink("javascript:alert(1)"))
+    XCTAssertNil(ParcelWords.safeLink("https://user:secret@track.example.com/a"))
+    XCTAssertNil(ParcelWords.safeLink("tel:9000000000"))
+    XCTAssertNil(ParcelWords.safeLink("   "))
+    XCTAssertNil(ParcelWords.safeLink(nil))
+  }
+
+  func testAPickupDateThatIsNotADateGivesNoNote() {
+    XCTAssertEqual(ParcelWords.longDate("2027-01-05"), "5 January 2027")
+    XCTAssertNil(ParcelWords.longDate("2027-13-40"))
+    XCTAssertNil(ParcelWords.longDate("soon"))
+    XCTAssertNil(ParcelWords.longDate(nil))
+  }
+
+  // MARK: - India Post in the courier picker
+
+  func testIndiaPostIsOfferedOnlyWhenTheServerOffersItToALocation() {
+    let offer = RunIndiaPostOffer(first_date: "2027-01-05", today_before: nil, windows: [])
+    let place = RunSendTo(kind: "location", name: "Workshop", location_id: "sloc_1")
+    let customer = RunSendTo(kind: "customer", name: "A buyer")
+    let incomplete = RunSendTo(kind: "location", location_id: "sloc_1", missing: ["pincode"])
+    XCTAssertTrue(RunSendOnwardsCarriers.offersIndiaPost(offer: offer, sendTo: place))
+    XCTAssertEqual(
+      RunSendOnwardsCarriers.options(offer: offer, sendTo: place).map(\.label),
+      ["DTDC", "Delhivery", "Shiprocket", "India Post"])
+    // No answer from the server (offline, older server): not offered.
+    XCTAssertEqual(
+      RunSendOnwardsCarriers.options(offer: nil, sendTo: place).map(\.id),
+      ["dtdc", "delhivery", "shiprocket"])
+    XCTAssertFalse(RunSendOnwardsCarriers.offersIndiaPost(offer: offer, sendTo: customer))
+    XCTAssertFalse(RunSendOnwardsCarriers.offersIndiaPost(offer: offer, sendTo: incomplete))
+    XCTAssertFalse(RunSendOnwardsCarriers.offersIndiaPost(offer: offer, sendTo: nil))
+  }
+
+  func testIndiaPostNeedsTheWeightAndAllThreeSizes() {
+    let full = InventoryShipmentDimensions(length: 30, breadth: 20, height: 10)
+    let partial = InventoryShipmentDimensions(length: 30, breadth: 20, height: nil)
+    XCTAssertTrue(RunSendOnwardsCarriers.isPackageReady(carrier: "india_post", weightGrams: 500, dimensions: full))
+    XCTAssertFalse(RunSendOnwardsCarriers.isPackageReady(carrier: "india_post", weightGrams: 500, dimensions: partial))
+    XCTAssertFalse(RunSendOnwardsCarriers.isPackageReady(carrier: "india_post", weightGrams: nil, dimensions: full))
+    XCTAssertFalse(RunSendOnwardsCarriers.isPackageReady(carrier: "india_post", weightGrams: 500))
+  }
+
+  func testTheAnswerToAnIndiaPostParcelIsWaitingNotBooked() throws {
+    let sent = try decode(CreateRunTransferResponse.self, """
+      {"goods_transfer":{"transfer_id":"gtrf_5","status":"draft","carrier":"india_post",
+        "shipment_id":"ship_1","booking_stage":"waiting_confirm"}}
+      """).goods_transfer
+    XCTAssertTrue(sent.isWaitingForJYT)
+    XCTAssertNil(sent.awb)
+    let booked = try decode(CreateRunTransferResponse.self,
+      #"{"goods_transfer":{"transfer_id":"gtrf_6","carrier":"dtdc","awb":"D1"}}"#).goods_transfer
+    XCTAssertFalse(booked.isWaitingForJYT)
   }
 }

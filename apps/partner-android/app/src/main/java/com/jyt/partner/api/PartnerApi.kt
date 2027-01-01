@@ -932,6 +932,11 @@ class PartnerApi private constructor(
     suspend fun designMoodboards(id: String): MoodboardBoardsResponse =
         get("partners/designs/$id/moodboards")
 
+    /** The design's steps, read here for their parcels. Only the design's
+     *  owner may read it (404 otherwise). */
+    suspend fun designPlan(id: String): com.jyt.partner.models.DesignPlan? =
+        get<com.jyt.partner.models.DesignPlanResponse>("partners/designs/$id/plan").plan
+
     suspend fun productionRuns(
         designId: String? = null,
         limit: Int = 20,
@@ -947,9 +952,11 @@ class PartnerApi private constructor(
 
     /** The hops this run's goods have made so far, newest first. */
     suspend fun runGoodsTransfers(runId: String): List<com.jyt.partner.models.GoodsTransfer> =
-        get<com.jyt.partner.models.GoodsTransfersResponse>(
-            "partners/production-runs/$runId/transfers"
-        ).goodsTransfers
+        runGoodsTransfersPage(runId).goodsTransfers
+
+    /** The hops, and with them whether India Post can be used for this run. */
+    suspend fun runGoodsTransfersPage(runId: String): com.jyt.partner.models.GoodsTransfersResponse =
+        get("partners/production-runs/$runId/transfers")
 
     /** Send the run's goods where JYT said (the run's `send_to`): books the
      *  courier when one is named, else records the hop without one. */

@@ -35,6 +35,8 @@ import com.jyt.partner.api.PartnerApi
 import com.jyt.partner.models.CreateGoodsTransferBody
 import com.jyt.partner.models.CreatedGoodsTransfer
 import com.jyt.partner.models.GoodsTransfer
+import com.jyt.partner.models.IndiaPostOffer
+import com.jyt.partner.models.ParcelWords
 import com.jyt.partner.models.RunSendTo
 import com.jyt.partner.models.SendOnwards
 import com.jyt.partner.models.carrierLabel
@@ -59,10 +61,14 @@ fun SendOnwardsCard(runId: String, sendTo: RunSendTo?) {
 
     var transfers by remember { mutableStateOf<List<GoodsTransfer>?>(null) }
     var transfersFailed by remember { mutableStateOf(false) }
+    // How India Post can collect for this run; null = not offered.
+    var indiaPost by remember { mutableStateOf<IndiaPostOffer?>(null) }
 
     suspend fun loadTransfers() {
         try {
-            transfers = PartnerApi.get(context).runGoodsTransfers(runId)
+            val page = PartnerApi.get(context).runGoodsTransfersPage(runId)
+            transfers = page.goodsTransfers
+            indiaPost = page.indiaPost
             transfersFailed = false
         } catch (e: CancellationException) {
             throw e
@@ -86,7 +92,10 @@ fun SendOnwardsCard(runId: String, sendTo: RunSendTo?) {
     var created by remember { mutableStateOf<CreatedGoodsTransfer?>(null) }
 
     // A courier cannot be chosen while the address is incomplete.
-    val carrier = carrierId.takeIf { canBook && it != NO_COURIER }
+    val carriers = SendOnwards.carriers(indiaPost, sendTo)
+    val carrier = carrierId.takeIf { canBook && it != NO_COURIER && it in carriers }
+    // India Post is not booked from here: the parcel is sent to JYT, who confirm it.
+    val byIndiaPost = carrier == SendOnwards.INDIA_POST
 
     /** Digits and a single dot. */
     fun decimal(raw: String): String {
@@ -102,6 +111,8 @@ fun SendOnwardsCard(runId: String, sendTo: RunSendTo?) {
     val badWeight = weightGramsText.isNotBlank() && weightGrams == null
     val weightRequired = SendOnwards.needsWeight(carrier)
     val weightMissing = !SendOnwards.isParcelReady(carrier, weightGrams)
+    val dimensions = CreateGoodsTransferBody.Dimensions(positive(length), positive(breadth), positive(height))
+    val parcelReady = SendOnwards.isParcelReady(carrier, weightGrams, dimensions)
 
     SectionCard("Send onwards") {
         if (!hasDestination || sendTo == null) {
@@ -140,12 +151,20 @@ fun SendOnwardsCard(runId: String, sendTo: RunSendTo?) {
                 val awb = done.awb?.trim()?.takeIf { it.isNotEmpty() }
                 Text(
                     when {
+                        done.isWaitingForJyt -> "Sent. Waiting for JYT to confirm."
                         awb != null -> "Courier booked. Label the parcel with the AWB below."
                         done.carrier != null -> "Courier booked."
                         else -> "Recorded without a courier."
                     },
                     fontWeight = FontWeight.Medium,
                 )
+                if (done.isWaitingForJyt) {
+                    Text(
+                        ParcelWords.WAITING_NOTE,
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 done.carrier?.let { StatRow("Carrier", carrierLabel(it)) }
                 awb?.let { StatRow("AWB", it) }
                 done.labelUrl?.takeIf { it.startsWith("http") }?.let { url ->
@@ -154,17 +173,17 @@ fun SendOnwardsCard(runId: String, sendTo: RunSendTo?) {
                         modifier = Modifier.fillMaxWidth(),
                     ) { Text("Open label") }
                 }
-                done.trackingUrl?.takeIf { it.startsWith("http") }?.let { url ->
+                ParcelWords.safeLink(done.trackingUrl)?.let { url ->
                     JytSecondaryButton(
                         onClick = { runCatching { uriHandler.openUri(url) } },
                         modifier = Modifier.fillMaxWidth(),
-                    ) { Text("Open tracking") }
+                    ) { Text("Track") }
                 }
                 JytTextButton(onClick = { created = null }) { Text("Send another parcel") }
             } else {
                 Text("How it goes", fontWeight = FontWeight.SemiBold)
                 Column {
-                    (listOf(NO_COURIER) + SendOnwards.CARRIERS).forEach { option ->
+                    (listOf(NO_COURIER) + carriers).forEach { option ->
                         val isCourier = option != NO_COURIER
                         val enabled = !submitting && (!isCourier || canBook)
                         val selected = (carrier ?: NO_COURIER) == option
@@ -182,11 +201,24 @@ fun SendOnwardsCard(runId: String, sendTo: RunSendTo?) {
                             RadioButton(selected = selected, onClick = null, enabled = enabled)
                             Spacer(Modifier.width(8.dp))
                             Text(
-                                if (isCourier) "Book courier: ${carrierLabel(option)}"
-                                else "Record without courier",
+                                when {
+                                    option == SendOnwards.INDIA_POST -> carrierLabel(option)
+                                    isCourier -> "Book courier: ${carrierLabel(option)}"
+                                    else -> "Record without courier"
+                                },
                                 fontWeight = FontWeight.Medium,
                             )
                         }
+                    }
+                }
+
+                if (byIndiaPost) {
+                    listOf(
+                        "JYT books this parcel with India Post. The tracking number shows here once it is booked. Keep the parcel packed.",
+                        (indiaPost ?: IndiaPostOffer()).pickupHint,
+                        "If it's your own parcel, the cost comes off your JYT balance when JYT confirms it.",
+                    ).forEach {
+                        Text(it, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
 
@@ -199,7 +231,7 @@ fun SendOnwardsCard(runId: String, sendTo: RunSendTo?) {
                     isError = badWeight,
                     supportingText = when {
                         badWeight -> { { Text("Enter a weight above 0, e.g. 500") } }
-                        weightMissing -> { { Text("DTDC needs the parcel's weight") } }
+                        weightMissing && !byIndiaPost -> { { Text("DTDC needs the parcel's weight") } }
                         else -> null
                     },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -223,12 +255,21 @@ fun SendOnwardsCard(runId: String, sendTo: RunSendTo?) {
                     }
                 }
 
+                if (byIndiaPost) {
+                    Text(
+                        "India Post needs the weight and all three box sizes.",
+                        fontSize = 12.sp,
+                        color = if (parcelReady) MaterialTheme.colorScheme.onSurfaceVariant
+                        else MaterialTheme.colorScheme.error,
+                    )
+                }
+
                 submitError?.let {
                     Text(it, fontSize = 13.sp, color = MaterialTheme.colorScheme.error)
                 }
 
                 JytPrimaryButton(
-                    enabled = !submitting && !badWeight && !weightMissing,
+                    enabled = !submitting && !badWeight && !weightMissing && parcelReady,
                     onClick = {
                         submitting = true
                         submitError = null
@@ -267,7 +308,13 @@ fun SendOnwardsCard(runId: String, sendTo: RunSendTo?) {
                     if (submitting) {
                         CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                     } else {
-                        Text(if (carrier != null) "Book courier" else "Record without courier")
+                        Text(
+                            when {
+                                byIndiaPost -> "Send to JYT"
+                                carrier != null -> "Book courier"
+                                else -> "Record without courier"
+                            }
+                        )
                     }
                 }
             }
@@ -294,10 +341,10 @@ fun SendOnwardsCard(runId: String, sendTo: RunSendTo?) {
                             modifier = Modifier.weight(1f),
                         )
                         StatusBadge(
-                            SendOnwards.statusLabel(hop.status),
-                            when (hop.status) {
-                                "delivered" -> BadgeTone.DONE
-                                "cancelled" -> BadgeTone.MUTED
+                            SendOnwards.hopStatus(hop),
+                            when {
+                                hop.status == "delivered" -> BadgeTone.DONE
+                                hop.status == "cancelled" || SendOnwards.isWaitingForJyt(hop) -> BadgeTone.MUTED
                                 else -> BadgeTone.ACTIVE
                             },
                         )
@@ -305,12 +352,10 @@ fun SendOnwardsCard(runId: String, sendTo: RunSendTo?) {
                     SendOnwards.carrierLine(hop)?.let {
                         Text(it, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    hop.shipment?.trackingUrl?.takeIf { it.startsWith("http") }?.let { url ->
-                        JytTextButton(
-                            onClick = { runCatching { uriHandler.openUri(url) } },
-                            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 0.dp, vertical = 4.dp),
-                        ) { Text("Open tracking", fontSize = 12.sp) }
+                    SendOnwards.bookingNote(hop)?.let {
+                        Text(it, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
+                    SendOnwards.trackingLink(hop)?.let { url -> TrackLink(url) }
                 }
             }
         } else if (transfersFailed) {
@@ -326,5 +371,47 @@ fun SendOnwardsCard(runId: String, sendTo: RunSendTo?) {
                 ) { Text("Retry", fontSize = 12.sp) }
             }
         }
+    }
+}
+
+/** "Track": opens the courier's page. Only ever given an https link. */
+@Composable
+fun TrackLink(url: String) {
+    val uriHandler = LocalUriHandler.current
+    JytTextButton(
+        onClick = { runCatching { uriHandler.openUri(url) } },
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 0.dp, vertical = 4.dp),
+    ) { Text("Track", fontSize = 12.sp) }
+}
+
+/** One parcel: what it is, where it stands, its courier and number, and a
+ *  link to follow it. */
+@Composable
+fun ParcelRow(
+    title: String,
+    caption: String?,
+    status: String?,
+    courierLine: String?,
+    link: String?,
+) {
+    Column(Modifier.padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(title, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+            status?.takeIf { it.isNotEmpty() }?.let {
+                Spacer(Modifier.width(8.dp))
+                Text(it, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        caption?.takeIf { it.isNotEmpty() }?.let {
+            Text(it, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        courierLine?.let {
+            Text(it, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        link?.let { TrackLink(it) }
     }
 }

@@ -55,6 +55,7 @@ import com.jyt.partner.models.ApiDate
 import com.jyt.partner.models.formatDate
 import com.jyt.partner.models.DesignDetail
 import com.jyt.partner.models.DesignNotes
+import com.jyt.partner.models.DesignParcelRow
 import com.jyt.partner.models.MoodboardBoardsResponse
 import com.jyt.partner.models.ProductionRun
 import kotlinx.coroutines.launch
@@ -75,6 +76,9 @@ fun DesignDetailScreen(
 
     var design by remember { mutableStateOf<DesignDetail?>(null) }
     var runs by remember { mutableStateOf<List<ProductionRun>>(emptyList()) }
+    // The design's parcels, from its plan. Empty for a design that is not this
+    // partner's own (the plan is the owner's) or when the read failed.
+    var parcels by remember { mutableStateOf<List<DesignParcelRow>>(emptyList()) }
     var boards by remember { mutableStateOf<MoodboardBoardsResponse?>(null) }
     // Full-screen photos: the list being browsed + where it opened.
     var viewer by remember { mutableStateOf<Pair<List<String>, Int>?>(null) }
@@ -97,6 +101,9 @@ fun DesignDetailScreen(
             runs = runsCall.await()
             boards = boardsCall.await()
             errorText = null
+            if (design?.isOwner == true) {
+                runCatching { api.designPlan(designId)?.parcels }.getOrNull()?.let { parcels = it }
+            }
         } catch (e: Exception) {
             errorText = e.message
         }
@@ -338,6 +345,26 @@ fun DesignDetailScreen(
                                         )
                                     }
                                 }
+                            }
+                        }
+                    }
+                }
+
+                // Where each parcel of this design is. Hidden when there is none.
+                if (parcels.isNotEmpty()) {
+                    item {
+                        SectionCard("Parcels") {
+                            parcels.forEachIndexed { index, parcel ->
+                                if (index > 0) {
+                                    androidx.compose.material3.HorizontalDivider(Modifier.padding(vertical = 4.dp))
+                                }
+                                ParcelRow(
+                                    title = parcel.title,
+                                    caption = parcel.phase,
+                                    status = parcel.status,
+                                    courierLine = parcel.courierLine,
+                                    link = parcel.link,
+                                )
                             }
                         }
                     }
