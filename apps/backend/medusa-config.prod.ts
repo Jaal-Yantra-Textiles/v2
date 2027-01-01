@@ -943,6 +943,10 @@ module.exports = defineConfig({
   {
     resolve: "./src/modules/mcp_access",
   },
+  // JYT's own roles and permissions (staff first, partners later).
+  {
+    resolve: "./src/modules/access",
+  },
   {
     resolve: "./src/modules/mcp_oauth",
   },

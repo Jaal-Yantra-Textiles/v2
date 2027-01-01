@@ -19,6 +19,8 @@ import path from "path";
 import { ConfigModule } from "@medusajs/framework/types";
 import { parseCorsOrigins, ContainerRegistrationKeys } from "@medusajs/framework/utils";
 import cors from "cors";
+import { enforceAccess } from "../lib/access/guard";
+import { AccessAssignmentBodySchema, AccessRoleBodySchema } from "./admin/access/validators";
 import { z } from "@medusajs/framework/zod";
 import {
   PartnerMediaAttach,
@@ -1651,6 +1653,29 @@ export default defineMiddlewares({
     {
       matcher: "/admin/*",
       middlewares: [enforceStaffNotSuspended],
+    },
+    // JYT's own roles and permissions: the one guard for every /admin/* route.
+    // Method-less like its neighbours, so it runs ahead of every handler
+    // (Medusa's own routes too) and after the framework's admin sign-in check.
+    // `ACCESS_ENFORCE=off|watch|on`, default watch: see src/lib/access/guard.ts.
+    {
+      matcher: "/admin/*",
+      middlewares: [enforceAccess],
+    },
+    {
+      matcher: "/admin/access/roles",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(AccessRoleBodySchema))],
+    },
+    {
+      matcher: "/admin/access/roles/:id",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(AccessRoleBodySchema))],
+    },
+    {
+      matcher: "/admin/access/assignments",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(AccessAssignmentBodySchema))],
     },
     // Per-credential scope guard (#1306 Track C).
     //
