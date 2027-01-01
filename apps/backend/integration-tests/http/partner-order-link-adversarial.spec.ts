@@ -270,7 +270,9 @@ setupSharedTestSuite(() => {
     for (const body of shipBodies) {
       resetLinkLimiters()
       const res = await w.act(k.token, "ship", body)
-      expect([JSON.stringify(body).slice(0, 60), res.status]).toEqual([JSON.stringify(body).slice(0, 60), 400])
+      // The label names the field that differs from the right body.
+      const label = JSON.stringify(body).replace('"carrier":"india_post","weight_grams":800,"confirmed":true,', "… ").slice(0, 90)
+      expect([label, res.status]).toEqual([label, 400])
     }
     for (const text of [
       // `confirmed` only on the prototype: the summary was NOT confirmed.
