@@ -38,7 +38,7 @@ export function parseTagListParams(raw: Record<string, unknown> | null | undefin
   order: Record<string, "ASC" | "DESC">
 } {
   const q = typeof raw?.q === "string" ? raw.q.trim() : ""
-  const limit = Math.max(toInt(raw?.limit, TAG_LIST_DEFAULT_LIMIT), 1)
+  const limit = Math.min(Math.max(toInt(raw?.limit, TAG_LIST_DEFAULT_LIMIT), 1), TAG_LIST_MAX_LIMIT)
   const offset = toInt(raw?.offset, 0)
 
   const rawOrder = typeof raw?.order === "string" ? raw.order.trim() : ""
