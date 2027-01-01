@@ -3,6 +3,7 @@ import {
   MedusaResponse,
 } from "@medusajs/framework/http"
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
+import { readBuyerSends, type BuyerSend } from "../../../../../lib/design-orders/send-buyer-sends"
 import designLineItemLink from "../../../../../links/design-line-item-link"
 import designCustomerLink from "../../../../../links/design-customer-link"
 import designOrderLink from "../../../../../links/design-order-link"
@@ -331,6 +332,8 @@ export async function GET(
     /** Hoisted: the checkout link below is withheld for a cancelled order. */
     let cartCancelled = false
     let cancellation: { cancelled_at: string; cancelled_reason: string | null } | null = null
+    /** When this order was sent to its buyer, and by whom. Oldest first. */
+    let buyerSends: BuyerSend[] = []
     if (lineItem?.cart_id) {
       try {
         const { data: carts } = await query.graph({
@@ -341,6 +344,7 @@ export async function GET(
         const cart = carts?.[0]
         cartCurrencyCode = cart?.currency_code || null
         cartCancelled = isCancelled(cart)
+        buyerSends = readBuyerSends(cart?.metadata)
         if (cartCancelled) {
           const md = (cart?.metadata ?? {}) as Record<string, unknown>
           cancellation = {
@@ -608,6 +612,7 @@ export async function GET(
          * the indistinguishability the cancel exists to end. Null when live.
          */
         cancellation,
+        buyer_sends: buyerSends,
         /** #1918 — ordered vs delivered, per item, with each item's design. */
         order_items: orderItems,
       },

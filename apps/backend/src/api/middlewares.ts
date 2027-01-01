@@ -358,6 +358,7 @@ import {
 } from "./admin/platform-tax-identities/validators";
 import { CreatePlatformCostConfigSchema } from "./admin/platform-cost-config/validators";
 import { ChangeOrderItemDesignSchema } from "./admin/designs/orders/[lineItemId]/design/validators";
+import { SendDesignOrderSchema } from "./admin/designs/orders/[lineItemId]/send/validators";
 import { ChangeOrderDesignsSchema } from "./admin/orders/[id]/design-changes/validators"
 import { createPlanSchema, updatePlanSchema, createSubscriptionSchema } from "./admin/partner-plans/validators";
 import { subscribeSchema as partnerSubscribeSchema } from "./partners/subscription/validators";
@@ -4503,6 +4504,12 @@ export default defineMiddlewares({
       matcher: "/admin/platform-tax-identities",
       method: "GET",
       middlewares: [],
+    },
+    {
+      // Send a design order to its own buyer (or preview what would be sent).
+      matcher: "/admin/designs/orders/:lineItemId/send",
+      method: "POST",
+      middlewares: [validateAndTransformBody(wrapSchema(SendDesignOrderSchema))],
     },
     {
       // #1918 — attach / replace / detach the design behind an ORDER line item.

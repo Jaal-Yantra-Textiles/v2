@@ -8982,6 +8982,41 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     nextSteps: ["get_design_order", "convert_design_order"],
   },
   {
+    name: "send_design_order",
+    description: [
+      "Send a design order to its buyer by email: the current lines with their quantities, the total, what is due now (the deposit when there is one), and the checkout link — with a PayU link for an INR order, none for any other currency. It is the same email that creating the order sends. Sensitive: requires confirm:true. `lineItemId` is any line of the order; it only identifies the cart.",
+      "",
+      "🔑 Run with preview:true FIRST: it returns who it goes to, the subject, the lines and the amounts, and sends nothing.",
+      "",
+      "It only ever goes to the customer attached to the order. `to_email` is a check, not a redirect: if given it must be that customer's email, else the send is refused.",
+      "",
+      "Refuses (409) when no customer is attached (attach_design_order_customer first), when the order is converted (use send_order_invoice or send_order_payment_link), cancelled, when its deposit is already paid (convert it and use request_order_balance for the balance) or when the checkout already holds a payment. A second send within two minutes is refused (429).",
+    ].join("\n"),
+    method: "POST",
+    path: "/admin/designs/orders/:lineItemId/send",
+    pathParams: ["lineItemId"],
+    write: true,
+    sensitive: true,
+    bodyParams: ["preview", "to_email"],
+    inputSchema: obj(
+      {
+        lineItemId: STR("Any cart line item id (`cali_...`) of the design order."),
+        preview: {
+          type: "boolean",
+          description:
+            "true returns the recipient, subject, lines and amounts without sending or writing anything. Do this first.",
+        },
+        to_email: STR(
+          "Optional check: must equal the attached customer's email, or the send is refused. It cannot send the order to another address."
+        ),
+      },
+      ["lineItemId"]
+    ),
+    sideEffects:
+      "Emails the attached buyer the design order with its checkout link, mints a fresh PayU link for an INR order (replacing the earlier one), and records who sent it on the order. With preview:true it does nothing.",
+    nextSteps: ["get_design_order"],
+  },
+  {
     name: "amend_design_order",
     description: [
       "Amend a design order the buyer has NOT paid yet: add designs or shop products (add_product_lines) as new lines and/or take lines off. Sensitive: requires confirm:true. `lineItemId` is any line of the order; it only identifies the cart.",

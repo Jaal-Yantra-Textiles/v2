@@ -30,6 +30,7 @@ import {
   useDesignOrder,
   useApproveDesign,
   useCancelDesignOrder,
+  useSendDesignOrder,
   useConvertDesignOrder,
   useProduceDesignOrder,
   useGenerateShiprocketLabel,
@@ -325,6 +326,42 @@ const OrderItemRow = ({
 
 const LineItemSection = ({ designOrder }: { designOrder: any }) => {
   const navigate = useNavigate()
+  const prompt = usePrompt()
+  const { mutateAsync: sendToBuyer, isPending: isSending } = useSendDesignOrder(
+    designOrder.line_item_id
+  )
+  const sends: Array<{ at: string; to: string }> = designOrder.buyer_sends || []
+  const lastSend = sends[sends.length - 1]
+
+  /**
+   * Send this design order to its customer. Asks the server first what would
+   * go and to whom (nothing is sent), shows that, and sends only on confirm.
+   * A refusal — no customer attached, already paid, sent a moment ago — comes
+   * back in plain words and is shown as it is.
+   */
+  const handleSend = async () => {
+    try {
+      const { design_order_send: p } = await sendToBuyer({ preview: true })
+      const cur = String(p.currency_code || "").toUpperCase()
+      const confirmed = await prompt({
+        title: "Send to customer",
+        description:
+          `This emails ${p.to} the order: ${p.piece_count ?? p.items.length} piece(s), ` +
+          `total ${p.total} ${cur}` +
+          (p.deposit ? `, ${p.due_now} ${cur} due now` : "") +
+          `, with the link to pay.`,
+        confirmText: "Send",
+        cancelText: "Cancel",
+        variant: "confirmation",
+      })
+      if (!confirmed) return
+      const { design_order_send: sent } = await sendToBuyer({})
+      if (sent.email?.sent) toast.success(`Sent to ${sent.to}.`)
+      else toast.error(sent.email?.reason || "The email could not be sent.")
+    } catch (e: any) {
+      toast.error(e?.message || "Could not send this design order.")
+    }
+  }
   const currencyCode = designOrder.currency_code || designOrder.order?.currency_code || "inr"
   const siblings = designOrder.sibling_items || []
   const totalPrice = designOrder.total_price ?? designOrder.price
@@ -416,6 +453,17 @@ const LineItemSection = ({ designOrder }: { designOrder: any }) => {
             Reprice
           </Button>
           ) : null}
+          {/* Same rule as Reprice: only while it is still an unpaid cart. */}
+          {!cancellation ? (
+          <Button
+            size="small"
+            variant="secondary"
+            isLoading={isSending}
+            onClick={handleSend}
+          >
+            Send to customer
+          </Button>
+          ) : null}
           {/*
             Beside Reprice and under the same rule: only on the pre-checkout
             view. Once the order exists the branch above renders instead and
@@ -460,6 +508,12 @@ const LineItemSection = ({ designOrder }: { designOrder: any }) => {
         <div>
           <Text size="xsmall" className="text-ui-fg-subtle mb-1">Added</Text>
           <Text size="small">{designOrder.added_at ? formatDate(designOrder.added_at) : "—"}</Text>
+        </div>
+        <div>
+          <Text size="xsmall" className="text-ui-fg-subtle mb-1">Sent to customer</Text>
+          <Text size="small">
+            {lastSend ? `${formatDate(lastSend.at)} · ${lastSend.to}` : "Not sent from here yet"}
+          </Text>
         </div>
       </div>
     </Container>
