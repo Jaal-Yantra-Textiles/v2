@@ -210,3 +210,21 @@ it("the live chain: withdrawn requests are gone, an accepted one beats a newer a
 })
 
 it("nothing left to do takes no days", () => expect(totalDays([])).toEqual({ total_days: { min: 0, max: 0 }, missing: [] }))
+
+describe("what a step says about its parcel", () => {
+  const sent = (over: any) => at(plan({ fabric: fabric(0, 20, 0, { line: { unpaid: false, at_maker: false, parcel: box("sent", over), taken_at: null, received_at: null } }) }), "fabric_courier").parcel
+  it("passes on whether the courier has scanned it, so an unscanned parcel is not called sent", () => {
+    expect(sent({ carrier_name: "India Post", tracking_number: "ZZ000000021IN", tracking_available: false })).toEqual({
+      state: "sent", carrier: "India Post", tracking_number: "ZZ000000021IN", tracking_url: null, tracking_available: false, waiting_for_jyt: false,
+    })
+    expect(sent({ tracking_available: true })!.tracking_available).toBe(true)
+  })
+  it("says when JYT is still booking the courier", () => {
+    const p = at(plan({ fabric: fabric(0, 20, 0, { line: { unpaid: false, at_maker: false, parcel: box("not_sent", { tracking_number: null, tracking_available: false, problem: "waiting_for_courier" }), taken_at: null, received_at: null } }) }), "fabric_courier").parcel
+    expect(p).toMatchObject({ state: "not_sent", waiting_for_jyt: true, tracking_available: false })
+  })
+  it("by hand or the maker's own courier has no tracking to wait for", () => {
+    expect(sent({ by_hand: true, tracking_number: null, tracking_available: false })!.tracking_available).toBe(true)
+    expect(sent({ own_courier: true, tracking_available: false })!.tracking_available).toBe(true)
+  })
+})

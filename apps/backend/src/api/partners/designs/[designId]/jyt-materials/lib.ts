@@ -1,6 +1,7 @@
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 
 import { toMaterialLineView } from "../../../../../lib/jyt-materials"
+import { readTransferParcels } from "../../../../../lib/producer-parcels"
 import { ORDER_INVENTORY_MODULE } from "../../../../../modules/inventory_orders"
 
 /** A design's JYT material lines as its producer sees them, newest first, each with its bill's open pay link. */
@@ -19,7 +20,11 @@ export async function readDesignJytMaterials(container: any, producerPartnerId: 
     const { data } = await query.graph({ entity: "partners", fields: ["id", "name"], filters: { id: makerIds } })
     for (const p of data ?? []) names.set(p.id, p.name)
   }
+  // The box each line travels in, so the card can say courier, number and
+  // where it is. Reading it must never cost the producer the card.
+  const boxes = await readTransferParcels(container, lines.map((l) => l.transfer_id).filter(Boolean)).catch(() => new Map())
   return lines.map((l) => {
+    const box = l.transfer_id ? boxes.get(l.transfer_id) : null
     const open = (l.bill?.payments ?? []).find((p: any) => p?.status === "pending") ?? null
     // A line settled to its cut metres while unpaid is still to be paid: its
     // bill's open link (for the lowered amount) is shown like any unpaid line's.
@@ -30,6 +35,19 @@ export async function readDesignJytMaterials(container: any, producerPartnerId: 
     return {
       paid_with_making: withJob,
       ...toMaterialLineView(l, { maker_name: names.get(l.maker_partner_id) ?? null }),
+      // Only what a line about the parcel needs; counting in is the maker's.
+      parcel: box
+        ? {
+            state: box.state,
+            carrier_name: box.carrier_name,
+            tracking_number: box.tracking_number,
+            tracking_link: box.tracking_link,
+            tracking_available: box.tracking_available,
+            by_hand: box.by_hand,
+            own_courier: box.own_courier,
+            problem: box.problem,
+          }
+        : null,
       bill_status: l.bill?.status ?? null,
       pay_link: payLink,
       /** What that link asks for (the whole bill's next payment). */

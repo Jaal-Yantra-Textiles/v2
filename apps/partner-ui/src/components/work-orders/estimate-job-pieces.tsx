@@ -3,6 +3,7 @@ import { useState } from "react"
 import { useTranslation } from "react-i18next"
 
 import { ListSkeleton } from "../common/skeleton"
+import { ParcelLine } from "./parcel-line"
 import {
   useCancelGoodsTransfer,
   usePartnerGoodsTransfers,
@@ -10,6 +11,7 @@ import {
   type GoodsTransfer,
 } from "../../hooks/api/partner-goods-transfers"
 import { useRunDelivery, useUpdateRunDelivery, type RunSendTo } from "../../hooks/api/partner-run-delivery"
+import { carrierLabel } from "../../lib/carrier-label"
 import { extractErrorMessage } from "../../lib/extract-error-message"
 import { canCancelTransfer, canReceiveTransfer, isStageHandover, receivedCount } from "../../lib/goods-transfer-view"
 
@@ -149,7 +151,7 @@ export const EstimateJobPieces = ({ makerRunId, cancelled }: { makerRunId: strin
                 </div>
                 {x.shipment?.awb ? (
                   <Text size="xsmall" className="text-ui-fg-subtle">
-                    {[x.shipment.carrier, x.shipment.awb].filter(Boolean).join(" · ")}
+                    {[carrierLabel(x.shipment.carrier), x.shipment.awb].filter(Boolean).join(" · ")}
                     {x.shipment.tracking_url ? (
                       <>
                         {" · "}
@@ -164,6 +166,9 @@ export const EstimateJobPieces = ({ makerRunId, cancelled }: { makerRunId: strin
                       </>
                     ) : null}
                   </Text>
+                ) : x.status !== "cancelled" && x.status !== "delivered" ? (
+                  // No number yet: say what the parcel waits for, not nothing.
+                  <ParcelLine parcel={x.parcel} />
                 ) : null}
                 {x.status === "delivered" && receivedCount(x) < x.quantity ? (
                   <Text size="xsmall" className="text-ui-fg-subtle">

@@ -38,6 +38,8 @@ import { isShipmentAllowed } from "../workflows/inventory_orders/lib/shipment-gu
 import { UPDATES_FROM_EMAIL } from "./email-senders"
 import { emailPartner } from "./estimate-emails"
 import { orderParcelEnds } from "./courier-booking/book"
+import { carrierDisplayName, PUBLIC_STATUS_LABELS, publicStatusFromStored } from "./public-tracking"
+import { safeTrackingLink } from "../modules/fullfilled_orders/lib/parcel"
 import { priceParcel, priceView, readPriceQuery } from "./courier-booking/price"
 import { clientIpOf, createFixedWindowLimiter, tooManyRequestsMessage } from "./design-access/rate-limits"
 import {
@@ -142,7 +144,16 @@ type OrderForPartner = {
   total: string | null
   place: string | null
   /** Bookings that are not cancelled. No tracking number yet while our team is still booking it. */
-  shipments: { carrier: string; tracking_number: string | null }[]
+  shipments: {
+    carrier: string
+    /** "India Post", never the stored id. */
+    carrier_name: string
+    tracking_number: string | null
+    tracking_url: string | null
+    status: string
+    /** Where the parcel is, in words. */
+    status_label: string
+  }[]
   cancellation_reason: string | null
 }
 
@@ -167,6 +178,7 @@ export async function readOrderForPartner(container: any, orderId: string): Prom
       "inventory_shipments.carrier",
       "inventory_shipments.awb",
       "inventory_shipments.status",
+      "inventory_shipments.tracking_url",
     ],
     filters: { id: orderId },
   })
@@ -216,10 +228,22 @@ export async function readOrderForPartner(container: any, orderId: string): Prom
     place,
     shipments: shipments
       .filter((s: any) => s && String(s.status ?? "").toLowerCase() !== "cancelled")
-      .map((s: any) => ({ carrier: String(s.carrier ?? ""), tracking_number: s.awb ? String(s.awb) : null })),
+      .map((s: any) => ({
+        carrier: String(s.carrier ?? ""),
+        carrier_name: carrierDisplayName(s.carrier),
+        tracking_number: s.awb ? String(s.awb) : null,
+        // https only: this page is read without a sign-in.
+        tracking_url: s.awb ? safeTrackingLink(s.tracking_url) : null,
+        status: String(s.status ?? ""),
+        status_label: partnerOrderParcelStatus(s.status),
+      })),
     cancellation_reason: o.cancellation_reason ?? null,
   }
 }
+
+/** PURE: a parcel's stored status in the words the order page shows. A parcel not booked yet is never "Booked". */
+export const partnerOrderParcelStatus = (status: unknown): string =>
+  String(status ?? "").toLowerCase() === "booking_pending" ? "Being booked" : PUBLIC_STATUS_LABELS[publicStatusFromStored(status)]
 
 export type PartnerOrderEmailOutcome =
   | { sent: true; link_id: string; to: string[] }

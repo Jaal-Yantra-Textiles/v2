@@ -74,7 +74,28 @@ export type FulfillmentTracking = {
    * up an hour ago. An operator deciding whether to chase a pickup needs to know
    * which one they are reading.
    */
-  source: "carrier" | "fulfillment"
+  /**
+   * `saved`: the courier was not asked now (India Post, a courier typed in by
+   * hand); these are the scans it sent us earlier, kept on the parcel.
+   */
+  source: "carrier" | "fulfillment" | "saved"
+}
+
+/**
+ * PURE: the scans kept on a parcel (`tracking_events`), newest first, in the
+ * shape a live answer has. The courier's own word when we kept it, else ours.
+ */
+export function savedScanEvents(records: unknown): TrackingEvent[] {
+  if (!Array.isArray(records)) return []
+  return records
+    .filter((r: any) => r && (r.status || r.scan) && (r.at || r.received_at))
+    .map((r: any) => ({
+      timestamp: String(r.at || r.received_at),
+      status: String(r.unconfirmed ? `${r.scan || "Update"} (${r.status})` : r.scan || r.status),
+      location: String(r.location || ""),
+      scan_type: r.unconfirmed ? "unconfirmed" : String(r.status || ""),
+    }))
+    .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime())
 }
 
 /**
@@ -238,6 +259,24 @@ export async function getFulfillmentTracking(
       logger?.warn?.(
         `[fulfillment-tracking] ${carrier} tracking failed for ${waybill}: ${e?.message}. Falling back to local state.`
       )
+    }
+  }
+
+  // A courier we do not ask (India Post pushes and is looked up hourly): the
+  // scans it already sent are on the parcel, and say more than our own dates.
+  const saved = savedScanEvents(fulfillment.data?.tracking_events)
+  if (saved.length) {
+    return {
+      waybill,
+      carrier: carrier || "unknown",
+      current_status: statusFromFulfillment(fulfillment),
+      current_status_type: "",
+      estimated_delivery: null,
+      origin: "",
+      destination: "",
+      events: saved,
+      pickup,
+      source: "saved",
     }
   }
 

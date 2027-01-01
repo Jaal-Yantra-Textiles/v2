@@ -1,3 +1,5 @@
+import { carrierName } from "./carrier-name"
+
 /**
  * How a goods transfer's carrier reads on screen (#1553).
  *
@@ -52,7 +54,7 @@ export const describeTransferCarrier = (transfer: any): TransferCarrierLine => {
   const shipment = transfer?.shipment
   if (state === "waiting_confirm") {
     return {
-      text: `${shipment?.carrier === "india_post" ? "India Post" : "Courier"}: waiting for JYT to confirm`,
+      text: `${carrierName(shipment?.carrier) || "Courier"}: waiting for JYT to confirm`,
       muted: false,
       awb: null,
       trackingUrl: null,
@@ -75,7 +77,7 @@ export const describeTransferCarrier = (transfer: any): TransferCarrierLine => {
    * worse than the toast this replaces.
    */
   const parts = [
-    shipment.carrier || "Carrier",
+    carrierName(shipment.carrier) || "Carrier",
     shipment.awb ? `AWB ${shipment.awb}` : null,
     prettyStatus(shipment.status),
     shipment.pickup_scheduled_date

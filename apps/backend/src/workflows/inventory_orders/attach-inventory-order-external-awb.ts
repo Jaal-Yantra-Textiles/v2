@@ -3,6 +3,7 @@ import type { MedusaContainer } from "@medusajs/framework/types"
 import { ORDER_INVENTORY_MODULE } from "../../modules/inventory_orders"
 import { FULLFILLED_ORDERS_MODULE } from "../../modules/fullfilled_orders"
 import { recordInventoryOrderActivity } from "./lib/record-inventory-order-activity"
+import { carrierId, isIndiaPost, parcelNumber, sameParcelNumber } from "../../lib/carrier-name"
 
 /**
  * Attach a waybill we did NOT book through POST .../shipment to an inventory
@@ -45,8 +46,10 @@ export async function attachInventoryOrderExternalAwb(
   container: MedusaContainer,
   input: AttachInventoryOrderExternalAwbInput
 ): Promise<AttachedInventoryShipment> {
-  const awb = input.awb.trim()
-  const carrier = input.carrier.trim().toLowerCase()
+  // India Post under one spelling and its number in capitals, or the hourly
+  // India Post lookup never follows the parcel (see lib/carrier-name).
+  const carrier = carrierId(input.carrier)
+  const awb = isIndiaPost(carrier) ? parcelNumber(input.awb) : input.awb.trim()
 
   const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
   const { data } = await query.graph({
@@ -68,7 +71,7 @@ export async function attachInventoryOrderExternalAwb(
     )
   }
   const existing = ((order.inventory_shipments || []) as any[]).find(
-    (s) => s?.awb === awb && s?.status !== "cancelled"
+    (s) => (s?.awb === awb || (isIndiaPost(carrier) && sameParcelNumber(s?.awb, awb))) && s?.status !== "cancelled"
   )
   if (existing) {
     throw new MedusaError(
