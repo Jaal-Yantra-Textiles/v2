@@ -134,7 +134,7 @@ export const POST = async (
 
     // A switched-off login is refused before anything is granted or burned.
     if (existingAdmin.is_active === false) {
-      return res.status(401).json({ message: LOGIN_SWITCHED_OFF_MESSAGE, code: LOGIN_SWITCHED_OFF_CODE })
+      return res.status(403).json({ message: LOGIN_SWITCHED_OFF_MESSAGE, code: LOGIN_SWITCHED_OFF_CODE })
     }
 
     partnerId = String(resolvedPartnerId)

@@ -88,9 +88,13 @@ setupSharedTestSuite(() => {
   const details = (token: string) => api.get("/partners/details", { headers: bearer(token), ...ANY })
   const rowOf = async (adminId: string) => (await partnerService().listPartnerAdmins({ id: adminId }))[0]
 
-  const expectSwitchedOff = (res: any) => {
-    expect(res.status).toBe(401)
+  /** In a session the refusal is 401 (the client ends the session); at a sign-in form it is 403. */
+  const expectSwitchedOff = (res: any, status = 401) => {
+    expect(res.status).toBe(status)
     expect(res.data.code).toBe(SWITCHED_OFF)
+    expect(res.data.message).toBe(
+      "Your access to this account has been switched off. Ask the account owner to switch it back on."
+    )
     expect(res.data.token).toBeUndefined()
   }
 
@@ -323,8 +327,8 @@ setupSharedTestSuite(() => {
       expectSwitchedOff(await api.patch("/partners/me", { first_name: "Still" }, { headers: bearer(member.token), ...ANY }))
       expectSwitchedOff(await byCookie())
       // Every door that would hand them a new token.
-      expectSwitchedOff(await signIn(member.email))
-      expectSwitchedOff(await byPin())
+      expectSwitchedOff(await signIn(member.email), 403)
+      expectSwitchedOff(await byPin(), 403)
       expectSwitchedOff(await api.post("/partners/auth/refresh", {}, { headers: bearer(member.token), ...ANY }))
       const coreRefresh = await api.post("/auth/token/refresh", {}, { headers: bearer(member.token), ...ANY })
       expect(coreRefresh.status).toBeGreaterThanOrEqual(400)

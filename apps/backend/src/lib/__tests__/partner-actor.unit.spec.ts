@@ -310,7 +310,8 @@ describe("the sign-in doors", () => {
 
   it("a switched-off login is not handed its token", async () => {
     const res = await answer({ token: token({ actor_type: "partner", actor_id: "p1", auth_identity_id: "id_b" }) })
-    expect(res.statusCode).toBe(401)
+    // 403 at a sign-in form: clients read a 401 there as "wrong password".
+    expect(res.statusCode).toBe(403)
     expect(res.body).toEqual({ message: expect.any(String), code: LOGIN_SWITCHED_OFF_CODE })
     expect(JSON.stringify(res.body)).not.toContain("token")
   })

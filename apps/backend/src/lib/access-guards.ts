@@ -89,7 +89,12 @@ const logPartnerWrite = (req: MedusaRequest, res: MedusaResponse, actor: Partner
 /**
  * On the doors that hand a partner a token (password, phone PIN, the two-step
  * code, token renewal): read the answer on its way out and, if the token is
- * for a switched-off login, answer 401 instead.
+ * for a switched-off login, refuse instead.
+ *
+ * 403, not 401: at a sign-in form every client reads 401 as "wrong password"
+ * (both phone apps replace the message with their own). A 403's message is
+ * shown as it is, so the person reads why. Inside a session the refusal is
+ * 401, which is what makes a client end the session.
  *
  * After the password check on purpose: asking "is this email switched off?"
  * before it would tell a stranger which emails have an account.
@@ -122,7 +127,7 @@ export const refuseSwitchedOffSignIn = (req: MedusaRequest, res: MedusaResponse,
     }).then(
       (actor) => {
         if (isSwitchedOff(actor)) {
-          res.status(401)
+          res.status(403)
           json({ message: LOGIN_SWITCHED_OFF_MESSAGE, code: LOGIN_SWITCHED_OFF_CODE })
         } else {
           json(body)
