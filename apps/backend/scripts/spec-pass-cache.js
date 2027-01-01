@@ -622,6 +622,16 @@ function main(argv) {
       skipped = skipped.concat(alsoSkipped.map((spec) => ({ spec, entry: decisions.get(spec).entry || {} })));
       run = run.filter((spec) => !alsoSkipped.includes(spec));
     }
+    // The summary first, then the long lists.
+    if (options.report) {
+      const runSet = new Set(run);
+      const summary = focused.unitSummary(
+        repoSpecs.map((spec) => ({ spec, run: runSet.has(spec), kind: off ? 'off' : (decisions.get(spec) || {}).kind || 'unknown' })),
+        { off, mode }
+      );
+      console.error(summary);
+      focused.appendSummary(summary);
+    }
     if (skipped.length > 20) console.error(`::group::${skipped.length} spec file(s) skipped, each passed before`);
     for (const { spec, entry } of skipped) {
       console.error(`${spec}: skipped, passed before on ${String(entry.sha).slice(0, 9)} run ${entry.run}`);
@@ -632,15 +642,6 @@ function main(argv) {
       if (running.length > 20) console.error(`::group::${running.length} unit spec file(s) run, and why`);
       for (const spec of running) console.error(`${spec}: runs, ${decisions.get(spec).why}`);
       if (running.length > 20) console.error('::endgroup::');
-    }
-    if (options.report) {
-      const runSet = new Set(run);
-      const summary = focused.unitSummary(
-        repoSpecs.map((spec) => ({ spec, run: runSet.has(spec), kind: off ? 'off' : (decisions.get(spec) || {}).kind || 'unknown' })),
-        { off, mode }
-      );
-      console.error(summary);
-      focused.appendSummary(summary);
     }
     if (off) {
       console.error(`::notice title=Spec pass ledger::Off for this run (${off}): running all ${repoSpecs.length} spec file(s).`);
@@ -720,5 +721,7 @@ module.exports = {
 };
 
 if (require.main === module) {
-  process.exit(main(process.argv.slice(2)));
+  // exitCode, not exit(): on a pipe the long lists above are written in the
+  // background, and exit() cut them off (522 of 1,216 lines reached the log).
+  process.exitCode = main(process.argv.slice(2));
 }
