@@ -607,6 +607,41 @@ describe("focused tests: against a real git working tree", () => {
   })
 })
 
+describe("focused tests: the recorder's file is read in pieces", () => {
+  // The first whole-suite run wrote a file too large to read as one string and
+  // kept no trace at all. It is read a megabyte at a time, so a line that
+  // straddles two pieces must still come out whole.
+  it("keeps every line of a file larger than one piece, drops repeats and what it is told to skip", () => {
+    const out = realpathSync(mkdtempSync(join(tmpdir(), "focused-tests-big-")))
+    const file = join(out, "reads.jsonl")
+    const spec = join(out, "src/lib/__tests__/warp.unit.spec.ts")
+    const lines = [JSON.stringify({ s: spec, k: "s", p: "" })]
+    const count = 12000
+    for (let i = 0; i < count; i += 1) {
+      // Long paths, so the file is well past one megabyte.
+      lines.push(JSON.stringify({ s: spec, k: "f", p: join(out, `src/catalogue/${"thread-".repeat(12)}${i}.json`) }))
+    }
+    lines.push(lines[1]) // a repeat
+    lines.push("not json")
+    writeFileSync(file, `${lines.join("\n")}\n`)
+    expect(readFileSync(file).length).toBeGreaterThan(1 << 20)
+
+    const all = focused.readRecorderLines(file, out)
+    const own = all.get("src/lib/__tests__/warp.unit.spec.ts")
+    expect(own.filter((l: { k: string }) => l.k === "s")).toHaveLength(1)
+    expect(own.filter((l: { k: string }) => l.k === "f")).toHaveLength(count)
+    expect(new Set(own.map((l: { p: string }) => l.p)).size).toBe(count + 1)
+
+    const some = focused.readRecorderLines(file, out, (_spec: string, line: { p: string }) => line.p.endsWith("7.json"))
+    expect(some.get("src/lib/__tests__/warp.unit.spec.ts").filter((l: { k: string }) => l.k === "f")).toHaveLength(count - count / 10)
+    rmSync(out, { recursive: true, force: true })
+  })
+
+  it("a missing file gives no lines, not an error", () => {
+    expect(focused.readRecorderLines(join(tmpdir(), "focused-tests-not-there.jsonl"), tmpdir()).size).toBe(0)
+  })
+})
+
 // ── The recorders, in a process of their own (they wrap node's fs) ──────────
 describe("focused tests: the reads recorder", () => {
   it("records files read, folders listed, paths looked for and a started process, under the running spec", () => {
