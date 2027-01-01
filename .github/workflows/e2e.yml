@@ -283,6 +283,34 @@ jobs:
           WORK_ORDER_READS: "true"
         run: pnpm run e2e:test --grep @workorders
 
+      # Two things on the "accept a maker's price" screen that a plain server
+      # does not show, each switched on here. The step above ran the same
+      # screen with both off, so both states are exercised on every run.
+      #
+      # #3215 — the courier line, with the producer-pays switch ON. India Post
+      # is a stand-in the spec starts on this port
+      # (e2e/helpers/fake-india-post-price.ts): it can only give a price, and
+      # with no booking variables set nothing can be booked.
+      #
+      # #3214 — JYT's paid inspection. With more than one JYT warehouse the
+      # server must be told which one takes the pieces, and other specs add
+      # warehouses of their own, so the seeded one is named.
+      #
+      # Its own step, like the work orders above, so no other spec silently
+      # acquires the switches. Each spec skips itself unless its switch reached
+      # it, and fails if the stand-in's key or the warehouse did not.
+      - name: Run e2e — the producer pays the courier, JYT inspects
+        if: ${{ !cancelled() }}
+        working-directory: apps/backend
+        env:
+          PARTNER_UI: "1"
+          PRODUCER_PAYS_COURIER: "true"
+          INDIA_POST_API_URL: "http://127.0.0.1:9911"
+          INDIA_POST_API_KEY: "e2e-relay-key"
+        run: |
+          export JYT_INSPECTION_LOCATION_ID="$(jq -r '.sampleJourney.jytShelf' .e2e-seed.json)"
+          pnpm run e2e:test --grep "@courier|@inspection"
+
       # The partner storefront, built from the apps/storefront-starter
       # submodule (Next 16) and served on :8000 against this job's backend, as
       # the tenant e2e-storefront-seed.ts created. The config boots both
