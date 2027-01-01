@@ -6,6 +6,8 @@ import { ArrowUpRightOnBox, DocumentText } from "@medusajs/icons";
 import { inventoryOrderQueryKeys } from "../../hooks/api/inventory-orders";
 import { CourierBookingPanel } from "../courier-bookings/courier-booking-panel";
 import { VITE_MEDUSA_BACKEND_URL } from "../../lib/config";
+import { carrierName } from "../../lib/carrier-name";
+import { savedScanLine } from "../../lib/saved-scan";
 
 type InventoryOrderShipmentsSectionProps = {
   inventoryOrder: any;
@@ -35,15 +37,7 @@ const STATUS_LABEL: Record<string, string> = {
   cancelled: "Cancelled",
 };
 
-const CARRIER_LABEL: Record<string, string> = {
-  shiprocket: "Shiprocket",
-  delhivery: "Delhivery",
-  dtdc: "DTDC",
-  india_post: "India Post",
-};
-
-const carrierLabel = (carrier?: string | null) =>
-  (carrier && CARRIER_LABEL[carrier]) || carrier || "";
+const carrierLabel = (carrier?: string | null) => carrierName(carrier);
 
 /** The booker fills the parcel in on India Post; a person still finishes it there. */
 const useSendToIndiaPostBot = (inventoryOrderId: string, shipmentId: string) => {
@@ -400,12 +394,9 @@ const ShipmentRow = ({
             <div className="mt-2 flex flex-col gap-y-1">
               {[...trackingEvents].reverse().map((ev: any, idx: number) => (
                 <Text key={idx} size="xsmall" className="text-ui-fg-subtle">
-                  {ev.status}
-                  {ev.status_code != null && ev.status_code !== ""
-                    ? ` (${ev.status_code})`
-                    : ""}
-                  {ev.received_at
-                    ? ` · ${new Date(ev.received_at).toLocaleString()}`
+                  {savedScanLine(ev).word}
+                  {savedScanLine(ev).when
+                    ? ` · ${new Date(savedScanLine(ev).when as string).toLocaleString()}`
                     : ""}
                   {ev.location ? ` · ${ev.location}` : ""}
                 </Text>

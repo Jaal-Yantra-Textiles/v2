@@ -5,6 +5,7 @@ import { useLocation, useParams } from "react-router-dom"
 
 import AvatarBox from "../../components/common/logo-box/avatar-box"
 import { Skeleton } from "../../components/common/skeleton"
+import { carrierLabel } from "../../lib/carrier-label"
 import { sdk } from "../../lib/client"
 import {
   OrderLinkAction,
@@ -158,8 +159,16 @@ export const OrderLink = () => {
               Courier
             </Text>
             {order.shipments.map((s, i) => (
-              <Text key={i} size="small">
-                {s.carrier.replace(/_/g, " ").toUpperCase()} · {s.tracking_number ?? "being booked"}
+              <Text key={i} size="small" data-testid="order-link-parcel">
+                {s.carrier_name || carrierLabel(s.carrier)} ·{" "}
+                {s.tracking_number && s.tracking_url?.startsWith("https://") ? (
+                  <a href={s.tracking_url} target="_blank" rel="noreferrer" className="text-ui-fg-interactive hover:underline">
+                    {s.tracking_number}
+                  </a>
+                ) : (
+                  s.tracking_number ?? "being booked"
+                )}
+                {s.tracking_number && s.status_label ? ` · ${s.status_label}` : ""}
               </Text>
             ))}
           </div>

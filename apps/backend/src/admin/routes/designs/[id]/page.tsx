@@ -9,6 +9,7 @@ import { DesignMediaFolderSection } from "../../../components/designs/design-med
 import { DesignConsumptionLogsSection } from "../../../components/designs/design-consumption-logs-section";
 import { DesignAttributesSection } from "../../../components/designs/design-attributes-section";
 import { DesignConstructionSection } from "../../../components/designs/design-construction-section";
+import { DesignParcelsSection } from "../../../components/designs/design-parcels-section";
 import { TwoColumnPageSkeleton } from "../../../components/table/skeleton";
 import { TwoColumnPage } from "../../../components/pages/two-column-pages";
 import { Toaster } from "@medusajs/ui";
@@ -120,6 +121,7 @@ const DesignDetailPage = () => {
           <DesignAttributesSection design={design} />
           <DesignMediaFolderSection design={design} />
           <DesignMediaSection design={design} />
+          <DesignParcelsSection design={design} />
           <DesignConstructionSection design={design} />
         </TwoColumnPage.Sidebar>  
         </TwoColumnPage>

@@ -10,6 +10,7 @@ import {
   useRunStage,
   useStageHandover,
 } from "../../hooks/api/partner-run-stages"
+import { carrierLabel } from "../../lib/carrier-label"
 import { extractErrorMessage } from "../../lib/extract-error-message"
 import { receiptNote, shortBy } from "../../lib/stage-count"
 import { CountInDrawer } from "./count-in-drawer"
@@ -64,7 +65,13 @@ const ShortLine = ({ t: x }: { t: StageTransfer }) => {
   )
 }
 
-const TransferLine = ({ t, label, action }: { t: StageTransfer; label: string; action?: React.ReactNode }) => (
+/** The courier is asked for and JYT has not booked it yet: not "no courier". */
+export const stageTransferWaitsForJyt = (t: Pick<StageTransfer, "carrier_state" | "shipment">): boolean =>
+  t.carrier_state === "waiting_confirm" || String(t.shipment?.status ?? "").toLowerCase() === "booking_pending"
+
+const TransferLine = ({ t, label, action }: { t: StageTransfer; label: string; action?: React.ReactNode }) => {
+  const { t: say } = useTranslation()
+  return (
   <div className="flex flex-wrap items-center justify-between gap-2 py-1">
     <div className="flex flex-col">
       <div className="flex items-center gap-x-2">
@@ -77,7 +84,7 @@ const TransferLine = ({ t, label, action }: { t: StageTransfer; label: string; a
       </div>
       {t.shipment?.awb ? (
         <Text size="xsmall" className="text-ui-fg-subtle">
-          {t.shipment.carrier} · AWB {t.shipment.awb}
+          {carrierLabel(t.shipment.carrier)} · AWB {t.shipment.awb}
           {t.shipment.tracking_url && (
             <>
               {" · "}
@@ -90,7 +97,9 @@ const TransferLine = ({ t, label, action }: { t: StageTransfer; label: string; a
       ) : (
         t.status !== "cancelled" && (
           <Text size="xsmall" className="text-ui-fg-subtle">
-            No courier booked
+            {stageTransferWaitsForJyt(t)
+              ? [carrierLabel(t.shipment?.carrier), say("partner.workOrders.indiaPost.waiting")].filter(Boolean).join(" · ")
+              : "No courier booked"}
           </Text>
         )
       )}
@@ -98,7 +107,8 @@ const TransferLine = ({ t, label, action }: { t: StageTransfer; label: string; a
     </div>
     {action}
   </div>
-)
+  )
+}
 
 const CarrierSelect = ({ id, value, onChange }: { id: string; value: string; onChange: (v: string) => void }) => {
   const { t } = useTranslation()

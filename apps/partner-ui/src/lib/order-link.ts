@@ -15,7 +15,15 @@ export type OrderLinkOrder = {
   total: string | null
   place: string | null
   /** Courier bookings that are not cancelled. No tracking number while our team is still booking it. */
-  shipments: { carrier: string; tracking_number: string | null }[]
+  shipments: {
+    carrier: string
+    /** Absent on older servers. */
+    carrier_name?: string
+    tracking_number: string | null
+    tracking_url?: string | null
+    status?: string
+    status_label?: string
+  }[]
   cancellation_reason: string | null
   can: Record<OrderLinkAction, boolean>
 }

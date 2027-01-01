@@ -172,18 +172,33 @@ export type TrackingEventRecord = {
   received_at: string
   status: string
   status_code: number | string | null
+  /** The office or hub the courier named for this scan. */
   location?: string | null
+  /** The courier's own word for the scan ("Bag closed"), when it differs from `status`. */
+  scan?: string | null
+  /**
+   * `true`: the courier's push said so and its tracking has not agreed yet.
+   * The status on the parcel has not moved for this line.
+   */
+  unconfirmed?: boolean
 }
 
 const TRACKING_EVENTS_CAP = 50
 
+const sameScan = (a: TrackingEventRecord, b: TrackingEventRecord) =>
+  a.status === b.status &&
+  String(a.status_code ?? "") === String(b.status_code ?? "") &&
+  String(a.scan ?? "") === String(b.scan ?? "")
+
 /**
  * Append a tracking event to the shipment's metadata blob, immutably.
  * Consecutive duplicates (same status + code — i.e. a webhook retry or an
- * unchanged-status scan) are skipped so retries stay idempotent. The list is
- * capped to the most recent TRACKING_EVENTS_CAP entries. The full raw payload
- * of the LAST push is kept under `last_webhook` for empirical status-ID
- * debugging (replaced each time, so the blob stays bounded).
+ * unchanged-status scan) are skipped so retries stay idempotent. A scan that
+ * carries its own time is also skipped when that very scan is anywhere in the
+ * list: a push and the hourly lookup report the same scan, in either order.
+ * The list is capped to the most recent TRACKING_EVENTS_CAP entries. The full
+ * raw payload of the LAST push is kept under `last_webhook` for empirical
+ * status-ID debugging (replaced each time, so the blob stays bounded).
  */
 export function appendTrackingEvent(
   metadata: Record<string, any> | null | undefined,
@@ -194,14 +209,68 @@ export function appendTrackingEvent(
     ? metadata!.tracking_events
     : []
   const last = existing[existing.length - 1]
-  const isDuplicate =
-    !!last &&
-    last.status === event.status &&
-    String(last.status_code ?? "") === String(event.status_code ?? "")
+  const isDuplicate = event.at
+    ? existing.some((e) => e?.at === event.at && sameScan(e, event))
+    : !!last && sameScan(last, event) && !last.at
   const events = isDuplicate ? existing : [...existing, event].slice(-TRACKING_EVENTS_CAP)
   return {
     ...(metadata || {}),
     tracking_events: events,
     ...(rawPayload !== undefined ? { last_webhook: rawPayload } : {}),
   }
+}
+
+/** A scan whose word we do not read: it is kept, and nothing moves. */
+export const UNREAD_SCAN = "Update received"
+
+/**
+ * The history lines one tracking answer adds. A courier that sends its scans
+ * (India Post: word, office, time) gets one line per scan, oldest first; the
+ * rest get the single "status, heard now" line they always had.
+ */
+export function trackingEventRecords(
+  tracking: {
+    current_status?: string
+    current_status_code?: number | string
+    events?: Array<{ timestamp?: string; status?: string; location?: string; scan_type?: string }> | null
+  },
+  receivedAt: string,
+  opts: { scans?: boolean; unconfirmed?: boolean } = {}
+): TrackingEventRecord[] {
+  const scans = opts.scans ? (tracking.events ?? []).filter((e) => e?.status || e?.timestamp) : []
+  if (!scans.length) {
+    return [
+      {
+        at: null,
+        received_at: receivedAt,
+        status: String(tracking.current_status || ""),
+        status_code: tracking.current_status_code ?? null,
+        ...(opts.unconfirmed ? { unconfirmed: true } : {}),
+      },
+    ]
+  }
+  return [...scans]
+    .sort((a, b) => String(a.timestamp ?? "").localeCompare(String(b.timestamp ?? "")))
+    .map((e) => ({
+      at: e.timestamp ? String(e.timestamp) : null,
+      received_at: receivedAt,
+      // An unconfirmed line carries the "not yet confirmed" wording, never the
+      // courier's own "delivered": readers match on this word.
+      status: String((opts.unconfirmed ? tracking.current_status : e.scan_type) || UNREAD_SCAN),
+      status_code: null,
+      location: e.location ? String(e.location).slice(0, 120) : null,
+      scan: e.status ? String(e.status).slice(0, 120) : null,
+      ...(opts.unconfirmed ? { unconfirmed: true } : {}),
+    }))
+}
+
+/** Every line of one answer, appended in order. */
+export function appendTrackingEvents(
+  metadata: Record<string, any> | null | undefined,
+  events: TrackingEventRecord[],
+  rawPayload?: any
+): Record<string, any> {
+  let out = metadata
+  for (const e of events) out = appendTrackingEvent(out, e)
+  return { ...(out || {}), ...(rawPayload !== undefined ? { last_webhook: rawPayload } : {}) }
 }

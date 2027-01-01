@@ -45,6 +45,8 @@ export type PlanStep = {
     tracking_url: string | null
     /** False = the courier has not scanned it yet: nothing may be said about where it is. */
     tracking_available?: boolean
+    /** The courier is not booked yet: JYT is doing that. */
+    waiting_for_jyt?: boolean
   } | null
   tiles: { media_ids: string[]; material_ids: string[]; partner_ids: string[]; sizes: boolean; time: boolean }
   action: PlanAction | null
@@ -137,6 +139,29 @@ export const stepDays = (step: Pick<PlanStep, "days" | "state">, t: Say): string
 
 export const stepTitle = (step: Pick<PlanStep, "key">, pieces: number | null, t: Say): string =>
   step.key === "make" && pieces ? t(`${P}.step.make_count`, { count: pieces }) : t(`${P}.step.${step.key}`)
+
+const PARCEL_STATES = ["not_sent", "sent", "on_the_way", "out_for_delivery", "delivered_not_counted", "received", "lost"]
+
+/**
+ * Where the parcel is, in words. Nothing about the road before the courier's
+ * first scan, and never "not sent yet" while JYT is still booking the courier.
+ */
+export const parcelWord = (parcel: PlanStep["parcel"], t: Say): string | null => {
+  if (!parcel) return null
+  const over = ["received", "lost"].includes(parcel.state)
+  if (parcel.waiting_for_jyt && !over) return t("partner.designs.activity.parcel.waitingForJyt")
+  if (parcel.tracking_number && parcel.tracking_available === false && !over) return t("partner.designs.activity.parcel.noTracking")
+  return PARCEL_STATES.includes(parcel.state) ? t(`partner.designs.activity.parcel.${parcel.state}`) : null
+}
+
+/** "India Post NA123456789IN", and its link when it is a safe one. */
+export const parcelNumber = (parcel: PlanStep["parcel"]): { text: string; href: string | null } | null =>
+  parcel?.tracking_number
+    ? {
+        text: [parcel.carrier, parcel.tracking_number].filter(Boolean).join(" "),
+        href: parcel.tracking_url?.startsWith("https://") ? parcel.tracking_url : null,
+      }
+    : null
 
 export const whoText = (who: PlanStep["who"], t: Say): string =>
   who.kind === "you" || who.kind === "jyt" ? t(`${P}.who.${who.kind}`) : who.name || t(`${P}.who.${who.kind}`)

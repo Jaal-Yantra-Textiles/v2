@@ -9,6 +9,7 @@ import { buildAttachAwbLabels } from "./shiprocket-attach-awb"
 import { resolveShippingFx } from "./shipping-fx"
 import { PARTNER_BILLING_MODULE } from "../../modules/partner_billing"
 import type { ShippingFxRecord } from "../../modules/partner_billing/shipping-ledger"
+import { carrierId, isIndiaPost, parcelNumber, sameParcelNumber } from "../../lib/carrier-name"
 
 /**
  * Attach (and detach) a waybill we did NOT book — the manual override.
@@ -328,8 +329,11 @@ export async function attachExternalAwb(
   const fulfillmentModule: any = container.resolve(Modules.FULFILLMENT)
   const logger: any = container.resolve(ContainerRegistrationKeys.LOGGER)
 
-  const awb = String(input.awb || "").trim()
-  const carrier = String(input.carrier || "").trim().toLowerCase()
+  // "India Post" as typed is stored as `india_post`, and its number in
+  // capitals: the hourly India Post lookup follows exactly that pair. Typed
+  // any other way the parcel was attached and then never followed.
+  const carrier = carrierId(input.carrier)
+  const awb = isIndiaPost(carrier) ? parcelNumber(input.awb) : String(input.awb || "").trim()
   if (!awb) {
     throw new MedusaError(MedusaError.Types.INVALID_DATA, "An AWB is required")
   }
@@ -379,7 +383,8 @@ export async function attachExternalAwb(
   const existingAwb = fulfillment.data?.waybill || fulfillment.data?.tracking_number
   const replaced =
     !!existingAwb && !!input.replacesCanceledAwb && String(existingAwb) === String(input.replacesCanceledAwb).trim()
-  if (existingAwb && String(existingAwb) !== awb && !replaced) {
+  const sameNumber = String(existingAwb) === awb || (isIndiaPost(carrier) && sameParcelNumber(existingAwb, awb))
+  if (existingAwb && !sameNumber && !replaced) {
     throw new MedusaError(
       MedusaError.Types.NOT_ALLOWED,
       `Fulfillment ${input.fulfillmentId} already carries AWB ${existingAwb}. Cancel or detach it first — attaching over a live waybill leaves it billable with nothing pointing at it.`
