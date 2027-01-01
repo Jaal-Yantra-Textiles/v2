@@ -1,7 +1,8 @@
 /** What the screens and the MCP tools read: me, the team, the watch report, the change log. */
 import { Modules } from "@medusajs/framework/utils"
 
-import { ACCESS_AREAS, ACCESS_LEVELS, accessMode, gridWith } from "./areas"
+import { ACCESS_AREAS, ACCESS_LEVELS, gridWith } from "./areas"
+import { effectiveAccessMode } from "./mode"
 import { READY_MADE_STAFF_ROLES } from "./ready-made-roles"
 import { fullAccessHolderNames, listRoleViews, loadSubjectRights, type AccessSubject } from "./rights"
 import { requireAccessService } from "./manage"
@@ -13,7 +14,7 @@ const personName = (u: any): string =>
 export const accessMe = async (container: any, subject: AccessSubject) => {
   const service = requireAccessService(container)
   const rights = await loadSubjectRights(container, service, subject)
-  const mode = accessMode()
+  const mode = effectiveAccessMode()
   const full = !!rights.real?.full_access
   return {
     mode,
@@ -50,7 +51,7 @@ export const accessTeam = async (container: any) => {
   const active = people.filter((u) => u?.metadata?.suspended !== true)
   const holders = active.filter((u) => byUser.get(u.id)?.role_id === READY_MADE_STAFF_ROLES[0].id)
   return {
-    mode: accessMode(),
+    mode: effectiveAccessMode(),
     /** Nobody holds Full access yet: everyone counts as Full access until someone does. */
     nobody_has_full_access: holders.length === 0,
     people: people.map((u) => {
@@ -89,7 +90,7 @@ export const accessWatchReport = async (container: any, input: { days?: number; 
   const roles = await listRoleViews(service)
   const areaLabel = (id: string) => ACCESS_AREAS.find((a) => a.id === id)?.label ?? "Not in any area yet"
   return {
-    mode: accessMode(),
+    mode: effectiveAccessMode(),
     days,
     total: rows.reduce((n, r) => n + Number(r.count || 0), 0),
     rows: rows.map((r) => ({

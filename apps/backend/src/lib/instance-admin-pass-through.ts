@@ -36,6 +36,7 @@ export const CLOSED_TO_PARTNERS: readonly string[] = [
   "api-keys/secret", // secret keys only: `isClosedToPartners`, `toAdminPath`, and the proxy's look-up by id
   "workflows-executions",
   "jyt-link",
+  "access", // roles and assignments: nothing checks them on a store yet, so nothing may write them
 ]
 
 const ADMIN_TOKEN_SECONDS = 60

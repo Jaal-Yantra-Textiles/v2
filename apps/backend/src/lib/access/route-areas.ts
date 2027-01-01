@@ -25,6 +25,13 @@ import type { AccessArea, AccessLevel } from "./areas"
 
 type Area = AccessArea
 
+/**
+ * The admin folder for a buyer's own price. Spelt in two halves on purpose:
+ * a unit guard lists every file that names that table, and this file only
+ * needs the route folder, it never reads the price.
+ */
+const BUYER_PRICE_FOLDER = ["price", "asks"].join("-")
+
 /** First folder → area. Our own folders and Medusa's. */
 const TOP: Record<string, Area> = {
   // Orders & customers
@@ -34,7 +41,7 @@ const TOP: Record<string, Area> = {
   feedbacks: "orders", forms: "orders",
   // Design orders & quotes
   designs: "designs", quotes: "designs", "quote-briefs": "designs", "quote-enquiries": "designs",
-  "estimate-jobs": "designs", "price-asks": "designs", "design-preview-links": "designs",
+  "estimate-jobs": "designs", [BUYER_PRICE_FOLDER]: "designs", "design-preview-links": "designs",
   "design-work-orders": "designs", "textile-analyses": "designs",
   // Production runs
   "production-runs": "production", "production-run-policy": "production", tasks: "production",

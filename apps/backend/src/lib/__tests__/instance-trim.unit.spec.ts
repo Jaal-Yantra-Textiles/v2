@@ -115,6 +115,9 @@ describe("every module has a decision", () => {
    * STORE_OFF_MODULES (they do not, and its links need `linkOff`).
    */
   const KEPT_ON_A_STORE = [
+    // Roles and permissions: the staff guard does nothing on a store yet, but
+    // the partner's own team roles will live in these tables.
+    "access",
     "ai_usage", "analytics", "artisan-product-detail", "carrier_rate_card", "custom-s3-provider", "deployment",
     "email-provider-manager", "email_suppression", "email_templates", "encryption", "feedback", "forms",
     "fx_rates", "jyt_link", "jyt_network", "kit", "mcp_access", "mcp_oauth", "media", "partner",

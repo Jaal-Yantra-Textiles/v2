@@ -13,8 +13,8 @@
  */
 import type { MedusaNextFunction, MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 
-import { accessMode } from "./areas"
 import { decideAccess, refusalMessage } from "./decide"
+import { effectiveAccessMode } from "./mode"
 import {
   accessService,
   accessSubjectFromRequest,
@@ -23,7 +23,6 @@ import {
   loadSubjectRights,
 } from "./rights"
 import { adminRelativePath, lockFor, placeAdminRoute, routeShape } from "./route-areas"
-import { isStoreInstance } from "../instance-profile"
 import { LAST_FULL_ACCESS_MESSAGE } from "../../modules/access/service"
 
 export const ACCESS_REFUSED_CODE = "access_refused"
@@ -36,8 +35,8 @@ const removesUser = (method: string, rel: string): string | null => {
 }
 
 export const enforceAccess = async (req: MedusaRequest, res: MedusaResponse, next: MedusaNextFunction) => {
-  const mode = accessMode()
-  if (mode === "off" || isStoreInstance()) return next()
+  const mode = effectiveAccessMode()
+  if (mode === "off") return next()
 
   const method = (req.method || "GET").toUpperCase()
   const rel = adminRelativePath(req.originalUrl || req.url || "")
