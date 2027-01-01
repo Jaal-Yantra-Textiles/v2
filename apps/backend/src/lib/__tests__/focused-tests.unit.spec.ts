@@ -328,22 +328,34 @@ describe("focused tests: the scenario group on a pull request", () => {
   const PAYOUT = S("loom-payout")
   const DROPSHIP = S("stole-dropship")
   const MESSAGES = S("weaver-messages")
-  const ALL = [PAYOUT, DROPSHIP, MESSAGES]
+  const BOOT = focused.BOOT_CHECK_SPEC
+  const ALL = [PAYOUT, DROPSHIP, MESSAGES, BOOT]
+  const VALIDATORS = `${B}src/api/link/looms/validators.ts`
+  const ROUTE = `${B}src/api/link/looms/route.ts`
+  const MIDDLEWARES = `${B}src/api/middlewares.ts`
   const SETTLE = `${B}src/workflows/payment_submissions/settle-weaver.ts`
   const SHIP = `${B}src/lib/dropship-labels.ts`
   const SUBSCRIBER = `${B}src/subscribers/weaver-paid.ts`
   const HELPER = `${B}integration-tests/helpers/loom-world.ts`
   const exercised = new Map([
     [PAYOUT, new Set([SETTLE, SUBSCRIBER])],
-    [DROPSHIP, new Set([SHIP])],
+    [DROPSHIP, new Set([SHIP, ROUTE])],
     [MESSAGES, new Set([SUBSCRIBER])],
+    [BOOT, new Set<string>()],
   ])
+  const IMPORTERS: Record<string, string[]> = {
+    [VALIDATORS]: [ROUTE, MIDDLEWARES],
+    [`${B}src/lib/payments/new-ledger.ts`]: [SETTLE],
+    [`${B}src/lib/payments/deep.ts`]: [`${B}src/lib/payments/middle.ts`],
+    [`${B}src/lib/payments/middle.ts`]: [SETTLE],
+  }
   const select = (changed: Array<[string, string]>, extra: Record<string, unknown> = {}) =>
     focused.selectScenarios({
       changed: changed.map(([path, status]) => ({ path, status })),
       scenarioSpecs: ALL,
       exercised,
       helperImporters: (file: string) => (file === HELPER ? [DROPSHIP] : []),
+      importersOf: (file: string) => IMPORTERS[file] || [],
       ...extra,
     })
 
@@ -369,10 +381,9 @@ describe("focused tests: the scenario group on a pull request", () => {
 
   it.each([
     ["there is no recording at all", [[SETTLE, "M"]], { exercised: new Map() }, "no recording yet"],
-    ["the file is new", [[`${B}src/subscribers/brand-new.ts`, "A"]], {}, "new file"],
+    ["a new file that nothing imports", [[`${B}src/subscribers/brand-new.ts`, "A"]], {}, "new file that nothing imports"],
     ["a model changed", [[`${B}src/modules/production_runs/models/run.ts`, "M"]], {}, "data model or migration"],
     ["a migration changed", [[`${B}src/modules/production_runs/migrations/Migration20270101000000.ts`, "A"]], {}, "data model or migration"],
-    ["no spec ran any function of the file", [[`${B}src/subscribers/never-run.ts`, "M"]], {}, "no recorded scenario spec ran"],
     ["a test-setup file changed too", [[SETTLE, "M"], [".github/workflows/test-and-release.yml", "M"]], {}, "test-setup file changed"],
     ["the selector changed too", [[SETTLE, "M"], [`${B}scripts/focused-tests.js`, "M"]], {}, "test-setup file changed"],
     ["an off switch is set", [[SETTLE, "M"]], { off: 'the PR has the "all-tests" label' }, "selection is off"],
@@ -383,8 +394,34 @@ describe("focused tests: the scenario group on a pull request", () => {
     expect(focused.scenarioSummary(result, ALL.length)).toContain(`The whole group runs: ${result.whole}`)
   })
 
+  it("judges a file that runs no function of its own by the files that import it", () => {
+    // The validator is imported by a route one spec exercised, and by the
+    // middlewares file that no spec is recorded for.
+    const result = select([[VALIDATORS, "M"]])
+    expect(result.specs).toEqual([DROPSHIP])
+    expect(result.perSpec.get(DROPSHIP)).toContain("which imports src/api/link/looms/validators.ts")
+    // Two importers away.
+    expect(select([[`${B}src/lib/payments/deep.ts`, "M"]]).specs).toEqual([PAYOUT])
+  })
+
+  it("judges a new file by its importers too", () => {
+    const result = select([[`${B}src/lib/payments/new-ledger.ts`, "A"]])
+    expect(result.whole).toBeNull()
+    expect(result.specs).toEqual([PAYOUT])
+  })
+
+  it("runs one spec as a boot check when nothing recorded ran the file or its importers", () => {
+    const result = select([[`${B}src/subscribers/never-run.ts`, "M"]])
+    expect(result.whole).toBeNull()
+    expect(result.specs).toEqual([BOOT])
+    expect(result.perSpec.get(BOOT)).toContain("boot check")
+    // Without that spec in the tree there is nothing to prove the boot with.
+    const none = select([[`${B}src/subscribers/never-run.ts`, "M"]], { scenarioSpecs: [PAYOUT, DROPSHIP, MESSAGES] })
+    expect(none.whole).toContain("boot-check spec is missing")
+  })
+
   it("always adds a spec that has no recording of its own", () => {
-    const partial = new Map([[PAYOUT, new Set([SETTLE])], [DROPSHIP, new Set([SHIP])]])
+    const partial = new Map([[PAYOUT, new Set([SETTLE])], [DROPSHIP, new Set([SHIP])], [BOOT, new Set<string>()]])
     const result = select([[SETTLE, "M"]], { exercised: partial })
     expect(result.specs).toEqual([PAYOUT, MESSAGES].sort())
     expect(result.perSpec.get(MESSAGES)).toBe("has no recording yet")
@@ -392,9 +429,9 @@ describe("focused tests: the scenario group on a pull request", () => {
 
   it("the summary names what ran, why, and how many were skipped", () => {
     const summary = focused.scenarioSummary(select([[SETTLE, "M"]]), ALL.length)
-    expect(summary).toContain("### Scenario group: 1 of 3 run")
+    expect(summary).toContain("### Scenario group: 1 of 4 run")
     expect(summary).toContain("loom-payout-scenario.spec.ts")
-    expect(summary).toContain("Skipped: 2 scenario spec(s)")
+    expect(summary).toContain("Skipped: 3 scenario spec(s)")
     expect(summary).toContain("heuristic")
   })
 

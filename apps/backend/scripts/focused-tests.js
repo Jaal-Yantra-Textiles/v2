@@ -37,10 +37,15 @@
  * FUNCTIONS ran (V8 precise coverage). Functions that nearly every spec runs
  * (the boot) are dropped; what is left is "spec → files it really exercised".
  * On a PR a changed money/production file selects only the scenario specs that
- * exercised it. The whole group still runs when we cannot know:
- *   • there is no recording yet, or the spec has none,
- *   • the file is new, a data model or a migration,
- *   • no recorded spec ran any function of the file,
+ * exercised it. A file that runs no function of its own (a validator: only
+ * top-level code) is judged by the files that import it. A file that no spec
+ * exercised, directly or through an importer, adds one spec as a boot check
+ * (its top-level code runs at boot). A spec with no recording always runs.
+ * The whole group still runs when we cannot know:
+ *   • there is no recording yet,
+ *   • a data model or a migration changed,
+ *   • a new file that nothing imports (a new subscriber, route or job is
+ *     loaded by its folder),
  *   • a runner input changed, or an off switch is set.
  * This is a HEURISTIC: the recording is from an earlier commit, and code can be
  * reached through a path the last recording did not take. It may select; it is
@@ -508,6 +513,11 @@ function isScenarioTrigger(filePath) {
   return filePath.startsWith(BACKEND) && SCENARIO_TRIGGER_RE.test(filePath.slice(BACKEND.length));
 }
 
+// Runs when a changed file was exercised by no recorded spec: it proves the app
+// still boots with the change (a file's top-level code runs at boot). It is the
+// scenario spec of the smoke set on main.
+const BOOT_CHECK_SPEC = `${BACKEND}integration-tests/http/shared-store-sales-produce-payout-scenario.spec.ts`;
+
 /** A change no recording can speak for: data shape, not a function that runs. */
 function isDataShape(filePath) {
   return /\/(migrations|models)\//.test(filePath);
@@ -558,16 +568,53 @@ function exercisedFiles(exercised, now = Date.now()) {
 }
 
 /**
+ * The scenario specs that exercised `file`, or, when none did, those that
+ * exercised the nearest files that import it (a file of only top-level code,
+ * such as a validator, runs no function of its own: it acts through whoever
+ * imports it). Returns { specs, via } where `via` names the importers used.
+ */
+function usersOf(file, { all, exercised, importersOf, direct = true }) {
+  const using = (f) => all.filter((spec) => exercised.has(spec) && exercised.get(spec).has(f));
+  if (direct) {
+    const own = using(file);
+    if (own.length) return { specs: own, via: [] };
+  }
+  const specs = new Set();
+  const via = [];
+  const seen = new Set([file]);
+  let frontier = [file];
+  while (frontier.length) {
+    const next = [];
+    for (const current of frontier) {
+      for (const importer of importersOf(current)) {
+        if (seen.has(importer)) continue;
+        seen.add(importer);
+        const users = using(importer);
+        if (users.length) {
+          users.forEach((spec) => specs.add(spec));
+          via.push(importer);
+        } else {
+          next.push(importer);
+        }
+      }
+    }
+    frontier = next;
+  }
+  return { specs: [...specs], via, imported: seen.size > 1 };
+}
+
+/**
  * Which scenario specs a pull request must run.
  *   changed:        [{ path, status }] against the base ('A' added, 'M', 'D')
  *   scenarioSpecs:  every scenario spec in the tree (repo-relative)
  *   exercised:      Map spec → Set of files (from exercisedFiles), or empty
  *   helperImporters(path): scenario specs that import this test helper
+ *   importersOf(path):     source files that import this file (static)
  *   off:            an off-switch reason, or null
  * Returns { specs, whole, why: [lines], perSpec: Map spec → reason }.
  * `whole` names the "cannot know" case that made the whole group run.
  */
-function selectScenarios({ changed, scenarioSpecs, exercised = new Map(), helperImporters = () => [], off = null }) {
+function selectScenarios({ changed, scenarioSpecs, exercised = new Map(), helperImporters = () => [], importersOf = () => [], off = null }) {
   const all = [...scenarioSpecs].sort();
   const perSpec = new Map();
   const why = [];
@@ -587,6 +634,7 @@ function selectScenarios({ changed, scenarioSpecs, exercised = new Map(), helper
   const pick = (spec, reason) => {
     if (!perSpec.has(spec)) perSpec.set(spec, reason);
   };
+  const short = (file) => file.slice(BACKEND.length);
   for (const { path: file, status } of triggers) {
     if (file.startsWith(`${BACKEND}integration-tests/helpers/`)) {
       // Exact: a helper reaches a spec only by being imported.
@@ -596,11 +644,23 @@ function selectScenarios({ changed, scenarioSpecs, exercised = new Map(), helper
       continue;
     }
     if (isDataShape(file)) return whole(`a data model or migration changed (${file})`);
-    if (status === 'A') return whole(`a new file has no recording (${file})`);
-    const users = all.filter((spec) => exercised.has(spec) && exercised.get(spec).has(file));
-    if (!users.length) return whole(`no recorded scenario spec ran any function of ${file}`);
-    users.forEach((spec) => pick(spec, `exercised ${file.slice(BACKEND.length)} when it last passed`));
-    why.push(`${file}: exercised by ${users.length} scenario spec(s)`);
+    // A new file has no recording of its own. If something imports it, it acts
+    // through that importer; if nothing does (a new subscriber, route or job is
+    // loaded by its folder), nothing can say which specs it touches.
+    const found = usersOf(file, { all, exercised, importersOf, direct: status !== 'A' });
+    if (status === 'A' && !found.imported) return whole(`a new file that nothing imports has no recording (${file})`);
+    if (found.specs.length) {
+      const through = found.via.length ? `, through ${found.via.slice(0, 3).map(short).join(', ')}${found.via.length > 3 ? ` and ${found.via.length - 3} more` : ''}` : '';
+      found.specs.forEach((spec) => pick(spec, found.via.length ? `exercised ${short(found.via[0])}, which imports ${short(file)}` : `exercised ${short(file)} when it last passed`));
+      why.push(`${file}: exercised by ${found.specs.length} scenario spec(s)${through}`);
+      continue;
+    }
+    // No recorded spec ran a function of it, or of anything that imports it.
+    // Its function bodies cannot reach a scenario spec; its top-level code runs
+    // at boot, so one spec runs to prove the app still boots.
+    if (!all.includes(BOOT_CHECK_SPEC)) return whole(`no recorded scenario spec ran ${file}, and the boot-check spec is missing`);
+    pick(BOOT_CHECK_SPEC, `boot check: no recorded scenario spec ran ${short(file)} or anything that imports it`);
+    why.push(`${file}: exercised by no scenario spec; one spec runs as a boot check`);
   }
   // A spec with no recording cannot be ruled out.
   for (const spec of all) {
@@ -916,12 +976,33 @@ function main(argv) {
       if (!closures.has(spec)) closures.set(spec, closureOf(spec, ctx, read, walkCache).files);
       return closures.get(spec).has(helper);
     });
+  // Who imports whom, across the backend source: built only when a changed
+  // file turns out to be one no recorded spec exercised.
+  let reverse = null;
+  const importersOf = (file) => {
+    if (!reverse) {
+      reverse = new Map();
+      for (const source of entries.keys()) {
+        if (!source.startsWith(`${BACKEND}src/`) || !CODE_FILE_RE.test(source) || /\.spec\.[cm]?[jt]sx?$/.test(source)) continue;
+        const text = read(source);
+        if (text == null) continue;
+        for (const specifier of scanImports(text).specifiers) {
+          for (const dep of resolveSpecifier(specifier, source, ctx).files || []) {
+            if (!reverse.has(dep)) reverse.set(dep, []);
+            reverse.get(dep).push(source);
+          }
+        }
+      }
+    }
+    return reverse.get(file) || [];
+  };
   const off = cache.offReason(cache.readOffInputs(root)) || (String(process.env.FOCUSED_TESTS || '').toLowerCase() === 'off' ? 'FOCUSED_TESTS=off' : null);
   const result = selectScenarios({
     changed,
     scenarioSpecs,
     exercised: exercisedFiles(loadExercised(dir)),
     helperImporters,
+    importersOf,
     off,
   });
   const summary = scenarioSummary(result, scenarioSpecs.length);
@@ -935,6 +1016,7 @@ function main(argv) {
 }
 
 module.exports = {
+  BOOT_CHECK_SPEC,
   COMMON_MIN_SPECS,
   EXERCISED_MAX_AGE_DAYS,
   SCENARIO_SPEC_RE,
