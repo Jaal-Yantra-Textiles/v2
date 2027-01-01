@@ -6,6 +6,7 @@ import { queryClient } from "../../lib/query-client"
 import { queryKeysFactory } from "../../lib/query-key-factory"
 import type { FinishedDesignPrice } from "../../lib/finished-price"
 import type { JobInspection } from "../../lib/inspection"
+import type { PortalParcel } from "../../lib/parcel-line"
 import type { EstimateFacets, EstimatePrefill, FullOrderPrice, InquiryVerdict } from "./partner-inquiries"
 import { jytMaterialsQueryKeys } from "./partner-jyt-materials"
 import { finishedPriceQueryKeys, invalidateBillAndPurchases, type PurchaseBill } from "./partner-purchases"
@@ -95,7 +96,13 @@ export type MakerEstimate = {
   /** The maker's run this estimate became. */
   production_run_id: string | null
   /** S2d — the job: the maker's run status, and the producer's own run to open. */
-  job: { maker_run_id: string; maker_run_status: string; producer_run_id: string | null } | null
+  job: {
+    maker_run_id: string
+    maker_run_status: string
+    producer_run_id: string | null
+    /** The finished pieces on their way, as the server reads each parcel. */
+    delivery?: { parcels: PortalParcel[] } | null
+  } | null
   /** S2e — the bill this job is paid through. The maker gets the job once money is in. */
   bill: EstimateBill | null
   /** On a sample: this maker's price for the full order. Absent on older servers. */
@@ -138,6 +145,14 @@ export type EstimateBill = {
   pay_link: string | null
 }
 
+export type SampleFabric = {
+  /** Only the producer reads it. */
+  inventory_item_id?: string
+  name: string
+  pieces: number
+  state: "passed" | "failed" | "not_checked"
+}
+
 export type EstimateRequest = {
   id: string
   status: "open" | "closed"
@@ -150,6 +165,8 @@ export type EstimateRequest = {
   estimates: MakerEstimate[]
   /** `sample`: `facets.quantity` is the sample's. All absent on older servers. */
   purpose?: "production" | "sample"
+  /** `each`: the sample is made once in each fabric. Absent on older servers. */
+  fabric_mode?: "all" | "pick_one" | "each"
   full_quantity?: number | null
   /** JYT inspects the pieces for a fee. */
   jyt_inspection?: boolean
@@ -159,6 +176,11 @@ export type EstimateRequest = {
     blocked: string | null
     decision: { decision: "approve" | "stop"; notes: string | null } | null
     full_request_id: string | null
+    /** False while a fabric that failed is not settled, though the good ones can go on. Absent on older servers. */
+    can_stop?: boolean
+    /** Made in several fabrics: how each one's pieces stand. The full order takes one that passed. */
+    fabrics?: SampleFabric[] | null
+    full_order_fabric_id?: string | null
   } | null
   /** The full order's request: the sample it came from. */
   sample_of_request_id?: string | null
@@ -290,11 +312,11 @@ export const usePickSampleFabric = (designId: string) =>
 
 /** After the checked sample: go on with the full order, or stop. Once only. */
 export const useDecideSample = (designId: string) =>
-  useMutation<unknown, FetchError, { request_id: string; decision: "approve" | "stop"; notes?: string | null }>({
-    mutationFn: async ({ request_id, decision, notes }) =>
+  useMutation<unknown, FetchError, { request_id: string; decision: "approve" | "stop"; notes?: string | null; fabric_id?: string | null }>({
+    mutationFn: async ({ request_id, decision, notes, fabric_id }) =>
       await sdk.client.fetch(`/partners/designs/${designId}/estimate-requests/${request_id}/sample-decision`, {
         method: "POST",
-        body: { decision, notes: notes || undefined },
+        body: { decision, notes: notes || undefined, ...(fabric_id ? { fabric_id } : {}) },
       }),
     onSettled: () => queryClient.invalidateQueries({ queryKey: partnerEstimateRequestsQueryKeys.lists() }),
   })
@@ -425,7 +447,7 @@ export const useWithdrawEstimate = (
  */
 export const useEstimateJobCheck = (
   jobId: string,
-  options?: UseMutationOptions<{ check: unknown }, FetchError, { result: "passed" | "failed"; notes?: string; photos?: string[] }>
+  options?: UseMutationOptions<{ check: unknown }, FetchError, { result: "passed" | "failed"; notes?: string; photos?: string[]; failed_fabric_ids?: string[]; failed_remedy?: "redo" | "credit" }>
 ) =>
   useMutation({
     ...options,

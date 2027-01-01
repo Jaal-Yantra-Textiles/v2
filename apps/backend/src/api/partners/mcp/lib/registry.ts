@@ -3961,7 +3961,7 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
   {
     name: "get_fulfillment_tracking",
     description:
-      "Ask the courier where an order's parcel is right now: current status (for example 'Picked up', 'In transit', 'Delivered'), origin, destination and every scan with its time. Read. Use it to answer 'has it been picked up?'. `source` is 'carrier' when the courier answered; anything else is put together from saved dates and may be older. The waybill (AWB) is in `waybill`. Each call asks the courier once, so do not poll.",
+      "Ask the courier where an order's parcel is right now: current status (for example 'Picked up', 'In transit', 'Delivered'), origin, destination and every scan with its time. Read. Use it to answer 'has it been picked up?'. `source` is 'carrier' when the courier answered now; 'saved' when these are the scans the courier sent earlier (India Post, which is not asked on each call); anything else is put together from saved dates and may be older. The waybill (AWB) is in `waybill`. Each call asks the courier once, so do not poll.",
     method: "GET",
     path: "/partners/orders/:id/fulfillments/:fulfillmentId/tracking",
     pathParams: ["id", "fulfillmentId"],
@@ -5986,7 +5986,7 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
     method: "POST",
     path: "/partners/designs/:designId/estimate-requests",
     pathParams: ["designId"],
-    bodyParams: ["maker_ids", "facets", "note", "reference_media_ids", "after_request_id", "purpose", "full_quantity", "pick_one_fabric", "jyt_inspection", "instead_of_response_id"],
+    bodyParams: ["maker_ids", "facets", "note", "reference_media_ids", "after_request_id", "purpose", "full_quantity", "pick_one_fabric", "fabric_mode", "jyt_inspection", "instead_of_response_id"],
     write: true,
     sensitive: true,
     inputSchema: obj(
@@ -6012,6 +6012,7 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
                 properties: {
                   name: STR("The material's name, e.g. 'Cotton slub linen'."),
                   metres_per_piece: { type: "number", description: "Metres one piece needs." },
+                  pieces: INT("Only with fabric_mode 'each': how many of the sample's pieces are made in this fabric. They add up to `quantity`."),
                   source: { type: "string", enum: ["jyt", "partner", "own", "maker"], description: "jyt = JYT's fabric; partner = bought from another partner; own = you send your own; maker = the maker supplies it." },
                   inventory_item_id: STR("The stock item, when it is already added to this design."),
                 },
@@ -6031,6 +6032,12 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
         full_quantity: INT("Sample only, and then required: pieces in the full order. More than the sample's."),
         pick_one_fabric: { type: "boolean", description: "Sample only: `facets.materials` are a CHOICE, not all used. You pick exactly one before accepting a price (pick_sample_fabric); makers read that it is a choice. Every fabric needs its inventory_item_id." },
         jyt_inspection: { type: "boolean", description: "JYT inspects the pieces for a fee before they reach you: the maker sends them to JYT, and you get a report with photos and measurements. Off unless the USER asks for it: tell them the amount first (get_jyt_inspection). With several makers in a row, only on the last one's request." },
+        fabric_mode: {
+          type: "string",
+          enum: ["all", "pick_one", "each"],
+          description:
+            "Sample only. all (default): every material goes into the piece. pick_one: the same as pick_one_fabric. each: one sample in EACH fabric (2 to 6), `pieces` of each, one maker price a piece, the pattern once, one size. JYT fabric is billed at its smallest length per fabric (often 3 m) even when a piece needs less. The full order's fabric is chosen when the sample is approved.",
+        },
         instead_of_response_id: STR(
           "Sample only: the `response_id` of a full-order price you already have from this ONE maker, for the same work. That price then waits for the sample; an acceptance you have not paid yet is TAKEN BACK and its pay link closed. The maker finds the price filled in and must send it again. Refused once anything is paid."
         ),
@@ -6116,12 +6123,13 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
     method: "POST",
     path: "/partners/designs/:designId/estimate-requests/:requestId/sample-decision",
     pathParams: ["designId", "requestId"],
-    bodyParams: ["decision", "notes"],
+    bodyParams: ["decision", "notes", "fabric_id"],
     write: true,
     sensitive: true,
     inputSchema: obj(
       {
         designId: STR("Your design id."),
+        fabric_id: STR("Required to approve a sample made in each fabric: the inventory_item_id the full order is made in, from `sample.fabrics`, and only one whose state is `passed`. Ask the person which; never choose for them."),
         requestId: STR("The sample's request id; its LAST stage when it has several."),
         decision: { type: "string", enum: ["approve", "stop"], description: "approve = make the full order; stop = no full order." },
         notes: STR("A note to the maker(s)."),

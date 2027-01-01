@@ -21,6 +21,7 @@
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
 
 import { DESIGN_INQUIRY_MODULE } from "../modules/design_inquiry"
+import { picksOne } from "../modules/design_inquiry/lib/fabric-options"
 import { estimateState } from "../modules/design_inquiry/lib/estimate"
 import { ORDER_INVENTORY_MODULE } from "../modules/inventory_orders"
 import { TIMEZONE_COUNTRY } from "../modules/analytics/country-from-timezone"
@@ -96,7 +97,7 @@ export function nudgesOnRequest(
 
   const age = now.getTime() - time(inquiry.created_at)
   const canStillAnswer = responses.some((r) => ["awaiting", "firm"].includes(estimateState(r, now)))
-  if (inquiry.pick_one_fabric && !inquiry.picked_fabric_id && canStillAnswer && age >= 2 * DAY && age < FABRIC_ASK_ENDS_DAYS * DAY) {
+  if (picksOne(inquiry) && !inquiry.picked_fabric_id && canStillAnswer && age >= 2 * DAY && age < FABRIC_ASK_ENDS_DAYS * DAY) {
     out.push({ key: `producer-nudge:fabric:${inquiry.id}`, kind: "pick_fabric" })
   }
 

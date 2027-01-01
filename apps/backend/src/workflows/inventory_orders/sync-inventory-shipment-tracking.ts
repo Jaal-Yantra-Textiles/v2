@@ -11,7 +11,8 @@ import { FULLFILLED_ORDERS_MODULE } from "../../modules/fullfilled_orders"
 import type { TrackingResult } from "../../modules/shipping-providers/provider-interface"
 import { updateInventoryOrderWorkflow } from "./update-inventory-order"
 import {
-  appendTrackingEvent,
+  appendTrackingEvents,
+  trackingEventRecords,
   resolveOrderStatusUpdate,
   shipmentStatusFromTracking,
   shouldAdvanceShipmentStatus,
@@ -20,6 +21,8 @@ import {
 import { shouldAutoReceiveTransfer } from "../inventory-transfers/lib/material-transfer-courier"
 import { receiveMaterialTransfer } from "../inventory-transfers/material-transfer"
 import { jytMaterialLineOfTransfer, receiveJytMaterial } from "../../lib/jyt-materials"
+import { isIndiaPost, parcelNumberSpellings, sameParcelNumber } from "../../lib/carrier-name"
+import { noteReportedDelivery } from "../../lib/india-post/reported-delivery"
 
 /**
  * Shipment-level counterpart of the order status-changed event (#888). Fired
@@ -35,7 +38,13 @@ export type SyncInventoryShipmentTrackingInput = {
   tracking: Pick<
     TrackingResult,
     "carrier" | "awb" | "current_status" | "current_status_code" | "estimated_delivery"
-  > & { raw?: any }
+  > & { raw?: any; events?: TrackingResult["events"] }
+  /**
+   * A delivery the courier pushed and its tracking has not confirmed (India
+   * Post). Written on the history and marked for the hourly lookup; the status
+   * does not move.
+   */
+  unconfirmed?: boolean
 }
 
 export type SyncInventoryShipmentTrackingResult = {
@@ -103,15 +112,18 @@ export async function syncInventoryShipmentTracking(
   const awb = String(tracking.awb || "").trim()
   if (!awb) return { matched: false }
 
-  const shipments = await fulfilledOrders.listInventoryShipments({ awb })
-  const shipment = (Array.isArray(shipments) ? shipments : [shipments]).filter(Boolean)[0]
+  // Numbers are compared without case: a push says NA…IN, an old row may hold
+  // what a person typed.
+  const shipments = await fulfilledOrders.listInventoryShipments({ awb: parcelNumberSpellings(awb) })
+  const found = (Array.isArray(shipments) ? shipments : [shipments]).filter((s: any) => s && sameParcelNumber(s.awb, awb))
+  const shipment = found.find((s: any) => s.status !== "cancelled") ?? found[0]
   if (!shipment) {
     // Not ours to handle — the account-level webhook also carries core-order
     // shipments (routed in #886). 200-and-log is the contract.
     return { matched: false }
   }
 
-  const mapped = shipmentStatusFromTracking(tracking)
+  const mapped = input.unconfirmed ? null : shipmentStatusFromTracking(tracking)
   const expected = tracking.estimated_delivery ? new Date(tracking.estimated_delivery) : null
   const { previousStatus, nextStatus, advance } = await moveShipmentStatus(
     container,
@@ -120,16 +132,13 @@ export async function syncInventoryShipmentTracking(
     expected && !Number.isNaN(expected.getTime()) ? expected : null
   )
 
-  const metadata = appendTrackingEvent(
-    shipment.metadata,
-    {
-      at: null,
-      received_at: new Date().toISOString(),
-      status: String(tracking.current_status || ""),
-      status_code: tracking.current_status_code ?? null,
-    },
-    tracking.raw
-  )
+  const heardAt = new Date().toISOString()
+  const lines = trackingEventRecords(tracking, heardAt, {
+    scans: isIndiaPost(tracking.carrier),
+    unconfirmed: !!input.unconfirmed,
+  })
+  let metadata = appendTrackingEvents(shipment.metadata, lines, tracking.raw)
+  if (input.unconfirmed) metadata = noteReportedDelivery(metadata, heardAt, lines[lines.length - 1]?.at ?? null)
 
   await fulfilledOrders.updateInventoryShipments({
     id: shipment.id,

@@ -383,7 +383,9 @@ setupSharedTestSuite(() => {
     expect(after.ship_claimed_at).toBeTruthy()
     expect(after.shipment_id).toBe(booked[0].id)
     const won = presses.find((r) => r.status === 200)!
-    expect(won.data.link.order.shipments).toEqual([{ carrier: "india_post", tracking_number: null }])
+    expect(won.data.link.order.shipments).toEqual([
+        { carrier: "india_post", carrier_name: "India Post", tracking_number: null, tracking_url: null, status: "booking_pending", status_label: "Being booked" },
+      ])
     expect(won.data.link.order.can.ship).toBe(false)
 
     // ── A reload, a second press, the same POST replayed: nothing more ──

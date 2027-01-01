@@ -2574,7 +2574,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     method: "POST",
     path: "/admin/partners/:id/designs/:designId/estimate-requests",
     pathParams: ["id", "designId"],
-    bodyParams: ["maker_ids", "facets", "note", "reference_media_ids", "after_request_id", "purpose", "full_quantity", "pick_one_fabric", "jyt_inspection"],
+    bodyParams: ["maker_ids", "facets", "note", "reference_media_ids", "after_request_id", "purpose", "full_quantity", "pick_one_fabric", "fabric_mode", "jyt_inspection"],
     write: true,
     sensitive: true,
     inputSchema: obj(
@@ -2601,6 +2601,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
                 properties: {
                   name: STR("The material's name, e.g. 'Cotton slub linen'."),
                   metres_per_piece: { type: "number", description: "Metres one piece needs." },
+                  pieces: INT("Only with fabric_mode 'each': how many of the sample's pieces are made in this fabric. They add up to `quantity`."),
                   source: { type: "string", enum: ["jyt", "partner", "own", "maker"], description: "jyt = JYT's fabric; partner = bought from another partner; own = the producer sends their own; maker = the maker supplies it." },
                   inventory_item_id: STR("The stock item, when it is already added to this design."),
                 },
@@ -2619,6 +2620,12 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
         full_quantity: INT("Sample only, and then required: pieces in the full order."),
         pick_one_fabric: { type: "boolean", description: "Sample only: `facets.materials` are a CHOICE, not all used. The producer picks exactly one before accepting a price; makers read that it is a choice. Every fabric needs its inventory_item_id." },
         jyt_inspection: { type: "boolean", description: "ONLY when the producer said they want JYT's paid inspection of the pieces: it costs them money. Staff cannot switch it afterwards; the producer can until they accept." },
+        fabric_mode: {
+          type: "string",
+          enum: ["all", "pick_one", "each"],
+          description:
+            "Sample only. all (default): every material goes into the piece. pick_one: the same as pick_one_fabric. each: one sample in EACH fabric (2 to 6), `pieces` of each, one maker price a piece, the pattern once, one size. JYT fabric is billed at its smallest length per fabric (often 3 m) even when a piece needs less. The full order's fabric is chosen when the sample is approved.",
+        },
       },
       ["id", "designId", "maker_ids", "facets"]
     ),
@@ -2644,7 +2651,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
     method: "POST",
     path: "/admin/estimate-jobs/:jobId/quality-check",
     pathParams: ["jobId"],
-    bodyParams: ["result", "outcome", "credit_amount", "notes", "photos"],
+    bodyParams: ["result", "outcome", "credit_amount", "notes", "photos", "failed_fabric_ids", "failed_remedy"],
     write: true,
     sensitive: true,
     inputSchema: obj(
@@ -2655,6 +2662,12 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
         credit_amount: NUM("INR off the bill and the maker's payout (partial_credit only)."),
         notes: STR("What is wrong (required when failed) — the maker and producer read it."),
         photos: { type: "array", items: { type: "string" }, description: "Photo URLs, optional." },
+        failed_fabric_ids: {
+          type: "array",
+          items: { type: "string" },
+          description: "Required to fail a sample made in several fabrics (the job's `fabrics`): the inventory_item_ids whose pieces are not right. The others count as good.",
+        },
+        failed_remedy: { type: "string", enum: ["redo", "credit"], description: "For those pieces: made again (default), or their price comes back." },
       },
       ["jobId", "result"]
     ),
@@ -7021,7 +7034,7 @@ export const ADMIN_MCP_TOOLS: AdminMcpToolDef[] = [
   {
     name: "get_order_fulfillment_tracking",
     description:
-      "Ask the courier where an order's parcel is right now: current status (for example 'Picked up', 'In transit', 'Delivered'), origin, destination and every scan with its time. Read. Use it to answer 'has it been picked up?' or 'where is the parcel?'. `source` is 'carrier' when the courier answered; anything else is put together from our own saved dates and may be older. The waybill (AWB) is in `waybill`. Find the fulfillment id with get_order. Each call asks the courier once, so do not poll.",
+      "Ask the courier where an order's parcel is right now: current status (for example 'Picked up', 'In transit', 'Delivered'), origin, destination and every scan with its time. Read. Use it to answer 'has it been picked up?' or 'where is the parcel?'. `source` is 'carrier' when the courier answered now; 'saved' when these are the scans the courier sent us earlier (India Post, which we do not ask on each call); anything else is put together from our own saved dates and may be older. The waybill (AWB) is in `waybill`. Find the fulfillment id with get_order. Each call asks the courier once, so do not poll.",
     method: "GET",
     path: "/admin/orders/:id/fulfillments/:fulfillmentId/tracking",
     pathParams: ["id", "fulfillmentId"],

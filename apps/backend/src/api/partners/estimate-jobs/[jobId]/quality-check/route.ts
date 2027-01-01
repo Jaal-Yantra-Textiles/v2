@@ -23,6 +23,8 @@ export const POST = async (req: AuthenticatedMedusaRequest<PartnerEstimateJobChe
     result: body.result,
     notes: body.notes ?? null,
     photos: body.photos ?? null,
+    failed_fabric_ids: body.failed_fabric_ids ?? null,
+    failed_remedy: body.failed_remedy ?? null,
     decided_by: partner.id,
     decided_by_type: "partner",
     buyer_partner_id: partner.id,

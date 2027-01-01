@@ -5,6 +5,7 @@ import { createPartnerNotification } from "../../lib/notifications/create-partne
 import { alertAdmin } from "../../lib/payments/purchase-bill-payu"
 import { FAULT_ANSWER_DAYS, SAMPLE_FAULT_RESOURCE, designNameFor, faultAnswerBy, tellMakerOfFault } from "../../lib/sample-fault-ask"
 import { ORDER_INVENTORY_MODULE } from "../../modules/inventory_orders"
+import { failureWords } from "../../modules/inventory_orders/lib/fabric-pieces"
 import { type DecideJobCheckResult, applyMakerFault, closeCheckTask } from "./estimate-job-quality-check"
 
 /**
@@ -56,6 +57,8 @@ const takeAsMakerFault = async (container: any, job: any, check: any): Promise<D
       decided_by: check.decided_by,
       decided_by_type: check.decided_by_type,
       maker_knows: true,
+      failed_fabric_ids: check.failed_fabrics ?? null,
+      failed_remedy: check.failed_remedy ?? null,
     })
   } catch (e: any) {
     // The answer stands. If nothing was started, the check is open again and staff can finish it.
@@ -103,7 +106,7 @@ export async function replyToSampleFault(
     await alertAdmin(
       container,
       "Decide about a failed sample",
-      `Job ${job.id} (${design}): the producer says "${check.notes}". The maker does not agree: "${note}". Decide with decide_sample_fault.`
+      `Job ${job.id} (${design}): the producer says "${failureWords(job, check)}". The maker does not agree: "${note}". Decide with decide_sample_fault.`
     )
     await bell(container, producer, job, checkId, "disagreed", "JYT decides about your sample", `${design}: the maker does not agree that it is their mistake. JYT looks at it and tells you both.`, `/designs/${job.design_id}`)
     return { job_id: job.id, answer, outcome: "with_jyt" }
@@ -157,7 +160,8 @@ export async function decideSampleFault(
   else await closeCheckTask(container, job.quality_check_task_id)
 
   // The third failure has its own messages: the money comes back and the job closes.
-  if (outcome === "money_back") return { job_id: job.id, decision, outcome }
+  // So has a credit for the fabrics that failed.
+  if (outcome === "money_back" || outcome === "partial_credit") return { job_id: job.id, decision, outcome }
   const design = await designNameFor(container, job.design_id)
   const sides = [
     { id: job.bill.buyer_partner_id as string, to: "producer" as const, path: `/designs/${job.design_id}` },
@@ -193,7 +197,7 @@ export async function runSampleFaultTimeouts(container: any, now = new Date()): 
     if (!check) continue
     try {
       if (!job.fault_told_at) {
-        if (await tellMakerOfFault(container, job, check.notes ?? "")) out.told.push(job.id)
+        if (await tellMakerOfFault(container, job, failureWords(job, check))) out.told.push(job.id)
         continue
       }
       if (faultAnswerBy(job.fault_told_at)!.getTime() > now.getTime()) continue
@@ -211,7 +215,7 @@ export async function runSampleFaultTimeouts(container: any, now = new Date()): 
       await alertAdmin(
         container,
         "Decide about a failed sample",
-        `Job ${job.id} (${design}): the producer says "${check.notes}". The maker did not answer in ${FAULT_ANSWER_DAYS} days. Decide with decide_sample_fault.`
+        `Job ${job.id} (${design}): the producer says "${failureWords(job, check)}". The maker did not answer in ${FAULT_ANSWER_DAYS} days. Decide with decide_sample_fault.`
       )
       await bell(container, job.bill.buyer_partner_id, job, check.id, "no_answer", "JYT decides about your sample", `${design}: the maker did not answer in ${FAULT_ANSWER_DAYS} days. JYT looks at it and tells you both.`, `/designs/${job.design_id}`)
     } catch (e: any) {

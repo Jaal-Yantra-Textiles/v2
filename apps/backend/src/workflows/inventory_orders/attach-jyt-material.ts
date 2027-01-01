@@ -24,7 +24,7 @@ import { undoMetresStated } from "../../lib/jyt-material-metres"
 import { PLAN_FEATURE_PRODUCER, partnerHasPlanFeature } from "../../lib/partner-plan-features"
 import { DESIGN_INQUIRY_MODULE } from "../../modules/design_inquiry"
 import { whyNotAcceptable } from "../../modules/design_inquiry/lib/estimate"
-import { NO_FABRIC_PICKED, pickedFabric } from "../../modules/design_inquiry/lib/fabric-options"
+import { NO_FABRIC_PICKED, pickedFabric, picksOne } from "../../modules/design_inquiry/lib/fabric-options"
 import { ORDER_INVENTORY_MODULE } from "../../modules/inventory_orders"
 import { ruleOnRequest } from "../../modules/inventory_orders/lib/sample-price"
 import {
@@ -121,7 +121,7 @@ async function sampleMaker(container: any, input: AttachJytMaterialInput): Promi
   }
   const why = response.accepted_at ? null : whyNotAcceptable(response, [response], new Date())
   if (why) throw new MedusaError(MedusaError.Types.NOT_ALLOWED, why)
-  if (inquiry.pick_one_fabric) {
+  if (picksOne(inquiry)) {
     const picked = pickedFabric(inquiry)
     if (!picked) throw new MedusaError(MedusaError.Types.NOT_ALLOWED, NO_FABRIC_PICKED)
     if (picked.inventory_item_id !== input.inventory_item_id) {
@@ -136,7 +136,7 @@ async function sampleMaker(container: any, input: AttachJytMaterialInput): Promi
   const has = taken.filter((l) => !l.replaces_line_id).reduce((sum, l) => sum + Number(l.quantity), 0)
   return {
     maker_id: response.partner_id,
-    can_pick_another: !!inquiry.pick_one_fabric,
+    can_pick_another: picksOne(inquiry),
     still_needs: q6(Math.max(0, (sampleMetres(inquiry, input.inventory_item_id) ?? 0) - has)),
   }
 }

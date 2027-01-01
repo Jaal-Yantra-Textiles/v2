@@ -11,6 +11,8 @@ import {
   phaseTime,
   fabricLine,
   missingLine,
+  parcelNumber,
+  parcelWord,
   piecesLine,
   stepDays,
   stepTitle,
@@ -73,8 +75,13 @@ export const ActivityList = ({
               {phase.steps.map((step) => {
                 n += 1
                 const title = stepTitle(step, phase.pieces, say)
+                // The parcel of a step that is still open: courier, number and where it is.
+                const number = step.state === "done" ? null : parcelNumber(step.parcel)
+                const where = step.state === "done" ? null : parcelWord(step.parcel, say)
+                const waiting = where && step.parcel?.waiting_for_jyt
                 return (
                   <li key={step.id} className="jyt-step relative flex rounded-lg" {...highlight.row(step.id)}>
+                   <div className="flex min-w-0 flex-1 flex-col">
                     <button
                       type="button"
                       aria-haspopup="dialog"
@@ -109,6 +116,22 @@ export const ActivityList = ({
                         </StatusBadge>
                       </span>
                     </button>
+                    {(number || waiting) && (
+                      // Outside the row's button: a link cannot live inside one.
+                      <Text size="small" className="text-ui-fg-subtle break-words pb-2 pl-11 pr-2" data-testid={`step-parcel-${step.id}`}>
+                        {number &&
+                          (number.href ? (
+                            <a href={number.href} target="_blank" rel="noreferrer" className="text-ui-fg-interactive hover:underline">
+                              {number.text}
+                            </a>
+                          ) : (
+                            number.text
+                          ))}
+                        {number && where ? " · " : null}
+                        {where}
+                      </Text>
+                    )}
+                   </div>
                     <button
                       type="button"
                       // The row itself opens for a keyboard: one stop per step.

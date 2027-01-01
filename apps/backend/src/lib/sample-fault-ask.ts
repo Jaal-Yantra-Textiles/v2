@@ -2,6 +2,7 @@ import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 
 import { DESIGN_INQUIRY_MODULE } from "../modules/design_inquiry"
 import { ORDER_INVENTORY_MODULE } from "../modules/inventory_orders"
+import { failureWords } from "../modules/inventory_orders/lib/fabric-pieces"
 import { emailMakerSampleFault } from "./estimate-emails"
 import { createPartnerNotification } from "./notifications/create-partner-notification"
 import { alertAdmin } from "./payments/purchase-bill-payu"
@@ -81,7 +82,7 @@ export async function askMakerAboutFault(
   container: any,
   job: any,
   openTask: string,
-  row: { notes: string; photos: string[] | null; decided_by: string | null; decided_by_type: "partner" | "admin" }
+  row: { notes: string; photos: string[] | null; decided_by: string | null; decided_by_type: "partner" | "admin"; failed_fabrics?: string[]; failed_remedy?: "redo" | "credit" }
 ): Promise<{ id: string } | null> {
   const bills: any = container.resolve(ORDER_INVENTORY_MODULE)
   const pg: any = container.resolve(ContainerRegistrationKeys.PG_CONNECTION)
@@ -96,7 +97,7 @@ export async function askMakerAboutFault(
     await bills.deletePurchaseBillJobChecks(check.id)
     return null
   }
-  const told = await tellMakerOfFault(container, { ...job, fault_check_id: check.id }, row.notes).catch(() => false)
+  const told = await tellMakerOfFault(container, { ...job, fault_check_id: check.id }, failureWords(job, row)).catch(() => false)
   if (!told) {
     await alertAdmin(
       container,

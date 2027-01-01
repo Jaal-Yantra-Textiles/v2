@@ -2,6 +2,7 @@ import { model } from "@medusajs/framework/utils"
 
 import DesignInquiryQuestion from "./design-inquiry-question"
 import DesignInquiryResponse from "./design-inquiry-response"
+import { FABRIC_MODES } from "../lib/fabric-options"
 
 /**
  * One act of asking partners what they can make for a design.
@@ -90,13 +91,12 @@ const DesignInquiry = model.define("design_inquiry", {
   sample_jyt_bps: model.number().nullable(),
   sample_pattern_fee: model.number().nullable(),
 
+  /** How the materials in `facets` are used (lib/fabric-options.ts). Only a SAMPLE is ever other than `all`. */
+  fabric_mode: model.enum([...FABRIC_MODES]).default("all"),
   /**
-   * On a SAMPLE: the materials in `facets` are a choice, and the producer picks
-   * one of them before accepting a price (lib/fabric-options.ts). False: all of
-   * them go into the piece.
+   * The stock item picked. `pick_one`: before accepting, and it can change until
+   * the sample is paid for. `each`: the full order's, when the sample is approved.
    */
-  pick_one_fabric: model.boolean().default(false),
-  /** The stock item picked. It can change until the sample is paid for. */
   picked_fabric_id: model.text().nullable(),
   picked_fabric_at: model.dateTime().nullable(),
   /** Whether JYT had enough of it when it was picked, so running out since can be told. Null = not known. */

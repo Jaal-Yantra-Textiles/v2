@@ -25,6 +25,15 @@ const PurchaseBillJobCheck = model.define("inventory_purchase_bill_job_check", {
   result: model.enum(["passed", "failed"]),
   outcome: model.enum(["rework", "money_back", "partial_credit", "asked_maker", "inspection"]).nullable(),
   credit_amount: model.bigNumber().nullable(),
+  /** JYT's own fee inside `credit_amount`: given back to the producer, not taken from the maker. */
+  credit_jyt_amount: model.bigNumber().nullable(),
+  /**
+   * A sample made in each fabric: the stock items whose pieces were not right.
+   * The others were looked at and are fine. NULL = the job as a whole.
+   */
+  failed_fabrics: model.json().nullable(),
+  /** What the producer asked for those pieces: made again, or their price back. */
+  failed_remedy: model.enum(["redo", "credit"]).nullable(),
   notes: model.text().nullable(),
   /** Photo urls the checker attached. */
   photos: model.json().nullable(),

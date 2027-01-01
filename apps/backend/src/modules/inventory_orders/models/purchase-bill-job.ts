@@ -107,6 +107,11 @@ const PurchaseBillJob = model.define("inventory_purchase_bill_job", {
   inspection_waiting_since: model.dateTime().nullable(),
   /** The first report. From then on the fee is earned. */
   inspected_at: model.dateTime().nullable(),
+  /**
+   * A sample made in each fabric, as agreed: `[{ inventory_item_id, name,
+   * pieces, fabric_extra }]` (lib/fabric-pieces.ts). NULL on every other job.
+   */
+  fabric_pieces: model.json().nullable(),
   /** Every check decision on this job, newest last. */
   checks: model.hasMany(() => PurchaseBillJobCheck, { mappedBy: "job" }),
   bill: model.belongsTo(() => PurchaseBill, { mappedBy: "jobs" }),

@@ -4,6 +4,7 @@ import {
   MedusaError,
 } from "@medusajs/framework/utils"
 
+import { picksOne } from "../../../modules/design_inquiry/lib/fabric-options"
 import { facetsForMaker } from "../../../modules/design_inquiry/lib/sample"
 import { DESIGN_INQUIRY_MODULE } from "../../../modules/design_inquiry"
 import type DesignInquiryService from "../../../modules/design_inquiry/service"
@@ -148,7 +149,7 @@ export const GET = async (req: AuthenticatedMedusaRequest, res: MedusaResponse) 
         facets: facetsForMaker(
           inquiry.facets,
           inquiry.full_quantity,
-          inquiry.pick_one_fabric ? { picked_id: response.accepted_at ? inquiry.picked_fabric_id : null } : null
+          picksOne(inquiry) ? { picked_id: response.accepted_at ? inquiry.picked_fabric_id : null } : null
         ),
         // A sample first: `facets.quantity` is the sample's, this is the order that may follow.
         purpose: inquiry.purpose ?? "production",

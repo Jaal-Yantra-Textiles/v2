@@ -4232,6 +4232,22 @@
           "held_until_not_reached": "It is held until {{date}} in case a quality problem shows up."
         },
         "makerPayWaits": "The maker's pay waits until the rework is done, or JYT settles your report.",
+        "fabrics": {
+          "only": "Only in: {{names}}. The others are right.",
+          "which": "Which fabrics are not right?",
+          "whichHint": "Tick only those. The others count as good. Tick none if all are right.",
+          "remedy": "What do you want for them?",
+          "redo": {
+            "title": "Make them again",
+            "text": "The maker makes only these again."
+          },
+          "credit": {
+            "title": "Take them off the bill",
+            "text": "They are not made again. Their stitching comes off your bill; the fabric is already used."
+          },
+          "mineUnpaid": "You are not paid for these pieces. You are paid for the others.",
+          "sentUnpaid": "Thank you. These pieces are not paid; the others are."
+        },
         "piecesFailed_one": "{{count}} piece did not pass",
         "piecesFailed_other": "{{count}} pieces did not pass",
         "checkFailed": "Did not pass on {{date}}",
@@ -5494,6 +5510,7 @@
         },
         "parcel": {
           "noTracking": "Tracking not available yet",
+          "waitingForJyt": "Waiting for JYT",
           "not_sent": "Not sent yet",
           "sent": "Sent",
           "on_the_way": "On the way",
@@ -5694,7 +5711,11 @@
           "quantity": "Enter how many pieces",
           "makers": "Choose at least one maker",
           "full": "Enter how many pieces the full order will be",
-          "fullTooSmall": "The full order must be more pieces than the sample"
+          "fullTooSmall": "The full order must be more pieces than the sample",
+          "eachFabrics": "Choose at least two fabrics to make the sample in",
+          "eachTooMany": "A sample is made in at most 6 fabrics",
+          "eachOnDesign": "Each fabric must be on the design. Untick the others, or add them to the design first",
+          "eachPieces": "Enter how many pieces in each fabric"
         },
         "gaps": {
           "material": "no material",
@@ -5752,6 +5773,22 @@
           "samplePieces": "Sample pieces",
           "fullPieces": "Pieces in the full order",
           "sampleReview": "A sample of {{pieces}} first, then {{full}} if you approve it. You pay for the sample only.",
+          "each": {
+            "label": "How are the fabrics used?",
+            "all": {
+              "title": "All in one piece",
+              "text": "Every sample is made from all of them."
+            },
+            "each": {
+              "title": "One sample in each fabric",
+              "text": "You compare them, then choose one for the full order."
+            },
+            "hint": "Tick the fabrics to make a sample in. Write buttons, thread and the like in the note to the maker. All samples are one size.",
+            "pieces": "Samples in this fabric",
+            "cost": "About {{amount}} for {{metres}} m, with fee and GST.",
+            "minimum": "JYT sells at least {{metres}} m: about {{amount}} with fee and GST.",
+            "total": "JYT fabric for these samples: about {{amount}}. The makers’ price comes on top."
+          },
           "materials": {
             "label": "What is it made from?",
             "hint": "Makers see the name and the metres, not where you buy it.",
@@ -6070,6 +6107,9 @@
         "oneOfThese": "You are paid one of these, for the fabric the producer picks.",
         "oneFabric": "The producer picks one of these",
         "oneFabricHint": "Give one price below. If a fabric is harder or easier to sew, type its own price here.",
+        "inThis_one": "{{count}} piece.",
+        "inThis_other": "{{count}} pieces.",
+        "eachFabric": "You make a sample in each fabric. Give one price a piece, the same for all.",
         "picked": "The producer picked {{name}}.",
         "ownPrice": "Own price per {{unit}} (optional)",
         "heldHere": "{{metres}} m is already with you",
@@ -6163,7 +6203,15 @@
         "cancelledLine": "Cancelled: {{count}} × {{work}}.",
         "priceUntil": "This price holds until {{date}}.",
         "priceAfterApproval": "Approve the sample and the full-order price holds {{days}} more days.",
-        "fullUntil": "Full order price holds until"
+        "fullUntil": "Full order price holds until",
+        "fabricFailed": "Not right in: {{names}}.",
+        "fabricSettling": "Not right in: {{names}}. That is still being put right. You can go on with a fabric that is right.",
+        "fabricPick": "Which fabric for the full {{count}}?",
+        "fabricState": {
+          "passed": "This sample is right.",
+          "failed": "This sample is not right.",
+          "not_checked": "Not checked yet."
+        }
       },
       "askJyt": {
         "heading": "Need another fabric?",

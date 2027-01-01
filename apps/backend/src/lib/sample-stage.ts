@@ -12,6 +12,7 @@ import { fullPriceHolds, fullPriceUntilOnceApproved, whySampleNotDecidable } fro
 import { DESIGN_MODULE } from "../modules/designs"
 import { ORDER_INVENTORY_MODULE } from "../modules/inventory_orders"
 import { openProducerReports } from "../workflows/payment_submissions/lib/failure-report-hold"
+import { fabricsOnJob } from "../modules/inventory_orders/lib/fabric-pieces"
 import { estimateJobState } from "../modules/inventory_orders/lib/purchase-bill-job"
 import { PARTNER_MODULE } from "../modules/partner"
 import { emailMakerEstimateCancelled } from "./estimate-emails"
@@ -149,6 +150,8 @@ export type SampleStage = {
   maker_id: string | null
   job_state: string | null
   report_open: boolean
+  /** A sample made in several fabrics: each one and how it stands. */
+  fabrics: ReturnType<typeof fabricsOnJob>
 }
 
 export type SampleChain = {
@@ -159,9 +162,14 @@ export type SampleChain = {
   blocked: string | null
   /** Why they cannot go on with the full order, though they may stop: the sample is not in their hands. */
   approve_blocked: string | null
+  /** Why they cannot stop now, though they may go on: a fabric that failed is still being put right. */
+  stop_blocked: string | null
 }
 
 const MAX_STAGES = 20
+
+const partlyPassed = (s: Pick<SampleStage, "fabrics">) =>
+  !!s.fabrics?.some((f) => f.state === "failed") && s.fabrics.some((f) => f.state === "passed")
 
 /** One sample, all its stages up to this request, and whether it can be decided on. */
 export async function readSampleChain(container: any, inquiry: any): Promise<SampleChain> {
@@ -202,6 +210,7 @@ export async function readSampleChain(container: any, inquiry: any): Promise<Sam
       maker_id: job?.maker_partner_id ?? r?.partner_id ?? null,
       job_state: job ? estimateJobState(job) : null,
       report_open: !!job && reports.has(job.production_run_id),
+      fabrics: job ? fabricsOnJob(job, job.checks) : null,
     }
   })
   const decision = decisions[0]
@@ -212,8 +221,13 @@ export async function readSampleChain(container: any, inquiry: any): Promise<Sam
     cancelled: !!inquiry.cancelled_at,
     is_last: !later.length,
     decided: decision?.decision ?? null,
-    stages: stages.map((s) => ({ accepted: !!s.accepted, job_state: s.job_state, report_open: s.report_open })),
+    // Several fabrics: the good ones go on while a failed one is made again or credited.
+    stages: stages.map((s) => ({ accepted: !!s.accepted, job_state: partlyPassed(s) ? "checked" : s.job_state, report_open: s.report_open })),
   })
+  const settling = stages.find((s) => partlyPassed(s) && s.job_state !== "checked")
+  const stop_blocked = settling
+    ? `The pieces in ${settling.fabrics!.filter((f) => f.state === "failed").map((f) => f.name).join(", ")} are not settled yet. You can stop once they are`
+    : null
   let approve_blocked: string | null = null
   if (!blocked) {
     const job = jobOf(stages[stages.length - 1].accepted)
@@ -221,7 +235,7 @@ export async function readSampleChain(container: any, inquiry: any): Promise<Sam
     const byJyt = (job?.checks ?? []).some((c: any) => c.decided_by_type === "admin" && (c.result === "passed" || c.outcome === "partial_credit"))
     if (!byJyt && !job?.inspected_at) approve_blocked = (await readSampleReceipt(container, job?.production_run_id, inquiry.requested_by_partner_id)).why
   }
-  return { stages, decision, blocked, approve_blocked }
+  return { stages, decision, blocked, approve_blocked, stop_blocked }
 }
 
 /** The producer's own request on this design; anything else reads as missing. */

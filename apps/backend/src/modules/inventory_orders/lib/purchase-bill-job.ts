@@ -130,6 +130,7 @@ export type JobCheckLike = {
   result: "passed" | "failed" | string
   outcome?: "rework" | "money_back" | "partial_credit" | "asked_maker" | string | null
   credit_amount?: number | string | null
+  credit_jyt_amount?: unknown
 }
 
 /** What a producer's failed check does next, given the checks already recorded. */
@@ -151,6 +152,14 @@ export const jobPartialCredits = (checks: JobCheckLike[] | null | undefined) =>
   ) / 100
 
 const round2 = (n: number) => Math.round(n * 100) / 100
+
+/** Of those credits, what came out of JYT's own fee: the maker does not lose it. */
+const jobJytCredits = (checks: JobCheckLike[] | null | undefined) =>
+  round2(
+    (checks ?? [])
+      .filter((c) => c?.result === "failed" && c.outcome === "partial_credit")
+      .reduce((s, c) => s + Math.abs(Number(c.credit_jyt_amount) || 0), 0)
+  )
 
 /**
  * What the producer is paying for the job's work: the agreed amount less JYT's
@@ -204,7 +213,7 @@ export function makerOwedOnJob(job: JobForPay, checks: JobCheckLike[] | null | u
   }
   const fixed = jobPattern(job)
   if (job.status === "cancelled") return { total: job.pattern_kept_at ? fixed : 0, fixed: job.pattern_kept_at ? fixed : 0, pieces: 0 }
-  const pieces = Math.max(0, round2(Number(job.maker_amount) - fixed - jobPartialCredits(checks)))
+  const pieces = Math.max(0, round2(Number(job.maker_amount) - fixed - jobPartialCredits(checks) + jobJytCredits(checks)))
   return { total: round2(fixed + pieces), fixed, pieces }
 }
 

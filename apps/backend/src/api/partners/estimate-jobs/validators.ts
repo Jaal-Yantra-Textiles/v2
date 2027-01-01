@@ -9,6 +9,10 @@ export const partnerEstimateJobCheckSchema = z.object({
   result: z.enum(["passed", "failed"]),
   notes: z.string().trim().max(2000).optional(),
   photos: z.array(z.string().url()).max(20).optional(),
+  /** A sample made in several fabrics that failed: the stock items whose pieces are not right. The others count as good. */
+  failed_fabric_ids: z.array(z.string().min(1)).max(20).optional(),
+  /** ... and what you want for those: made again (default), or their price back. The maker is asked first whether it is their mistake. */
+  failed_remedy: z.enum(["redo", "credit"]).optional(),
 })
 
 /** The maker's answer about a sample the producer failed. */

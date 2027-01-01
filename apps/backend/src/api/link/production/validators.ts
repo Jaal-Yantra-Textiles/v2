@@ -29,6 +29,7 @@ export const LinkProductionEstimateRequestSchema = (PartnerCreateEstimateRequest
   purpose: z.literal("production").optional(),
   full_quantity: z.null().optional(),
   pick_one_fabric: z.literal(false).nullable().optional(),
+  fabric_mode: z.literal("all").nullable().optional(),
   instead_of_response_id: z.null().optional(),
 })
 export type LinkProductionEstimateRequestBody = z.infer<typeof LinkProductionEstimateRequestSchema>
@@ -43,7 +44,10 @@ export type LinkProductionAcceptBody = z.infer<typeof LinkProductionAcceptSchema
 /** Withdraw and pay carry no fields; the signed body is `{}`. */
 export const LinkProductionEmptySchema = z.object({}).strict()
 
-export const LinkProductionCheckSchema = partnerEstimateJobCheckSchema.extend({ reference_id: Reference })
+export const LinkProductionCheckSchema = partnerEstimateJobCheckSchema
+  // Samples are not asked for over the link, so nothing there is made in several fabrics.
+  .omit({ failed_fabric_ids: true, failed_remedy: true })
+  .extend({ reference_id: Reference })
 export type LinkProductionCheckBody = z.infer<typeof LinkProductionCheckSchema>
 
 export const LinkProductionSendToSchema = z.object({ location_id: z.string().min(1).nullable() })
