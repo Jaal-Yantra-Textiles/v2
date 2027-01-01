@@ -12,6 +12,9 @@ export type QualityRow = {
   created_at: string
   /** Who counted them, when it was not the check itself. */
   by: "jyt" | "producer" | "maker" | null
+  /** A sample in several fabrics: the ones this is about, and what the producer wants for them. */
+  fabrics?: string[]
+  remedy?: "redo" | "credit" | null
   /** A failed sample: what the maker answered and what JYT decided. */
   fault?: { answer: RunJobCheck["fault_answer"]; note: string | null; decision: RunJobCheck["fault_decision"]; reason: string | null }
 }
@@ -66,6 +69,7 @@ export const qualityRows = (q: RunQuality): QualityRow[] => {
       color: COLOR[state],
       created_at: c.created_at,
       by: null,
+      ...(c.failed_fabrics?.length ? { fabrics: c.failed_fabrics, remedy: c.failed_remedy ?? "redo" } : {}),
       ...faultOf(asked),
     }]
   })

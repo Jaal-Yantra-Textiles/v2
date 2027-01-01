@@ -7,6 +7,7 @@
  */
 import { AuthenticatedMedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 
+import { askedFabricMode } from "../../../../../modules/design_inquiry/lib/fabric-options"
 import { listEstimateRequests } from "../../../../../lib/producer-estimate-requests"
 import { createEstimateRequestWorkflow } from "../../../../../workflows/design-inquiries/create-estimate-request"
 import { assertPartnerOwnsDesign } from "../../helpers"
@@ -31,8 +32,8 @@ export const POST = async (
       after_inquiry_id: body.after_request_id ?? null,
       purpose: body.purpose ?? "production",
       full_quantity: body.full_quantity ?? null,
-      pick_one_fabric: body.pick_one_fabric ?? null,
       jyt_inspection: body.jyt_inspection ?? null,
+      fabric_mode: askedFabricMode(body),
       instead_of_response_id: body.instead_of_response_id ?? null,
     },
   })

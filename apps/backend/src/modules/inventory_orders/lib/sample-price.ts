@@ -108,7 +108,7 @@ export function patternRefusal(rule: SamplePriceRule, wanted: number, setByStaff
   return wanted > most ? `The pattern can cost at most ${most}. Ask JYT if yours costs more.` : null
 }
 
-type SampleJob = {
+export type SampleJob = {
   amount?: unknown
   maker_amount?: unknown
   pattern_amount?: unknown

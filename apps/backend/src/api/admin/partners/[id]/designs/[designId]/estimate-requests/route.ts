@@ -11,6 +11,7 @@ import { AuthenticatedMedusaRequest, MedusaRequest, MedusaResponse } from "@medu
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils"
 
 import { createPartnerNotification } from "../../../../../../../lib/notifications/create-partner-notification"
+import { askedFabricMode } from "../../../../../../../modules/design_inquiry/lib/fabric-options"
 import { listEstimateRequests } from "../../../../../../../lib/producer-estimate-requests"
 import { createEstimateRequestWorkflow } from "../../../../../../../workflows/design-inquiries/create-estimate-request"
 import type { PartnerCreateEstimateRequestReq } from "../../../../../../partners/designs/[designId]/estimate-requests/validators"
@@ -49,9 +50,9 @@ export const POST = async (req: AuthenticatedMedusaRequest<PartnerCreateEstimate
       after_inquiry_id: body.after_request_id ?? null,
       purpose: body.purpose ?? "production",
       full_quantity: body.full_quantity ?? null,
-      pick_one_fabric: body.pick_one_fabric ?? null,
       // What the producer asked for: staff pass it on when sending, and cannot switch it afterwards.
       jyt_inspection: body.jyt_inspection ?? null,
+      fabric_mode: askedFabricMode(body),
       sent_by_user_id: req.auth_context.actor_id,
     },
   })

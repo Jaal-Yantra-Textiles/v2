@@ -14,7 +14,7 @@ import {
 } from "../../lib/sample-stage"
 import { DESIGN_INQUIRY_MODULE } from "../../modules/design_inquiry"
 import type { EstimateFacets } from "../../modules/design_inquiry/lib/estimate"
-import { facetsInUse } from "../../modules/design_inquiry/lib/fabric-options"
+import { facetsInUse, oneOfEach } from "../../modules/design_inquiry/lib/fabric-options"
 import { type SamplePurpose, fullOrderFacets, fullPriceUntilOnceApproved } from "../../modules/design_inquiry/lib/sample"
 import { grantProspectAccessStep } from "./create-design-inquiry"
 
@@ -39,6 +39,8 @@ export type DecideSampleInput = {
   inquiry_id: string
   decision: "approve" | "stop"
   notes?: string | null
+  /** A sample made in each fabric: the one the full order is made in. */
+  fabric_id?: string | null
 }
 
 type StagePlan = {
@@ -53,19 +55,36 @@ const uniqueHit = (e: any) => e?.code === "23505" || /already exists|duplicate k
 
 /** Stopping needs no parcel; going on needs the sample in the producer's hands. */
 const whyNotDecision = (chain: SampleChain, decision: "approve" | "stop") =>
-  chain.blocked ?? (decision === "approve" ? chain.approve_blocked : null)
+  chain.blocked ?? (decision === "approve" ? chain.approve_blocked : chain.stop_blocked)
+
+/** The full order's fabric, when the sample was made in several: which stage it belongs to, and never one that failed. */
+function chosenFabric(chain: SampleChain, input: DecideSampleInput): { inquiry_id: string; fabric_id: string } | null {
+  const stage = chain.stages.find((s) => oneOfEach(s.inquiry))
+  if (input.decision !== "approve" || !stage) {
+    if (input.fabric_id) throw new MedusaError(MedusaError.Types.INVALID_DATA, "There is no fabric to choose here")
+    return null
+  }
+  const fabric = (stage.fabrics ?? []).find((f) => f.inventory_item_id === input.fabric_id)
+  if (!input.fabric_id) throw new MedusaError(MedusaError.Types.INVALID_DATA, "Say which fabric the full order is made in")
+  if (!fabric) throw new MedusaError(MedusaError.Types.INVALID_DATA, "The sample was not made in that fabric")
+  if (fabric.state !== "passed") {
+    throw new MedusaError(MedusaError.Types.NOT_ALLOWED, `The piece in ${fabric.name} did not pass, so the full order cannot be made in it. Choose one that passed`)
+  }
+  return { inquiry_id: stage.inquiry.id, fabric_id: fabric.inventory_item_id }
+}
 
 const planDecisionStep = createStep("decide-sample-plan", async (input: DecideSampleInput, { container }) => {
   const inquiry = await ownEstimateRequest(container, input)
   const chain = await readSampleChain(container, inquiry)
   const blocked = whyNotDecision(chain, input.decision)
   if (blocked) throw new MedusaError(MedusaError.Types.NOT_ALLOWED, blocked)
+  const fabric = chosenFabric(chain, input)
   const prices = await readFullOrderPrices(container, chain.stages.map((s) => s.accepted.id))
   const stages: StagePlan[] = chain.stages.map((s) => {
     // The job moved to another maker: the price was never theirs, and must not reach them.
     const same = s.maker_id === s.accepted.partner_id
     return {
-      sample: s.inquiry,
+      sample: s.inquiry.id === fabric?.inquiry_id ? { ...s.inquiry, picked_fabric_id: fabric!.fabric_id } : s.inquiry,
       maker_id: s.maker_id as string,
       answer: same ? s.accepted : null,
       price: same ? prices.get(s.accepted.id) ?? null : null,
@@ -83,26 +102,33 @@ const recordDecisionStep = createStep(
         [estimateRequestLockKey(input.inquiry_id)],
         async () => {
           // Looked at again: a stage may have been added since the plan was made.
-          const blocked = whyNotDecision(await readSampleChain(container, await ownEstimateRequest(container, input)), input.decision)
+          const chain = await readSampleChain(container, await ownEstimateRequest(container, input))
+          const blocked = whyNotDecision(chain, input.decision)
           if (blocked) throw new MedusaError(MedusaError.Types.NOT_ALLOWED, blocked)
-          return service.createDesignSampleDecisions({
+          const fabric = chosenFabric(chain, input)
+          const made = await service.createDesignSampleDecisions({
             inquiry_id: input.inquiry_id,
             round: 1,
             decision: input.decision,
             notes: input.notes?.trim() || null,
             decided_by_partner_id: input.producer_partner_id,
           })
+          if (fabric) await service.updateDesignInquiries({ id: fabric.inquiry_id, picked_fabric_id: fabric.fabric_id, picked_fabric_at: new Date() })
+          return { id: made.id as string, fabric_on: fabric?.inquiry_id ?? null }
         },
         { timeout: 10 }
       )
-      return new StepResponse({ id: row.id as string }, row.id as string)
+      return new StepResponse({ id: row.id as string }, row as { id: string; fabric_on: string | null })
     } catch (e: any) {
       if (uniqueHit(e)) throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "You already decided on this sample")
       throw e
     }
   },
-  async (id, { container }) => {
-    if (id) await (container.resolve(DESIGN_INQUIRY_MODULE) as any).deleteDesignSampleDecisions(id)
+  async (done, { container }) => {
+    if (!done) return
+    const service: any = container.resolve(DESIGN_INQUIRY_MODULE)
+    await service.deleteDesignSampleDecisions(done.id)
+    if (done.fabric_on) await service.updateDesignInquiries({ id: done.fabric_on, picked_fabric_id: null, picked_fabric_at: null })
   }
 )
 

@@ -28,6 +28,7 @@ export const POST = async (
       inquiry_id: req.params.requestId,
       decision: req.validatedBody.decision,
       notes: req.validatedBody.notes ?? null,
+      fabric_id: req.validatedBody.fabric_id ?? null,
     },
   })
   const ids = [req.params.requestId, ...result.full_requests.map((r) => r.inquiry_id)]

@@ -217,6 +217,7 @@ export const EstimateAnswer = ({ detail }: { detail: PartnerInquiryDetail }) => 
                   <Text key={i} size="small">
                     {m.name}
                     <span className="text-ui-fg-subtle">
+                      {m.pieces ? ` ${t("partner.designs.answer.inThis", { count: m.pieces })}` : ""}
                       {m.metres_per_piece
                         ? ` ${t("partner.designs.answer.metres", { per: m.metres_per_piece, total: m.metres })}`
                         : ""}
@@ -225,6 +226,9 @@ export const EstimateAnswer = ({ detail }: { detail: PartnerInquiryDetail }) => 
                     </span>
                   </Text>
                 ))}
+                {f.materials.some((m) => m.pieces) ? (
+                  <Text size="small" className="text-ui-fg-subtle mt-1">{t("partner.designs.answer.eachFabric")}</Text>
+                ) : null}
               </div>
             ) : null}
             {words ? (

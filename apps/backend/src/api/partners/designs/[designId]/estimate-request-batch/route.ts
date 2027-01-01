@@ -23,6 +23,7 @@ import {
   createEstimateRequestWorkflow,
 } from "../../../../../workflows/design-inquiries/create-estimate-request"
 import { assertPartnerOwnsDesign } from "../../helpers"
+import { askedFabricMode } from "../../../../../modules/design_inquiry/lib/fabric-options"
 import { listEstimateRequests } from "../../../../../lib/producer-estimate-requests"
 import type { PartnerCreateEstimateRequestBatchReq } from "../estimate-requests/validators"
 
@@ -45,8 +46,8 @@ export const POST = async (
       facets: stage.facets,
       purpose: stage.purpose ?? "production",
       full_quantity: stage.full_quantity ?? null,
-      pick_one_fabric: stage.pick_one_fabric ?? null,
       jyt_inspection: stage.jyt_inspection ?? null,
+      fabric_mode: askedFabricMode(stage),
       instead_of_response_id: stage.instead_of_response_id ?? null,
     })
   }
@@ -76,8 +77,8 @@ export const POST = async (
           after_inquiry_id: earlier,
           purpose: stage.purpose ?? "production",
           full_quantity: stage.full_quantity ?? null,
-          pick_one_fabric: stage.pick_one_fabric ?? null,
           jyt_inspection: stage.jyt_inspection ?? null,
+          fabric_mode: askedFabricMode(stage),
           instead_of_response_id: stage.instead_of_response_id ?? null,
         },
       })

@@ -79,6 +79,8 @@ export type EstimateFacets = {
 export type EstimateMaterial = {
   name: string
   metres_per_piece?: number | null
+  /** The sample is made in each fabric: how many in this one. */
+  pieces?: number
   inventory_item_id?: string | null
   source?: "jyt" | "partner" | "own" | "maker"
   metres?: number | null

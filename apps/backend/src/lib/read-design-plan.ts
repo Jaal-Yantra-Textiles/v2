@@ -362,10 +362,16 @@ export async function readDesignPlan(
         { order: { created_at: "DESC" }, take: null }
       )
     : []
+  // A sample in each of several fabrics: none is "the" fabric until one is chosen for the full order.
+  const several = showSample && sampleChain[0]?.fabric_mode === "each"
+  const samplePiecesIn = (itemId: string) =>
+    several ? Number((((sampleChain[0].facets as any)?.materials ?? []) as any[]).find((m) => m.inventory_item_id === itemId)?.pieces ?? 0) : samplePieces
   const named = [...fullChain, ...sampleChain].flatMap((r) => ((r.facets as any)?.materials ?? []) as any[]).filter((m) => m.source === "jyt")
   const has = (id: string | null | undefined) => options.find((o) => o.inventory_item_id === id) ?? null
   let chosen = q.material_id
     ? has(q.material_id)
+    : several
+    ? has(sampleTail?.sample?.full_order_fabric_id)
     : has(lines.find((l) => l.status !== "closed")?.inventory_item_id) ??
       has(named.length === 1 ? named[0].inventory_item_id : null) ??
       (options.length === 1 ? options[0] : null)
@@ -390,7 +396,7 @@ export async function readDesignPlan(
   const poolsFor = (o: Option): { sample: FabricPlaces; full: FabricPlaces } => {
     const s = sampleStock.get(o.inventory_item_id)!
     const f = fullStock.get(o.inventory_item_id)!
-    const need = showSample && !sampleDone && !stopped ? metresNeeded(samplePieces, o.per_piece) ?? 0 : null
+    const need = showSample && !sampleDone && !stopped ? metresNeeded(samplePiecesIn(o.inventory_item_id), o.per_piece) ?? 0 : null
     return { sample: allMetres(s), full: need === null ? allMetres(f) : poolAfterSample(f.free, s.taken, need) }
   }
   const enough = (pool: FabricPlaces, pieces: number | null, per: number | null) => {
@@ -409,7 +415,7 @@ export async function readDesignPlan(
       held_at_maker: pool.at_maker,
       at_jyt: pool.at_jyt,
       pieces_now: piecesFrom(pool.at_maker, o.per_piece),
-      enough_for_sample: showSample ? sampleDone || enough(pools.sample, samplePieces, o.per_piece) : null,
+      enough_for_sample: showSample ? sampleDone || enough(pools.sample, samplePiecesIn(o.inventory_item_id), o.per_piece) : null,
       enough_for_full: enough(pools.full, quantity, o.per_piece),
       chosen: o.inventory_item_id === chosen?.inventory_item_id,
     }
@@ -427,7 +433,7 @@ export async function readDesignPlan(
     const mine = lines.filter((l) => l.inventory_item_id === id)
     const runOf = (s: StageFacts[]) => s[0]?.run?.id ?? null
     const piecesOf = new Map<string, number>()
-    if (runOf(sampleStages) && samplePieces) piecesOf.set(runOf(sampleStages)!, samplePieces)
+    if (runOf(sampleStages) && samplePiecesIn(id)) piecesOf.set(runOf(sampleStages)!, samplePiecesIn(id)!)
     if (runOf(fullStages) && quantity) piecesOf.set(runOf(fullStages)!, quantity)
     const [orders, used, boxes] = await Promise.all([
       readFabricOrders(container, design.id, producerId, item, allMetres(stock).at_weaver),
@@ -446,7 +452,7 @@ export async function readDesignPlan(
       !(sampleRun?.started_at && new Date(sampleRun.started_at) <= o.created_at) &&
       !(fullTail && new Date(fullTail.created_at) <= o.created_at) &&
       (!sampleRun?.started_at || !!o.facts.counted_in) &&
-      q6(pools.sample.at_maker - o.counted) < (metresNeeded(samplePieces, item.per_piece) ?? 0)
+      q6(pools.sample.at_maker - o.counted) < (metresNeeded(samplePiecesIn(id), item.per_piece) ?? 0)
     const facts = (sample: boolean): FabricFacts => {
       const phase = sample ? sampleStages : fullStages
       const maker = sample ? sampleMaker : fullMaker
@@ -484,8 +490,9 @@ export async function readDesignPlan(
         {
           key: "sample",
           pieces: samplePieces,
-          fabric: fabricFor.sample,
-          choose_fabric: choose,
+          fabric: several ? null : fabricFor.sample,
+          choose_fabric: choose && !several,
+          several_fabrics: several,
           show_choose: true,
           stages: sampleStages.length ? sampleStages : [emptyStage()],
           decide: decision?.decision ? (stopped ? "stopped" : "done") : decision?.can_decide ? "now" : "no",
@@ -526,7 +533,7 @@ export async function readDesignPlan(
     }
   })
 
-  return { quantity, needs: choose ? ["choose_fabric"] : [], phases, partners, fabric_options }
+  return { quantity, needs: choose && !several ? ["choose_fabric"] : [], phases, partners, fabric_options }
 }
 
 const mediaIds = (design: any): string[] =>

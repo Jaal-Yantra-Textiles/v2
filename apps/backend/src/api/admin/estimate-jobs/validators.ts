@@ -10,6 +10,10 @@ export const adminEstimateJobCheckSchema = z
     credit_amount: z.number().positive().optional(),
     notes: z.string().trim().max(2000).optional(),
     photos: z.array(z.string().url()).max(20).optional(),
+    /** A sample made in several fabrics: whose pieces failed. The others count as good. */
+    failed_fabric_ids: z.array(z.string().min(1)).max(20).optional(),
+    /** Failed without `partial_credit`: those pieces are made again (default), or their price comes back. */
+    failed_remedy: z.enum(["redo", "credit"]).optional(),
   })
   .refine((b) => b.outcome !== "partial_credit" || (b.result === "failed" && b.credit_amount != null), {
     message: "A partial credit is a failed check with a credit_amount",

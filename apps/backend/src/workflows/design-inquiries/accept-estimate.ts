@@ -23,16 +23,18 @@ import { inspectionColumns, inspectionToBill } from "../../lib/jyt-inspection"
 import { assertMakerOpen } from "../../lib/maker-search"
 import { requirePickedFabric } from "../../lib/request-fabric"
 import { assertNotHeldBySample } from "../../lib/sample-first"
-import { type SampleFabricWaiting, fabricWithoutPrice, readSamplePrices, samplePatternLockKey } from "../../lib/sample-price"
+import { type SampleFabricWaiting, type SamplePrice, fabricWithoutPrice, readSamplePrices, samplePatternLockKey } from "../../lib/sample-price"
 import { resolvePartnerTemplateSelection } from "../../lib/partner-task-templates"
 import { PLAN_FEATURE_PRODUCER, partnerHasPlanFeature } from "../../lib/partner-plan-features"
 import { DESIGN_INQUIRY_MODULE } from "../../modules/design_inquiry"
 import { whyNotAcceptable } from "../../modules/design_inquiry/lib/estimate"
-import { NO_FABRIC_PICKED, makingIn } from "../../modules/design_inquiry/lib/fabric-options"
+import { NO_FABRIC_PICKED, makingIn, oneOfEach, picksOne } from "../../modules/design_inquiry/lib/fabric-options"
+import type { RequestMaterial } from "../../modules/design_inquiry/lib/sample"
 import type DesignInquiryService from "../../modules/design_inquiry/service"
 import { findEarlierStage, whyEarlierStageBlocksAccept } from "./earlier-stage"
 import { ORDER_INVENTORY_MODULE } from "../../modules/inventory_orders"
-import { ruleOnRequest } from "../../modules/inventory_orders/lib/sample-price"
+import type { FabricPieces } from "../../modules/inventory_orders/lib/fabric-pieces"
+import { fabricShare, ruleOnRequest } from "../../modules/inventory_orders/lib/sample-price"
 import { clubbedPrice, depositPct } from "../../modules/inventory_orders/lib/clubbed-bill"
 import type { BillMode } from "../../modules/inventory_orders/lib/purchase-bill"
 import { resolveRetailFeeRates } from "../../modules/partner_billing/resolve-fee-rate"
@@ -268,12 +270,12 @@ const claimEstimateStep = createStep(
   async (input: { response_id: string; inquiry_id: string; picked_fabric_id: string | null }, { container }) => {
     const pg: any = container.resolve(ContainerRegistrationKeys.PG_CONNECTION)
     await pg.transaction(async (trx: any) => {
-      const row = await trx.raw(`select cancelled_at, pick_one_fabric, picked_fabric_id from design_inquiry where id = ? for update`, [input.inquiry_id])
+      const row = await trx.raw(`select cancelled_at, fabric_mode, picked_fabric_id from design_inquiry where id = ? for update`, [input.inquiry_id])
       if ((row?.rows ?? [])[0]?.cancelled_at) {
         throw new MedusaError(MedusaError.Types.NOT_ALLOWED, ESTIMATE_REQUEST_CANCELLED)
       }
       const now = (row?.rows ?? [])[0]
-      if (now?.pick_one_fabric && (!now.picked_fabric_id || now.picked_fabric_id !== input.picked_fabric_id)) {
+      if (picksOne(now) && (!now.picked_fabric_id || now.picked_fabric_id !== input.picked_fabric_id)) {
         throw new MedusaError(MedusaError.Types.NOT_ALLOWED, now.picked_fabric_id ? PRICE_CHANGED : NO_FABRIC_PICKED)
       }
       const taken = await trx.raw(
@@ -301,6 +303,21 @@ const claimEstimateStep = createStep(
   }
 )
 
+/** A sample made in each fabric: what a check, and the credit for one failed piece, go by. */
+const fabricPiecesOf = (inquiry: any, price: SamplePrice): FabricPieces[] =>
+  (inquiry.facets.materials as RequestMaterial[]).map((m) => ({
+    inventory_item_id: m.inventory_item_id as string,
+    name: m.name,
+    pieces: Number(m.pieces),
+    fabric_extra: fabricShare(
+      [
+        ...price.fabric.filter((f) => f.inventory_item_id === m.inventory_item_id).map((f) => f.share_on),
+        ...price.fabric_waiting.filter((f) => f.inventory_item_id === m.inventory_item_id).map((f) => f.cost),
+      ],
+      price.rule.maker_bps
+    ),
+  }))
+
 /** What the job costs, read after the claim: from then on the maker's price can no longer change. */
 async function priceOfJob(
   container: any,
@@ -321,7 +338,7 @@ async function priceOfJob(
     if (noPrice) {
       throw new MedusaError(
         MedusaError.Types.NOT_ALLOWED,
-        `There is no price for ${noPrice} now. ${inquiry.pick_one_fabric ? "Pick another fabric, or ask JYT for this one." : "Ask JYT for it, then accept."}`
+        `There is no price for ${noPrice} now. ${picksOne(inquiry) ? "Pick another fabric, or ask JYT for this one." : "Ask JYT for it, then accept."}`
       )
     }
     const price = sample?.job
@@ -340,6 +357,7 @@ async function priceOfJob(
         jyt_fee_gst_amount: price.jyt_fee_gst_amount,
         // The 10% above is all JYT takes on a sample.
         commission_bps: 0,
+        fabric_pieces: oneOfEach(inquiry) ? fabricPiecesOf(inquiry, sample) : null,
       },
     }
   }

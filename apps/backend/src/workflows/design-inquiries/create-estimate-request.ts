@@ -37,7 +37,7 @@ import {
   MAX_MAKERS_PER_REQUEST,
   prefillFromRates,
 } from "../../modules/design_inquiry/lib/estimate"
-import { fabricOptionsProblem } from "../../modules/design_inquiry/lib/fabric-options"
+import { type FabricMode, fabricOptionsProblem, picksOne } from "../../modules/design_inquiry/lib/fabric-options"
 import {
   type SamplePurpose,
   prefillForQuantity,
@@ -80,8 +80,8 @@ export type CreateEstimateRequestInput = {
   /** `sample`: `facets.quantity` is the sample's, `full_quantity` the order that may follow. */
   purpose?: SamplePurpose
   full_quantity?: number | null
-  /** Sample only: the materials are a choice, and the producer picks one before accepting. */
-  pick_one_fabric?: boolean | null
+  /** Sample only: the materials are a choice (`pick_one`), or the sample is made in `each`. */
+  fabric_mode?: FabricMode | null
   /** A sample asked for after this maker's full-order price is in: that answer (lib/sample-first.ts). */
   instead_of_response_id?: string | null
   /** The producer wants JYT to inspect the pieces, for a fee (lib/jyt-inspection.ts). */
@@ -112,7 +112,7 @@ export async function assertEstimateRequestAllowed(
     | "facets"
     | "purpose"
     | "full_quantity"
-    | "pick_one_fabric"
+    | "fabric_mode"
     | "instead_of_response_id"
     | "jyt_inspection"
   >
@@ -171,7 +171,7 @@ export async function assertEstimateRequestAllowed(
       full_quantity: input.full_quantity,
     })
     if (problem) throw new MedusaError(MedusaError.Types.INVALID_DATA, problem)
-    const noChoice = fabricOptionsProblem({ ...input, purpose, materials: input.facets.materials })
+    const noChoice = fabricOptionsProblem({ ...input, ...input.facets, purpose, fabric_mode: input.fabric_mode })
     if (noChoice) throw new MedusaError(MedusaError.Types.INVALID_DATA, noChoice)
 
     const itemIds = Array.from(
@@ -273,7 +273,7 @@ export async function facetsFromDesign(container: any, designId: string, facets:
 }
 
 const readFacetsStep = createStep("read-estimate-facets", async (input: CreateEstimateRequestInput, { container }) =>
-  new StepResponse(withMaterialText(await facetsFromDesign(container, input.design_id, input.facets), !!input.pick_one_fabric))
+  new StepResponse(withMaterialText(await facetsFromDesign(container, input.design_id, input.facets), input.fabric_mode ?? "all"))
 )
 
 /** The price the sample goes in front of, read under its lock; what an earlier press left unsent is gone. */
@@ -378,8 +378,8 @@ const createEstimateInquiryStep = createStep(
       prefills: Record<string, { price: EstimatePrefill | null; full: EstimatePrefill | null }>
       purpose: SamplePurpose
       full_quantity: number | null
-      pick_one_fabric: boolean
       jyt_inspection: boolean
+      fabric_mode: FabricMode
       sent_by_user_id: string | null
       earlier: EarlierPrice | null
     },
@@ -388,7 +388,7 @@ const createEstimateInquiryStep = createStep(
     const service: DesignInquiryService = container.resolve(DESIGN_INQUIRY_MODULE)
     const rule = input.purpose === "sample" ? samplePriceRule() : null
     // One fabric listed is no choice: it counts as picked.
-    const only = input.pick_one_fabric && input.facets.materials?.length === 1 ? input.facets.materials[0].inventory_item_id : null
+    const only = picksOne(input) && input.facets.materials?.length === 1 ? input.facets.materials[0].inventory_item_id : null
     const inquiry: any = await createStageAfter(container, input.after_inquiry_id, () =>
       service.createDesignInquiries({
         design_id: input.design_id,
@@ -406,7 +406,7 @@ const createEstimateInquiryStep = createStep(
         sample_maker_bps: rule?.maker_bps ?? null,
         sample_jyt_bps: rule?.jyt_bps ?? null,
         sample_pattern_fee: rule?.pattern_fee ?? null,
-        pick_one_fabric: input.pick_one_fabric,
+        fabric_mode: input.fabric_mode,
         picked_fabric_id: only ?? null,
         picked_fabric_at: only ? new Date() : null,
         jyt_inspection: input.jyt_inspection,
@@ -604,8 +604,8 @@ export const createEstimateRequestWorkflow = createWorkflow(
       prefills,
       purpose: input.purpose ?? ("production" as const),
       full_quantity: input.full_quantity ?? null,
-      pick_one_fabric: !!input.pick_one_fabric,
       jyt_inspection: !!input.jyt_inspection,
+      fabric_mode: input.fabric_mode ?? "all",
       sent_by_user_id: input.sent_by_user_id ?? null,
     }))
     const created = createEstimateInquiryStep(createInput)

@@ -59,6 +59,12 @@ describe("steps by where the 20 m needed are", () => {
     expect(plan({ stages: [stage({ request: "asked", days: null })] })).toMatchObject({ total_days: null })
   })
 
+  it("a sample in each of several fabrics: nothing to choose, and the fabric's way is named", () => {
+    const p = plan({ key: "sample", fabric: null, several_fabrics: true })
+    expect(keys(p)).toEqual(["sample_make", "sample_courier", "sample_check"])
+    expect(p).toMatchObject({ total_days: { min: 30, max: 30 }, missing: expect.arrayContaining(["fabric_courier"]) })
+  })
+
   it("nothing chosen: asks for the fabric first", () => {
     const p = plan({ fabric: null, choose_fabric: true })
     expect(at(p, "fabric_choose")).toMatchObject({ state: "your_turn", action: "choose_fabric" })
