@@ -7,6 +7,7 @@ import { INBOUND_EMAIL_MODULE } from "../../../../modules/inbound_emails"
 import { ENCRYPTION_MODULE } from "../../../../modules/encryption"
 import type EncryptionService from "../../../../modules/encryption/service"
 import type { EncryptedData } from "../../../../modules/encryption"
+import { attachmentNamesFrom } from "../../../../utils/imap-sync"
 
 /**
  * POST /webhooks/inbound-email/resend
@@ -119,9 +120,22 @@ async function processResendEvent(scope: any, payload: any): Promise<void> {
     data.headers?.["message-id"] || data.message_id || data.id || null
   const receivedAt = data.created_at ? new Date(data.created_at) : new Date()
 
+  // The provider delivers an event again when our answer was slow or lost.
+  // The same email is stored once.
+  const uid = String(payload.data.email_id || payload.data.id || payload.id || `resend_${Date.now()}`)
+  const attachmentNames = attachmentNamesFrom(data.attachments)
+
   try {
+    const stored = await inboundEmailService.listInboundEmails(
+      { imap_uid: uid, folder: "resend_inbound" },
+      { select: ["id"], take: 1 }
+    )
+    if (stored?.length) {
+      logger.info(`[Resend Webhook] Already stored: ${uid}`)
+      return
+    }
     await inboundEmailService.createInboundEmails({
-      imap_uid: payload.data.id || payload.id || `resend_${Date.now()}`,
+      imap_uid: uid,
       message_id: messageId,
       from_address: from,
       to_addresses: toAddresses,
@@ -135,6 +149,7 @@ async function processResendEvent(scope: any, payload: any): Promise<void> {
         source: "resend",
         resend_event_id: payload.id || null,
         resend_event_type: type,
+        ...(attachmentNames.length ? { attachment_names: attachmentNames } : {}),
       },
     })
     logger.info(

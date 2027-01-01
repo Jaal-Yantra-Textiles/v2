@@ -836,3 +836,40 @@ export const useResolveInventoryOrderShortfall = (orderId: string) => {
     },
   });
 };
+
+/** One row of an inventory order's timeline (`GET /admin/inventory-orders/:id/activities`). */
+export type AdminInventoryOrderActivity = {
+  id: string
+  inventory_order_id: string
+  activity_type: string
+  kind: string
+  actor_type: string
+  partner_id?: string | null
+  summary?: string | null
+  payload?: Record<string, any> | null
+  occurred_at: string
+}
+
+export type AdminInventoryOrderActivitiesResponse = {
+  activities: AdminInventoryOrderActivity[]
+  count: number
+  limit: number
+  offset: number
+}
+
+/** The order's timeline rows, newest first. `kind` reads one kind of row. */
+export const useInventoryOrderActivities = (
+  id: string,
+  query?: { kind?: string; limit?: number; offset?: number }
+) => {
+  const { data, ...rest } = useQuery({
+    queryKey: [...inventoryOrderQueryKeys.detail(id), "activities", query],
+    queryFn: async () =>
+      sdk.client.fetch<AdminInventoryOrderActivitiesResponse>(
+        `/admin/inventory-orders/${id}/activities`,
+        { method: "GET", query }
+      ),
+    enabled: !!id,
+  })
+  return { ...data, ...rest }
+}

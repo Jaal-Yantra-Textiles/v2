@@ -35,7 +35,7 @@ import { resolveInventoryOrderDestination } from "../workflows/inventory_orders/
 import { formatLineAmount, formatMoney } from "../workflows/inventory_orders/lib/order-whatsapp-text"
 import { recordInventoryOrderActivity } from "../workflows/inventory_orders/lib/record-inventory-order-activity"
 import { isShipmentAllowed } from "../workflows/inventory_orders/lib/shipment-guard"
-import { UPDATES_FROM_EMAIL } from "./email-senders"
+import { UPDATES_FROM_EMAIL, partnerOrderReplyTo } from "./email-senders"
 import { emailPartner } from "./estimate-emails"
 import { orderParcelEnds } from "./courier-booking/book"
 import { carrierDisplayName, PUBLIC_STATUS_LABELS, publicStatusFromStored } from "./public-tracking"
@@ -290,8 +290,8 @@ export async function emailOrderToPartner(
   const query: any = container.resolve(ContainerRegistrationKeys.QUERY)
   const { data: partners } = await query.graph({ entity: "partner", fields: ["id", "name"], filters: { id: input.partner_id } })
   const partnerName = oneLine(partners?.[0]?.name)
-  // Optional: a reply address that carries the order number, e.g. "orders+{ref}@example.com".
-  const replyTo = (process.env.PARTNER_ORDER_REPLY_TO || "").trim().replace("{ref}", order.ref.toLowerCase())
+  // A reply must reach the mailbox that is read, not the general one: see lib/partner-order-reply.ts.
+  const replyTo = partnerOrderReplyTo(order.ref)
 
   const to = await emailPartner(container, {
     partner_id: input.partner_id,
@@ -307,7 +307,7 @@ export async function emailOrderToPartner(
       cancel_url: partnerOrderLinkUrl(token.raw, "cancel"),
       ship_url: partnerOrderLinkUrl(token.raw, "ship"),
       current_year: String(now.getFullYear()),
-      ...(replyTo ? { _template_reply_to: replyTo } : {}),
+      _template_reply_to: replyTo,
     }),
     trigger_type: "partner_order_email",
     inquiry_id: order.id,
@@ -420,8 +420,32 @@ const viaLink = (container: any, link: any, kind: string, summary: string, paylo
     payload: { link_id: link.id, ...payload },
   })
 
+/**
+ * One action at a time per order. Confirm and Cancel each read the order
+ * ("is it still Pending?") and then change it. Pressed at the very same
+ * moment, both read Pending and both went through: the partner was told
+ * "confirmed" on an order that ended up cancelled. A database lock named
+ * after the order is held while one of them runs, on whichever server it
+ * lands. The second does not wait for it (a queue of waiting presses would
+ * each hold a database connection): it is told to try again, and by then the
+ * order says what happened.
+ */
+export const ORDER_BUSY_WORDS = "This order is being updated. Please try again in a moment."
+async function oneAtATime<T>(container: any, orderId: string, work: () => Promise<T>): Promise<T> {
+  const pg: any = container.resolve(ContainerRegistrationKeys.PG_CONNECTION)
+  return pg.transaction(async (trx: any) => {
+    const got = await trx.raw("select pg_try_advisory_xact_lock(hashtext(?)) as got", [`partner-order-link:${orderId}`])
+    if (!got?.rows?.[0]?.got) throw new MedusaError(MedusaError.Types.NOT_ALLOWED, ORDER_BUSY_WORDS)
+    return work()
+  })
+}
+
 /** Confirm = the portal's Start. */
 export async function confirmOrderViaLink(container: any, link: any, now = new Date()): Promise<void> {
+  return oneAtATime(container, link.inventory_order_id, () => confirmOrder(container, link, now))
+}
+
+async function confirmOrder(container: any, link: any, now: Date): Promise<void> {
   const order = await liveOrder(container, link, now)
   if (order.status !== "Pending") {
     throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "This order is already confirmed.")
@@ -437,6 +461,10 @@ export async function confirmOrderViaLink(container: any, link: any, now = new D
 export async function cancelOrderViaLink(container: any, link: any, input: { reason: string }, now = new Date()): Promise<void> {
   const reason = oneLine(input.reason)
   if (!reason) throw new MedusaError(MedusaError.Types.INVALID_DATA, "Please tell us why.")
+  return oneAtATime(container, link.inventory_order_id, () => cancelOrder(container, link, reason, now))
+}
+
+async function cancelOrder(container: any, link: any, reason: string, now: Date): Promise<void> {
   const order = await liveOrder(container, link, now)
   if (order.status !== "Pending") {
     throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "This order can no longer be cancelled here. Reply to the email and we will help.")

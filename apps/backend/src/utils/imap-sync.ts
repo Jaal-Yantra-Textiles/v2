@@ -11,6 +11,16 @@ export interface ParsedEmail {
   textBody: string | null
   receivedAt: Date
   folder: string
+  /** The names of the files that came with it. The files themselves are not stored. */
+  attachmentNames?: string[]
+}
+
+/** PURE. The names of an email's real attachments (not the pictures inside its text). */
+export function attachmentNamesFrom(attachments: unknown): string[] {
+  return (Array.isArray(attachments) ? attachments : [])
+    .filter((a: any) => a && !a.related && String(a.contentDisposition ?? a.content_disposition ?? "attachment").toLowerCase() !== "inline")
+    .map((a: any) => String(a.filename ?? a.name ?? "").trim() || "(no name)")
+    .slice(0, 20)
 }
 
 export interface ImapMailboxInfo {
@@ -245,6 +255,7 @@ export class ImapSyncService {
       textBody: parsed.text || null,
       receivedAt: parsed.date || new Date(),
       folder,
+      attachmentNames: attachmentNamesFrom(parsed.attachments),
     }
   }
 

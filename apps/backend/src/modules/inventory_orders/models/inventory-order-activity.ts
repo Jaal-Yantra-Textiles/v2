@@ -57,6 +57,15 @@ const InventoryOrderActivity = model.define("inventory_order_activity", {
 
   // The moment the underlying event happened (often = event emission time).
   occurred_at: model.dateTime(),
-});
+}).indexes([
+  // A partner's reply by email is saved once: for those rows `message_id` is
+  // the inbound email's own Message-ID (lib/partner-order-reply.ts).
+  {
+    on: ["message_id"],
+    unique: true,
+    where: "kind = 'partner_email_reply' AND message_id IS NOT NULL AND deleted_at IS NULL",
+    name: "uniq_inventory_order_activity_partner_reply",
+  },
+]);
 
 export default InventoryOrderActivity;
