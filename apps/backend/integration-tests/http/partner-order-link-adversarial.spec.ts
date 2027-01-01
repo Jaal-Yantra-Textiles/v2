@@ -23,6 +23,7 @@
 import crypto from "crypto"
 
 import { linkPriceLimiter, linkShipLimiter, emailOrderToPartner } from "../../src/lib/partner-order-link"
+import { REPORTED_NOT_CONFIRMED } from "../../src/modules/shipping-providers/india-post/tracking"
 import { SHIP, ok, partnerOrderLinkWorld, resetLinkLimiters, sleep } from "../helpers/partner-order-link-world"
 import { getSharedTestEnv, setupSharedTestSuite } from "./shared-test-setup"
 
@@ -525,6 +526,66 @@ setupSharedTestSuite(() => {
     keep("ship", await w.act(o.token, "ship", SHIP))
     keep("ship again", await w.act(o.token, "ship", SHIP))
     keep("view shipped", await w.view(o.token))
+
+    // ── The parcel on the page (#3224): the courier by name, its number, a link, and where it is ──
+    const [parcel] = await w.bookings(o.orderId)
+    const parcelShown = async () => (await w.view(o.token)).data.link.order.shipments
+    // Our team is still booking it: no number, so no link, and it is not called "Booked".
+    expect(await parcelShown()).toEqual([
+      { carrier: "india_post", carrier_name: "India Post", tracking_number: null, tracking_url: null, status: "booking_pending", status_label: "Being booked" },
+    ])
+    // Booked and on its way. India Post has REPORTED it delivered, and its own tracking has not
+    // confirmed that yet: the parcel's history holds that line for our team, the status does not move.
+    const setParcel = (fields: Record<string, any>) => w.pg()("inventory_shipment").where({ id: parcel.id }).update(fields)
+    await setParcel({
+      awb: "EX123456789IN",
+      tracking_number: "EX123456789IN",
+      status: "in_transit",
+      tracking_url: "https://track.example.com/parcel?number=EX123456789IN",
+      metadata: JSON.stringify({
+        tracking_events: [
+          { status: "In transit", scan: "Item Bagged", location: "EXAMPLE SO", at: "2027-01-04T03:00:00.000Z" },
+          { status: REPORTED_NOT_CONFIRMED, scan: "Item Delivered", location: "EXAMPLE SO", at: "2027-01-05T03:07:52.000Z", unconfirmed: true },
+        ],
+      }),
+    })
+    const tracked = keep("view tracked", await w.view(o.token))
+    expect(tracked.data.link.order.shipments).toEqual([
+      {
+        carrier: "india_post",
+        carrier_name: "India Post",
+        tracking_number: "EX123456789IN",
+        tracking_url: "https://track.example.com/parcel?number=EX123456789IN",
+        status: "in_transit",
+        status_label: "In transit",
+      },
+    ])
+    // A page with no sign-in is not told "delivered" before it is true, nor shown the scan history at all.
+    const trackedText = JSON.stringify(tracked.data)
+    for (const word of ["Reported by India Post", "not yet confirmed", "Item Delivered", "Item Bagged", "EXAMPLE SO", "tracking_events", "unconfirmed", "Delivered"]) {
+      expect([word, trackedText.includes(word)]).toEqual([word, false])
+    }
+    // The link shown is the courier's page over https and nothing else: no script, no login in it, no plain http.
+    for (const bad of [
+      "http://track.example.com/parcel?number=EX123456789IN",
+      "javascript:alert(document.cookie)",
+      "data:text/html,<script>alert(1)</script>",
+      "https://staff:secret@track.example.com/parcel",
+      "//track.example.com/parcel",
+      "track.example.com/parcel",
+      `https://track.example.com/${"x".repeat(600)}`,
+    ]) {
+      await setParcel({ tracking_url: bad })
+      expect([bad.slice(0, 40), (await parcelShown())[0].tracking_url]).toEqual([bad.slice(0, 40), null])
+    }
+    // (The database itself allows only the known status words, so no other word can reach the page.)
+    // A courier name typed by hand is shown cleaned and short, not as a note.
+    await setParcel({ carrier: "blue_dart-express " + "x".repeat(80), tracking_url: null })
+    expect((await parcelShown())[0].carrier_name.length).toBeLessThanOrEqual(40)
+    await setParcel({ carrier: "india_post" })
+    // No number on the parcel: no link, whatever is stored as one.
+    await setParcel({ awb: null, tracking_url: "https://track.example.com/parcel" })
+    expect((await parcelShown())[0]).toMatchObject({ tracking_number: null, tracking_url: null })
     keep("made-up token", await w.view(crypto.randomBytes(32).toString("base64url")))
     keep("made-up action", await w.act(crypto.randomBytes(32).toString("base64url"), "confirm"))
     await w.orders().updatePartnerOrderLinks({ id: link.id, revoked_at: new Date() })
@@ -567,7 +628,9 @@ setupSharedTestSuite(() => {
     expect(Object.keys(shown.link).sort()).toEqual(["expires_at", "order", "state"])
     expect(Object.keys(shown.link.order).sort()).toEqual(["can", "cancellation_reason", "is_sample", "lines", "place", "ref", "shipments", "status", "total"])
     expect(Object.keys(shown.link.order.lines[0]).sort()).toEqual(["amount", "title"])
-    expect(Object.keys(shown.link.order.shipments[0]).sort()).toEqual(["carrier", "tracking_number"])
+    // The parcel: its courier (stored word and name), number, the courier's own tracking page, and
+    // where it is (stored word and words). All of it is the partner's own order. No scan history.
+    expect(Object.keys(shown.link.order.shipments[0]).sort()).toEqual(["carrier", "carrier_name", "status", "status_label", "tracking_number", "tracking_url"])
     // Dead or made-up: a state and no order, or nothing at all.
     expect(answers.find((a) => a.what === "revoked")!.data).toEqual({ link: { state: "revoked", expires_at: expect.any(String), order: null } })
     expect(answers.find((a) => a.what === "made-up token")!.data).toEqual({ message: "This link does not exist." })
