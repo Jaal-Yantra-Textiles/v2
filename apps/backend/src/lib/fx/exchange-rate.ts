@@ -64,6 +64,49 @@ export async function fetchExchangeRate(
   return rate
 }
 
+export type ExchangeRateQuote = {
+  rate: number
+  /** The ECB business day the rate is for, `YYYY-MM-DD`. */
+  date: string
+  source: string
+}
+
+export const ECB_RATE_SOURCE = "ECB reference rate (frankfurter.app)"
+
+const quoteCache = new Map<string, { quote: ExchangeRateQuote; fetchedAt: number }>()
+
+/**
+ * The same rate as `fetchExchangeRate`, with the day it is for: a quote shown
+ * to a person who is about to pay must say which day's rate it is. No margin
+ * is added here or anywhere: it is the ECB reference rate as published.
+ *
+ * 🔴 Throws when no rate (or no date) comes back. The caller refuses the
+ * payment; there is no fallback rate.
+ */
+export async function fetchExchangeRateQuote(from: string, to: string): Promise<ExchangeRateQuote> {
+  const fromUpper = from.toUpperCase()
+  const toUpper = to.toUpperCase()
+  if (fromUpper === toUpper) {
+    return { rate: 1, date: new Date().toISOString().slice(0, 10), source: ECB_RATE_SOURCE }
+  }
+  const cacheKey = `${fromUpper}_${toUpper}`
+  const cached = quoteCache.get(cacheKey)
+  if (cached && Date.now() - cached.fetchedAt < CACHE_TTL_MS) return cached.quote
+
+  const res = await fetch(`https://api.frankfurter.app/latest?from=${fromUpper}&to=${toUpper}`)
+  if (!res.ok) {
+    throw new Error(`Failed to fetch exchange rate ${fromUpper}→${toUpper}: ${res.status} ${res.statusText}`)
+  }
+  const data: FrankfurterResponse = await res.json()
+  const rate = Number(data?.rates?.[toUpper])
+  if (!(rate > 0) || !/^\d{4}-\d{2}-\d{2}$/.test(String(data?.date ?? ""))) {
+    throw new Error(`Exchange rate not available for ${fromUpper}→${toUpper}`)
+  }
+  const quote = { rate, date: data.date, source: ECB_RATE_SOURCE }
+  quoteCache.set(cacheKey, { quote, fetchedAt: Date.now() })
+  return quote
+}
+
 /** PURE. Two decimals, because a price is money and not a float. */
 export function applyRate(amount: number, rate: number): number {
   return Math.round(amount * rate * 100) / 100
@@ -72,4 +115,5 @@ export function applyRate(amount: number, rate: number): number {
 /** Test seam: the cache is process-global and would leak between cases. */
 export function __clearExchangeRateCache(): void {
   frankfurterCache.clear()
+  quoteCache.clear()
 }

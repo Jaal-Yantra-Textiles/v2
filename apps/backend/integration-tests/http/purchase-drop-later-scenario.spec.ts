@@ -318,6 +318,9 @@ setupSharedTestSuite(() => {
       expect(picked.status).toBe(200)
       expect(picked.data.purchase.deliver_to).toMatchObject({ maker_partner_id: w.makerC.id, production_run_id: null })
       expect(await resolveInventoryOrderDestination(w.container, orderId)).toBe(w.cHome)
+      // As with any delivery to a maker: on their screen once the supplier has taken the order up.
+      expect(await w.onIncoming(w.makerC, orderId)).toBe(false)
+      expect((await w.start(orderId)).status).toBe(200)
       expect(await w.onIncoming(w.makerC, orderId)).toBe(true)
 
       // The buyer pays maker C's job: it starts, and the fabric is for that run now.

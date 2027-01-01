@@ -5475,6 +5475,15 @@ export default defineMiddlewares({
       ],
     },
     {
+      // A store outside India pays the rupee bill by card, in its own currency.
+      matcher: "/partners/purchase-bills/:id/pay-card",
+      method: "POST",
+      middlewares: [
+        createCorsPartnerMiddleware(),
+        authenticate("partner", ["session", "bearer"]),
+      ],
+    },
+    {
       matcher: "/partners/purchase-bills/:id/pay",
       method: "POST",
       middlewares: [

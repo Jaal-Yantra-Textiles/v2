@@ -17,6 +17,7 @@ import {
 } from "../../../../modules/inventory_orders/lib/purchase-bill"
 import { balanceHeldForQualityCheck, estimateJobState } from "../../../../modules/inventory_orders/lib/purchase-bill-job"
 import { materialHoldForJob, toMaterialLineView } from "../../../../lib/jyt-materials"
+import { cardPaymentFor } from "../../../../lib/payments/purchase-bill-stripe"
 import { MATERIAL_HOLD_MESSAGE } from "../../../../modules/inventory_orders/lib/jyt-material"
 
 /**
@@ -112,6 +113,22 @@ export async function readPurchaseBill(container: any, buyerPartnerId: string | 
      */
     balance_on_hold: due?.kind === "balance" && balanceHeldForQualityCheck(jobs as any, bill as any),
     pay_link: open?.payu_link ?? null,
+    /** A store that does not sell in rupees may pay by card in its own currency: which currency, or null. */
+    card_currency: due ? (await cardPaymentFor(container, bill.buyer_partner_id).catch(() => null))?.currency ?? null : null,
+    /** The open card page and the quote frozen on it, while it is still good. */
+    card_page:
+      open?.provider === "stripe" && open.stripe_url && open.quote_expires_at && new Date(open.quote_expires_at).getTime() > Date.now()
+        ? {
+            url: open.stripe_url,
+            expires_at: new Date(open.quote_expires_at).toISOString(),
+            amount_inr: Number(open.amount),
+            charge_currency: open.charge_currency,
+            charged_amount: Number(open.charged_amount),
+            fx_rate: Number(open.fx_rate),
+            fx_rate_date: open.fx_rate_date,
+            fx_source: open.fx_source,
+          }
+        : null,
     pay_link_reason: open && !open.payu_link ? open.metadata?.link_reason ?? null : null,
     orders: (bill.orders ?? []).map((o: any) => ({
       id: o.id,

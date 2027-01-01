@@ -68,6 +68,9 @@ class StripeFakeState {
   customers = new Map<string, any>()
   /** How the next `paymentIntents.confirm` ends. */
   nextConfirm: "succeed" | "fail" = "succeed"
+  /** Hosted card pages made with `checkout.sessions.create`, and whether the next one is refused. */
+  sessions = new Map<string, any>()
+  nextCheckout: "succeed" | "fail" = "succeed"
   /** Every API call, in order: [method, args]. */
   calls: Array<[string, unknown[]]> = []
 
@@ -76,6 +79,8 @@ class StripeFakeState {
     this.refunds = []
     this.customers.clear()
     this.nextConfirm = "succeed"
+    this.nextCheckout = "succeed"
+    this.sessions = new Map()
     this.calls = []
   }
 
@@ -282,6 +287,56 @@ function makeClient(apiKey: string) {
         call("setupIntents.create", [params])
         const id = nextId("seti")
         return { id, object: "setup_intent", client_secret: `${id}_secret_x`, status: "requires_payment_method", ...(params ?? {}) }
+      },
+    },
+    checkout: {
+      sessions: {
+        /**
+         * A hosted card page. Real Stripe makes the intent when the buyer
+         * pays; here it is made at once (with `payment_intent_data.metadata`,
+         * as Stripe copies it), so a spec can decide how the card goes.
+         */
+        async create(params: any, opts?: any) {
+          call("checkout.sessions.create", [params, opts])
+          if (stripeFake.nextCheckout === "fail") {
+            stripeFake.nextCheckout = "succeed"
+            throw stripeError("The currency provided is not supported for this account.", "currency_not_supported")
+          }
+          const item = params?.line_items?.[0]
+          const id = nextId("cs")
+          const pi = nextId("pi")
+          stripeFake.intents.set(pi, {
+            id: pi,
+            object: "payment_intent",
+            client_secret: `${pi}_secret_${randomBytes(5).toString("hex")}`,
+            amount: Number(item?.price_data?.unit_amount) * Number(item?.quantity ?? 1),
+            amount_received: 0,
+            amount_capturable: 0,
+            currency: String(item?.price_data?.currency ?? "").toLowerCase(),
+            status: "requires_payment_method",
+            metadata: { ...(params?.payment_intent_data?.metadata ?? {}) },
+            capture_method: "automatic",
+            customer: null,
+            payment_method: null,
+            last_payment_error: null,
+            latest_charge: null,
+            next_action: null,
+            created: Math.floor(Date.now() / 1000),
+            api_key: apiKey,
+            stripe_account: accountOf(opts),
+            request_options: { ...(opts ?? {}) },
+          } as FakeIntent)
+          const session = { id, object: "checkout.session", url: `https://checkout.stripe.test/${id}`, payment_intent: pi, status: "open", expires_at: params?.expires_at ?? null, metadata: { ...(params?.metadata ?? {}) } }
+          stripeFake.sessions.set(id, session)
+          return copy(session)
+        },
+        async expire(id: string) {
+          call("checkout.sessions.expire", [id])
+          const sess = stripeFake.sessions.get(id)
+          if (!sess) throw stripeError(`No such checkout.session: '${id}'`)
+          sess.status = "expired"
+          return copy(sess)
+        },
       },
     },
     webhooks: {

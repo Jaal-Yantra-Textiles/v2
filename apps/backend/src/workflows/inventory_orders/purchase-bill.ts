@@ -247,6 +247,11 @@ export const openPurchaseBillPaymentStep = createStep(
       if (open.payu_invoice) {
         await deactivatePayuLink(String(open.payu_invoice)).catch(() => null)
       }
+      // A card page left open is closed the same way.
+      if (open.provider === "stripe" && open.stripe_session_id) {
+        const { expireSession } = require("../../lib/payments/purchase-bill-stripe") as typeof import("../../lib/payments/purchase-bill-stripe")
+        await expireSession(open.stripe_account ?? null, String(open.stripe_session_id))
+      }
     }
     const payment = await svc.createPurchaseBillPayments({
       bill_id: bill.id,
