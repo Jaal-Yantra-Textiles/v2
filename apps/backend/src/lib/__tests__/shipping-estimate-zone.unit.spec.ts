@@ -84,9 +84,9 @@ describe("isQuotableShippingOption — the return row that won by being cheap", 
  *
  * Live on prod 25 Aug, in one store:
  *
- *   Quoted freight — 01M0Q7T0…   35 eur
- *   Quoted freight — 01M0QF8C…   99 inr   ← wins ANY inr quote
- *   Quoted freight — 01M0QGQ4…   48.5 eur
+ *   Quoted freight — 01FAKE0104…   35 eur
+ *   Quoted freight — 01FAKE0105…   99 inr   ← wins ANY inr quote
+ *   Quoted freight — 01FAKE0106…   48.5 eur
  *
  * all three from REVOKED quotes, two already surfaced on a real customer's
  * quote. `pickFreightOption` sorts on the raw amount, so ₹99 beats every real
@@ -110,7 +110,7 @@ describe("isQuotableShippingOption — one buyer's freight is not another's offe
           { attribute: "enabled_in_store", value: "true", operator: "eq" },
           {
             attribute: QUOTE_FREIGHT_OPTION_RULE_ATTRIBUTE,
-            value: "01M0QF8CN2S0TPA0HTKD0YHGJ7",
+            value: "01FAKE01050000000000000105",
             operator: "eq",
           },
         ],

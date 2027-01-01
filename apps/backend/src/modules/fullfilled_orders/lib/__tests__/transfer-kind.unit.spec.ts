@@ -10,7 +10,7 @@ import {
 /**
  * The two kinds of goods transfer (#2144).
  *
- * The case: 86 m of GOF cloth lands at Ksaman Naturals' bench. She keeps what
+ * The case: 86 m of Neelkala cloth lands at Bharani Naturals' bench. She keeps what
  * she will cut and the rest goes on to our warehouse. Nothing was produced, so
  * there is no run, no approval to wait for, and no variant to derive the item
  * from — every assumption `goods_transfer` was built on (#891) is absent, and
@@ -84,7 +84,7 @@ describe("requiresRunApproval", () => {
 describe("validateMaterialTransfer", () => {
   const draft = (over: Record<string, any> = {}) => ({
     inventory_item_id: "iitem_cloth",
-    from_location_id: "sloc_ksaman",
+    from_location_id: "sloc_bharani",
     to_location_id: "sloc_warehouse",
     quantity: 26,
     ...over,
@@ -109,7 +109,7 @@ describe("validateMaterialTransfer", () => {
   })
 
   it("refuses a move to the same place", () => {
-    const r = validateMaterialTransfer(draft({ to_location_id: "sloc_ksaman" }))
+    const r = validateMaterialTransfer(draft({ to_location_id: "sloc_bharani" }))
     expect(r.ok).toBe(false)
     expect(!r.ok && r.message).toMatch(/nothing would move/)
   })

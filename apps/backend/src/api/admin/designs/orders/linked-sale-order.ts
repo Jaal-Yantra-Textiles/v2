@@ -10,7 +10,7 @@ import { isProductLine } from "../../../../workflows/designs/lib/product-lines"
  *
  * 🔴 The design↔order link is also written for WORK ORDERS. Since #2306 a design
  * can be put into production before its buyer pays: the partner's work order
- * (e.g. #119, Sharlho stitching the Chupa shirt) links to the design, and every
+ * (e.g. #5012, Devdaru stitching the Chupa shirt) links to the design, and every
  * design-order mutation then refused with "already converted" — the customer's
  * real order could never be raised, because the guard mistook the partner's
  * job for the customer's purchase.
@@ -61,7 +61,7 @@ export async function hasLinkedSaleOrder(query: any, designId: string): Promise<
  *
  * The routes asked it of the ANCHOR line's design. A product line's design is
  * the design behind a shop product, and it may have sold to someone else
- * before (the Lion shirt's design was on Kunal's completed order #123), which
+ * before (the Lion shirt's design was on Rohan's completed order #5013), which
  * would make every guard read a brand-new order as converted. So a product
  * line never answers: the anchor's design if it is a design line, else the
  * order's first design line, else nobody (the cart's own stamps,

@@ -213,7 +213,7 @@ export default async function orderPlacedHandler({
   /**
    * ...and the BUYER owns the design (founder 2026-12-05). Without the
    * design ↔ customer link every production email about the design reaches
-   * nobody, silently (Rune, order #176). Sale orders only; an existing owner
+   * nobody, silently (Lars, order #5022). Sale orders only; an existing owner
    * is never replaced; sends nothing itself.
    */
   try {

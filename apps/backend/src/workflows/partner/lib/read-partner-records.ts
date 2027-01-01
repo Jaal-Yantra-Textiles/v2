@@ -145,7 +145,7 @@ export const productKind = (product: any): string | null =>
  * extension uploads it as `moodboard-<design>-<ts>-<n>.<ext>`,
  * crm-extension/src/popup.js), and a product minted from that design inherits
  * it. It shows what we wanted, not what this partner made (#2249: two
- * capabilities on prod carried an Oshen moodboard picture as their proof).
+ * capabilities on prod carried a Marlo moodboard picture as their proof).
  */
 export const isReferenceImage = (url: string): boolean => {
   const name = decodeURIComponent(url.split("?")[0].split("/").pop() ?? "")
@@ -190,8 +190,8 @@ const mediaIdsByUrl = async (container: any, urls: string[]): Promise<Map<string
 /**
  * Products in the partner's stores' default sales channels. Older products
  * predate the partner↔product ownership link, so the link alone misses them
- * (Sharlho's 9). But a sales channel can be SHARED — the founder's test partner
- * "sees" Ksaman's Oshen products through the default channel — so a product
+ * (Devdaru's 9). But a sales channel can be SHARED — the founder's test partner
+ * "sees" Bharani's Marlo products through the default channel — so a product
  * the ownership link gives to ANOTHER partner is dropped. Unlinked legacy
  * products are kept.
  */
@@ -303,7 +303,7 @@ export const readPartnerRecords = async (
   const evidence: ScannedProduct[] = []
 
   // A run with no design says THAT they worked, not WHAT they made — as
-  // evidence it would read "Production run prod_run_01KZ…" (seen on Sharlho's
+  // evidence it would read "Production run prod_run_01KZ…" (seen on Devdaru's
   // first real scan), so it is counted, not proposed.
   let runsWithoutDesign = 0
   for (const run of runs ?? []) {

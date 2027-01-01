@@ -15,7 +15,7 @@ import { sendOrderConfirmationWorkflow } from "../workflows/email/workflows/send
  * produces the correct, partner-branded email.
  *
  * Usage (prod ships transpiled JS — .js via ECS run-task):
- *   ORDER_IDS=order_01KXWHFP132AM0H940WFD2P0XW \
+ *   ORDER_IDS=order_01FAKE00810000000000000081 \
  *     npx medusa exec ./src/scripts/resend-order-confirmation.ts
  *   ORDER_IDS=order_a,order_b DRY_RUN=1 \
  *     npx medusa exec ./src/scripts/resend-order-confirmation.ts

@@ -31,7 +31,7 @@ export type ApprovalRefusal =
 
 /**
  * What the customer can answer. `cancel_requested` is "keep what's made, cancel
- * the rest" (#149: a buyer had to say it inside a rejection). It is a REQUEST:
+ * the rest" (#5016: a buyer had to say it inside a rejection). It is a REQUEST:
  * the balance stops only when an admin confirms with cancel-remaining.
  */
 export type ApprovalAnswer = "approved" | "rejected" | "cancel_requested"

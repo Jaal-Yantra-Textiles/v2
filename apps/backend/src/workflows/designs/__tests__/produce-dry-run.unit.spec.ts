@@ -96,7 +96,7 @@ describe("produceDesignsAsWorkOrder — dry run (#1803)", () => {
 
   /**
    * 2026-10-14 — a new batch is a new work-order unless the admin asks to
-   * join. Sharlho's customer jacket became line 3 of a 9-day-old stock order.
+   * join. Devdaru's customer jacket became line 3 of a 9-day-old stock order.
    */
   it("plans a NEW work-order by default, even when the partner has one open", async () => {
     const { container, graph } = makeContainer([openWorkOrder])

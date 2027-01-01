@@ -16,7 +16,7 @@ import type {
  * Runs dispatched before #2505 have no planned size split, so the partner sees
  * "2 pcs" and never "38×1, 40×1". Runs snapshotted before #2509 carry no
  * `color_mode`, so a design later marked "colours are parts of one piece" still
- * makes their completion ask size × colour. Shramdaan's bundle #152
+ * makes their completion ask size × colour. Suryaloom's bundle #5017
  * (2026-11-02) is both.
  *
  * Per named run, the job:

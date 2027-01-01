@@ -3,15 +3,15 @@ import { composeFinalStartReminder, designList, isWaitingToStart } from "../lib/
 
 describe("final start reminder (#1232)", () => {
   it("the exact words, per language", () => {
-    const facts = { greet_name: "Rajesh", designs: ["Kurta"], reference: "order #152" }
+    const facts = { greet_name: "Rajesh", designs: ["Kurta"], reference: "order #5017" }
     expect(composeFinalStartReminder({ ...facts, language: "hinglish" })).toBe(
-      "Namaste Rajesh ji, aapne Kurta (order #152) ka kaam accept kiya tha. Kripya isko shuru kar lijiye, taaki accept kiye kaam ka record sahi rahe."
+      "Namaste Rajesh ji, aapne Kurta (order #5017) ka kaam accept kiya tha. Kripya isko shuru kar lijiye, taaki accept kiye kaam ka record sahi rahe."
     )
     expect(composeFinalStartReminder({ ...facts, language: "devanagari" })).toBe(
-      "नमस्ते Rajesh जी, आपने Kurta (order #152) का काम स्वीकार किया था। कृपया इसे शुरू कर लीजिए, ताकि स्वीकार किए गए काम का रिकॉर्ड सही रहे।"
+      "नमस्ते Rajesh जी, आपने Kurta (order #5017) का काम स्वीकार किया था। कृपया इसे शुरू कर लीजिए, ताकि स्वीकार किए गए काम का रिकॉर्ड सही रहे।"
     )
     expect(composeFinalStartReminder({ ...facts, language: "english" })).toBe(
-      "Hello Rajesh, you accepted the work on Kurta (order #152). Please start it, so our record of accepted work stays correct."
+      "Hello Rajesh, you accepted the work on Kurta (order #5017). Please start it, so our record of accepted work stays correct."
     )
   })
 
@@ -22,8 +22,8 @@ describe("final start reminder (#1232)", () => {
     expect(photo.languages.map((l) => [l.body, l.header?.format])).toEqual(spec.languages.map((l) => [l.body, "IMAGE"]))
     for (const [code, language] of [["en", "english"], ["hi", "hinglish"]] as const) {
       const body = spec.languages.find((l) => l.language === code)!.body
-      expect(body.replace("{{1}}", "Asha").replace("{{2}}", "Kurta (order #152)")).toBe(
-        composeFinalStartReminder({ greet_name: "Asha", designs: ["Kurta"], reference: "order #152", language })
+      expect(body.replace("{{1}}", "Asha").replace("{{2}}", "Kurta (order #5017)")).toBe(
+        composeFinalStartReminder({ greet_name: "Asha", designs: ["Kurta"], reference: "order #5017", language })
       )
     }
   })

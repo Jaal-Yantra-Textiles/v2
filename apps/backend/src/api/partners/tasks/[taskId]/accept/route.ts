@@ -77,7 +77,7 @@ export async function POST(
 
     // Accepting only ever moves a task forward — see the note on the
     // assigned-tasks accept route. A completed task walked back to `accepted`
-    // is what left run prod_run_01KWPVZ4R2PWK6DW1X8X5DKNZE reading completed
+    // is what left run prod_run_01FAKE00760000000000000076 reading completed
     // with open subtasks.
     const query = req.scope.resolve(ContainerRegistrationKeys.QUERY)
     const { data: existing } = await query.graph({

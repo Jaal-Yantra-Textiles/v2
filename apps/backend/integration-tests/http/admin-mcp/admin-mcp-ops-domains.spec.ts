@@ -128,7 +128,7 @@ setupSharedTestSuite(() => {
      * the blunt one, which reverses the whole fulfillment and restocks every
      * item to fix a bad AWB.
      *
-     * Found on order #3 (`ful_01M25T018SG7RKP80W0QBDAPF5`, Shiprocket AWB
+     * Found on order #3 (`ful_01FAKE01450000000000000145`, Shiprocket AWB
      * 8327967800746, scanned "Not Picked - Shipment not received from client").
      */
     it("🔴 advertises cancel_order_shipment once dangerous tools are enabled", async () => {

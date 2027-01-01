@@ -433,7 +433,7 @@ setupSharedTestSuite(() => {
     await api.put(`/admin/partners/${producer.id}`, { materials_on_account: true, materials_on_account_limit: 50000 }, admin)
     const shelf = await getContainer().resolve(Modules.STOCK_LOCATION).createStockLocations({
       name: `JYT shelf ${Date.now()}`,
-      address: { address_1: "3 Shelf Road", city: "Delhi", country_code: "in", postal_code: "110001", province: "Delhi", phone: "9999999998" },
+      address: { address_1: "3 Shelf Road", city: "Delhi", country_code: "in", postal_code: "110001", province: "Delhi", phone: "9000000112" },
     })
     await api.post("/admin/location-ownership", { stock_location_id: shelf.id, is_core: true }, admin)
     const silk = (await api.post("/admin/inventory-items", { title: "Courier silk", sku: `cs-${Date.now()}` }, admin)).data.inventory_item.id

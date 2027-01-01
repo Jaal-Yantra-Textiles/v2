@@ -56,7 +56,7 @@ export const registerEmailTemplateHelpers = () => {
     }
   })
 
-  // "#182" from 182, "182" or "#182": senders pass the order number in all three shapes.
+  // "#5024" from 182, "5024" or "#5024": senders pass the order number in all three shapes.
   Handlebars.registerHelper("orderRef", function (value: any) {
     const v = String(value ?? "").trim().replace(/^#+/, "")
     return v ? `#${v}` : ""

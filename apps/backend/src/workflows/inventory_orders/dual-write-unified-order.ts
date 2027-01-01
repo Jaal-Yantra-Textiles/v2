@@ -14,7 +14,7 @@ import { shadowSyncWorkOrder } from "../../lib/work-orders/sync-from-mirror"
 // #342 T2 — best-effort projection of legacy inventory orders onto the core
 // `order` entity (kind=inventory = "the order↔inventory_order link exists";
 // Chunk 6 retired the metadata.kind discriminator). See
-// apps/docs/notes/ORDERS_UNIFICATION_342.md §3 + §5. Failure must never fail
+// private-notes/ORDERS_UNIFICATION_342.md §3 + §5. Failure must never fail
 // the legacy create, so each step swallows errors and reports via logger.
 
 export const PARTNER_WORK_ORDERS_CHANNEL = "Partner Work Orders"

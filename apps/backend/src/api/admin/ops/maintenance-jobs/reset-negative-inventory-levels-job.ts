@@ -14,7 +14,7 @@ import type { MaintenanceChange, MaintenanceJob, MaintenanceJobResult } from "./
  * allocation decision downstream then reasons about a balance that cannot
  * exist.
  *
- * The live case (2026-08-11): `FAB-TWO-BLU-001` sat at **-2.5** at Shramdaan
+ * The live case (2026-08-11): `FAB-TWO-BLU-001` sat at **-2.5** at Suryaloom
  * India Warehouse, the only level that material has anywhere. No inventory
  * order ever moved it there — all 15 orders, 64 lines, none reference it — so
  * there is no receipt to reconcile against and nothing to net it off. One

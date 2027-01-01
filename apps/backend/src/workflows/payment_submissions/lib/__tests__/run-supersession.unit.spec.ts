@@ -4,19 +4,19 @@ import {
 } from "../run-supersession"
 
 describe("readSupersession (#2026)", () => {
-  it("flags the real Sharlho parent: canceled mirror carrying superseded_by_run_ids", () => {
+  it("flags the real Devdaru parent: canceled mirror carrying superseded_by_run_ids", () => {
     const v = readSupersession({
-      id: "order_01M25MSMWD5YRDM4BMXESZJTEM",
+      id: "order_01FAKE01410000000000000141",
       status: "canceled",
       metadata: {
-        note: "Small size run, materials and rates copied from prod_run_01M09V91A1VDN0ABSXMTBXNW4M",
-        superseded_by_run_ids: ["prod_run_01M25MT34Y8X8ASZMX3X2X9KY7"],
+        note: "Small size run, materials and rates copied from prod_run_01FAKE01020000000000000102",
+        superseded_by_run_ids: ["prod_run_01FAKE01420000000000000142"],
       },
     })
     expect(v).toEqual({
       reason: "superseded_run",
-      superseded_by_run_ids: ["prod_run_01M25MT34Y8X8ASZMX3X2X9KY7"],
-      mirror_order_id: "order_01M25MSMWD5YRDM4BMXESZJTEM",
+      superseded_by_run_ids: ["prod_run_01FAKE01420000000000000142"],
+      mirror_order_id: "order_01FAKE01410000000000000141",
     })
   })
 

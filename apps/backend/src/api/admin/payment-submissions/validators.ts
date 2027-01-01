@@ -114,7 +114,7 @@ export const CreateAdminPaymentSubmissionSchema = z
      * minted from `order.fulfillment_created` is not design-backed and never
      * will be, so no `design_ids` entry can reach it.
      *
-     * Grouping is deliberate: the seven runs behind order #79 are ONE payout of
+     * Grouping is deliberate: the seven runs behind order #5002 are ONE payout of
      * ₹8,974, not seven of ₹1,282, because that is how the money moved.
      */
     run_lines: z
@@ -259,7 +259,7 @@ export const UpdatePaymentSubmissionItemSchema = z
  * `PATCH /:id/items/:itemId`, which is guarded — this route exists only so the
  * SENTENCE describing a payout can be made to match it.
  *
- * ⚠️ Allowed at ANY status, deliberately. Submission 01M0Y336X9… reads
+ * ⚠️ Allowed at ANY status, deliberately. Submission 01FAKE0112… reads
  * "Billed 7 x 1200 = 8400" against a line that was corrected to ₹10,000, and
  * that record is more wrong today than it was when it was written. The same
  * reasoning as #1621's documents-at-any-status: a payout's paperwork arrives

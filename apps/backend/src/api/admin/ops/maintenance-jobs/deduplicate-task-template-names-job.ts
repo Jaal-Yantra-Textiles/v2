@@ -14,7 +14,7 @@ import type { MaintenanceChange, MaintenanceJob, MaintenanceJobResult } from "./
  * Data Plumbing — make every task-template name identify ONE template.
  *
  * The live case (#1261): prod carries two templates called "Stitching" that
- * differ ONLY by category — `01JW0Y60…` in Pre Production and `01K5S31S…` in
+ * differ ONLY by category — `01FAKE0009…` in Pre Production and `01FAKE0019…` in
  * Production. They are different stages of the process wearing one label.
  * Dispatch resolved templates by NAME and took the first match, so a run could
  * be sent the wrong process, and nothing said so afterwards: the task is titled

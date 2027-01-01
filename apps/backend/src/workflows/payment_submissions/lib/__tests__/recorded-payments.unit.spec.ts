@@ -7,7 +7,7 @@ import { sumRecordedPayments } from "../payable-inventory-orders"
  * term for `internal_payments` at all, so an order paid in full and never
  * billed is offered as freshly payable. That is live on prod:
  *
- *   inv_order_01KKB850WN…  ordered 9,800 · receipts 5,800 · claimed 0
+ *   inv_order_01FAKE0028…  ordered 9,800 · receipts 5,800 · claimed 0
  *                          · RECORDED 9,800 (paid March 2026)
  *
  * …and `payable-inventory-orders` offered 5,800 of it, on a screen a partner

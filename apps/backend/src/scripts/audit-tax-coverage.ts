@@ -25,7 +25,7 @@ export type TaxCoverageReport = {
  * cannot express on its own — `rules.reference` only accepts
  * "product" or "product_type". A single canonical default rate is
  * therefore unavoidably wrong for some portion of a partner's
- * catalogue. See `apps/docs/notes/TAX_NOTES.md` for the per-country
+ * catalogue. See `private-notes/TAX_NOTES.md` for the per-country
  * detail and the partner-side workarounds.
  *
  * Audit treats these as "review needed" rather than "missing": the
@@ -252,7 +252,7 @@ export default async function auditTaxCoverage({ container, args }: ExecArgs) {
     logger.info("")
     logger.info(
       `✓ No gaps. ${report.partners_with_reviews} partner(s) flagged for review ` +
-        `— see apps/docs/notes/TAX_NOTES.md for context.`
+        `— see private-notes/TAX_NOTES.md for context.`
     )
   } else {
     logger.info("✓ No gaps, no reviews needed. Every partner-covered country has a canonical tax_region with a matching rate.")

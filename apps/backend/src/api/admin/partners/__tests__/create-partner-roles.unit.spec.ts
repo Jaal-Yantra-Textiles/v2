@@ -3,7 +3,7 @@ import { PostPartnerSchema } from "../validators"
 describe("POST /admin/partners — maker and producer (#2732)", () => {
   it("accepts the maker switches and a producer plan", () => {
     const parsed = PostPartnerSchema.parse({
-      partner: { name: "Woven Fabric Studio", accepts_partner_work: true, dropship_listed: true },
+      partner: { name: "Loomcraft Fabric Studio", accepts_partner_work: true, dropship_listed: true },
       plan: { plan_id: "plan_growth", skip_payment: true },
     })
     expect(parsed.partner.accepts_partner_work).toBe(true)

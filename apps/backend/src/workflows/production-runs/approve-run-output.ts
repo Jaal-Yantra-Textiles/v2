@@ -574,7 +574,7 @@ export async function applyRunApprovals(
              * 🔑 #2030 item 3 — the RUNS' size, which beats the design's.
              *
              * The design can state S and M; the run being approved made one of
-             * them, and its snapshot records which. Order 89 is exactly that
+             * them, and its snapshot records which. Order 5004 is exactly that
              * shape (design [S, M], run [M]), and the design-level rule
              * abstains on it — correctly, because the design really is
              * ambiguous. The run is not.

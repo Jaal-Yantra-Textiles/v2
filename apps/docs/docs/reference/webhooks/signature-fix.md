@@ -172,4 +172,3 @@ Proper signature validation ensures:
 
 - [Facebook Webhook Security](https://developers.facebook.com/docs/graph-api/webhooks/getting-started#verification-requests)
 - [/docs/reference/webhooks/diagnostic-guide](/docs/reference/webhooks/diagnostic-guide)
-- [/docs/reference/social-api/posts-ui-improvements](/docs/reference/social-api/posts-ui-improvements)

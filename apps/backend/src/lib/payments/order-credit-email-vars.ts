@@ -2,7 +2,7 @@ import { formatMoneyFor } from "../../workflows/email/workflows/order-confirmati
 import { BALANCE_WHEN_WORDS } from "./order-refund-email-vars"
 
 /**
- * What the `order-credit-applied` email says (order #176: a buyer paid A$30
+ * What the `order-credit-applied` email says (order #5022: a buyer paid A$30
  * outside the system and it was taken off what she owes). Pure, so the money
  * wording is unit-tested.
  *

@@ -5,7 +5,7 @@
  * ## Why this is derived rather than typed in
  *
  * `inventory_orders.total_price` is what was ORDERED. On a `Partial` order that
- * is not what is owed: `inv_order_01K36TE2WB5BQR1MS6KESXP7Q3` was ordered at
+ * is not what is owed: `inv_order_01FAKE00120000000000000012` was ordered at
  * ₹88,885 and has ₹28,670 of goods actually received. Billing `total_price`
  * would overpay by ₹60,215; asking an operator to type the right number invites
  * the arithmetic below to be done by hand, per order, every time.

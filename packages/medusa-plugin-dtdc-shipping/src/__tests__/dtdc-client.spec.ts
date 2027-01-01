@@ -187,7 +187,7 @@ describe("DtdcClient", () => {
         declared_value: 500,
         origin: {
           name: "Warehouse",
-          phone: "9987456321",
+          phone: "9000000108",
           address_line_1: "Test address",
           pincode: "110046",
           city: "New Delhi",
@@ -195,7 +195,7 @@ describe("DtdcClient", () => {
         },
         destination: {
           name: "Customer",
-          phone: "7894561230",
+          phone: "9000000107",
           address_line_1: "Dest address",
           pincode: "636010",
           city: "SALEM",

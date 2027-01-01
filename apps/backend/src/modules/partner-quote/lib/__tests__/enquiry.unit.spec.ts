@@ -180,10 +180,10 @@ describe("shapeEnquiry — visibility", () => {
 
   it("a supplier sees who the goods are for and where they ship", () => {
     const v = shapeEnquiry(
-      enquiry({ for_customer_name: "Richa", ship_to_city: "Bengaluru", ship_to_postal_code: "560001" }),
+      enquiry({ for_customer_name: "Meera", ship_to_city: "Bengaluru", ship_to_postal_code: "560001" }),
       { audience: "supplier", viewerPartnerId: "p_a", partners, quotes }
     )
-    expect(v.for_customer_name).toBe("Richa")
+    expect(v.for_customer_name).toBe("Meera")
     expect(v.ship_to_city).toBe("Bengaluru")
     expect(v.ship_to_postal_code).toBe("560001")
   })
@@ -303,15 +303,15 @@ describe("quoteTaxAndGross", () => {
 
 describe("enquiry quote addressing — producer or the producer's customer", () => {
   const producer = { email: "owner@silayou.test", name: "Saransh Sharma", company: "sila.you" }
-  const forRicha = enquiry({
-    for_customer_name: "Richa",
-    for_customer_email: " Richa@Example.com ",
+  const forMeera = enquiry({
+    for_customer_name: "Meera",
+    for_customer_email: " Meera@Example.com ",
     ship_to_city: "Bengaluru",
     ship_to_postal_code: "560001",
   })
 
   it("no customer email: the quote goes to the producer, exactly as before", () => {
-    const a = enquiryQuoteAddressing(enquiry({ for_customer_name: "Richa" }), producer, {
+    const a = enquiryQuoteAddressing(enquiry({ for_customer_name: "Meera" }), producer, {
       recipient_company: "sila.you",
     })
     expect(a).toEqual({
@@ -334,10 +334,10 @@ describe("enquiry quote addressing — producer or the producer's customer", () 
   })
 
   it("with a customer email: the quote goes to HER and is not the producer's purchase", () => {
-    const a = enquiryQuoteAddressing(forRicha, producer, {})
+    const a = enquiryQuoteAddressing(forMeera, producer, {})
     expect(a.addressed_to).toBe("customer")
-    expect(a.buyer_email).toBe("richa@example.com")
-    expect(a.recipient_name).toBe("Richa")
+    expect(a.buyer_email).toBe("meera@example.com")
+    expect(a.recipient_name).toBe("Meera")
     expect(a.recipient_company).toBeNull()
     expect(a.buyer_partner_id).toBeNull()
     expect(a.destination_city).toBe("Bengaluru")
@@ -345,18 +345,18 @@ describe("enquiry quote addressing — producer or the producer's customer", () 
   })
 
   it("the supplier cannot redirect a customer quote to another email", () => {
-    const a = enquiryQuoteAddressing(forRicha, producer, {
+    const a = enquiryQuoteAddressing(forMeera, producer, {
       buyer_email: "owner@silayou.test",
       recipient_name: "Saransh",
       recipient_company: "",
     })
-    expect(a.buyer_email).toBe("richa@example.com")
-    expect(a.recipient_name).toBe("Richa")
+    expect(a.buyer_email).toBe("meera@example.com")
+    expect(a.recipient_name).toBe("Meera")
     expect(a.recipient_company).toBeNull()
   })
 
   it("a city/postcode the supplier sent wins over the request's ship-to", () => {
-    const a = enquiryQuoteAddressing(forRicha, producer, {
+    const a = enquiryQuoteAddressing(forMeera, producer, {
       destination_city: "Mysuru",
       destination_postal_code: "570001",
     })
@@ -391,27 +391,27 @@ describe("enquiry quote addressing — producer or the producer's customer", () 
         currency_code: "inr",
         enquiry_id: "qenq_1",
         buyer_partner_id: null,
-        recipient_name: "Richa",
-        email_sent_to: "richa@example.com",
+        recipient_name: "Meera",
+        email_sent_to: "meera@example.com",
         email_sent_at: "2026-12-21T10:00:00Z",
         viewed_at: "2026-12-21T11:00:00Z",
         lines: [],
       },
-      { status: "active", supplierName: "Unique Pashmina", variants: new Map() }
+      { status: "active", supplierName: "Example Pashmina", variants: new Map() }
     )
     expect(s.addressed_to).toBe("customer")
-    expect(s.sent_to_name).toBe("Richa")
-    expect(s.sent_to_email).toBe("richa@example.com")
+    expect(s.sent_to_name).toBe("Meera")
+    expect(s.sent_to_email).toBe("meera@example.com")
     expect(s.viewed_at).toBe("2026-12-21T11:00:00.000Z")
   })
 
   it("an enquiry view says where its quotes go and carries the new contact fields", () => {
     const v = shapeEnquiry(
-      enquiry({ for_customer_email: "richa@example.com", for_customer_phone: "98450", ship_to_address_1: "12 MG Road" }),
+      enquiry({ for_customer_email: "meera@example.com", for_customer_phone: "98450", ship_to_address_1: "12 MG Road" }),
       { audience: "buyer", viewerPartnerId: "p_buyer", partners: new Map(), quotes: [] }
     )
     expect(v.quotes_go_to).toBe("customer")
-    expect(v.for_customer_email).toBe("richa@example.com")
+    expect(v.for_customer_email).toBe("meera@example.com")
     expect(v.for_customer_phone).toBe("98450")
     expect(v.ship_to_address_1).toBe("12 MG Road")
     expect(shapeEnquiry(enquiry(), { audience: "buyer", partners: new Map(), quotes: [] }).quotes_go_to).toBe("producer")

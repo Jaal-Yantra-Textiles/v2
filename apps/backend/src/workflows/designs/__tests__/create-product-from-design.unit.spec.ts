@@ -90,7 +90,7 @@ describe("designOptionValue — #1874", () => {
 
 describe("designProductNaming — the product stops being called 'Custom'", () => {
   const design = {
-    id: "01KWKHSQ8FDGSKNW4FNY3K5FF0",
+    id: "01FAKE00750000000000000075",
     name: "Embroidered jacket",
     design_type: "Original",
   }
@@ -133,12 +133,12 @@ describe("designProductNaming — the product stops being called 'Custom'", () =
 /**
  * 🔴 #2030 item 3 — the minted variant had no size, ever.
  *
- * Reproduced on prod 2026-09-14 in a clean room: design `01M2F1649Y82W0NYW4T9TXV9NF`
+ * Reproduced on prod 2026-09-14 in a clean room: design `01FAKE01480000000000000148`
  * carried size_sets S and M from the moment it was created; the product minted
- * from it 28 minutes later (`prod_01M2F2V2C1A656WMHTX0FFNKDH`) had ONE variant,
- * sku `CUSTOM-01M2F1649Y82W0NYW4T9TXV9NF`, a single option titled "Original"
+ * from it 28 minutes later (`prod_01FAKE01490000000000000149`) had ONE variant,
+ * sku `CUSTOM-01FAKE01480000000000000148`, a single option titled "Original"
  * whose only value was the design's name, and neither "S" nor "M" anywhere.
- * No order, no run, no partner — so this was never an order-89 accident.
+ * No order, no run, no partner — so this was never an order-5004 accident.
  */
 describe("resolveDesignSizeLabel — #2030 item 3", () => {
   it("names the size when the design states exactly one", () => {
@@ -146,7 +146,7 @@ describe("resolveDesignSizeLabel — #2030 item 3", () => {
   })
 
   it("ABSTAINS on two sizes rather than picking one and being confidently wrong", () => {
-    // The whole point. Order 89's placeholder was not mislabelled — it had no
+    // The whole point. Order 5004's placeholder was not mislabelled — it had no
     // size to be right about. Guessing "S" here would recreate that, with a
     // sku that now looks authoritative.
     expect(
@@ -212,7 +212,7 @@ describe("designProductNaming — the variant carries the size (#2030 item 3)", 
  * 🔑 #2030 item 3, second half — the RUN knows better than the design.
  *
  * `approve-run-output` mints through this same workflow and passes the run's
- * own snapshot size. Order 89 is the shape that motivated it: the design states
+ * own snapshot size. Order 5004 is the shape that motivated it: the design states
  * S and M (so the design-level rule abstains, correctly — the design really is
  * ambiguous), while the run that made the garment snapshots [M] and is not
  * ambiguous at all.
@@ -225,9 +225,9 @@ describe("designProductNaming — the caller's size wins (#2030 item 3)", () => 
     size_sets: [{ size_label: "S" }, { size_label: "M" }],
   }
 
-  it("🔴 ORDER 89: an ambiguous design + a run that says M mints an M", () => {
+  it("🔴 ORDER 5004: an ambiguous design + a run that says M mints an M", () => {
     // Without the override this abstains — see the sibling test below, which is
-    // the behaviour that let order 89 bind to a sizeless placeholder.
+    // the behaviour that let order 5004 bind to a sizeless placeholder.
     const naming = designProductNaming(ambiguous, "M")
     expect(naming.sizeLabel).toBe("M")
     expect(naming.variantSku).toBe("CUSTOM-des_89-M")
@@ -264,9 +264,9 @@ describe("designProductNaming — the caller's size wins (#2030 item 3)", () => 
  * second, drifting copy of the "exactly one" rule.
  */
 describe("resolveDesignSizeLabel — over a run snapshot", () => {
-  it("reads order 89's run snapshot as M", () => {
-    // Verbatim shape from prod_run_01M09V91A1VDN0ABSXMTBXNW4M.
-    const snapshot = { size_sets: [{ size_label: "M", design_id: "01M09V81MT94NSSZBJCQF79EXR" }] }
+  it("reads order 5004's run snapshot as M", () => {
+    // Verbatim shape from prod_run_01FAKE01020000000000000102.
+    const snapshot = { size_sets: [{ size_label: "M", design_id: "01FAKE01010000000000000101" }] }
     expect(resolveDesignSizeLabel(snapshot)).toBe("M")
   })
 
@@ -290,8 +290,8 @@ describe("resolveRunsSizeLabel — a batch of runs (#2030 item 3)", () => {
     snapshot: { size_sets: labels.map((l) => ({ size_label: l })) },
   })
 
-  it("🔴 ORDER 89: two runs that both made an M resolve to M", () => {
-    // prod_run_...MVVR9T and its child ...BXNW4M both snapshot [M].
+  it("🔴 ORDER 5004: two runs that both made an M resolve to M", () => {
+    // prod_run_...000101 and its child ...000102 both snapshot [M].
     expect(resolveRunsSizeLabel([run(["M"]), run(["M"])])).toBe("M")
   })
 

@@ -10,7 +10,7 @@ import {
 import type { MaintenanceChange, MaintenanceJob, MaintenanceJobResult } from "./registry"
 
 /**
- * Undo a credit line that should have been a deposit (order #176, 2026-11-26).
+ * Undo a credit line that should have been a deposit (order #5022, 2026-11-26).
  *
  * A 50% deposit was charged in full (fixed in the payment-sessions route).
  * The admin then refunded part of it with "Pricing Error", which Medusa books
@@ -38,7 +38,7 @@ export const reinstateBalanceFromCreditLineJob: MaintenanceJob = {
   id: "reinstate-balance-from-credit-line",
   label: "Turn a refund credit line back into a balance owed",
   description:
-    "For a deposit order that was charged in full and then part-refunded with a reason that booked a CREDIT LINE (order total dropped, order reads fully paid, balance can never be raised — prod #176). Adds an offsetting negative credit line through a Medusa order change (history kept, totals recomputed), then sets the payment schedule to deposit = net paid, balance = total - net paid, balance still not_due. Moves no money and sends nothing. REFUSES a cancelled order, a credit line not on the order or already reversed, a missing schedule, a balance already raised/paid, or nothing owed. Preview (default) writes nothing.",
+    "For a deposit order that was charged in full and then part-refunded with a reason that booked a CREDIT LINE (order total dropped, order reads fully paid, balance can never be raised — prod #5022). Adds an offsetting negative credit line through a Medusa order change (history kept, totals recomputed), then sets the payment schedule to deposit = net paid, balance = total - net paid, balance still not_due. Moves no money and sends nothing. REFUSES a cancelled order, a credit line not on the order or already reversed, a missing schedule, a balance already raised/paid, or nothing owed. Preview (default) writes nothing.",
   params: [
     { name: "order_id", type: "string", required: true, description: "The order (`order_...`)" },
     {
@@ -180,7 +180,7 @@ export const reinstateBalanceFromCreditLineJob: MaintenanceJob = {
     const change = await orderModule.createOrderChange({
       order_id,
       change_type: "credit_line",
-      internal_note: `Reverse credit line ${credit_line_id}: it was a deposit refund, not a discount (#176).`,
+      internal_note: `Reverse credit line ${credit_line_id}: it was a deposit refund, not a discount.`,
     })
     await orderModule.addOrderAction({
       order_change_id: change.id,

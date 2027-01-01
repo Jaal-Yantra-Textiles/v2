@@ -9,13 +9,13 @@ import type { ScannedCatalogue } from "../types"
 
 const catalogue = (): ScannedCatalogue => ({
   platform: "shopify",
-  origin: "https://gof.example",
+  origin: "https://neelkala.example",
   page_text: "Handspun, handwoven in Bengal.",
   warnings: [],
   products: [
-    { title: "Muslin 150s White", product_type: "Fabric", tags: ["muslin"], description: "Handspun handwoven muslin", images: ["https://cdn/a.jpg", "https://cdn/b.jpg"], url: "https://gof.example/products/m1", published_at: "2026-03-25T00:00:00Z" },
-    { title: "Muslin 150s Earthy", product_type: "Fabric", tags: ["muslin"], description: "Handspun handwoven muslin", images: ["https://cdn/c.jpg"], url: "https://gof.example/products/m2", published_at: "2025-10-11T00:00:00Z" },
-    { title: "Jamdani Saree", product_type: "Saree", tags: [], description: "", images: [], url: "https://gof.example/products/j", published_at: null },
+    { title: "Muslin 150s White", product_type: "Fabric", tags: ["muslin"], description: "Handspun handwoven muslin", images: ["https://cdn/a.jpg", "https://cdn/b.jpg"], url: "https://neelkala.example/products/m1", published_at: "2026-03-25T00:00:00Z" },
+    { title: "Muslin 150s Earthy", product_type: "Fabric", tags: ["muslin"], description: "Handspun handwoven muslin", images: ["https://cdn/c.jpg"], url: "https://neelkala.example/products/m2", published_at: "2025-10-11T00:00:00Z" },
+    { title: "Jamdani Saree", product_type: "Saree", tags: [], description: "", images: [], url: "https://neelkala.example/products/j", published_at: null },
   ],
 })
 
@@ -43,7 +43,7 @@ describe("proposalFromModel", () => {
     expect(s.actions).toEqual(["spin", "weave"]) // vocabulary order, unknown dropped
     expect(s.image_urls).toEqual(["https://cdn/c.jpg", "https://cdn/a.jpg", "https://cdn/b.jpg"])
     expect(s.captured_at).toBe("2025-10-11T00:00:00.000Z") // the EARLIEST publish date
-    expect(s.source_url).toBe("https://gof.example/products/m2")
+    expect(s.source_url).toBe("https://neelkala.example/products/m2")
     expect(s.evidence).toEqual(["Muslin 150s Earthy", "Muslin 150s White"])
   })
 
@@ -78,8 +78,8 @@ describe("proposalFromModel", () => {
       ["Jamdani takes 3 weeks per saree", "s2"],
       ["Works in Bengal", null],
     ])
-    expect(p.knowledge[1].source_url).toBe("https://gof.example/products/j")
-    expect(p.knowledge[2].source_url).toBe("https://gof.example")
+    expect(p.knowledge[1].source_url).toBe("https://neelkala.example/products/j")
+    expect(p.knowledge[2].source_url).toBe("https://neelkala.example")
   })
 
   it("treats a 'null'/'unknown' string as absent, not as a material", () => {
@@ -158,7 +158,7 @@ describe("records-specific grouping", () => {
       modelAnswerSchema.parse({
         capabilities: [{ title: "Muslin", product_indexes: [0] }],
         knowledge: [
-          { fact: "16.5 units of check fabrics on order 01K36TE2WB5BQR1MS6KESXP7Q3", capability_index: 0 },
+          { fact: "16.5 units of check fabrics on order 01FAKE00120000000000000012", capability_index: 0 },
           { fact: "Weaves 150s count muslin", capability_index: 0 },
         ],
       })

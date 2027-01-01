@@ -1,6 +1,6 @@
 /**
  * Customer emails about designs, batched per customer (founder 2026-12-05:
- * "Sreeni got two emails — batch into a single email if one customer has in
+ * "Vikram got two emails — batch into a single email if one customer has in
  * one order like 5 designs").
  *
  * The design subscribers QUEUE a `design_notice` row; `flushDesignNotices`

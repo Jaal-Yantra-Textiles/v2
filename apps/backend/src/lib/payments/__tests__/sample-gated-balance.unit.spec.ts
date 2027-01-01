@@ -17,7 +17,7 @@ import { PAYMENT_SCHEDULE_MODULE } from "../../../modules/payment_schedule"
 /**
  * A made-to-order deal whose balance is released by the buyer approving a
  * first sample — not by the goods shipping. The case: indigo handloom denim
- * woven by Shramdaan, 10% deposit, 90% on the sample (2026-10-09).
+ * woven by Suryaloom, 10% deposit, 90% on the sample (2026-10-09).
  */
 
 describe("raisesBalanceOnDispatch", () => {

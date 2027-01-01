@@ -218,7 +218,7 @@ export const GET = async (req: MedusaRequest, res: MedusaResponse) => {
   // a multi-instance deployment the count drifts; re-pushing an authoritative
   // DB-derived snapshot lets every connected client self-heal (the UI already
   // treats a `connected` message as the source of truth). No new infra needed —
-  // see ./lib.ts and apps/docs/notes/525_MODULE_AUDIT_AND_CF_VISITOR_OFFLOAD.md.
+  // see ./lib.ts and private-notes/525_MODULE_AUDIT_AND_CF_VISITOR_OFFLOAD.md.
   const refreshMs = resolveLiveRefreshMs();
   const refresh = setInterval(async () => {
     try {

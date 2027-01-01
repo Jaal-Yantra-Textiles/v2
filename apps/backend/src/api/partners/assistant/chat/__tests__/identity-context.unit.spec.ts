@@ -17,8 +17,8 @@ import {
 
 const base: PartnerIdentity = {
   id: "01PARTNER",
-  name: "Sharlho",
-  handle: "sharlho",
+  name: "Devdaru",
+  handle: "devdaru",
   workspace_type: "manufacturer",
   is_verified: true,
   country_code: "IN",
@@ -35,7 +35,7 @@ describe("formatPartnerIdentityBlock", () => {
   it("carries the partner's own identifying facts", () => {
     const out = formatPartnerIdentityBlock(base)!
     expect(out).toContain("01PARTNER")
-    expect(out).toContain("Sharlho")
+    expect(out).toContain("Devdaru")
     expect(out).toContain("manufacturer")
   })
 
@@ -50,7 +50,7 @@ describe("formatPartnerIdentityBlock", () => {
       stores: [
         {
           id: "store_1",
-          name: "Sharlho Store",
+          name: "Devdaru Store",
           default_sales_channel_id: "sc_1",
           default_location_id: "sloc_1",
           default_currency_code: "inr",

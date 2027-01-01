@@ -21,19 +21,19 @@ jest.mock("../../../modules/partner_billing/resolve-retail-partner", () => ({
 import { renderRefundEmail, sendRefundEmailForPayment, sendOrderRefundEmail } from "../order-refund-email"
 
 /**
- * Rune's order (#2645): a 50% deposit order of A$180 charged in full, then
+ * Lars's order (#2645): a 50% deposit order of A$180 charged in full, then
  * A$90 refunded. Medusa booked the refund as a credit line, so order.total
  * now reads 90, and "total − paid" would say nothing is owed. The schedule
  * says the A$90 balance is still to come when the order is ready.
  */
 const depositOrder = () => ({
-  id: "order_rune",
-  display_id: 183,
+  id: "order_lars",
+  display_id: 5025,
   email: "rune@example.com",
   currency_code: "aud",
   total: 90, // after the credit line: NOT what is owed
   metadata: { foo: "bar" },
-  customer: { first_name: "Rune" },
+  customer: { first_name: "Lars" },
   payment_collections: [
     {
       captured_amount: 180,
@@ -92,8 +92,8 @@ describe("buildRefundEmailVars", () => {
       refund_amount: 90,
       now: new Date("2026-11-26"),
     })
-    expect(v.customer_first_name).toBe("Rune")
-    expect(v.order_display_id).toBe("#183")
+    expect(v.customer_first_name).toBe("Lars")
+    expect(v.order_display_id).toBe("#5025")
     expect(v.refund_amount).toBe("A$90.00")
     expect(v.paid_total).toBe("A$180.00")
     expect(v.refunded_total).toBe("A$90.00")
@@ -178,7 +178,7 @@ describe("rendered template", () => {
         note: "Charged in full by mistake.",
       })
     )
-    expect(withNote.subject).toBe("We've refunded A$90.00 on order #183")
+    expect(withNote.subject).toBe("We've refunded A$90.00 on order #5025")
     expect(withNote.html).toContain("Charged in full by mistake.")
     expect(withNote.html).toContain("WHY YOU'RE GETTING THIS")
     expect(withNote.html).toContain("for the balance of A$90.00 when your order is ready")
@@ -329,7 +329,7 @@ describe("idempotency per refund id", () => {
           }
         : orig(k))((container as any).resolve)
     const out = await sendOrderRefundEmail(container, {
-      order_id: "order_rune",
+      order_id: "order_lars",
       note: "Charged in full by mistake.",
       preview: true,
     })
@@ -337,7 +337,7 @@ describe("idempotency per refund id", () => {
     expect(out.sent).toBe(false)
     expect(out.template_source).toBe("repo")
     expect(out.to).toBe("rune@example.com")
-    expect(out.subject).toBe("We've refunded A$90.00 on order #183")
+    expect(out.subject).toBe("We've refunded A$90.00 on order #5025")
     expect(out.html).toContain("Charged in full by mistake.")
     expect(mockSendRun).not.toHaveBeenCalled()
     expect(orders.updateOrders).not.toHaveBeenCalled()

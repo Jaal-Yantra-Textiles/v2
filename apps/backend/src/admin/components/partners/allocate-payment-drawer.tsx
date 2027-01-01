@@ -23,7 +23,7 @@ const money = (amount: number, currency?: string | null) =>
  * "Pay bills with this payment" — split ONE payment across the partner's open
  * payouts, naming each share (#2523).
  *
- * HR Handloom, 2026-11-05: 25,000 paid "against the total" of three bills.
+ * Devnath Handloom, 2026-11-05: 25,000 paid "against the total" of three bills.
  * The ledger fold could spread one payment over several payouts (#1712), but
  * the link itself was one-payout-per-payment, so no route could ever write that
  * shape. With the link many-to-many, this is where a person says "this much to

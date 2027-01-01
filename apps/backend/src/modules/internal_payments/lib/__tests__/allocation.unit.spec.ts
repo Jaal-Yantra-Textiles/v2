@@ -1,6 +1,6 @@
 import { checkAllocation } from "../allocation"
 
-/** HR Handloom, 2026-11-07: a 25,000 payment split across two bills. */
+/** Devnath Handloom, 2026-11-07: a 25,000 payment split across two bills. */
 const base = {
   paymentId: "pay_25k",
   submissionId: "sub_new",

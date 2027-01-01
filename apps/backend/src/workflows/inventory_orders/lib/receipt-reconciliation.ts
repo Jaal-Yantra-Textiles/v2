@@ -16,7 +16,7 @@
  *     (`update-inventory-orders.ts:398`) rather than overwriting it. One key,
  *     two writers, two meanings.
  *
- * On `inv_order_01K36TE2WB5BQR1MS6KESXP7Q3` the two disagree by **₹4,050**: the
+ * On `inv_order_01FAKE00120000000000000012` the two disagree by **₹4,050**: the
  * typed rows total 69.5 units against the blob's 59.3, including a whole
  * 10-unit receipt (₹4,000) the blob never recorded.
  *
@@ -301,7 +301,7 @@ export function detectRoundedReceipts(input: {
      * 🔴 Drop the all-null placeholder rows first. `query.graph` returns one
      * row of nulls for a line with NO receipts, so `line_fulfillments.length`
      * is 1 for an empty relation — seen on
-     * `inv_order_01K3BAM50HG32BN5C4TF76G5K5`, which has zero real receipts and
+     * `inv_order_01FAKE00130000000000000013`, which has zero real receipts and
      * two such placeholders. Without this, a line with no receipts and a single
      * fractional history entry below 0.5 would round to the placeholder's
      * `0` and be "repaired" — issuing an update against the id `"null"`.

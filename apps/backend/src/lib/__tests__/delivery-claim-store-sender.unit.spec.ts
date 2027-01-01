@@ -16,7 +16,7 @@ jest.mock("../store-email-templates/send-context", () => ({
 import { alertDesk, deliveryClaimDeskEnvelope } from "../delivery-claim"
 import { UPDATES_FROM_EMAIL } from "../email-senders"
 
-const order = { id: "order_1", display_id: 182, email: "buyer@example.com", shipping_address: { first_name: "Asha" } }
+const order = { id: "order_1", display_id: 5024, email: "buyer@example.com", shipping_address: { first_name: "Asha" } }
 const claim = { id: "dclaim_1", kind: "damaged", description: "Torn seam", photos: [], contact_email: "buyer@example.com" }
 
 function run() {

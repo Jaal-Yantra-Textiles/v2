@@ -3,7 +3,7 @@ import { mergeProposedCharges } from "../merge-proposed-charges"
 /**
  * Re-proposing a tax must not charge twice (#1752).
  *
- * The case: a partner proposes 18% tax on the GOF order — ₹12,481.20 — then
+ * The case: a partner proposes 18% tax on the Neelkala order — ₹12,481.20 — then
  * notices a typo in a quantity and submits again. Staging APPENDED, and
  * approval promotes every proposed charge into a real one, so the order carried
  * two tax charges and the partner's screen showed one.

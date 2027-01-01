@@ -41,7 +41,7 @@ export type ResolvePartnerLocationResult = {
 
 /**
  * #2818 — a partner may hold extra addresses that goods are only COLLECTED
- * from (Bhagalpur SHG's second weaving site, where a courier picks up). Such a
+ * from (Gangatat SHG's second weaving site, where a courier picks up). Such a
  * location carries `metadata.partner_location_role = "pickup"` and is never
  * where finished goods are banked, so it does not make the partner's home
  * location ambiguous.

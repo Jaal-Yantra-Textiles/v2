@@ -6,7 +6,7 @@
  * row exists — an admin linking a design is enough. Nothing on the listing ever
  * said whether that link was followed by actual work, so a design an admin
  * linked for reference and a design the partner is on the hook for looked
- * identical. On production, partner Sharlho has 34 linked designs and 18 of
+ * identical. On production, partner Devdaru has 34 linked designs and 18 of
  * them have no run for the partner at all.
  *
  * Production runs are the assignment record (see `buildPartnerDesignView` — the
@@ -52,7 +52,7 @@ type RunLike = {
  *  1. `partner_id: null` + `execution_mode: "in_house"` — the work was pulled
  *     in-house. The design usually stays linked to the partner, so the link row
  *     survives, but the run is not theirs and must not read as assigned.
- *     (Prod: `Lhamho Jacket` / 01K5RGXG0WZN3W47A1HCTW5HR6 on Sharlho.)
+ *     (Prod: `Lhamho Jacket` / 01FAKE00160000000000000016 on Devdaru.)
  *  2. A run whose `partner_id` is a DIFFERENT partner.
  *
  * `sub_partner_id` — an outsourced run handed down to another partner — does

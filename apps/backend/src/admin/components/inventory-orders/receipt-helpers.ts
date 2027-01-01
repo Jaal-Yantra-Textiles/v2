@@ -4,7 +4,7 @@
  * 🔴 The fact this screen exists to state: `Delivered` is a CARRIER event. It
  * comes from the Shiprocket webhook and proves a parcel reached a door. It
  * moves no stock, and it means nobody counted what was inside. Two pashminas
- * sat at `stocked_quantity: 0` at Kiyo Designs for nine days on the strength of
+ * sat at `stocked_quantity: 0` at Miko Designs for nine days on the strength of
  * an OTP-verified scan, with nothing anywhere having failed.
  *
  * A receipt is SPLIT when one line lands in more than one place: the partner

@@ -2,7 +2,7 @@ import { normalizeDelhiveryWebhook } from "../../../../../modules/shipping-provi
 import { describePushBody, pushPayloads } from "../push-body"
 
 /**
- * Nov 2026: Delhivery pushed 26 tracking updates for GOF's parcel (AWB
+ * Nov 2026: Delhivery pushed 26 tracking updates for Neelkala's parcel (AWB
  * 41712510000125) and every one was dropped as "Push without an AWB". The
  * sender is Python aiohttp, which sends `data=json.dumps(...)` as text/plain —
  * Medusa's text parser hands the route a STRING, not an object. These cases pin

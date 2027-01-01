@@ -179,9 +179,9 @@ setupSharedTestSuite(() => {
       const remoteLink = container.resolve(ContainerRegistrationKeys.LINK) as any
       const partnerService: any = container.resolve(PARTNER_MODULE)
       const unique = `${Date.now()}-${Math.floor(Math.random() * 1e6)}`
-      const mill = await partnerService.createPartners({ name: "HR Handloom", handle: `hr-${unique}` })
+      const mill = await partnerService.createPartners({ name: "Devnath Handloom", handle: `hr-${unique}` })
       const wrong = await partnerService.createPartners({ name: "Cancelled Mill", handle: `cx-${unique}` })
-      const tailor = await partnerService.createPartners({ name: "Sharlho", handle: `sh-${unique}` })
+      const tailor = await partnerService.createPartners({ name: "Devdaru", handle: `sh-${unique}` })
 
       const loc = await api.post("/admin/stock-locations", { name: "Supplier Story WH" }, adminHeaders)
       const buy = async (status: string) => {
@@ -222,9 +222,9 @@ setupSharedTestSuite(() => {
       const res = await api.get(`/store/custom/designs/${designId}/production-story`, storeHeaders)
       const story = res.data.production_story
       const cotton = story.materials.find((m: any) => m.name === "Story Cotton")
-      expect(cotton.supplier).toEqual({ id: mill.id, name: "HR Handloom" })
+      expect(cotton.supplier).toEqual({ id: mill.id, name: "Devnath Handloom" })
       expect(story.partners).toEqual(
-        expect.arrayContaining([{ id: tailor.id, name: "Sharlho", stage_role: "stitching" }])
+        expect.arrayContaining([{ id: tailor.id, name: "Devdaru", stage_role: "stitching" }])
       )
     })
 

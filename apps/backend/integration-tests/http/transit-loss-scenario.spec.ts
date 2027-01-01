@@ -156,7 +156,7 @@ setupSharedTestSuite(() => {
     const designId = (
       await api.post(
         "/partners/designs",
-        { name: `Oshen top ${label}`, description: "two stages", design_type: "Original", priority: "High" },
+        { name: `Marlo top ${label}`, description: "two stages", design_type: "Original", priority: "High" },
         producer.headers
       )
     ).data.design.id as string

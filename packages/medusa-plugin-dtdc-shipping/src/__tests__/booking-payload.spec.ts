@@ -2,7 +2,7 @@ import { DtdcProviderAdapter } from "../providers/dtdc/adapter"
 import { DtdcClient } from "../lib/dtdc-client"
 import type { CreateShipmentInput } from "../lib/provider-interface"
 
-// The HR Handloom inventory order (2026-10-13): 18 fabrics, 10 m each.
+// The Devnath Handloom inventory order (2026-10-13): 18 fabrics, 10 m each.
 const EIGHTEEN_FABRICS = Array.from({ length: 18 }, (_, i) => ({
   name: `Kala Cotton Handwoven Fabric — Colour ${i + 1}`,
   sku: `KC-${i + 1}`,
@@ -14,7 +14,7 @@ const input = {
   reference_id: "inv_order_x",
   payment_mode: "prepaid",
   pickup_location_name: "",
-  from: { name: "HR Handloom", phone: "9586757384", address_1: "Bhujodi", city: "Bhuj", state: "Gujarat", pincode: "370020", country: "IN" },
+  from: { name: "Devnath Handloom", phone: "9000000102", address_1: "Bhujodi", city: "Bhuj", state: "Gujarat", pincode: "370020", country: "IN" },
   to: { name: "Dharamshala", phone: "1", address_1: "a", city: "Dharamshala", state: "HP", pincode: "176215", country: "IN" },
   items: EIGHTEEN_FABRICS,
   weight_grams: 26000,

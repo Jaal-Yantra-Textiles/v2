@@ -7,7 +7,7 @@ const throwingContainer = {
   },
 } as any
 
-// The HR Handloom order DTDC refused on 2026-10-13: 18 fabrics, 10 m each.
+// The Devnath Handloom order DTDC refused on 2026-10-13: 18 fabrics, 10 m each.
 const EIGHTEEN_FABRICS = Array.from({ length: 18 }, (_, i) => ({
   name: `Kala Cotton Handwoven Fabric — Colour ${i + 1}`,
   sku: `KC-${i + 1}`,

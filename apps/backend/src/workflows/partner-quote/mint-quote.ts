@@ -275,7 +275,7 @@ const resolveQuoteBuyerStep = createStep(
        * A customer belongs to ONE store (store↔customer is one-to-many), so a
        * buyer who already shops on another store cannot be adopted here:
        * core refuses with "Cannot create multiple links between 'store' and
-       * 'customer'". That buyer (Richa, a GOF store customer, quoted by Unique
+       * 'customer'". That buyer (Meera, a Neelkala store customer, quoted by Example
        * Pashmina, Dec 2026) is still quotable — the price list hangs off the
        * customer GROUP, which is this store's, and acceptance never reads the
        * store link. So keep her home store and carry on without the link.

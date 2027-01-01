@@ -4,11 +4,11 @@ describe("production notice details (customer production emails)", () => {
   it("completed: order ref, item, size, produced quantity, both dates and next steps", () => {
     const d = buildProductionNoticeDetails("production_completed", {
       run: { quantity: 2, produced_quantity: 2, started_at: "2026-12-08T10:04:00Z", completed_at: "2026-12-19T09:00:00Z" },
-      order: { display_id: 182 },
+      order: { display_id: 5024 },
       item: { product_title: "Trouser, beige twill cotton", variant_title: "Waist 32" },
       stages: [{ role: "embroidery", status: "completed" }, { role: "stitching", status: "completed" }],
     })
-    expect(d.order_ref).toBe("#182")
+    expect(d.order_ref).toBe("#5024")
     expect(d.item_title).toBe("Trouser, beige twill cotton")
     expect(d.item_variant).toBe("Waist 32")
     expect(d.quantity_label).toBe("2 pieces")
@@ -47,7 +47,7 @@ describe("production notice details (customer production emails)", () => {
     expect(buildProductionNoticeDetails("production_started", { run: {}, order: { display_id: 0 } }).order_ref).toBe("#0")
   })
 
-  it("Sreeni's case: admin closed it in one step, so start = when the maker accepted, not started_at", () => {
+  it("Vikram's case: admin closed it in one step, so start = when the maker accepted, not started_at", () => {
     const d = buildProductionNoticeDetails("production_completed", {
       run: {
         accepted_at: "2026-12-14T04:30:09Z",

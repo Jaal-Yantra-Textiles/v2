@@ -11,7 +11,7 @@ jest.setTimeout(120 * 1000)
  * admin override stamped started_at/finished_at on the run but never signalled
  * those awaits, so completing signalled `await-run-complete` while the
  * transaction still sat at `await-run-start`: "Cannot set step success when
- * status is idle" (Embroprint, 2026-10-04). The workaround was to start and
+ * status is idle" (Tankaprint, 2026-10-04). The workaround was to start and
  * finish the run by hand first.
  */
 setupSharedTestSuite(() => {

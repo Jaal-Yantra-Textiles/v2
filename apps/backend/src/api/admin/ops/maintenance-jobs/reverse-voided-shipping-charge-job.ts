@@ -10,10 +10,10 @@ import type { MaintenanceJob, MaintenanceJobResult } from "./registry"
  * OUTSIDE our cancel route (straight at the carrier).
  *
  * The cancel route reverses freight itself, but it voids whichever carrier the
- * fulfilment currently shows. On GOF #189 (2026-12-15) the fulfilment booked
+ * fulfilment currently shows. On Neelkala #5026 (2026-12-15) the fulfilment booked
  * Delhivery 41712510000195 by itself, then DTDC was booked on top, so the
  * fulfilment showed DTDC. The Delhivery waybill was cancelled directly at
- * Delhivery, and its ₹68.94 stayed on GOF's fee.
+ * Delhivery, and its ₹68.94 stayed on Neelkala's fee.
  *
  * Matched by order + fulfillment AND the charge's own AWB, so it can never take
  * off a different box's freight. Uses the same ledger planner as the cancel
@@ -23,7 +23,7 @@ import type { MaintenanceJob, MaintenanceJobResult } from "./registry"
  * Optionally records the courier that REALLY carries the box on the same
  * fulfilment (`record_carrier` + `record_awb` + `record_amount`). The ledger
  * keeps one line per fulfilment, so recording first would silently overwrite
- * the voided line with no reversal trail; doing both here keeps both. #189:
+ * the voided line with no reversal trail; doing both here keeps both. #5026:
  * DTDC B2C PRIORITY 7X118428140 at ₹101.47 (founder, from the DTDC portal).
  */
 const paramsSchema = z.object({

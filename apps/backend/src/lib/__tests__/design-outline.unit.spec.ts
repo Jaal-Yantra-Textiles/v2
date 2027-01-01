@@ -7,15 +7,15 @@ import {
 
 describe("designGarmentKind", () => {
   it.each([
-    ["Chirag – Trouser, Navy Kala cotton with white weft stripes", "trouser"],
+    ["Nikhil – Trouser, Navy Kala cotton with white weft stripes", "trouser"],
     ["Grey Merino Wool Shirt with Lion Embroidery", "shirt"],
-    ["Sreeni Vasan – Shirts x3 (1 silk, 2 linen)", "shirt"],
+    ["Vikram Nair – Shirts x3 (1 silk, 2 linen)", "shirt"],
     ["Tibetan Chupa Style Shirt", "shirt"],
     ["Unlined & Unhurried Kurta", "shirt"],
     ["Wrap Midi Dress in Muslin", "dress"],
     ["Linen shirt dress", "dress"],
     ["Organic cotton t-shirt", "tshirt"],
-    ["Sreeni Vasan – Small rajai, cream kala cotton", "quilt"],
+    ["Vikram Nair – Small rajai, cream kala cotton", "quilt"],
     ["Round crossbody bag", "bag"],
     ["Silk Jacket", "garment"],
     ["Barako Apron — Black 8-ply", "garment"],
@@ -47,7 +47,7 @@ describe("resolveDesignImage", () => {
   })
 
   it("uses the garment outline when the design has no picture", () => {
-    const url = resolveDesignImage({ name: "Chirag – Trouser", media_files: [] })
+    const url = resolveDesignImage({ name: "Nikhil – Trouser", media_files: [] })
     expect(url).toBe(DESIGN_OUTLINE_URLS.trouser)
     expect(isDesignOutlineUrl(url)).toBe(true)
   })

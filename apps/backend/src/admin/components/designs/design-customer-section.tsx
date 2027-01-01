@@ -9,7 +9,7 @@ import { Link } from "react-router-dom"
  * the whole point: every customer email about a design — production started,
  * production complete, materials delivered, status changed — resolves its
  * recipient through the design↔customer link and returns SILENTLY when there
- * is none. Not an error, not a warning. Five Oshen designs sat unreachable for
+ * is none. Not an error, not a warning. Five Marlo designs sat unreachable for
  * a month while their client browsed the products on the storefront.
  *
  * So the empty state is the loud one, and it says what the absence COSTS

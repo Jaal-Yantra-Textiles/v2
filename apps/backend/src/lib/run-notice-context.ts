@@ -24,7 +24,7 @@ export type RunNoticeContext = {
   partnerName: string | null
   quantity: number | null
   url: string
-  /** "Indigo robe (2 pcs) with Sharlho", or the run id when nothing resolves. */
+  /** "Indigo robe (2 pcs) with Devdaru", or the run id when nothing resolves. */
   label: string
 }
 

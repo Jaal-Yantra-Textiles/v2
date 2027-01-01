@@ -88,7 +88,7 @@ export const warnExpiringProductionRunsJob: MaintenanceJob = {
       type: "string",
       required: false,
       description:
-        "Consider only this run, e.g. 'prod_run_01KTDS2N5DFWD6NNAPE220PD9T'. Useful to check the decision on a single row before sweeping.",
+        "Consider only this run, e.g. 'prod_run_01FAKE00650000000000000065'. Useful to check the decision on a single row before sweeping.",
     },
   ],
   run: async (container, { dry_run, params }): Promise<MaintenanceJobResult> => {

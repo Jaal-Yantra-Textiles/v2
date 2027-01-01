@@ -158,7 +158,7 @@ setupSharedTestSuite(() => {
       const productService: any = container.resolve(Modules.PRODUCT)
       const [legacy, foreign] = await productService.createProducts([
         { title: `Kantha Throw ${unique}`, status: "published" },
-        { title: `Oshen Robe ${unique}`, status: "published" },
+        { title: `Marlo Robe ${unique}`, status: "published" },
       ])
       await link.create([
         { [PARTNER_MODULE]: { partner_id: partnerId }, [Modules.STORE]: { store_id: store.id } },
@@ -182,7 +182,7 @@ setupSharedTestSuite(() => {
       // and the designless run is not a "Production run prod_run_…" proposal
       expect(Object.keys(byType).sort()).toEqual(["fabric", "jacket", "throw"])
       const allEvidence = proposal.samples.flatMap((s: any) => s.evidence).join(" | ")
-      expect(allEvidence).not.toMatch(/Oshen Robe/)
+      expect(allEvidence).not.toMatch(/Marlo Robe/)
       expect(allEvidence).not.toMatch(/Production run prod_run/)
       expect(proposal.warnings.join()).toMatch(/1 completed run\(s\) have no design/)
       expect(proposal.warnings.join()).toMatch(/1 product\(s\) in their store's sales channel belong to another partner/)

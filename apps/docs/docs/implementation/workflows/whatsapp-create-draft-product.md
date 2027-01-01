@@ -12,7 +12,7 @@ This is the **inbound** counterpart to the existing [Partner WhatsApp — Produc
 
 **Source:** `apps/backend/src/workflows/whatsapp/create-draft-product-from-extraction.ts`
 **Tests:** `apps/backend/integration-tests/http/whatsapp-create-draft-product.spec.ts` (4 specs, ~12s)
-**Design doc:** `apps/docs/notes/WHATSAPP_PRODUCT_CREATE.md`
+**Design doc:** `private-notes/WHATSAPP_PRODUCT_CREATE.md`
 
 ---
 
@@ -347,6 +347,6 @@ Adding a third button (`Edit`) needs a small state machine: stash `pending_produ
 - [AI Extract Platform Operation](./ai-extract-platform-operation) — provider / model resolved from admin-configured External Platforms; what W4's `extract_attrs` node uses today
 - [WhatsApp Send Modes & 24h Window](./whatsapp-send-modes-and-window-guard) — when free-form messages deliver, when they get silently skipped
 - [Partner WhatsApp — Production Run Flow](./whatsapp-partner-run-flow) — the outbound counterpart; same engine, opposite direction
-- `apps/docs/notes/WHATSAPP_PRODUCT_CREATE.md` — the design doc with the full proposed message flow + tradeoff matrix between handler-only and visual-flow paths
+- `private-notes/WHATSAPP_PRODUCT_CREATE.md` — the design doc with the full proposed message flow + tradeoff matrix between handler-only and visual-flow paths
 - `apps/backend/src/workflows/whatsapp/whatsapp-media-helper.ts` — the rehost helper this workflow calls
 - `apps/backend/src/api/partners/stores/[id]/products/quick/route.ts` — the HTTP equivalent for partners who use the web instead of WhatsApp; same `productInput` shape, no auto-DRAFT override

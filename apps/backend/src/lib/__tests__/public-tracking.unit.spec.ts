@@ -59,7 +59,7 @@ const LIVE_DTDC = {
   current_status: "In Transit",
   current_status_code: "IT",
   estimated_delivery: "2026-12-02",
-  origin: "Dharamshala, 176215, Rahul Kumar",
+  origin: "Dharamshala, 176215, Arun Kumar",
   destination: "12 MG Road, Bengaluru",
   events: [
     { timestamp: "28112026 1030", status: "Reached hub", location: "DELHI HUB", scan_type: "in_transit" },
@@ -89,7 +89,7 @@ describe("normalizeAwb", () => {
 
 describe("sanitizePublicText", () => {
   it("drops the receiver from a delivery line", () => {
-    expect(sanitizePublicText("Delivered to RAHUL KUMAR (self)")).toBe("Delivered")
+    expect(sanitizePublicText("Delivered to ARUN KUMAR (self)")).toBe("Delivered")
     expect(sanitizePublicText("Shipment received by Priya at door")).toBe("Shipment received")
   })
   it("redacts phones and emails, keeps pincodes", () => {
@@ -173,7 +173,7 @@ describe("buildPublicTrackingResponse", () => {
       ["awb", "carrier", "carrier_name", "carrier_status", "checked_at", "estimated_delivery", "events", "live", "status", "status_label"].sort()
     )
     const json = JSON.stringify(out)
-    expect(json).not.toMatch(/Priya|9876543210|MG Road|Rahul|176215/)
+    expect(json).not.toMatch(/Priya|9876543210|MG Road|Arun|176215/)
     expect(out).toMatchObject({
       carrier: "dtdc",
       carrier_name: "DTDC",
@@ -301,7 +301,7 @@ describe("getPublicTracking", () => {
   })
 })
 
-describe("publicStatusFromTracking — DTDC parcel never collected (Geetha #182)", () => {
+describe("publicStatusFromTracking — DTDC parcel never collected (Kamala #5024)", () => {
   // The DTDC plugin tags every pickup-ish event `picked_up`, including
   // "Not Picked". The page showed "Picked up" for a parcel still at the seller.
   const events = [

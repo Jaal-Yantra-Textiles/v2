@@ -11,7 +11,7 @@ import type DeploymentService from "../../modules/deployment/service"
  *
  * Why it exists: `cicilabel.com` is claimed on another Vercel account, so a
  * fresh subdomain needs TXT proof, and until it is verified Vercel serves no
- * certificate — the storefront is simply down (shramdaan.cicilabel.com,
+ * certificate — the storefront is simply down (suryaloom.cicilabel.com,
  * 2026-10-10). Provisioning publishes the TXT, but verification lags DNS
  * propagation, so this is also run on a schedule until it sticks.
  */

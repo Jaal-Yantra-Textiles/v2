@@ -24,7 +24,7 @@ export type OrderApprovalView = {
   balance_pay_url: string | null
 }
 
-/** cancel_requested = "keep what's made, cancel the rest" (#149). */
+/** cancel_requested = "keep what's made, cancel the rest" (#5016). */
 export type ApprovalAnswer = "approved" | "rejected" | "cancel_requested"
 
 export const retrieveOrderApproval = async (

@@ -269,8 +269,8 @@ export const releaseRunsAwaitingInventoryOrder = async (
  * write `depends_on_run_ids` was approval, which links children of ONE parent.
  * Once an approved run can be told to wait on another run after the fact, the
  * upstream is routinely under a DIFFERENT parent — a stage added later for the
- * same pieces (2026-10-05: Embroprint's embroidery run, created after
- * Sharlho's stitching run, which must wait on it). A sibling-only scan would
+ * same pieces (2026-10-05: Tankaprint's embroidery run, created after
+ * Devdaru's stitching run, which must wait on it). A sibling-only scan would
  * never see that edge, and the downstream run would wait forever.
  *
  * Same in-memory filter, same small candidate set, as
@@ -374,7 +374,7 @@ export const releaseRunsAwaitingRun = async (
  * as the HEALTHIEST row on the board to anyone asking "does this run have what
  * it needs?", because it does.
  *
- * Measured on prod 2026-09-21: `prod_run_01M2RV80NQJRKKHJE4S99FQ4QG` depended
+ * Measured on prod 2026-09-21: `prod_run_01FAKE01520000000000000152` depended
  * on an order delivered 2026-09-17 18:17, attached 2026-09-20, and had
  * dispatched nothing three days later.
  *

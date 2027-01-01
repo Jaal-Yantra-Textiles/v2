@@ -98,7 +98,7 @@ describe("planDetachedFulfillmentData", () => {
   }
 
   it("NULLS every ref — deleting does not survive the jsonb merge", () => {
-    // The order 83 lesson: `updateFulfillment` merges `data`, so a removed key
+    // The order 5003 lesson: `updateFulfillment` merges `data`, so a removed key
     // is re-supplied from the stored row and the fulfillment goes on
     // advertising a waybill nobody claims.
     const next = planDetachedFulfillmentData(
@@ -171,7 +171,7 @@ describe("planDetachedFulfillmentData", () => {
 
 describe("resolveExternalAwbNotify", () => {
   it("notifies by default — a shipped parcel tells its customer", () => {
-    // This path was the ONLY one that silently differed. Order 79's DTDC
+    // This path was the ONLY one that silently differed. Order 5002's DTDC
     // waybill N40878729 shipped 2026-08-08 and its customer was never told.
     expect(resolveExternalAwbNotify({})).toBe(true)
     expect(resolveExternalAwbNotify(null)).toBe(true)
@@ -180,7 +180,7 @@ describe("resolveExternalAwbNotify", () => {
 
   it("notifies for a replacement waybill too — the promised fresh link", () => {
     // cancel-shipment promised a fresh link once the new courier collects.
-    // Order 83 is waiting on exactly this.
+    // Order 5003 is waiting on exactly this.
     expect(
       resolveExternalAwbNotify({
         cancelled_shipments: [{ carrier: "delhivery", awb: "41712510000092" }],
@@ -219,7 +219,7 @@ describe("resolveExternalTrackingUrl", () => {
   })
 
   it("points DTDC at OUR tracking page — DTDC's own is CAPTCHA'd and 404s", () => {
-    // Order 79 shipped with an empty tracking_url and the customer got a bare
+    // Order 5002 shipped with an empty tracking_url and the customer got a bare
     // number. The operator remembering to paste a link is not a mechanism.
     expect(resolveExternalTrackingUrl("dtdc", "N40878729")).toBe(
       "https://cicilabel.com/track/N40878729"

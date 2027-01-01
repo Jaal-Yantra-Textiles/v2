@@ -126,7 +126,7 @@ export const EditEnquiryDrawer = ({
             <Label size="small" weight="plus">
               For their customer
             </Label>
-            <Input placeholder="Richa" value={forCustomer} onChange={(ev) => setForCustomer(ev.target.value)} />
+            <Input placeholder="Meera" value={forCustomer} onChange={(ev) => setForCustomer(ev.target.value)} />
           </div>
           <div className="grid grid-cols-2 gap-4">
             <div className="flex flex-col gap-y-2">
@@ -135,7 +135,7 @@ export const EditEnquiryDrawer = ({
               </Label>
               <Input
                 type="email"
-                placeholder="richa@example.com"
+                placeholder="meera@example.com"
                 value={customerEmail}
                 onChange={(ev) => setCustomerEmail(ev.target.value)}
               />

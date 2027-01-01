@@ -139,7 +139,7 @@ export async function GET(
     let customer = customerLinkResult.data?.[0]?.customer || null
     const orderLinkRows = orderLinkResult.data ?? []
     // The displayed order is the customer's SALE — never a partner's work order
-    // linked to the same design (e.g. #119: EUR, ₹0 lines). Work status below
+    // linked to the same design (e.g. #5012: EUR, ₹0 lines). Work status below
     // still reads from every linked order, work orders included.
     const workOrderIds = await workOrderIdSet(
       query,

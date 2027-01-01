@@ -287,7 +287,7 @@ export const patchCartRecoveryCancelledGateJob: MaintenanceJob = {
      * nodes, and fall back to the operation row only when it is empty. The
      * first version of this job patched the operation row alone: on prod it
      * reported success on 2026-09-20, the row read correctly, and the live
-     * canvas copy kept the old body — so Cherry's cancelled design order was
+     * canvas copy kept the old body — so Tara's cancelled design order was
      * still mailed on 2026-10-28. Patch the canvas node too.
      */
     const canvasResult = patchCanvasClassify(flow.canvas_state)

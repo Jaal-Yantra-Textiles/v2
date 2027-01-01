@@ -38,7 +38,7 @@ export function designList(names: string[], language: string): string {
   return `${parts.slice(0, -1).join(", ")} ${and} ${parts[parts.length - 1]}`
 }
 
-/** PURE. The message, in the language the partner chose. `reference` is "order #152". */
+/** PURE. The message, in the language the partner chose. `reference` is "order #5017". */
 export function composeFinalStartReminder(facts: {
   greet_name: string
   designs: string[]

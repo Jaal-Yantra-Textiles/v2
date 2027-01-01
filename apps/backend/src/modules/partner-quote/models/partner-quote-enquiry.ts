@@ -38,7 +38,7 @@ const PartnerQuoteEnquiry = model
 
     /**
      * Who the goods are really for, when the producer is buying for its own
-     * customer (sila.you buying stoles for Richa), and where they ship.
+     * customer (sila.you buying stoles for Meera), and where they ship.
      *
      * 🔑 `for_customer_email` decides who the supplier's quote is ADDRESSED to:
      * - set: the quote goes to the customer, who accepts and pays the supplier

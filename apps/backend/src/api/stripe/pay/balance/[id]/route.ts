@@ -182,7 +182,7 @@ export const GET = async (req: MedusaRequest, res: MedusaResponse) => {
   /**
    * 🔴 The session's PaymentIntent, not the collection, decides what Stripe
    * charges. An edit moves the collection's amount and leaves the session at the
-   * old one — order #101 was labelled A$347.36 here and charged A$220.34. The
+   * old one — order #5005 was labelled A$347.36 here and charged A$220.34. The
    * helper replaces an unpaid session minted for another amount, and mints one
    * when the collection has none.
    */

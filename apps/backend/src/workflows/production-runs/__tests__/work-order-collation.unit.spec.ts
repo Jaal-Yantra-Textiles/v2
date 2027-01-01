@@ -95,7 +95,7 @@ describe("findOpenPartnerWorkOrder", () => {
   })
 
   /**
-   * #2319 — the Oshen robe STOCK run became a fifth line on work order #116,
+   * #2319 — the Marlo robe STOCK run became a fifth line on work order #5011,
    * one customer's order. The lookup never asked whose work order it was.
    */
   describe("a customer's work order (#2319)", () => {

@@ -98,7 +98,7 @@ describe("summarizeProductionRunTotals (#498 double-count)", () => {
 describe("provenance runs are not production", () => {
   const PROVENANCE = { source: "order.fulfillment_created" }
 
-  // The real prod shape: design 01KWWJ0S3Z… "Denim Trouser". Run A is shop-floor
+  // The real prod shape: design 01FAKE0078… "Denim Trouser". Run A is shop-floor
   // work (2 pieces, full lifecycle). Run B was minted when a retail line item
   // shipped FROM STOCK — completed, quantity 1, no partner, no lifecycle, no
   // activities. Both are leaves, so the pre-fix sum reported 3 produced.

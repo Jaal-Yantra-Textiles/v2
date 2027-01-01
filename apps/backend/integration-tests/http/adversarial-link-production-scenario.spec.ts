@@ -168,7 +168,7 @@ setupSharedTestSuite(() => {
     const upToAccepted = async (w: World, tag: string, acceptBody: Record<string, unknown> = {}) => {
       const d = await link("/link/production/designs", {
         reference_id: `design-${tag}`,
-        name: "Oshen top",
+        name: "Marlo top",
         description: "silk top, 6 pieces",
         design_type: "Original",
         priority: "High",
@@ -226,11 +226,11 @@ setupSharedTestSuite(() => {
       }
     })
 
-    const designBody = (ref: string, name = "Oshen top") => ({ reference_id: ref, name, description: "silk top", design_type: "Original", priority: "High" })
+    const designBody = (ref: string, name = "Marlo top") => ({ reference_id: ref, name, description: "silk top", design_type: "Original", priority: "High" })
 
     it("one reference_id sent again with a DIFFERENT body is refused, never answered with the first result", async () => {
       const w = await world()
-      const first = await link("/link/production/designs", designBody("design-ref-1", "Oshen top"))
+      const first = await link("/link/production/designs", designBody("design-ref-1", "Marlo top"))
       expect(first.status).toBe(200)
       // Same reference, another design entirely.
       const other = await link("/link/production/designs", designBody("design-ref-1", "Gulab kurta"))
@@ -239,7 +239,7 @@ setupSharedTestSuite(() => {
       expect(other.status).toBe(409)
       expect(other.data?.message).toMatch(/already used for a different request/)
       // The same request again is still a plain replay.
-      const again = await link("/link/production/designs", designBody("design-ref-1", "Oshen top"))
+      const again = await link("/link/production/designs", designBody("design-ref-1", "Marlo top"))
       expect(again.data).toMatchObject({ replayed: true, design: { id: first.data.design.id } })
 
       // Same estimate-request reference pointed at a second design of the caller's.

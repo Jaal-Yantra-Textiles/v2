@@ -23,7 +23,7 @@ import { useAttachDesignCustomer } from "../../hooks/api/designs"
  * Why that matters enough to build a second picker: every customer email about
  * a design resolves its recipient through this link and returns SILENTLY when
  * there is none. Not an error, not a warning — the send's `when` guard simply
- * does not fire. Five Oshen designs sat like that for a month while their
+ * does not fire. Five Marlo designs sat like that for a month while their
  * client watched the products on the storefront.
  *
  * 🔑 The current customer comes from the design the parent page already loaded,

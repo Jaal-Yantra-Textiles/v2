@@ -383,6 +383,5 @@ This will create:
 
 ## Related Documentation
 
-- [Social Posts UI Improvements](/docs/reference/social-api/posts-ui-improvements)
 - [FBINSTA Integration Guide](/docs/reference/facebook/integration-guide)
 - [Webhook Diagnostic Guide](/docs/reference/webhooks/diagnostic-guide)

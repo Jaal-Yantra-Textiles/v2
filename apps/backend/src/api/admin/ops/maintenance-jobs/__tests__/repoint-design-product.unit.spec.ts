@@ -2,7 +2,7 @@ import { planRepointDesignProduct, type RepointInput } from "../repoint-design-p
 
 /**
  * #2326 — "Butterfly in muslin" moves onto the Muslin variants of the single
- * "Butterfly Shirt" product. Its old variant (and order #83's line on it) stay.
+ * "Butterfly Shirt" product. Its old variant (and order #5003's line on it) stay.
  */
 const MUSLIN: RepointInput = {
   design_id: "design_muslin",

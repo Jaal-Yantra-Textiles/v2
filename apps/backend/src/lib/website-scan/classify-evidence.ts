@@ -10,9 +10,9 @@
  * typed data with a confidence: 27 judgments over 9 real items came back in
  * 1.4s, and the two meaningless names were marked `unclear` instead of guessed.
  *
- * 🔴 Technique describes the ITEM, not the partner's work. Sharlho's
+ * 🔴 Technique describes the ITEM, not the partner's work. Devdaru's
  * "Hand-Woven Wool Tweed Jacket" is correctly `handloom` — the CLOTH was
- * handwoven — but Sharlho stitched it. So a partner's actions come from what
+ * handwoven — but Devdaru stitched it. So a partner's actions come from what
  * our records say they DID (run tasks, onboarding); technique is turned into
  * actions only for website evidence, which carries no record of who did what.
  *

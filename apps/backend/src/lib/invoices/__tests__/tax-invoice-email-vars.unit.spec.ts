@@ -5,7 +5,7 @@ const doc = (paid: number) =>
   buildOrderTaxInvoiceModel({
     invoice_number: "JYT/2026-27/0007",
     invoice_date: "2026-11-09T10:00:00Z",
-    order: { id: "o", display_id: 148, created_at: null, currency_code: "inr", total: 2100, paid_total: paid },
+    order: { id: "o", display_id: 5015, created_at: null, currency_code: "inr", total: 2100, paid_total: paid },
     seller: { legal_name: "JYT", gstin: "02X", address: { name: "JYT", lines: [], state: "Himachal Pradesh", postal_code: "176215", country_code: "in" } },
     bill_to: null,
     ship_to: null,
@@ -18,7 +18,7 @@ describe("buildTaxInvoiceEmailVars (#2532)", () => {
     const v = buildTaxInvoiceEmailVars(doc(0), "Priya")
     expect(v).toMatchObject({
       customer_first_name: "Priya",
-      order_display_id: "148",
+      order_display_id: "5015",
       invoice_number: "JYT/2026-27/0007",
       invoice_date: "09 Nov 2026",
     })

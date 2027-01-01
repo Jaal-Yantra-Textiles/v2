@@ -341,8 +341,8 @@ export type StoryImpact = {
 
 /**
  * Pieces made, counted conservatively. A design's runs do not map one batch to
- * one root: Cherry's apron has a separate root run per stage (stitching at
- * Sharlho, embroidery at Embroprint), each counting the SAME 2 pieces. So per
+ * one root: Tara's apron has a separate root run per stage (stitching at
+ * Devdaru, embroidery at Tankaprint), each counting the SAME 2 pieces. So per
  * run type (sample / production) we take the LARGEST completed count rather
  * than adding runs up. A genuine re-run is undercounted, which makes the
  * per-piece figure read high, never low (founder, 2026-10-22).

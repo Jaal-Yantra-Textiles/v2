@@ -15,7 +15,7 @@
  *  - **receive** posts stock and never moves the status at all.
  *
  * Meanwhile the overdue-reminder job nudges them every few days
- * (`inv_order_01K3BAM50HG32BN5C4TF76G5K5`: 24 reminders, "357 days overdue",
+ * (`inv_order_01FAKE00130000000000000013`: 24 reminders, "357 days overdue",
  * for goods delivered in September 2025).
  *
  * ## The rule
@@ -48,7 +48,7 @@ export const CLOSABLE_STATUSES = ["Shipped", "Partial"] as const
  * `confirmed_on_books` claim. Nobody said a Processing order left, so the only
  * proof its goods arrived is the receipts themselves.
  *
- * Seen 2026-11-02: HR Handloom's extra cloth (`inv_order_01M59BGVT6ZSMZ23SBXQFE2KYD`,
+ * Seen 2026-11-02: Devnath Handloom's extra cloth (`inv_order_01FAKE01570000000000000157`,
  * bill 573) arrived inside another order's parcel and was received by hand,
  * 10/10 and 14.5/14.5, but nothing ever moved it past Processing.
  */

@@ -59,7 +59,7 @@ describe("pickup point for customer emails", () => {
   describe("isLocalHandover", () => {
     const dharamshala = { name: "Dharamshala", place: "Dharamshala, Himachal Pradesh", country_code: "in" }
 
-    it("is NOT a handover when a pickup-option order was shipped abroad (order #123: Dharamshala pickup, sent to Sweden)", () => {
+    it("is NOT a handover when a pickup-option order was shipped abroad (order #5013: Dharamshala pickup, sent to Sweden)", () => {
       expect(isLocalHandover(dharamshala, { country_code: "se" })).toBe(false)
     })
 

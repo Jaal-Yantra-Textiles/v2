@@ -23,7 +23,7 @@ export const BRIEF_CHOICE_LOCKED_STATUSES = ["quoted", "closed"] as const
 
 /**
  * #2608 — attach (or clear) a partner's rate on one choice of a brief, e.g.
- * once Sharlho quotes for stitching. The rate is still read live by the brief
+ * once Devdaru quotes for stitching. The rate is still read live by the brief
  * view; this only says WHICH rate. Sends nothing to the buyer.
  */
 const updateQuoteBriefChoiceStep = createStep(

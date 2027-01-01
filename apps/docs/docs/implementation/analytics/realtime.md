@@ -526,7 +526,7 @@ const heartbeat = setInterval(() => {
 
 1. **Open Live Analytics**
    ```
-   http://localhost:9000/app/websites/01JM1PEW9H0ES7GGMD173GM2T9/live
+   http://localhost:9000/app/websites/01FAKE00020000000000000002/live
    ```
 
 2. **Open Website in Another Tab**

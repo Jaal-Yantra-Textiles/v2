@@ -9,7 +9,7 @@ import {
  * #2061 / #2029 — retiring `metadata.use_type`.
  *
  * The cases that matter are the 3 real partners whose blob and column disagree
- * (GOF, Perennial, Unique Pashmina on prod, 2026-09-15). If the blob is ever
+ * (Neelkala, Evergreen, Example Pashmina on prod, 2026-09-15). If the blob is ever
  * allowed back into the resolution, they silently change persona.
  */
 describe("resolveWorkspaceType", () => {
@@ -17,7 +17,7 @@ describe("resolveWorkspaceType", () => {
     expect(resolveWorkspaceType({ workspace_type: "designer" })).toBe("designer")
   })
 
-  it("🔴 ignores a legacy use_type that disagrees (the GOF / Perennial case)", () => {
+  it("🔴 ignores a legacy use_type that disagrees (the Neelkala / Evergreen case)", () => {
     expect(
       resolveWorkspaceType({
         workspace_type: "manufacturer",
@@ -69,7 +69,7 @@ describe("workspaceTypeDisagreesWithLegacy", () => {
     ).toBe(true)
   })
 
-  it("is false when both say the same thing (Raja Shawls, Saransh Sharma)", () => {
+  it("is false when both say the same thing (Rani Shawls, Saransh Sharma)", () => {
     expect(
       workspaceTypeDisagreesWithLegacy({
         workspace_type: "manufacturer",

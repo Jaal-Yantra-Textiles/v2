@@ -10,27 +10,27 @@ describe("planAwaitingMaterials", () => {
     const lines = planAwaitingMaterials({
       designs,
       runs: [
-        { design_id: "d_denim", status: "approved", partner_name: "Prince Tailors", depends_on_inventory_order_ids: ["io_1"] },
+        { design_id: "d_denim", status: "approved", partner_name: "Meridian Tailors", depends_on_inventory_order_ids: ["io_1"] },
       ],
-      orders: [{ id: "io_1", status: "Pending", supplier_name: "Shramdaan" }],
+      orders: [{ id: "io_1", status: "Pending", supplier_name: "Suryaloom" }],
     })
     expect(lines).toEqual([
-      { design: "Baggy Trouser, Handloom Denim (28)", suppliers: ["Shramdaan"], maker: "Prince Tailors" },
+      { design: "Baggy Trouser, Handloom Denim (28)", suppliers: ["Suryaloom"], maker: "Meridian Tailors" },
     ])
   })
 
   it("a Shipped order still counts as waiting; only Delivered releases", () => {
     const shipped = planAwaitingMaterials({
       designs,
-      runs: [{ design_id: "d_silk", status: "approved", partner_name: "Prince Tailors", depends_on_inventory_order_ids: ["io_2"] }],
-      orders: [{ id: "io_2", status: "Shipped", supplier_name: "Bhagalpur Handloom SHG" }],
+      runs: [{ design_id: "d_silk", status: "approved", partner_name: "Meridian Tailors", depends_on_inventory_order_ids: ["io_2"] }],
+      orders: [{ id: "io_2", status: "Shipped", supplier_name: "Gangatat Handloom SHG" }],
     })
     expect(shipped).toHaveLength(1)
 
     const delivered = planAwaitingMaterials({
       designs,
-      runs: [{ design_id: "d_silk", status: "approved", partner_name: "Prince Tailors", depends_on_inventory_order_ids: ["io_2"] }],
-      orders: [{ id: "io_2", status: "Delivered", supplier_name: "Bhagalpur Handloom SHG" }],
+      runs: [{ design_id: "d_silk", status: "approved", partner_name: "Meridian Tailors", depends_on_inventory_order_ids: ["io_2"] }],
+      orders: [{ id: "io_2", status: "Delivered", supplier_name: "Gangatat Handloom SHG" }],
     })
     expect(delivered).toEqual([])
   })
@@ -40,10 +40,10 @@ describe("planAwaitingMaterials", () => {
       planAwaitingMaterials({
         designs,
         runs: [
-          { design_id: "d_denim", status: "approved", partner_name: "Prince Tailors", depends_on_inventory_order_ids: null },
-          { design_id: "d_silk", status: "in_progress", partner_name: "Prince Tailors", depends_on_inventory_order_ids: ["io_3"] },
+          { design_id: "d_denim", status: "approved", partner_name: "Meridian Tailors", depends_on_inventory_order_ids: null },
+          { design_id: "d_silk", status: "in_progress", partner_name: "Meridian Tailors", depends_on_inventory_order_ids: ["io_3"] },
         ],
-        orders: [{ id: "io_3", status: "Pending", supplier_name: "Shramdaan" }],
+        orders: [{ id: "io_3", status: "Pending", supplier_name: "Suryaloom" }],
       })
     ).toEqual([])
   })
@@ -52,14 +52,14 @@ describe("planAwaitingMaterials", () => {
     const [line] = planAwaitingMaterials({
       designs: [designs[0]],
       runs: [
-        { design_id: "d_denim", status: "approved", partner_name: "Prince Tailors", depends_on_inventory_order_ids: ["io_a", "io_b", "io_c"] },
+        { design_id: "d_denim", status: "approved", partner_name: "Meridian Tailors", depends_on_inventory_order_ids: ["io_a", "io_b", "io_c"] },
       ],
       orders: [
-        { id: "io_a", status: "Pending", supplier_name: "Shramdaan" },
-        { id: "io_b", status: "Processing", supplier_name: "Bhagalpur Handloom SHG" },
-        { id: "io_c", status: "Pending", supplier_name: "Shramdaan" },
+        { id: "io_a", status: "Pending", supplier_name: "Suryaloom" },
+        { id: "io_b", status: "Processing", supplier_name: "Gangatat Handloom SHG" },
+        { id: "io_c", status: "Pending", supplier_name: "Suryaloom" },
       ],
     })
-    expect(line.suppliers).toEqual(["Shramdaan", "Bhagalpur Handloom SHG"])
+    expect(line.suppliers).toEqual(["Suryaloom", "Gangatat Handloom SHG"])
   })
 })

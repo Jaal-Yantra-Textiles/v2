@@ -12,8 +12,8 @@ import { readSupplierDeliveryLoans } from "../../../lib/supplier-delivery-loans"
  *
  * The first is the run's material allocation (#2111). It is only written when
  * a run is approved WITH a `materials` array, and most runs are not: prod
- * 2026-11-04, Prince's denim trouser run had `materials: []`, and the 13.3 m of
- * our handloom denim had reached Prince's warehouse through two admin material
+ * 2026-11-04, Meridian's denim trouser run had `materials: []`, and the 13.3 m of
+ * our handloom denim had reached Meridian's warehouse through two admin material
  * transfers out of Dharamshala. Completing the run consumed 6.45 m of it, and
  * the deduction skipped as "partner-held" — the stock had to be corrected by
  * hand.

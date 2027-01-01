@@ -243,7 +243,7 @@ export const autoDraftRunPayout = async (
     /*
      * #2433 — a refusal HERE is a priced, completed, payable run with no
      * payout. The guard is usually right to refuse, but a log line alone is how
-     * Ksaman's payout went missing (design not linked to the partner). A person
+     * Bharani's payout went missing (design not linked to the partner). A person
      * is told; nothing is retried or forced.
      */
     await notifyPayoutNotDrafted(

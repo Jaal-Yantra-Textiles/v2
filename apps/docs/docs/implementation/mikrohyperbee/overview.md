@@ -8,7 +8,7 @@ sidebar_position: 1
 
 > The practical *how* lives in **[Usage](./usage.md)**. The full *why* (north star,
 > strangler plan, keep/shed decisions) is the design-of-record note
-> `apps/docs/notes/MIKROHYPERBEE_FRAMEWORK.md`. This page is the short version.
+> `private-notes/MIKROHYPERBEE_FRAMEWORK.md`. This page is the short version.
 >
 > Landed on `main` 2026‑07‑15 (PRs #1046, #1050).
 

@@ -76,7 +76,7 @@ async function designMaterialsDelivered({
       /*
        * Logged at info and NAMED. "Nothing attached" and "everyone suppressed"
        * are different problems with different fixes, and a silent return is
-       * what let five Oshen designs go un-updated for a month.
+       * what let five Marlo designs go un-updated for a month.
        */
       logger.info(
         `[design.materials_delivered] ${orderId}: no mail sent (${decision.reason})`

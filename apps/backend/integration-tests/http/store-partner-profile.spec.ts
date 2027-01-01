@@ -33,7 +33,7 @@ setupSharedTestSuite(() => {
       const container = getContainer()
       const partners = container.resolve(PARTNER_MODULE) as any
       const partner = await partners.createPartners({
-        name: "HR Handloom",
+        name: "Devnath Handloom",
         handle,
         status: "active",
         is_verified: true,
@@ -42,7 +42,7 @@ setupSharedTestSuite(() => {
         metadata: {
           business_description: "Organic Kala cotton, woven by hand in Kutch.",
           story: "A quote about the platform, not about them.",
-          contact_phone: "7737594880",
+          contact_phone: "9000000103",
         },
       })
 
@@ -52,16 +52,16 @@ setupSharedTestSuite(() => {
         { name: `Dyer ${handle}` },
       ])
       const people = container.resolve(PERSON_MODULE) as any
-      const [haresh, second] = await people.createPeople([
-        { first_name: "Haresh", last_name: "Hemraj", email: `haresh-${handle}@example.com` },
+      const [girish, second] = await people.createPeople([
+        { first_name: "Girish", last_name: "Mohanlal", email: `girish-${handle}@example.com` },
         { first_name: "Second", last_name: "Weaver", email: `second-${handle}@example.com` },
       ])
       const link = container.resolve(ContainerRegistrationKeys.LINK) as any
       await link.create([
-        { [PARTNER_MODULE]: { partner_id: partner.id }, [PERSON_MODULE]: { person_id: haresh.id } },
+        { [PARTNER_MODULE]: { partner_id: partner.id }, [PERSON_MODULE]: { person_id: girish.id } },
         { [PARTNER_MODULE]: { partner_id: partner.id }, [PERSON_MODULE]: { person_id: second.id } },
-        { [PERSON_MODULE]: { person_id: haresh.id }, [PERSON_TYPE_MODULE]: { person_type_id: weaver.id } },
-        { [PERSON_MODULE]: { person_id: haresh.id }, [PERSON_TYPE_MODULE]: { person_type_id: dyer.id } },
+        { [PERSON_MODULE]: { person_id: girish.id }, [PERSON_TYPE_MODULE]: { person_type_id: weaver.id } },
+        { [PERSON_MODULE]: { person_id: girish.id }, [PERSON_TYPE_MODULE]: { person_type_id: dyer.id } },
         { [PERSON_MODULE]: { person_id: second.id }, [PERSON_TYPE_MODULE]: { person_type_id: weaver.id } },
       ])
 
@@ -99,17 +99,17 @@ setupSharedTestSuite(() => {
     }
 
     it("shows a public partner: roles counted, measured energy only, no names or contact", async () => {
-      await seedPartner("hr-handloom-public", true)
+      await seedPartner("devnath-handloom-public", true)
 
-      const res = await api.get(`/store/custom/partners/hr-handloom-public`, storeHeaders)
+      const res = await api.get(`/store/custom/partners/devnath-handloom-public`, storeHeaders)
       expect(res.status).toBe(200)
       const p = res.data.partner
 
-      expect(p.name).toBe("HR Handloom")
+      expect(p.name).toBe("Devnath Handloom")
       expect(p.about).toBe("Organic Kala cotton, woven by hand in Kutch.")
       expect(p.roles).toEqual([
-        { role: "Weaver hr-handloom-public", count: 2 },
-        { role: "Dyer hr-handloom-public", count: 1 },
+        { role: "Weaver devnath-handloom-public", count: 2 },
+        { role: "Dyer devnath-handloom-public", count: 1 },
       ])
       expect(p.making).toMatchObject({ pieces_made: 9, pieces_last_90_days: 9, samples_made: 0 })
       expect(p.energy).toEqual({ electricity_kwh: 12, water_liters: 0, gas_cubic_meters: 0 })
@@ -118,17 +118,17 @@ setupSharedTestSuite(() => {
       ])
 
       const raw = JSON.stringify(res.data)
-      expect(raw).not.toContain("Haresh")
+      expect(raw).not.toContain("Girish")
       expect(raw).not.toContain("example.com")
-      expect(raw).not.toContain("7737594880")
+      expect(raw).not.toContain("9000000103")
       expect(raw).not.toContain("A quote about the platform")
       expect(p.metadata).toBeUndefined()
     })
 
     it("404s a partner who has not switched the page on", async () => {
-      await seedPartner("hr-handloom-private", false)
+      await seedPartner("devnath-handloom-private", false)
       const res = await api
-        .get(`/store/custom/partners/hr-handloom-private`, storeHeaders)
+        .get(`/store/custom/partners/devnath-handloom-private`, storeHeaders)
         .catch((e: any) => e.response)
       expect(res.status).toBe(404)
     })

@@ -6,9 +6,9 @@ jest.mock("../run-claims", () => ({
 }))
 
 /**
- * The real shape of hrhandloom's `inv_order_01K36TE2WB` as read from production
+ * The real shape of devnathloom's `inv_order_01FAKE0012` as read from production
  * on 2026-09-01: ordered 88,885, receipts 25,620 across five of ten lines, and
- * ALREADY CLAIMED at 25,670 by submission `01M13T8NVJ`.
+ * ALREADY CLAIMED at 25,670 by submission `01FAKE9030`.
  *
  * 🔑 A fixture tidier than reality certifies the wrong code. The awkward parts
  * are the point: two deltas on one line (10 + 6), a fractional receipt (11.8),
@@ -16,7 +16,7 @@ jest.mock("../run-claims", () => ({
  * before the #1613 rounding fix moved 12 to 11.8.
  */
 const PARTIAL_ORDER = {
-  id: "inv_order_01K36TE2WB",
+  id: "inv_order_01FAKE0012",
   status: "Partial",
   total_price: 88885,
   currency_code: "inr",
@@ -62,7 +62,7 @@ describe("listPayableInventoryOrders — receipts already claimed (#1712)", () =
    * billed at 25,670, with ~63,215 of headroom left to repeat it.
    */
   it("offers NOTHING when the receipts are already fully claimed", async () => {
-    claimsOf({ "inv_order_01K36TE2WB": 25670 })
+    claimsOf({ "inv_order_01FAKE0012": 25670 })
     const [row] = await listPayableInventoryOrders(
       containerFor([PARTIAL_ORDER]),
       "partner_1"
@@ -79,7 +79,7 @@ describe("listPayableInventoryOrders — receipts already claimed (#1712)", () =
   })
 
   it("offers only the receipts not yet claimed", async () => {
-    claimsOf({ "inv_order_01K36TE2WB": 10000 })
+    claimsOf({ "inv_order_01FAKE0012": 10000 })
     const [row] = await listPayableInventoryOrders(
       containerFor([PARTIAL_ORDER]),
       "partner_1"
@@ -120,7 +120,7 @@ describe("listPayableInventoryOrders — receipts already claimed (#1712)", () =
   })
 
   it("never offers a negative amount when claims exceed receipts", async () => {
-    claimsOf({ "inv_order_01K36TE2WB": 40000 })
+    claimsOf({ "inv_order_01FAKE0012": 40000 })
     const [row] = await listPayableInventoryOrders(
       containerFor([PARTIAL_ORDER]),
       "partner_1"
@@ -135,7 +135,7 @@ describe("listPayableInventoryOrders — receipts already claimed (#1712)", () =
    * amount, not the raw receipts.
    */
   it("keeps recorded_covers_amount aligned with the netted amount", async () => {
-    claimsOf({ "inv_order_01K36TE2WB": 20000 })
+    claimsOf({ "inv_order_01FAKE0012": 20000 })
     const withPayment = {
       ...PARTIAL_ORDER,
       internal_payments: [{ id: "p1", amount: 6000, status: "Completed" }],

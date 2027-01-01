@@ -92,7 +92,7 @@ class DelhiveryFulfillmentService extends AbstractFulfillmentProviderService {
     }
     // The fulfillment-module provider builds its own client, independently of
     // `resolveShippingProvider` — so the test transport has to be injected here
-    // too, or the order-fulfillment path (the one order #83 took) would still
+    // too, or the order-fulfillment path (the one order #5003 took) would still
     // reach the live API. Delhivery has no sandbox; a live create is billable.
     this.client = new DelhiveryClient({
       ...(options as DelhiveryOptions),
@@ -368,7 +368,7 @@ class DelhiveryFulfillmentService extends AbstractFulfillmentProviderService {
     const fromLocation = (data as any).from_location || {}
 
     // Refuse here, in words, what Delhivery would refuse as "An internal Error
-    // has occurred" (order #189: no buyer phone). Before the try, so the plain
+    // has occurred" (order #5026: no buyer phone). Before the try, so the plain
     // message is not logged as a carrier failure.
     assertShipmentBookable({
       carrier: "delhivery",
@@ -482,7 +482,7 @@ class DelhiveryFulfillmentService extends AbstractFulfillmentProviderService {
       // writes `from_location` into it — so the old lookup below resolved to the
       // literal string "Default" on every single admin fulfillment, and Delhivery
       // rejected every one of them with "ClientWarehouse matching query does not
-      // exist." (order #83). The stock location IS reachable: core hands the
+      // exist." (order #5003). The stock location IS reachable: core hands the
       // provider the created fulfillment, which carries `location_id`.
       //
       // `currentPickup` reads that location, so a changed address is collected

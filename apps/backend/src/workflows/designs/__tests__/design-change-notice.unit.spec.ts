@@ -13,7 +13,7 @@ import {
  * #1918 — the honesty of the "your designs changed" email.
  *
  * The worked example throughout is Aline's real order
- * (order_01KNP520PT94BN8SC0JKZ6ZVJ9): 5 design items, €335 captured, and
+ * (order_01FAKE00460000000000000046): 5 design items, €335 captured, and
  * exactly ONE production run — for the skirt that already shipped. Four
  * garments are owed with no run at all.
  */
@@ -114,13 +114,13 @@ describe("actionOf", () => {
 describe("buildDesignChangeNotice — Aline's order", () => {
   /** The skirt: completed run, already delivered. */
   const skirt = change({
-    line_item_id: "ordli_01KNP520PX9QTNFNKWPY3W0XFS",
+    line_item_id: "ordli_01FAKE00480000000000000048",
     item_title: "Flowy Skirt",
-    run: { id: "prod_run_01KY32DWYVDWC5NE9JTM533JV3", status: "completed", produced_quantity: 1 },
+    run: { id: "prod_run_01FAKE00830000000000000083", status: "completed", produced_quantity: 1 },
   })
   /** The jacket: no run at all. Three of her items look like this. */
   const jacket = change({
-    line_item_id: "ordli_01KNP520PWJAES0MWCD6HCW4XC",
+    line_item_id: "ordli_01FAKE00470000000000000047",
     item_title: "Floral Prints Open Jacket",
     run: null,
   })

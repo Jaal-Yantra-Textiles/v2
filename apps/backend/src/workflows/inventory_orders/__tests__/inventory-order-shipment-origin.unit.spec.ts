@@ -11,20 +11,20 @@ jest.mock("../../../modules/shipping-providers/seller-tax-id", () => ({
 import { createInventoryOrderShipment } from "../create-inventory-order-shipment"
 import { ORDER_INVENTORY_MODULE } from "../../../modules/inventory_orders"
 
-// The real HR Handloom → Dharamshala order shape (inv_order_01M4TQY1…): the
+// The real Devnath Handloom → Dharamshala order shape (inv_order_01FAKE9018…): the
 // supplier's location is the from_location, our warehouse the to_location.
 const FROM = {
   id: "sloc_from",
-  name: "Haresh Hemraj Manodhiya",
+  name: "Girish Mohanlal Vadhera",
   metadata: { shiprocket_pickup_location: "warehouse-AATFMF00" },
   address: {
-    address_1: "Vankar society Near Bhujodi Gram panchayat",
+    address_1: "Weaver society Near Example Gram panchayat",
     address_2: "House no 1",
     city: "Bhuj",
     province: "Gujrat",
     postal_code: "370020",
     country_code: "in",
-    phone: "9586757384",
+    phone: "9000000102",
   },
 }
 const TO = {
@@ -32,12 +32,12 @@ const TO = {
   name: "Dharamshala",
   metadata: {},
   address: {
-    address_1: "Ram Nagar Road, Ward 11",
+    address_1: "Fir Nagar Road, Ward 11",
     city: "Dharamshala",
     province: "Himachal Pradesh",
     postal_code: "176215",
     country_code: "in",
-    phone: "7580067026",
+    phone: "9000000101",
   },
 }
 
@@ -95,11 +95,11 @@ describe("inventory order shipment ship-from address", () => {
     const sent = createShipment.mock.calls[0][0]
     expect(sent.from).toEqual(
       expect.objectContaining({
-        address_1: "Vankar society Near Bhujodi Gram panchayat",
+        address_1: "Weaver society Near Example Gram panchayat",
         pincode: "370020",
         city: "Bhuj",
         state: "Gujrat",
-        phone: "9586757384",
+        phone: "9000000102",
       })
     )
     // DTDC takes the origin inline and has no pickup registry, so it no longer

@@ -17,7 +17,7 @@ describe("India GST slab (#2973)", () => {
       decideInGstSlab({ unit_price: p, quantity: 1, is_tax_inclusive: false }).rate
     expect(ex(2500)).toBe(5)
     expect(ex(2501)).toBe(18)
-    // #169: every piece over ₹2,500
+    // #5020: every piece over ₹2,500
     expect(ex(6000)).toBe(18)
     expect(ex(10518.75 / 3)).toBe(18)
   })
@@ -107,7 +107,7 @@ describe("InGstTaxProvider.getTaxLines", () => {
   })
 })
 
-describe("recheckOrderGst on design order #169 (prices before GST)", () => {
+describe("recheckOrderGst on design order #5020 (prices before GST)", () => {
   const { recheckOrderGst } = require("../lib/recheck")
   const line = (id: string, unit_price: number, quantity = 1) => ({
     id, kind: "item", title: id, unit_price, quantity, discount: 0,

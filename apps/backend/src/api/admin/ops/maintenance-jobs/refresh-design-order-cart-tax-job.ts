@@ -17,7 +17,7 @@ import type {
  * Design-order carts minted before the fix were created with no tax lines, and
  * checkout only recomputes them when the buyer changes a tax-relevant address
  * field. A buyer who picks up in person changes nothing and pays with no GST —
- * prod order #148 (2026-10-27) charged ₹2,285.71 instead of ₹2,400.
+ * prod order #5015 (2026-10-27) charged ₹2,285.71 instead of ₹2,400.
  *
  * Refuses a completed cart (it is an order now — tax there is a credit line or
  * a payment collection, not a cart edit), a cancelled one, and a cart that is
@@ -87,7 +87,7 @@ export const refreshDesignOrderCartTaxJob: MaintenanceJob = {
   id: "refresh-design-order-cart-tax",
   label: "Recompute GST on an open design-order cart",
   description:
-    "Recompute tax lines on a design-order cart. Carts minted before the fix carry NO tax on the design line, and checkout only recomputes tax when the buyer changes their address — so an In Person Pickup buyer pays with no GST (prod #148: ₹2,285.71 charged, ₹0 GST). REFUSES a completed cart (it is an order), a cancelled one, a non-design-order cart and a cart with no country. Preview (default) shows the current tax; apply shows before/after.",
+    "Recompute tax lines on a design-order cart. Carts minted before the fix carry NO tax on the design line, and checkout only recomputes tax when the buyer changes their address — so an In Person Pickup buyer pays with no GST (prod #5015: ₹2,285.71 charged, ₹0 GST). REFUSES a completed cart (it is an order), a cancelled one, a non-design-order cart and a cart with no country. Preview (default) shows the current tax; apply shows before/after.",
   params: [
     {
       name: "cart_id",

@@ -17,7 +17,7 @@ const sha = (s: string) => createHash("sha512").update(s).digest("hex")
 const creds = { key: "KEY", salt: "SALT", mode: "live" }
 const fetchJson = (json: any) => jest.fn(async () => ({ json: async () => json })) as any
 
-// Verbatim from live PayU on 2026-11-22 (order #158 refund).
+// Verbatim from live PayU on 2026-11-22 (order #5019 refund).
 const LIVE_QUEUED = { msg: "Refund Request Queued", status: 1, error_code: 102, mihpayid: 31958845963, request_id: "23751758654" }
 const LIVE_ACTIONS = {
   status: 1,
@@ -68,7 +68,7 @@ describe("PayU refunds (#2580)", () => {
   })
 
   it("never sends a token longer than PayU's 23 characters, nor a non-positive amount", async () => {
-    expect(newRefundToken("refund_order_158_").length).toBeLessThanOrEqual(PAYU_REFUND_TOKEN_MAX)
+    expect(newRefundToken("refund_order_5019_").length).toBeLessThanOrEqual(PAYU_REFUND_TOKEN_MAX)
     const f = fetchJson(LIVE_QUEUED)
     await refundPayuPayment(creds, { mihpayid: "1", amount: 1, token: "x".repeat(40) }, f)
     expect(new URLSearchParams(f.mock.calls[0][1].body).get("var2")!.length).toBe(23)
@@ -79,7 +79,7 @@ describe("PayU refunds (#2580)", () => {
 
   it("strips remark characters PayU would silently drop", async () => {
     const f = fetchJson(LIVE_QUEUED)
-    await refundPayuPayment(creds, { mihpayid: "1", amount: 1, token: "t", remarks: "Order #158: test & cancel" }, f)
+    await refundPayuPayment(creds, { mihpayid: "1", amount: 1, token: "t", remarks: "Order #5019: test & cancel" }, f)
     const var9 = JSON.parse(new URLSearchParams(f.mock.calls[0][1].body).get("var9")!)
     expect(var9.refundDetails.remarks).not.toMatch(/[#:&]/)
   })

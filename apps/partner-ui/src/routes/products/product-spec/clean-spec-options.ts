@@ -101,7 +101,7 @@ export const cleanSpecOptionsForSave = <T extends CleanableOption>(
 /**
  * The columns a saved spec row comes back with. Sending them back made the
  * route refuse the whole save ("Unrecognized fields: 'id, spec_id,
- * created_at, updated_at, deleted_at'", Woven Fabric Studio, 2026-12-07).
+ * created_at, updated_at, deleted_at'", Loomcraft Fabric Studio, 2026-12-07).
  */
 const STORED_COLUMNS = [
   "id",

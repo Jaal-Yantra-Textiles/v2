@@ -18,7 +18,7 @@ import { productionRunQueryKeys } from "./production-runs"
  *
  * The routes have existed since #891 S1; only partner-ui ever grew a surface
  * for them, so every admin transfer to date — including the live
- * Shramdaan → Dharamshala hop — was booked by hand against the API. That is
+ * Suryaloom → Dharamshala hop — was booked by hand against the API. That is
  * fine for a verification run and no way to operate: a hop the carrier
  * cancelled cannot be corrected by someone who cannot see it.
  */

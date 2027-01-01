@@ -7,13 +7,13 @@ import { findResolutionInRows } from "../../../modules/assistant-context-cache/s
 
 describe("inferEntityType", () => {
   it("classifies by id prefix", () => {
-    expect(inferEntityType("cus_01KS9BXSAA59AESGP84EC5FMD5")).toBe("customer")
+    expect(inferEntityType("cus_01FAKE00610000000000000061")).toBe("customer")
     expect(inferEntityType("order_01ABC")).toBe("order")
     expect(inferEntityType("design_01ABC")).toBe("design")
   })
 
   it("prefers the longest prefix so production runs are not products", () => {
-    expect(inferEntityType("prod_run_01KV3YRSNWQGF6DYC9RV0YF1PZ")).toBe("production_run")
+    expect(inferEntityType("prod_run_01FAKE00660000000000000066")).toBe("production_run")
     expect(inferEntityType("prod_01ABC")).toBe("product")
   })
 })
@@ -21,14 +21,14 @@ describe("inferEntityType", () => {
 describe("extractEntityResolutions", () => {
   it("records a natural key alongside the id", () => {
     const res = extractEntityResolutions({
-      customers: [{ id: "cus_01KS9B", email: "delhi@gmail.com", first_name: "Delhi" }],
+      customers: [{ id: "cus_01FAKE0061", email: "delhi@gmail.com", first_name: "Delhi" }],
     })
     expect(res).toEqual([
       {
         type: "customer",
         key: "email",
         value: "delhi@gmail.com",
-        id: "cus_01KS9B",
+        id: "cus_01FAKE0061",
         label: "Delhi",
       },
     ])
@@ -48,9 +48,9 @@ describe("extractEntityResolutions", () => {
 describe("buildEntityResolver", () => {
   it("resolves a natural key to an id and misses cleanly", () => {
     const resolve = buildEntityResolver([
-      { type: "customer", key: "email", value: "delhi@gmail.com", id: "cus_01KS9B" },
+      { type: "customer", key: "email", value: "delhi@gmail.com", id: "cus_01FAKE0061" },
     ])
-    expect(resolve("customer", "email", "delhi@gmail.com")).toBe("cus_01KS9B")
+    expect(resolve("customer", "email", "delhi@gmail.com")).toBe("cus_01FAKE0061")
     expect(resolve("customer", "email", "other@x.com")).toBeNull()
   })
 })

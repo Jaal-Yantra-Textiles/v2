@@ -132,7 +132,7 @@ export const listDesignsStep = createStep(
      * 🔴 This used `query.index`, which returns no `count` (only an
      * `estimate_count`), so `count` fell back to the page length: the admin
      * list asked for 20, was told 20 existed, and never offered page 2
-     * (Sharlho: 49 linked, 20 shown). The index can also lag a fresh link.
+     * (Devdaru: 49 linked, 20 shown). The index can also lag a fresh link.
      * The link table is exact.
      *
      * When an admin filters by partner they want that partner's designs

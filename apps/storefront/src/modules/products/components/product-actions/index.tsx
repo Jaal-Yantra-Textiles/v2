@@ -104,7 +104,7 @@ export default function ProductActions({
    * this page — it shows a summary and a "Customise this piece →" link, and
    * this button is the BUY-IT-AS-IS path. Holding it would strand the customer
    * behind a question the page never asked. Live example:
-   * `prod_01KMHTK1T1BQ7KWKYWY1NR5RYZ`, a muslin with 8 groups, two required.
+   * `prod_01FAKE00390000000000000039`, a muslin with 8 groups, two required.
    */
   const specUnanswered = secondStep
     ? []

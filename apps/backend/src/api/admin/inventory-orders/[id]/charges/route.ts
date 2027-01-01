@@ -19,7 +19,7 @@ import { assertCeilingCoversClaims } from "../../charge-claims-guard"
  * ## Why this exists
  *
  * Three turned up in one reconciliation and none had a home: 200 of tax on a
- * Terry Towel order, 1,960 of shipping on `inv_order_01K5QSCSK…`, and an 829
+ * Terry Towel order, 1,960 of shipping on `inv_order_01FAKE0015…`, and an 829
  * write-off on the same order. The model carried `total_price` and nothing
  * else, so an order whose real cost included freight understated it and a
  * settled remainder could not be recorded at all. The only writable home was

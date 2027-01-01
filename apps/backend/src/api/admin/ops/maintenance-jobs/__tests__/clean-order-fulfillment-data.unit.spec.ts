@@ -14,8 +14,8 @@ import {
  * quietly return.
  */
 
-// Order 83's real shape: Blue Dart values merged on top of a Delhivery response.
-const ORDER_83_DATA = {
+// Order 5003's real shape: Blue Dart values merged on top of a Delhivery response.
+const ORDER_5003_DATA = {
   id: "delhivery-express",
   mode: "Express",
   name: "Delhivery Express",
@@ -30,7 +30,7 @@ const ORDER_83_DATA = {
 
 describe("buildDataPatch", () => {
   it("writes NULL for cleared keys rather than omitting them", () => {
-    const patch = buildDataPatch(ORDER_83_DATA, ["id", "name", "mode"], {})
+    const patch = buildDataPatch(ORDER_5003_DATA, ["id", "name", "mode"], {})
     expect(patch).toEqual({ id: null, name: null, mode: null })
     // The distinction that matters: the keys are PRESENT with a null value.
     expect(Object.keys(patch)).toContain("name")
@@ -57,8 +57,8 @@ describe("buildDataPatch", () => {
 
   it("is idempotent — a second run over the patched result yields nothing", () => {
     const keys = ["id", "name", "mode"]
-    const first = buildDataPatch(ORDER_83_DATA, keys, {})
-    const after = { ...ORDER_83_DATA, ...first }
+    const first = buildDataPatch(ORDER_5003_DATA, keys, {})
+    const after = { ...ORDER_5003_DATA, ...first }
     expect(buildDataPatch(after, keys, {})).toEqual({})
   })
 
@@ -112,7 +112,7 @@ describe("targetProviderId", () => {
 })
 
 /**
- * The read-back check. This job reported `applied: true` on order 83 while
+ * The read-back check. This job reported `applied: true` on order 5003 while
  * `provider_id` never moved — the ORM discards a loose FK scalar without
  * raising, so "no exception" was mistaken for "it landed". These tests pin the
  * only thing that can tell the difference: reading the row back.
@@ -139,7 +139,7 @@ describe("unlandedWrites", () => {
     ).toEqual([])
   })
 
-  it("catches the order 83 failure: data cleared, provider_id unmoved", () => {
+  it("catches the order 5003 failure: data cleared, provider_id unmoved", () => {
     const errors = unlandedWrites(
       [write],
       [

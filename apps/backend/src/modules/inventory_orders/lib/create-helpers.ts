@@ -251,7 +251,7 @@ const isMissing = (value: unknown): boolean =>
  * `color` / `material_name` / `raw_material_id` are denormalized onto the line
  * at CREATE time (#817 S2) from the linked inventory item's raw material. Lines
  * written before that shipped have all three NULL — all ten on
- * `inv_order_01K36TE2WB5BQR1MS6KESXP7Q3` do — so the order cannot say what
+ * `inv_order_01FAKE00120000000000000012` do — so the order cannot say what
  * material any line is for. The 20 Jul 2026 order has them populated, which is
  * how we know #817 works and this is a historical population only.
  *

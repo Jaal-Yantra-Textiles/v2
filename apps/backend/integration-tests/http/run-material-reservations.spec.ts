@@ -2,8 +2,8 @@
  * A run's issued material is SET ASIDE at the partner's location while the
  * run is live, and released when it is used, finished or cancelled.
  *
- * The prod case, 2026-12-01: Ksaman Naturals held 10 blank linen scarves; a
- * painting run was sent for 5 of them. Ksaman still showed all 10 available,
+ * The prod case, 2026-12-01: Bharani Naturals held 10 blank linen scarves; a
+ * painting run was sent for 5 of them. Bharani still showed all 10 available,
  * so nothing on screen said half the shelf was already promised.
  */
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"

@@ -312,7 +312,7 @@ const LONG_TEXT: (keyof HangTagConfig)[] = ["care_text"]
 
 /** Sample text the editor shows; the print uses each product's records. */
 export const SAMPLE_STORY =
-  "This began in Islampur, West Bengal, where Rahul Ghosh and the GOF Asia team spin and weave cloth by hand. The cloth then travelled to Bhubaneswar, Odisha, where Geetanjali Sharma and the Ksaman Naturals team cut and stitched it."
+  "This began in Islampur, West Bengal, where Arun Basu and the Neelkala Asia team spin and weave cloth by hand. The cloth then travelled to Bhubaneswar, Odisha, where Nandini Verma and the Bharani Naturals team cut and stitched it."
 
 /** Greedy wrap by an average glyph width, good enough for an SVG preview. */
 function wrapPreview(text: string, widthMm: number, fontMm: number): string[] {

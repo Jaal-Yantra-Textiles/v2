@@ -15,7 +15,7 @@ const line = (quantity: number) =>
   ({ size_label: null, color: null, quantity, variant_id: "v1", inventory_item_id: "i1" }) as any
 
 describe("bankAfterSales (#2401)", () => {
-  it("Sharlho's Ivory run: 10 made, 10 sold offline → banks 0", () => {
+  it("Devdaru's Ivory run: 10 made, 10 sold offline → banks 0", () => {
     const r = bankAfterSales({ good_quantity: 10, sold_quantity: 10, target: { mode: "legacy" } })
     expect(r.good_quantity).toBe(0)
     expect(r.sold_not_deducted).toBe(0)

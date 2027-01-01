@@ -13,14 +13,14 @@ import {
  * `not_due` because nothing in the codebase could raise it.
  */
 const PAID_DEPOSIT: BalanceSchedule = {
-  id: "01M1NE12YS04WGQK85FG17S73B",
+  id: "01FAKE01260000000000000126",
   currency_code: "aud",
   total_due: "314.77",
   deposit_amount: "94.43",
   deposit_status: "paid",
   balance_amount: "220.34",
   balance_status: "not_due",
-  order_id: "order_01M1NRXM2TNZ7AXB58E566F2B5",
+  order_id: "order_01FAKE01270000000000000127",
   rail: "stripe",
 }
 
@@ -32,7 +32,7 @@ describe("planBalanceCollection", () => {
     if (!p.collectable) throw new Error("unreachable")
     expect(p.amount).toBe(220.34)
     expect(p.currency_code).toBe("aud")
-    expect(p.order_id).toBe("order_01M1NRXM2TNZ7AXB58E566F2B5")
+    expect(p.order_id).toBe("order_01FAKE01270000000000000127")
   })
 
   it("🔑 uses the STORED balance, not total minus deposit recomputed here", () => {

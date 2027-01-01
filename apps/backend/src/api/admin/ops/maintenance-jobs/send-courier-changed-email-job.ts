@@ -22,7 +22,7 @@ import type {
  * the whole operation because the template row is missing would report "cancel
  * failed" for a cancel that definitively succeeded. The consequence is that a
  * cancel can succeed while the customer is never told — which is exactly what
- * happened to order 83, whose courier changed from Delhivery to Blue Dart on
+ * happened to order 5003, whose courier changed from Delhivery to Blue Dart on
  * 2026-08-14 with no email sent. There was no way to send it afterwards short
  * of cancelling something else.
  *

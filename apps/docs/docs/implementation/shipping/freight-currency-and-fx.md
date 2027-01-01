@@ -75,7 +75,7 @@ reproduced after FX has moved — the label now shows its working.
 
 ## Verified on prod (24 Aug 2026)
 
-Quote `01M0S1TMHCJ72FJ7766ZGAVMKB`, Srinagar → Berlin, 3.045 kg, EUR:
+Quote `01FAKE01100000000000000110`, Srinagar → Berlin, 3.045 kg, EUR:
 
 | | |
 |---|---|

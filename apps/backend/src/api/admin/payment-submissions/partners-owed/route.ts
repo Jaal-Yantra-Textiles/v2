@@ -26,7 +26,7 @@ import {
  *
  * No screen said who is owed. The payouts list shows payouts already RAISED,
  * newest first, and the create screen answers "what can I pay THIS partner
- * for" only once someone has already picked the partner. Raja Shawls' ₹4,400
+ * for" only once someone has already picked the partner. Rani Shawls' ₹4,400
  * waited because nothing put their name in front of anyone.
  *
  * ## Where the numbers come from

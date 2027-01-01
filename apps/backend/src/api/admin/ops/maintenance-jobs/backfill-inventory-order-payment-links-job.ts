@@ -130,7 +130,7 @@ export const backfillInventoryOrderPaymentLinksJob: MaintenanceJob = {
      * 🔴 `null` means COULD NOT LOOK; `[]` means looked and found none.
      *
      * The first dry-run on production reported all four payouts as "no payment
-     * record yet" — including GOF, whose ₹30,000 payment demonstrably exists.
+     * record yet" — including Neelkala, whose ₹30,000 payment demonstrably exists.
      * The cause is the trap this codebase keeps hitting: on `query.graph` an
      * UNKNOWN relation is silently DROPPED, so the key is simply absent, while
      * a real-but-empty one returns `[]`. Reading `data?.[0]?.payments` collapsed
@@ -159,7 +159,7 @@ export const backfillInventoryOrderPaymentLinksJob: MaintenanceJob = {
        * answer. `payment_reconciliation` records `reference_id` (the
        * submission) and `payment_id` (the payment) side by side as columns,
        * written by the same review workflow that creates the payment. On prod
-       * that resolves GOF's `01M13MPTSC…` to payment `01M13QV30QSF…` —
+       * that resolves Neelkala's `01FAKE0114…` to payment `01FAKE011500…` —
        * the exact record visible on the partner.
        *
        * A column cannot be silently dropped the way an unrecognised relation

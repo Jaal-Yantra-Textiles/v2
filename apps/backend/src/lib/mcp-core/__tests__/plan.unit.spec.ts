@@ -155,7 +155,7 @@ describe("executeMcpPlan", () => {
   it("resolves from memory and skips the lookup tool", async () => {
     const resolve = buildEntityResolver(
       extractEntityResolutions({
-        customers: [{ id: "cus_01KS9B", email: "delhi@gmail.com" }],
+        customers: [{ id: "cus_01FAKE0061", email: "delhi@gmail.com" }],
       })
     )
     const dispatch = jest.fn(async (name: string, args: any) => {
@@ -178,7 +178,7 @@ describe("executeMcpPlan", () => {
 
     expect(r.ok).toBe(true)
     expect(dispatch).toHaveBeenCalledTimes(1)
-    expect(dispatch).toHaveBeenCalledWith("list_orders", { customer_id: "cus_01KS9B" })
+    expect(dispatch).toHaveBeenCalledWith("list_orders", { customer_id: "cus_01FAKE0061" })
   })
 
   it("falls back to the lookup tool when memory misses", async () => {

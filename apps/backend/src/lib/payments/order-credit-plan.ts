@@ -1,5 +1,5 @@
 /**
- * Pure planning for `POST /admin/orders/:id/apply-credit` (order #176).
+ * Pure planning for `POST /admin/orders/:id/apply-credit` (order #5022).
  *
  * A buyer paid part of what she owed outside the system (A$30 by bank
  * transfer) and staff need it taken off what she still owes. Core's

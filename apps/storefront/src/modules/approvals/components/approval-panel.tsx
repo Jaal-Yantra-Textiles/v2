@@ -8,7 +8,7 @@ import type { ApprovalAnswer, OrderApprovalView } from "@lib/data/approvals"
 
 /**
  * Approve, reject, or keep what's made and cancel the rest — once (#2463,
- * #149). After an answer the page shows what was decided — and, on an
+ * #5016). After an answer the page shows what was decided — and, on an
  * approval that raised the balance, the pay link. Cancelling the rest is a
  * request: we confirm it and nothing more is charged until we do.
  */

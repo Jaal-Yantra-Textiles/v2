@@ -252,8 +252,8 @@ describe("the ask an operator actually types reaches these tools", () => {
     )
   })
 
-  it("'has hrhandloom been paid, and what is outstanding?' loads the ledger", () => {
-    expect(sliceFor("has hrhandloom been paid, and what is outstanding?")).toContain(
+  it("'has devnathloom been paid, and what is outstanding?' loads the ledger", () => {
+    expect(sliceFor("has devnathloom been paid, and what is outstanding?")).toContain(
       "get_partner_ledger"
     )
   })

@@ -3,7 +3,7 @@ import { planSourceRepair } from "../repair-inventory-order-source-job"
 /**
  * #457 — repair-inventory-order-source planner. Pure: no container/DB.
  * The scenario behind it: an order created against a wrong/deleted source
- * location (the "Parmar Mukesh Tangaliya Weave" vs "Tangaliya House"
+ * location (the "Solanki Dinesh Tangaliya Weave" vs "Tangaliya House"
  * duplicate) with a stale metadata.shipment blob from a mis-assigned
  * shipment attempt.
  */

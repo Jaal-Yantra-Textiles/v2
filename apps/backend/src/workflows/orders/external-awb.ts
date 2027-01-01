@@ -21,7 +21,7 @@ import type { ShippingFxRecord } from "../../modules/partner_billing/shipping-le
  *
  *  - a carrier we do not integrate at all (DTDC, India Post, a local courier);
  *  - a waybill generated on a carrier's own portal because ours was down — the
- *    exact situation order 83 sat in while Blue Dart returned an empty 400;
+ *    exact situation order 5003 sat in while Blue Dart returned an empty 400;
  *  - a counter booking, or a partner who shipped on their own account.
  *
  * Two things make this different from `attachExistingShiprocketAwb`, and both
@@ -104,7 +104,7 @@ export function planExternalAttachData(
  *
  * ⚠️ NULLS the refs rather than deleting them. `updateFulfillment` MERGES the
  * `data` jsonb, so a removed key is re-supplied from the stored row — the bug
- * that left order 83 advertising a cancelled Delhivery AWB. Same rule here:
+ * that left order 5003 advertising a cancelled Delhivery AWB. Same rule here:
  * every reader tests truthiness, so an explicit null reads as gone AND survives
  * the merge.
  *
@@ -203,8 +203,8 @@ export function resolveExternalTrackingUrl(
  *
  * An earlier draft defaulted to "only when a waybill on this fulfillment was
  * cancelled first", reasoning that a first attach promised nothing and that one
- * parcel should not yield two shipped mails. Prod falsified that. **Order 79**
- * (`rpivko@gmail.com`, DTDC `N40878729`) is an external attach marked shipped on
+ * parcel should not yield two shipped mails. Prod falsified that. **Order 5002**
+ * (`buyer@example.com`, DTDC `N40878729`) is an external attach marked shipped on
  * 2026-08-08 with **no** `cancelled_shipments` record — its abandoned Shiprocket
  * booking was never cancelled through `cancel-shipment`, so nothing was written
  * here. Under that rule the customer would stay silent forever, and in fact has:
@@ -256,7 +256,7 @@ export type AttachExternalAwbInput = {
    * **Defaults to TRUE** — the same as every other shipment. This path was the
    * only one that silently differed: it hardcoded `no_notification: true`, so a
    * parcel booked at a counter went out and nobody ever told the customer.
-   * Order 79's DTDC waybill shipped on 2026-08-08 and its customer has still
+   * Order 5002's DTDC waybill shipped on 2026-08-08 and its customer has still
    * never been sent a tracking number.
    *
    * Set false for a back-fill or a correction, where the customer already has
@@ -276,7 +276,7 @@ export type AttachExternalAwbInput = {
    * Unique to this path: every integrated carrier returns a rate with the label
    * (`provider_refs.courier_rate`), so freight records itself. A counter booking
    * has a receipt and no API, and until #1305 there was nowhere to put it — the
-   * order kept whatever the ABANDONED booking had cost, which is how order 79
+   * order kept whatever the ABANDONED booking had cost, which is how order 5002
    * came to carry a ₹6,944 Shiprocket charge for a parcel that went DTDC.
    *
    * Omitted leaves the ledger untouched. Attaching a waybill and knowing its

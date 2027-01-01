@@ -8,7 +8,7 @@ import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
  * `await-order-completion`) with a 23-day timeout. Admin receive and the
  * `close-received-inventory-orders` job finish an order through doors that never
  * signalled those steps, so 23 days later the workflow timed out and its
- * compensation dismissed the order↔partner link. Unique Pashmina's portal lost
+ * compensation dismissed the order↔partner link. Example Pashmina's portal lost
  * an order they had already been paid ₹14,000 for.
  *
  * The compensation now asks this question first. An order that is finished

@@ -8,7 +8,7 @@ sidebar_position: 10
 
 End-to-end overview of how production-run events reach partners via WhatsApp, the visual-flow that dispatches them, the webhook that ingests partner replies, and the hardening done in this iteration.
 
-**Scope of this doc:** work done in the April 2026 hardening pass on visual flow `Partner WhatsApp — Production Run (all events)` (id: `vflow_01KPJJ6G6YDE6EY4FJCFCKQ1XA` in prod) plus the surrounding subscribers, webhook, and operation registry.
+**Scope of this doc:** work done in the April 2026 hardening pass on visual flow `Partner WhatsApp — Production Run (all events)` (id: `vflow_01FAKE00570000000000000057` in prod) plus the surrounding subscribers, webhook, and operation registry.
 
 ## System Overview
 

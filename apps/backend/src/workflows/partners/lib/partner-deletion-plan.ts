@@ -8,7 +8,7 @@
  * nothing else. The store, its sales channel, its publishable key, its products
  * and the partner↔store link all survived, with no guard even on live orders.
  *
- * That partialness is not academic: it is exactly how the orphan "Sharhlo
+ * That partialness is not academic: it is exactly how the orphan "Devdrau
  * Store" came to exist, and removing that orphan is what took every partner
  * storefront down on 2026-08-21. A deletion that leaves half a tenant standing
  * manufactures the strays that a later cleanup has to guess about.

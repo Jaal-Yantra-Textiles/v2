@@ -22,7 +22,7 @@ import { createShiprocketShipmentForFulfillment } from "./shiprocket-shipment"
  *
  * Why later and not now: booking a label (DTDC especially) also files the
  * pickup. When the maker isn't packed, the carrier attempts it and logs "Not
- * Picked" — order #182's DTDC AWB failed pickup three times and was voided.
+ * Picked" — order #5024's DTDC AWB failed pickup three times and was voided.
  *
  * 🔴 IDEMPOTENT ON PURPOSE. A booking costs wallet money and cancelling the
  * fulfillment does NOT void the waybill. So if the order already has a LIVE

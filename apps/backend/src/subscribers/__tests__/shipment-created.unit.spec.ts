@@ -44,7 +44,7 @@ describe("shipment-created subscriber", () => {
   })
 
   /**
-   * Order 83, 2026-08-17: core's create-shipment writes `labels: input.labels ??
+   * Order 5003, 2026-08-17: core's create-shipment writes `labels: input.labels ??
    * []` and the fulfillment write REPLACES rather than merges, so marking the
    * order shipped without echoing the labels back deleted the Blue Dart label.
    * The mail went out seconds later with an empty tracking block — "your items

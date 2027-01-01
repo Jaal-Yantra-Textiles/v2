@@ -4,7 +4,7 @@
  * Creating/approving/transitioning a production run must additionally project
  * and maintain a core `order` (kind=design, discriminated by the
  * order↔production_run link since Chunk 6) per
- * apps/docs/notes/ORDERS_UNIFICATION_342.md §4 + §5, without ever failing the
+ * private-notes/ORDERS_UNIFICATION_342.md §4 + §5, without ever failing the
  * legacy run path. Child runs (the partner-facing unit) get their own orders;
  * a split parent's order is canceled as superseded.
  */
@@ -570,8 +570,8 @@ setupSharedTestSuite(() => {
     })
 
     /**
-     * #2030 item 2.1 — one order per CHILD run is what minted orders 110 and
-     * 111 fifteen seconds apart for a single design. Three orders for one piece
+     * #2030 item 2.1 — one order per CHILD run is what minted orders 5009 and
+     * 5010 fifteen seconds apart for a single design. Three orders for one piece
      * of work is what the partner saw, and reading them as three jobs is how
      * ₹1,200 nearly got paid a third time (#2026).
      *
@@ -630,8 +630,8 @@ setupSharedTestSuite(() => {
     /**
      * 2026-10-14 — a LATER split for the same partner is a new job and gets
      * its OWN order. It used to join the earlier one (#2030 item 2.1), which
-     * is how Sharlho's customer jacket became line 3 of a 9-day-old stock
-     * order (#128), under that order's number and date.
+     * is how Devdaru's customer jacket became line 3 of a 9-day-old stock
+     * order (#5014), under that order's number and date.
      */
     it("gives a later split its own order rather than joining the partner's earlier one", async () => {
       await createRegion()
@@ -781,7 +781,7 @@ setupSharedTestSuite(() => {
      *
      * A split cancels the parent's order and marks it superseded. The run,
      * though, is untouched, so the order's work-status sidecar keeps whatever
-     * it last said — in Sharlho's portal, order 110 sat there `canceled` while
+     * it last said — in Devdaru's portal, order 5009 sat there `canceled` while
      * its badge read `assigned`, i.e. a job they still owed. Three rows for one
      * jacket, one of them never real work.
      */
@@ -794,7 +794,7 @@ setupSharedTestSuite(() => {
       )
 
       // Since #2306 S3 only a PARTNERED parent still has an order to
-      // supersede — the historical shape (Sharlho's order 110), and the one
+      // supersede — the historical shape (Devdaru's order 5009), and the one
       // the filter below has to keep handling.
       const createRes = await post(
         `/admin/production-runs`,
@@ -830,8 +830,8 @@ setupSharedTestSuite(() => {
        * In this flow the parent run carries no partner (only the children do),
        * so the parent order gets no D3 link and never reaches the partner's
        * list in the first place — a filter test against it passes with the
-       * filter REMOVED. Sharlho's parent run did carry the partner, which is
-       * why order 110 was on their screen at all. Link it here so the row is
+       * filter REMOVED. Devdaru's parent run did carry the partner, which is
+       * why order 5009 was on their screen at all. Link it here so the row is
        * genuinely reachable, and the exclusion is what removes it.
        */
       const remoteLink = getContainer().resolve(

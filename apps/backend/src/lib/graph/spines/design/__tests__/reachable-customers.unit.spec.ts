@@ -6,13 +6,13 @@ import { reachableCustomers } from "../absence"
  * customer node is the only place the absence is ever stated — and a node drawn
  * off LINK ROWS rather than reachable records would state it wrongly.
  *
- * Measured on prod 2026-09-20: five Oshen designs, minted into published
+ * Measured on prod 2026-09-20: five Marlo designs, minted into published
  * products and viewed by the client, reached nobody.
  */
 describe("reachableCustomers", () => {
   it("keeps a customer who can actually be emailed", () => {
     expect(
-      reachableCustomers([{ id: "cus_1", email: "oshenbermagui@gmail.com" }])
+      reachableCustomers([{ id: "cus_1", email: "buyer@example.com" }])
     ).toHaveLength(1)
   })
 

@@ -8,7 +8,7 @@ import partnerRegionLink from "../links/partner-region"
  *
  * Why: Until a `region.created` subscriber lands (roadmap #0B), admin
  * regions don't propagate to existing partners. Live partner stores
- * (GOF, Ielo, …) only had `partner_region` rows for their own
+ * (Neelkala, Vela, …) only had `partner_region` rows for their own
  * `default_region_id`, so visitors from countries served by other
  * admin regions saw "we don't ship here" on the storefront. This
  * script unblocks them in one pass by cross-producting partners ×

@@ -9,7 +9,7 @@ jest.setTimeout(120000)
 /**
  * #2646: a design order's cart must not change region at checkout.
  *
- * 🔴 Prod 2026-11-26: Chirag's ₹ design order became an EMPTY AED cart 84 s
+ * 🔴 Prod 2026-11-26: Nikhil's ₹ design order became an EMPTY AED cart 84 s
  * after it was emailed. He picked another country, the storefront moved the
  * cart to that region, and Medusa's update-cart deleted every custom-priced
  * line, which on a design order is every line.
@@ -159,7 +159,7 @@ setupSharedTestSuite(() => {
         `/store/carts/${cartId}`,
         {
           shipping_address: {
-            first_name: "Chirag",
+            first_name: "Nikhil",
             last_name: "B",
             address_1: "1 MG Road",
             city: "Delhi",

@@ -76,7 +76,7 @@ export const decideSamePartner = (
  * 🔴 The homes are the ones #1710 established, plus `paid_to`:
  *   1. the partner link       — payments recorded against the partner directly
  *   2. the inventory-order link → that order's partner (`submit-payment` writes
- *      ONLY this one, so Parmar's two INR 10,000 rows live here and nowhere else)
+ *      ONLY this one, so Solanki's two INR 10,000 rows live here and nowhere else)
  *   3. the paid_to payment METHOD → its partner — on production this is the
  *      ONLY home for 6 of 35 payments, and the ledger cannot see it at all.
  *

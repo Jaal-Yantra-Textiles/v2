@@ -8,8 +8,8 @@ import {
 import type { IdExtractionDraft } from "../../hooks/api/id-extraction-batch"
 
 const draft = (over: Partial<IdExtractionDraft> = {}): IdExtractionDraft => ({
-  first_name: "Tarun",
-  last_name: "Debnath",
+  first_name: "Manoj",
+  last_name: "Biswas",
   gender: "male",
   date_of_birth: "1988-04-02",
   id_type: "aadhaar",
@@ -28,7 +28,7 @@ describe("buildItemCorrection", () => {
   it("sends nothing when the operator changed nothing", () => {
     expect(
       buildItemCorrection(draft(), {
-        first_name: "Tarun",
+        first_name: "Manoj",
         address: { city: "Shantipur" },
       })
     ).toBeNull()
@@ -36,7 +36,7 @@ describe("buildItemCorrection", () => {
 
   it("sends only the field that actually changed", () => {
     expect(
-      buildItemCorrection(draft(), { first_name: "Tarun ", last_name: "Dey" })
+      buildItemCorrection(draft(), { first_name: "Manoj ", last_name: "Dey" })
     ).toEqual({ last_name: "Dey" })
   })
 
@@ -91,7 +91,7 @@ describe("buildItemCorrection", () => {
 describe("buildApprovePayload", () => {
   const items = [
     { id: "item_1", draft: draft() },
-    { id: "item_2", draft: draft({ first_name: "Tapas", last_name: "Gui" }) },
+    { id: "item_2", draft: draft({ first_name: "Asha", last_name: "Gui" }) },
     { id: "item_3", draft: null },
   ]
 
@@ -142,7 +142,7 @@ describe("isApprovable", () => {
           status: "completed",
           draft: draft({ first_name: null, last_name: null }),
         },
-        { first_name: "Tarun" }
+        { first_name: "Manoj" }
       )
     ).toBe(true)
   })

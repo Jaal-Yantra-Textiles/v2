@@ -196,16 +196,16 @@ setupSharedTestSuite(() => {
     it("should generate correct partner from email address", () => {
       const testCases = [
         {
-          handle: "raja-shawls",
-          expected: "partner+raja-shawls@partner.jaalyantra.com",
+          handle: "rani-shawls",
+          expected: "partner+rani-shawls@partner.jaalyantra.com",
         },
         {
           handle: "test-partner",
           expected: "partner+test-partner@partner.jaalyantra.com",
         },
         {
-          handle: "unique-pashmina",
-          expected: "partner+unique-pashmina@partner.jaalyantra.com",
+          handle: "example-pashmina",
+          expected: "partner+example-pashmina@partner.jaalyantra.com",
         },
       ]
 

@@ -1,11 +1,11 @@
 import { findUnrefundedCaptures } from "../unrefunded-captures"
 
 describe("findUnrefundedCaptures (#2580)", () => {
-  it("flags order #158: ₹1.05 captured on PayU, no refund row", () => {
+  it("flags order #5019: ₹1.05 captured on PayU, no refund row", () => {
     expect(
       findUnrefundedCaptures([
         {
-          id: "pay_01M811VXR5PGKYENGEJD68TDYT",
+          id: "pay_01FAKE01620000000000000162",
           provider_id: "pp_payu_payu",
           currency_code: "inr",
           captures: [{ amount: 1.05 }],
@@ -13,7 +13,7 @@ describe("findUnrefundedCaptures (#2580)", () => {
         },
       ])
     ).toEqual([
-      expect.objectContaining({ payment_id: "pay_01M811VXR5PGKYENGEJD68TDYT", outstanding: 1.05 }),
+      expect.objectContaining({ payment_id: "pay_01FAKE01620000000000000162", outstanding: 1.05 }),
     ])
   })
 

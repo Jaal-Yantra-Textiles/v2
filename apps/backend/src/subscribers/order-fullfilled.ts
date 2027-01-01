@@ -37,7 +37,7 @@ async function createFulfillmentProductionRuns(
   // #2732 — a drop-ship fulfilment is the MAKER shipping their own stock for a
   // seller. Minting a run here hung it on the SELLER (the run's partner is the
   // order's store owner) as completed, order-backed work with no price, so the
-  // payouts screen offered to pay the seller for their own sale (order #182,
+  // payouts screen offered to pay the seller for their own sale (order #5024,
   // 2026-12-07). The maker is paid through the drop-ship ledger instead
   // (`dropship_supplier_pay`), so no run belongs here at all.
   if (await shippedFromDropshipPoint(container, fulfillment?.location_id)) {

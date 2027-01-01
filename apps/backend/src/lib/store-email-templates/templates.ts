@@ -6,8 +6,8 @@ import { button, greeting, layout, row } from "./layout"
  *
  * Each template reads the variables its sender already passes (named in the
  * comment above it) plus `{{store.*}}`, which the send path adds on a store
- * instance. `{{orderRef x}}` prints "#182" whether the sender passes 182 or
- * "#182" (they differ).
+ * instance. `{{orderRef x}}` prints "#5024" whether the sender passes 5024 or
+ * "#5024" (they differ).
  *
  * `from` is empty on purpose: an empty template sender makes the email
  * provider use the instance's own address (RESEND_FROM_EMAIL /

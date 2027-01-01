@@ -142,7 +142,7 @@ export const POST = async (
     // it. Refuse the clone with a 409-equivalent error and explain
     // the situation. The partner can still update sole-owned regions
     // freely. See feedback_partner_region_extend_not_lockdown memory
-    // and apps/docs/notes/PARTNER_API_PARITY.md for the data-model
+    // and private-notes/PARTNER_API_PARITY.md for the data-model
     // background.
     const oldCountryCodes = (old.countries || [])
       .map((c: any) => c.iso_2)

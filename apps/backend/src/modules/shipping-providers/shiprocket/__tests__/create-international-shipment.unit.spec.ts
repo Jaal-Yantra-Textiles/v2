@@ -10,7 +10,7 @@ import type { CreateShipmentInput } from "../../provider-interface"
 /**
  * #1111 S1 — International Shiprocket shipping. The client detects a non-India
  * destination and routes to Shiprocket's separate `/international/*` namespace
- * with a customs-declaration body. See apps/docs/notes/SHIPROCKET_INTERNATIONAL_API.md.
+ * with a customs-declaration body. See private-notes/SHIPROCKET_INTERNATIONAL_API.md.
  */
 
 const usInput = (over: Partial<CreateShipmentInput> = {}): CreateShipmentInput => ({
@@ -196,7 +196,7 @@ describe("buildInternationalCreateBody", () => {
   })
 
   /**
-   * The live 422 this guard exists for, reproduced from order 79 (2026-08-07):
+   * The live 422 this guard exists for, reproduced from order 5002 (2026-08-07):
    *   "order_items.0.hsn: The order_items.0.hsn must be at least 8 characters"
    *   … repeated for every line.
    *
@@ -259,7 +259,7 @@ describe("buildInternationalCreateBody", () => {
   })
 
   /**
-   * Live-verified 2026-08-08, order 79 → IL. `create/adhoc` returned 200 but
+   * Live-verified 2026-08-08, order 5002 → IL. `create/adhoc` returned 200 but
    * `assign/awb` 400'd with ["Delivery pincode is empty","Customer phone is
    * empty"] — on an address carrying BOTH. IL was absent from the 20-country
    * dial-code map, so `isd_code` was silently omitted; Shiprocket then failed to
@@ -432,7 +432,7 @@ describe("ShiprocketClient.createShipment — international routing", () => {
   })
 
   /**
-   * Live-verified 2026-08-08, order 79 → IL: the RECOMMENDED courier
+   * Live-verified 2026-08-08, order 5002 → IL: the RECOMMENDED courier
    * `SRX Economy (384)` refuses the shipment while `SRX Premium Plus Pro (262)`
    * assigns the identical body/pickup/address instantly. 384's refusal arrives
    * as `["Delivery pincode is empty","Customer phone is empty"]` — on an address
@@ -586,10 +586,10 @@ describe("ShiprocketClient.createShipment — international routing", () => {
   })
 
   /**
-   * THE order-79 bug. `create/adhoc` dedupes on the channel `order_id`, so a
+   * THE order-5002 bug. `create/adhoc` dedupes on the channel `order_id`, so a
    * reference whose carrier order was cancelled resolves back to that dead
    * record — HTTP 200, `status: "CANCELED"`, the OLD shipment_id — and assign
-   * then blames the delivery pincode. Live-verified: creating with order 79's id
+   * then blames the delivery pincode. Live-verified: creating with order 5002's id
    * returned sr_order 1499133560 / shipment 1495356234, cancelled on 6 Aug.
    */
   it("recreates under a fresh channel id when the carrier returns a CANCELED order", async () => {
@@ -646,12 +646,12 @@ describe("ShiprocketClient.createShipment — international routing", () => {
       pickup_location: "warehouse-abc",
     })
 
-    const result = await client.createShipment(usInput({ reference_id: "order_79" } as any))
+    const result = await client.createShipment(usInput({ reference_id: "order_5002" } as any))
 
     expect(result.awb).toBe("INTLAWB79")
     // Recreated under a suffixed channel id, and the dead shipment was NEVER assigned.
-    expect(creates[0]).toBe("order_79")
-    expect(creates[1]).toMatch(/^order_79-R[a-z0-9]+$/)
+    expect(creates[0]).toBe("order_5002")
+    expect(creates[1]).toMatch(/^order_5002-R[a-z0-9]+$/)
     expect(assigned).toEqual([1499999])
     // The refs describe the FRESH carrier order, not the cancelled one.
     expect(result.provider_refs).toMatchObject({ sr_order_id: 1503999, shipment_id: 1499999 })

@@ -10,7 +10,7 @@ import { DELHIVERY_WAREHOUSE_METADATA_KEY } from "../delhivery-warehouses"
  * nickname and hands it to a different carrier, which then refuses the manifest
  * with a warehouse-not-found error that points at the shipment rather than at
  * the registration. That is the defect this module was written for
- * (`create-production-run-transfer.ts`, order #83), and `starfleet` was the
+ * (`create-production-run-transfer.ts`, order #5003), and `starfleet` was the
  * third surface to hit it.
  */
 describe("carrierPickupMetadataKey", () => {

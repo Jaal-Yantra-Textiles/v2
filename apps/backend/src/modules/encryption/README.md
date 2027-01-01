@@ -274,6 +274,3 @@ This encryption implementation meets requirements for:
 
 ## Related Documentation
 
-- [Token Encryption Service](../../../docs/TOKEN_ENCRYPTION_SERVICE.md)
-- [External API Management System](../../../docs/EXTERNAL_API_MANAGEMENT_SYSTEM.md)
-- [Social Posts Refactoring Plan](../../../docs/SOCIAL_POSTS_REFACTORING_PLAN.md)

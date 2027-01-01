@@ -13,7 +13,7 @@ import { composeQuoteAssurance } from "../lib/quote-assurance"
  */
 
 const PROVENANCE = {
-  maker_name: "Unique Pashmina",
+  maker_name: "Example Pashmina",
   rows: [
     { key: "maker_type", label: "Maker type", value: "Manufacturer" },
     { key: "made_to_order", label: "Production", value: "Made to order" },
@@ -37,7 +37,7 @@ describe("composeQuoteAssurance", () => {
   it("🔴 does NOT badge a workshop we have not verified", () => {
     const a = composeQuoteAssurance({
       ...base,
-      producer: { name: "Unique Pashmina", is_verified: false },
+      producer: { name: "Example Pashmina", is_verified: false },
       provenance: PROVENANCE,
     })
 
@@ -48,7 +48,7 @@ describe("composeQuoteAssurance", () => {
   it("badges one we have", () => {
     const a = composeQuoteAssurance({
       ...base,
-      producer: { name: "Unique Pashmina", is_verified: true },
+      producer: { name: "Example Pashmina", is_verified: true },
       provenance: PROVENANCE,
     })
 
@@ -61,8 +61,8 @@ describe("composeQuoteAssurance", () => {
     // is empty, is marketing copy we have invented on their behalf.
     const a = composeQuoteAssurance({
       ...base,
-      producer: { name: "Unique Pashmina", is_verified: false },
-      provenance: { maker_name: "Unique Pashmina", rows: [] },
+      producer: { name: "Example Pashmina", is_verified: false },
+      provenance: { maker_name: "Example Pashmina", rows: [] },
     })
 
     expect(keys(a)).not.toContain("artisanal")
@@ -74,7 +74,7 @@ describe("composeQuoteAssurance", () => {
       ...base,
       cross_border: true,
       duty: { prepaid: false },
-      producer: { name: "Unique Pashmina", is_verified: true },
+      producer: { name: "Example Pashmina", is_verified: true },
       provenance: PROVENANCE,
     })
 
@@ -89,7 +89,7 @@ describe("composeQuoteAssurance", () => {
       ...base,
       cross_border: true,
       duty: { prepaid: true, total: 100, import_tax: 250, carrier_fee: 40 },
-      producer: { name: "Unique Pashmina", is_verified: true },
+      producer: { name: "Example Pashmina", is_verified: true },
       provenance: PROVENANCE,
     })
 
@@ -113,7 +113,7 @@ describe("composeQuoteAssurance", () => {
     const a = composeQuoteAssurance({
       ...base,
       cross_border: false,
-      producer: { name: "Unique Pashmina", is_verified: true },
+      producer: { name: "Example Pashmina", is_verified: true },
       provenance: PROVENANCE,
     })
 
@@ -126,7 +126,7 @@ describe("composeQuoteAssurance", () => {
     // Publishing it to the maker's own customer hands them the maker's net.
     const a = composeQuoteAssurance({
       ...base,
-      producer: { name: "Unique Pashmina", is_verified: true },
+      producer: { name: "Example Pashmina", is_verified: true },
       provenance: PROVENANCE,
     })
 

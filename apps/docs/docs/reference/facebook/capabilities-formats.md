@@ -254,7 +254,7 @@ Publish to Both Platforms Simultaneously
 **Request:**
 ```json
 {
-  "post_id": "01K9D25PAZHKTQ2ZYE64VRN1F8"
+  "post_id": "01FAKE00230000000000000023"
 }
 ```
 

@@ -138,7 +138,7 @@ setupSharedTestSuite(() => {
     })
 
     /**
-     * Order #176 (2026-11-26): a 50% deposit order paid IN FULL, then half
+     * Order #5022 (2026-11-26): a 50% deposit order paid IN FULL, then half
      * refunded from the admin. Medusa books every refund on a not-overpaid
      * order as a CREDIT LINE, so the total dropped to what was kept and the
      * order read fully paid: the balance could never be raised. The job
@@ -154,7 +154,7 @@ setupSharedTestSuite(() => {
         (await api.post(`/admin/designs/orders/${line.id}/deposit`, { deposit_pct: 50 }, adminHeaders)).status
       ).toBe(200)
 
-      // Paid in full (what #176's buyer was charged).
+      // Paid in full (what #5022's buyer was charged).
       const conv = await api
         .post(`/admin/designs/orders/${line.id}/convert`, { payment_mode: "prepaid" }, adminHeaders)
         .catch((e: any) => e.response)
@@ -181,7 +181,7 @@ setupSharedTestSuite(() => {
       const total = Number(placed.total)
       const half = Math.round((total / 2) * 100) / 100
 
-      // The schedule as #176's looked: the full charge recorded as the deposit.
+      // The schedule as #5022's looked: the full charge recorded as the deposit.
       const schedules: any = container.resolve("payment_schedule")
       const sched = await schedules.findByCartId(cartId)
       await schedules.updatePaymentSchedules({

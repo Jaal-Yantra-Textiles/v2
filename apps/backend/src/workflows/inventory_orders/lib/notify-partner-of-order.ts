@@ -12,7 +12,7 @@ import { composeOrderMessage, type OrderMessageLine } from "./order-whatsapp-tex
  * and nothing turned it into a message: the order only appeared in the
  * partner's portal, and the first WhatsApp they got was "In Production" after
  * they had already started. On 2026-10-04/05 the founder had to message
- * Bhuttico, Bhagalpur and HR Handloom by hand for every order.
+ * Kulvi, Gangatat and Devnath Handloom by hand for every order.
  *
  * The send itself (text in the 24-hour window, else the approved prose carrier
  * `jyt_partner_message_v1`) is `sendPartnerText`, shared with design bundles.

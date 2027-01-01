@@ -1,7 +1,7 @@
 import { dtdcEventScanType, relabelDtdcTracking } from "../dtdc-scan-type"
 
 describe("dtdcEventScanType — DTDC retail scans", () => {
-  it("a parcel still at the sender is never picked up (Geetha #182: 'Not Picked' 23–26 Dec)", () => {
+  it("a parcel still at the sender is never picked up (Kamala #5024: 'Not Picked' 23–26 Dec)", () => {
     expect(dtdcEventScanType("", "Not Picked")).toBe("pickup_scheduled")
     expect(dtdcEventScanType("PCAW", "Pickup Awaited")).toBe("pickup_scheduled")
     expect(dtdcEventScanType("", "Pickup Rescheduled")).toBe("pickup_scheduled")

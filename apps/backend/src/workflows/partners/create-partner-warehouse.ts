@@ -34,7 +34,7 @@ import {
  * who produces but never sells direct had to mint an entire storefront just to
  * have somewhere to put goods.
  *
- * That is not hypothetical. Prince Tailors needed a warehouse so 7 finished
+ * That is not hypothetical. Meridian Tailors needed a warehouse so 7 finished
  * garments could be banked; the only route was a full store, so a tailoring
  * business now owns a publishable key and a storefront it will never use.
  *

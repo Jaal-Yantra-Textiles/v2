@@ -96,7 +96,7 @@ describe("composeQuoteAcceptance — the refusal", () => {
  *
  * 🔴 The buyer route passed the view's `live_error` — a pricing failure — into
  * `unusable_reason`, which means revoked/superseded/expired. So quote
- * `01M1BPV6TM…`, minted that morning and valid for a fortnight, told its buyer
+ * `01FAKE0122…`, minted that morning and valid for a fortnight, told its buyer
  * "this quote is no longer open, ask for a fresh one" — both halves false, and
  * the replacement would have failed identically.
  *

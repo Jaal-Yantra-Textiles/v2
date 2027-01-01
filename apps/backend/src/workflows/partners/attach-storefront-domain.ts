@@ -22,7 +22,7 @@ import {
  * counterpart is attached to the same Vercel project as a permanent
  * redirect, and BOTH are registered as `website_domain` aliases so the
  * storefront's host-based website lookup resolves either form (the gap
- * that left sharlho.com showing the generic "Store" template).
+ * that left devdaru.com showing the generic "Store" template).
  */
 
 export type DomainPair = {
@@ -185,7 +185,7 @@ const setBaseUrlEnvStep = createStep(
     // re-uploads the shared worker as a placeholder + wipes its bindings — which
     // takes every tenant down. Never touch the shared project's env. (This is the
     // bug that set NEXT_PUBLIC_BASE_URL=https://<partner-domain> on the shared
-    // worker and broke hr-handloom + all tenants.)
+    // worker and broke devnath-handloom + all tenants.)
     if (await partnerIsOnSharedProject(partner, container)) {
       return new StepResponse({ set: false, skipped: "shared" as const })
     }

@@ -18,7 +18,7 @@ import { pickEmailWording, renderWithFallback } from "../../../lib/partner-email
 /**
  * PURE — the order in the partner PORTAL, where the partner fulfils and ships
  * it. The email used to link their STOREFRONT (`<store>/orders/<id>`), a page
- * that does not exist there (sila.you, order #182, 2026-12-03).
+ * that does not exist there (sila.you, order #5024, 2026-12-03).
  */
 export function partnerOrderPortalUrl(
   orderId: string | null | undefined,
@@ -115,7 +115,7 @@ const sendPartnerOrderNotificationStep = createStep(
 
     // The order in the partner PORTAL, where they fulfil and ship it. It used
     // to point at their STOREFRONT (`<store>/orders/<id>`), a page that does
-    // not exist there (seen on sila.you, order #182, 2026-12-03).
+    // not exist there (seen on sila.you, order #5024, 2026-12-03).
     const orderUrl = partnerOrderPortalUrl(order?.id)
 
     const ship = order?.shipping_address || {}

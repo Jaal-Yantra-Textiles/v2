@@ -9,7 +9,7 @@
  * collection is already booked, and re-registering it would send a second
  * courier. This only writes what an operator already has in hand.
  *
- * It exists because the gap is not hypothetical. Order 83's Blue Dart pickup
+ * It exists because the gap is not hypothetical. Order 5003's Blue Dart pickup
  * (token 4175751, 2026-08-17) was registered directly against the carrier while
  * `schedulePickup` was still broken — a real collection the order had no record
  * of, so the admin widget showed "the carrier won't collect until a pickup is

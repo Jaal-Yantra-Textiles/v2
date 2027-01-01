@@ -134,7 +134,7 @@ export function foldRunClaims(
  * right about the hole it closed — a new source column with no double-pay guard
  * is a double-pay hole by construction — but it assumed one order ⇒ one payout.
  *
- * Real payouts arrive in TRANCHES. `inv_order_01K76V5J4KKS3EC71D2R2MNJSP` was
+ * Real payouts arrive in TRANCHES. `inv_order_01FAKE00220000000000000022` was
  * agreed at ₹35,000, of which ₹30,000 was released on 2026-08-28. Recording the
  * ₹30,000 — the only honest thing to record, because it is what left the bank —
  * made the remaining ₹5,000 unbillable, and the only ways out were to overstate
@@ -178,7 +178,7 @@ export function foldInventoryOrderClaims(
  *
  * 🔴 A run used to be claimed WHOLLY: it appeared on any live line, therefore
  * it was paid for, therefore refuse. That is what forces reject-and-replace as
- * the only way to correct a claim — `01M0Y336X9A6DJ9ESZ4HC0RXVM` reached
+ * the only way to correct a claim — `01FAKE01120000000000000112` reached
  * "produced 7 of 9" by rejecting the whole prior claim twice (3 → 4 → 7), and
  * it only survived because 4 and 7 happened to be at the same rate.
  *
@@ -871,8 +871,8 @@ export function inventoryOrderClaimLimit(
   const terms = orderBillableLimit(order, received)
   const { basis, advance_percent } = terms
   /**
-   * 🔑 Money that already left the bank before delivery (#2817): Bhagalpur
-   * SHG was paid ₹30,000 of ₹42,000 up front while the order allowed 27%
+   * 🔑 Money that already left the bank before delivery (#2817): a weavers'
+   * group was paid ₹30,000 of ₹42,000 up front while the order allowed 27%
    * (₹11,340), so the second ₹15,000 could not be recorded against any bill.
    * The timing rule bends for a stated reason; the VALUE rule does not — the
    * ordered ceiling still caps every claim. It bends the same way once part of

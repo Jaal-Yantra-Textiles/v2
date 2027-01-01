@@ -70,7 +70,7 @@ setupSharedTestSuite(() => {
         `/store/b2b/quotes/${minted.token}/accept`,
         {
           shipping_address: {
-            first_name: "Rune",
+            first_name: "Lars",
             last_name: "Buyer",
             address_1: "9 Marine Drive",
             city: "Mumbai",

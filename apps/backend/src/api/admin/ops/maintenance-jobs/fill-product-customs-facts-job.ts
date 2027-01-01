@@ -26,7 +26,7 @@ import type { MaintenanceChange, MaintenanceJob, MaintenanceJobResult } from "./
  *
  * It never overwrites a value that is already there, writes only at HIGH
  * confidence, and stores everything else on `metadata.customs_proposal`.
- * Rules and their sources: apps/docs/notes/PRODUCT_CUSTOMS_FLOW.md.
+ * Rules and their sources: private-notes/PRODUCT_CUSTOMS_FLOW.md.
  */
 
 const blankToUndefined = (v: unknown) => (v === "" || v === null ? undefined : v)

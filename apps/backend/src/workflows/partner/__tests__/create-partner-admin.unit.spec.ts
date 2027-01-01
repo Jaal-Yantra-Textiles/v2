@@ -8,12 +8,12 @@ import { derivePartnerHandle, slugifyPartnerName } from "../create-partner-admin
  */
 describe("slugifyPartnerName", () => {
   it("lowercases and dash-joins a normal name", () => {
-    expect(slugifyPartnerName("JP Handloom")).toBe("jp-handloom")
+    expect(slugifyPartnerName("OM Handloom")).toBe("om-handloom")
   })
 
   it("collapses runs of non-alphanumerics into one dash", () => {
-    expect(slugifyPartnerName("JP  Handloom ---  Exporter!!")).toBe(
-      "jp-handloom-exporter"
+    expect(slugifyPartnerName("OM  Handloom ---  Exporter!!")).toBe(
+      "om-handloom-exporter"
     )
   })
 
@@ -27,12 +27,12 @@ describe("slugifyPartnerName", () => {
 
   it("caps the slug at 48 characters without a trailing dash", () => {
     const slug = slugifyPartnerName(
-      "jp handloom Manufacturer and Exporter of Sustainable Indian Textile and Accessories"
+      "om handloom Manufacturer and Exporter of Sustainable Indian Textile and Accessories"
     )
     expect(slug.length).toBeLessThanOrEqual(48)
     expect(slug).not.toMatch(/-$/)
     expect(slug).toBe(
-      "jp-handloom-manufacturer-and-exporter-of-sustain"
+      "om-handloom-manufacturer-and-exporter-of-sustain"
     )
   })
 
@@ -48,7 +48,7 @@ describe("slugifyPartnerName", () => {
 
 describe("derivePartnerHandle", () => {
   it("prefixes the name slug with partner_", () => {
-    expect(derivePartnerHandle("JP Handloom")).toBe("partner_jp-handloom")
+    expect(derivePartnerHandle("OM Handloom")).toBe("partner_om-handloom")
   })
 
   it("falls back to a timestamp suffix when the name has no slug-able characters", () => {
@@ -61,9 +61,9 @@ describe("derivePartnerHandle", () => {
 
   it("caps long names so the handle stays a handle, not a sentence", () => {
     const handle = derivePartnerHandle(
-      "jp handloom Manufacturer and Exporter of Sustainable Indian Textile and Accessories"
+      "om handloom Manufacturer and Exporter of Sustainable Indian Textile and Accessories"
     )
-    expect(handle.startsWith("partner_jp-handloom")).toBe(true)
+    expect(handle.startsWith("partner_om-handloom")).toBe(true)
     expect(handle.length).toBeLessThanOrEqual(48 + "partner_".length)
     expect(handle).not.toMatch(/-$/)
   })

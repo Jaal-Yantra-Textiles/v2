@@ -19,7 +19,7 @@ const build = (lines: any[], charges: any[] = []) =>
     charges,
     supplier: {
       name: "Example Mills",
-      tax_id: "22AAAAA0000A1Z5",
+      tax_id: "22ABCDE1234F1Z5",
       tax_id_type: "GSTIN",
       country_code: "IN",
     },
@@ -163,7 +163,7 @@ describe("buildInventoryOrderInvoiceModel — a whole invoice, invented", () => 
   it("carries the supplier's GSTIN through", () => {
     const model = build(lines14)
     expect(model.supplier.taxIdLabel).toBe("GSTIN")
-    expect(model.supplier.taxId).toBe("22AAAAA0000A1Z5")
+    expect(model.supplier.taxId).toBe("22ABCDE1234F1Z5")
   })
 
   it("drops empty bill-to lines instead of printing blanks", () => {

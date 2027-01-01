@@ -286,7 +286,7 @@ setupSharedTestSuite(() => {
 
       // ── Per piece (2026-12-20): a two-piece order, one piece finished ─────
       // Approving the first piece must NOT ask for the balance; approving the
-      // last one does. Sreeni's order #169: trouser done, four pieces not.
+      // last one does. Vikram's order #5020: trouser done, four pieces not.
       const orderModule: any = container.resolve(Modules.ORDER)
       const created: any = await orderModule.createOrders({
         region_id: regionId,

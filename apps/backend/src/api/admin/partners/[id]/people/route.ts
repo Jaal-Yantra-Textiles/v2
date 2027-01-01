@@ -39,7 +39,7 @@ export const GET = async (req: MedusaRequest, res: MedusaResponse) => {
    * PartnerPeopleSection mapped over that and read `.id` off a null, which
    * took the WHOLE partner detail page down — not the section, the page:
    * "An unexpected error occurred while rendering this page". Measured on
-   * `01M1RHS2347F5D9MYBPF3AB5SS` locally. This is #1857's dangling link rows
+   * `01FAKE01310000000000000131` locally. This is #1857's dangling link rows
    * arriving at a reader that trusted the link table.
    *
    * The nulls are dropped rather than forwarded, and counted separately.

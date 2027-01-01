@@ -100,8 +100,8 @@ describe("feedback page helpers", () => {
 
   describe("the email link shape the storefront page serves", () => {
     it("is <shop>/feedback/<id>, no country — the storefront middleware adds it", () => {
-      expect(buildFeedbackUrl("https://hrhandloom.in/", "feedback_01ABC")).toBe(
-        "https://hrhandloom.in/feedback/feedback_01ABC"
+      expect(buildFeedbackUrl("https://devnathloom.in/", "feedback_01ABC")).toBe(
+        "https://devnathloom.in/feedback/feedback_01ABC"
       )
     })
   })

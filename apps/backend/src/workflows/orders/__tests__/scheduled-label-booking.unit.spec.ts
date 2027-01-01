@@ -81,8 +81,8 @@ describe("parcel inputs from a flow (strings)", () => {
 
 describe("buildScheduledLabelBookingFlow", () => {
   const def = buildScheduledLabelBookingFlow({
-    order_id: "order_182",
-    order_display_id: 182,
+    order_id: "order_5024",
+    order_display_id: 5024,
     book_at: new Date("2026-12-19T10:00:00+05:30"),
     carrier: "DTDC",
     weight_grams: 1500,
@@ -103,7 +103,7 @@ describe("buildScheduledLabelBookingFlow", () => {
     expect(op.operation_type).toBe("trigger_workflow")
     expect(op.options.workflow_name).toBe("book-order-shipping-label")
     expect(op.options.input).toEqual({
-      order_id: "order_182",
+      order_id: "order_5024",
       carrier: "dtdc",
       weight_grams: 1500,
       dimensions_cm: { length: 40, width: 30, height: 10 },
@@ -113,7 +113,7 @@ describe("buildScheduledLabelBookingFlow", () => {
 
   it("is findable by order and reads back as scheduled", () => {
     const flow = { ...def, id: "vflow_1" }
-    expect(isScheduledLabelBookingFor(flow, "order_182")).toBe(true)
+    expect(isScheduledLabelBookingFor(flow, "order_5024")).toBe(true)
     expect(isScheduledLabelBookingFor(flow, "order_other")).toBe(false)
     const view = toScheduledLabelBookingView(flow)
     expect(view.state).toBe("scheduled")

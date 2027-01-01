@@ -55,7 +55,7 @@ setupSharedTestSuite(() => {
               steps: [
                 // No workshop yet: "we're still finding a workshop".
                 { label: "Digital print", technique: "digital_print", choices: [] },
-                { label: "Bag stitching", technique: "stitching", choices: [{ partner_id: ids.sharlho }] },
+                { label: "Bag stitching", technique: "stitching", choices: [{ partner_id: ids.devdaru }] },
               ],
             },
           ],
@@ -74,7 +74,7 @@ setupSharedTestSuite(() => {
 
       const partners: any = container.resolve(PARTNER_MODULE)
       const link: any = container.resolve(ContainerRegistrationKeys.LINK)
-      for (const name of ["lead", "sharlho", "printer", "other"]) {
+      for (const name of ["lead", "devdaru", "printer", "other"]) {
         const p = await partners.createPartners({ name: `${name} ${u}`, handle: `${name}-${u}`, status: "active" })
         ids[name] = p.id
       }
@@ -115,12 +115,12 @@ setupSharedTestSuite(() => {
       const res = await api.post(`/admin/quote-briefs/${briefId}/steps/${stitchStepId}/choices`, { partner_id: ids.other }, headers)
       expect(res.status).toBe(201)
       const partnersOnStep = res.data.brief.options[0].steps[1].choices.map((c: any) => c.partner.id)
-      expect(partnersOnStep).toEqual([ids.sharlho, ids.other])
+      expect(partnersOnStep).toEqual([ids.devdaru, ids.other])
     })
 
     it("refuses a partner already on the step", async () => {
       const res = await api
-        .post(`/admin/quote-briefs/${briefId}/steps/${stitchStepId}/choices`, { partner_id: ids.sharlho }, headers)
+        .post(`/admin/quote-briefs/${briefId}/steps/${stitchStepId}/choices`, { partner_id: ids.devdaru }, headers)
         .catch((e: any) => e.response)
       expect(res.status).toBeGreaterThanOrEqual(400)
       expect(res.data.message).toContain("already on this step")

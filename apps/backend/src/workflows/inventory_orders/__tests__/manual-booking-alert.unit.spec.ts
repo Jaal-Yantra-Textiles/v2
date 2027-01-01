@@ -16,7 +16,7 @@ import {
   sendManualBookingAlert,
 } from "../lib/manual-booking-alert"
 
-const makeContainer = (partner: any = { id: "partner_1", name: "Lucknavi" }) => {
+const makeContainer = (partner: any = { id: "partner_1", name: "Chikankala" }) => {
   const warn = jest.fn()
   const services: Record<string, any> = {
     [ContainerRegistrationKeys.QUERY]: {
@@ -97,7 +97,7 @@ describe("sendManualBookingAlert", () => {
     expect(input.template).toBe("manual-booking-requested-admin")
     expect(input.data).toMatchObject({
       event: "requested",
-      partner_name: "Lucknavi",
+      partner_name: "Chikankala",
       partner_id: "partner_1",
       order_id: "inv_1",
       admin_url: "https://v3.jaalyantra.com/app/orders/inventory/inv_1",
@@ -106,7 +106,7 @@ describe("sendManualBookingAlert", () => {
       dimensions: "30 × 20 × 10 cm",
       notes: "fragile",
       requested_at: "2026-11-29T10:00:00.000Z",
-      title: "India Post booking requested by Lucknavi",
+      title: "India Post booking requested by Chikankala",
     })
   })
 

@@ -3,7 +3,7 @@
  * tax-class classifier against it. Used after the first deploy of the
  * subscriber to catch up on the historical catalogue.
  *
- * See `apps/docs/notes/TAX_NOTES.md` + `seed-in-textile-tax-class.ts`
+ * See `private-notes/TAX_NOTES.md` + `seed-in-textile-tax-class.ts`
  * for the why. The classifier itself is idempotent — re-running is
  * always safe.
  *

@@ -2,7 +2,7 @@ import { model } from "@medusajs/framework/utils"
 
 /**
  * A customer email about a design, waiting to be sent (founder 2026-12-05:
- * "Sreeni got two emails — batch into a single email if one customer has
+ * "Vikram got two emails — batch into a single email if one customer has
  * several designs").
  *
  * The design events (assigned / production started / production completed)

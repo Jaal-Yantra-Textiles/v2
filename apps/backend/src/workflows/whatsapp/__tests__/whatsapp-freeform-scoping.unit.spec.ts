@@ -20,7 +20,7 @@ import { resolvePartnerDesignIds } from "../whatsapp-freeform-chat"
  * original bug was invisible in the result.
  */
 describe("resolvePartnerDesignIds", () => {
-  const PARTNER = "partner_ksaman"
+  const PARTNER = "partner_bharani"
   /** Stands in for the real link entry point, which is empty outside a container. */
   const LINK = async () => "design_partners_link"
 

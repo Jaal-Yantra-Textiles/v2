@@ -36,7 +36,7 @@ class PartnerPushService extends MedusaService({
    * Without this, a phone that signed into partner A and then partner B kept
    * receiving A's pushes, because the app only unregisters on a deliberate
    * logout — a session that ends on a 401 never does, and the logout call
-   * races the token being cleared (founder's Android, 2026-11-25: Sharlho's
+   * races the token being cleared (founder's Android, 2026-11-25: Devdaru's
    * job alerts arrived on another account).
    */
   async registerToken(input: {

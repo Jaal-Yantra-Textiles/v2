@@ -3,8 +3,8 @@
  *
  * `order.placed` creates runs with `skip_unified_projection` (#1126): unassigned,
  * they are "sold, not yet made" and belong on no work-order. On prod 2026-09-25
- * four such runs were dispatched to Ksaman and landed on no order at all, so
- * Ksaman's portal listed nothing. Dispatch now projects them — one work-order
+ * four such runs were dispatched to Bharani and landed on no order at all, so
+ * Bharani's portal listed nothing. Dispatch now projects them — one work-order
  * per (customer order, partner) — and `collate-customer-order-runs` repairs
  * runs dispatched before that.
  */
@@ -187,7 +187,7 @@ setupSharedTestSuite(() => {
       expect(idsA).not.toContain(String(orderB))
 
       // The partner can open EVERY design on the order — including the FIRST
-      // run's, which minted the order. Prod: Oshen Tea Towels 404'd on #116.
+      // run's, which minted the order. Prod: Marlo Tea Towels 404'd on #5011.
       for (const designId of [designA1, designA2]) {
         const page = await api
           .get(`/partners/designs/${designId}`, a.partnerHeaders)

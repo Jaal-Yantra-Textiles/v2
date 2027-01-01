@@ -355,7 +355,6 @@ for (const platform of platforms) {
 ## 🔗 Related Documentation
 
 - [Encryption Service](/docs/implementation/security/encryption-service)
-- [Unified Workflow](/docs/reference/status/unified-workflow)
 - [Deployment Guide](/docs/guides/deployment/checklist)
 
 ---

@@ -110,7 +110,7 @@ export const openWithoutPartner = (
  * 🔴 `Delivered`, never `Shipped`. The gate that holds a run's dispatch is met
  * only at `Delivered`, and treating `Shipped` as met would release work to a
  * partner who does not have the cloth yet. Proven on prod by the S1 run
- * (`prod_run_01M2RV80NQJRKKHJE4S99FQ4QG`): of its two attached orders the
+ * (`prod_run_01FAKE01520000000000000152`): of its two attached orders the
  * `Delivered` one was ABSENT from the refusal and the `Pending` one named in
  * it.
  */

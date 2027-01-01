@@ -19,7 +19,7 @@
 // design-order line item carries no `product_id`, standing in for two opposite
 // intentions at once (see `NO_AUTO_PRODUCE_METADATA_KEY`). It suppressed the
 // converted design orders that must not produce, and it equally suppressed the
-// five paid-for design items on `order_01KNP520PT94BN8SC0JKZ6ZVJ9` — €335.39
+// five paid-for design items on `order_01FAKE00460000000000000046` — €335.39
 // captured, four garments owed, `production_runs: []`. Now that #1920 writes
 // the veto down and #1919 makes a design-order item resolvable by its own line
 // link, the guard is gone and only the veto holds anything back.

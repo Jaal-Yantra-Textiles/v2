@@ -7,7 +7,7 @@ import { createShippingOptionsWorkflow } from "@medusajs/medusa/core-flows"
  *
  * A drop-ship point carries one "Courier cost" option for the maker's own
  * country, so a seller's sample switched to "ships from the maker" could not
- * be bought from anywhere else (order #196, a swatch set to Slovenia, was
+ * be bought from anywhere else (order #5027, a swatch set to Slovenia, was
  * placed by hand on 2026-12-22). The seller's own "Sample post (letter)"
  * option stays behind on the seller's profile.
  *

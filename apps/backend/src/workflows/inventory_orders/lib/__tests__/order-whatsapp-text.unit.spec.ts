@@ -5,7 +5,7 @@ import {
 } from "../order-whatsapp-text"
 
 const kalaCotton = {
-  greet_name: "Haresh",
+  greet_name: "Girish",
   order_ref: "60GP9",
   lines: [
     { title: "Red Dyed Kala Cotton", quantity: 10, unit: "Meter", price: 300 },
@@ -22,7 +22,7 @@ describe("composeOrderMessage", () => {
   it("lists every item with quantity and rate, then the totals, in Hinglish", () => {
     expect(composeOrderMessage(kalaCotton)).toBe(
       [
-        "Namaste Haresh ji, aapke liye JYT ka naya order hai (#60GP9):",
+        "Namaste Girish ji, aapke liye JYT ka naya order hai (#60GP9):",
         "",
         "1. Red Dyed Kala Cotton — 10 m @ ₹300/m",
         "2. Organic Kala Cotton — Navy with White Weft Stripes — 20 m @ ₹400/m",
@@ -54,7 +54,7 @@ describe("composeOrderMessage", () => {
 
   it("writes English for an english-speaking partner and carries the admin's note", () => {
     const text = composeOrderMessage({ ...kalaCotton, language: "english", notes: "Send photos of each colour." })
-    expect(text.startsWith("Hello Haresh, here is a new order from JYT (#60GP9):")).toBe(true)
+    expect(text.startsWith("Hello Girish, here is a new order from JYT (#60GP9):")).toBe(true)
     expect(text).toContain("Total: 30 m, ₹11,000")
     expect(text).toContain("Note: Send photos of each colour.")
     expect(text).toContain("confirm the quantities")

@@ -4,7 +4,7 @@ import {
 } from "../inventory-order-value"
 
 /**
- * The fixture is the REAL shape of `inv_order_01K36TE2WB5BQR1MS6KESXP7Q3` as
+ * The fixture is the REAL shape of `inv_order_01FAKE00120000000000000012` as
  * read from production on 2026-08-28 — ten lines, five of them with receipts,
  * `price` per unit, receipts as typed `line_fulfillments` deltas.
  *
@@ -14,41 +14,41 @@ import {
  * `total_price` (88,885) is nowhere near what is owed (25,670).
  */
 const PARTIAL_ORDER_LINES = [
-  { id: "01K36TE34N", quantity: 4, price: 400, material_name: "Yellow cheque two by one", line_fulfillments: [] },
-  { id: "01K36TE3C0", quantity: 4.5, price: 450, material_name: "Brown Black cheque", line_fulfillments: [] },
-  { id: "01K36TE3KB", quantity: 5.5, price: 380, material_name: "Brown Dark Weft Line", line_fulfillments: [] },
+  { id: "01FAKE9023", quantity: 4, price: 400, material_name: "Yellow cheque two by one", line_fulfillments: [] },
+  { id: "01FAKE9024", quantity: 4.5, price: 450, material_name: "Brown Black cheque", line_fulfillments: [] },
+  { id: "01FAKE9025", quantity: 5.5, price: 380, material_name: "Brown Dark Weft Line", line_fulfillments: [] },
   {
-    id: "01K36TE3TR",
+    id: "01FAKE9019",
     quantity: 16,
     price: 400,
     material_name: "Double Black Stripes Cheque over White Fabric",
     line_fulfillments: [{ quantity_delta: 10 }, { quantity_delta: 6 }],
   },
   {
-    id: "01K36TE425",
+    id: "01FAKE9020",
     quantity: 31,
     price: 430,
     material_name: "White & Black & Red cheque",
     line_fulfillments: [{ quantity_delta: 10 }],
   },
-  { id: "01K36TE49K", quantity: 10.5, price: 400, material_name: "White & Indigo cheque", line_fulfillments: [] },
+  { id: "01FAKE9026", quantity: 10.5, price: 400, material_name: "White & Indigo cheque", line_fulfillments: [] },
   {
-    id: "01K36TE4GX",
+    id: "01FAKE9021",
     quantity: 22,
     price: 380,
     material_name: "Black & Red line  Cheque Over White Fabric",
     line_fulfillments: [{ quantity_delta: 10.5 }],
   },
   {
-    id: "01K36TE4RB",
+    id: "01FAKE9022",
     quantity: 21,
     price: 380,
     material_name: " Single Black Cheque Line Over White Fabric",
     line_fulfillments: [{ quantity_delta: 21 }],
   },
-  { id: "01K36TE4ZN", quantity: 80, price: 380, material_name: "Yellow cheque", line_fulfillments: [] },
+  { id: "01FAKE9027", quantity: 80, price: 380, material_name: "Yellow cheque", line_fulfillments: [] },
   {
-    id: "01K36TE56Y",
+    id: "01FAKE9010",
     quantity: 50,
     price: 250,
     material_name: "Kala cotton white",
@@ -57,7 +57,7 @@ const PARTIAL_ORDER_LINES = [
 ]
 
 describe("valueInventoryOrderByReceipts", () => {
-  it("reproduces the hrhandloom partial order at 25,670", () => {
+  it("reproduces the devnathloom partial order at 25,670", () => {
     const value = valueInventoryOrderByReceipts(PARTIAL_ORDER_LINES)
 
     expect(value.total).toBe(25670)
@@ -73,7 +73,7 @@ describe("valueInventoryOrderByReceipts", () => {
 
   it("sums multiple deltas on one line rather than taking the latest", () => {
     const value = valueInventoryOrderByReceipts(PARTIAL_ORDER_LINES)
-    const doubleLine = value.lines.find((l) => l.line_id === "01K36TE3TR")
+    const doubleLine = value.lines.find((l) => l.line_id === "01FAKE9019")
 
     // 10 + 6 = 16 received, at 400/unit. Taking the latest delta would bill
     // 6 x 400 = 2,400 and underpay by 4,000.
@@ -83,7 +83,7 @@ describe("valueInventoryOrderByReceipts", () => {
 
   it("treats price as PER UNIT, not as the line total", () => {
     const value = valueInventoryOrderByReceipts(PARTIAL_ORDER_LINES)
-    const singleLine = value.lines.find((l) => l.line_id === "01K36TE4RB")
+    const singleLine = value.lines.find((l) => l.line_id === "01FAKE9022")
 
     // 21 x 380. Reading `price` as the line total would bill 380.
     expect(singleLine?.amount).toBe(7980)
@@ -112,8 +112,8 @@ describe("valueInventoryOrderByReceipts", () => {
       expect(value.total).toBe(4500)
     })
 
-    it("reproduces the GOF Asia order: 73 m of dyed cloth is 65,800, not 57,760", () => {
-      const gof = [
+    it("reproduces the Neelkala Asia order: 73 m of dyed cloth is 65,800, not 57,760", () => {
+      const neelkala = [
         { id: "muslin100", quantity: 12, price: 255, extra_cost: 120 },
         { id: "muslin150", quantity: 12, price: 285, extra_cost: 120 },
         { id: "matka", quantity: 11, price: 1460, extra_cost: 120 },
@@ -123,7 +123,7 @@ describe("valueInventoryOrderByReceipts", () => {
       ].map((l) => ({ ...l, line_fulfillments: [{ quantity_delta: l.quantity }] }))
 
       // Dropping extra_cost bills 57,760 — 8,040 of dye work unpaid on one order.
-      expect(valueInventoryOrderByReceipts(gof).total).toBe(65800)
+      expect(valueInventoryOrderByReceipts(neelkala).total).toBe(65800)
     })
 
     it("charges extra_cost only on what was RECEIVED, not on what was ordered", () => {
@@ -167,7 +167,7 @@ describe("valueInventoryOrderByReceipts", () => {
     const value = valueInventoryOrderByReceipts(PARTIAL_ORDER_LINES)
 
     expect(value.lines).toHaveLength(5)
-    expect(value.lines.map((l) => l.line_id)).not.toContain("01K36TE4ZN")
+    expect(value.lines.map((l) => l.line_id)).not.toContain("01FAKE9027")
   })
 
   it("handles a fractional receipt without a floating-point tail", () => {
@@ -191,10 +191,10 @@ describe("valueInventoryOrderByReceipts", () => {
   })
 
   it("values the delivered order at its full ordered price", () => {
-    // inv_order_01KXZP0DFD… — 10 units of Dusty Rose at 300, fully received.
+    // inv_order_01FAKE9028… — 10 units of Dusty Rose at 300, fully received.
     const value = valueInventoryOrderByReceipts([
       {
-        id: "01KXZP0DFE",
+        id: "01FAKE9029",
         quantity: 10,
         price: 300,
         material_name: "Organic Kala Cotton — Dusty Rose",
@@ -229,7 +229,7 @@ describe("describeInventoryOrderValue", () => {
   it("reads as something a partner can check against their delivery notes", () => {
     const value = valueInventoryOrderByReceipts([
       {
-        id: "01K36TE4RB",
+        id: "01FAKE9022",
         quantity: 21,
         price: 380,
         material_name: "Single Black Cheque Line Over White Fabric",

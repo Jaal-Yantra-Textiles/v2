@@ -71,7 +71,7 @@ export const reconcileConsumptionVsProductionJob: MaintenanceJob = {
       type: "string",
       required: false,
       description:
-        'Expected material per finished piece, keyed by design id, e.g. {"01KWWJ0S3Z…": 2.5}',
+        'Expected material per finished piece, keyed by design id, e.g. {"01FAKE0078…": 2.5}',
     },
     {
       name: "implausible_rate_below",

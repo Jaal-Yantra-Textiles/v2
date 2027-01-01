@@ -69,7 +69,7 @@ export type Dimensions = {
  * the destination is outside the origin country. All fields optional — the
  * carrier client applies sensible retail-sale defaults (a commercial export,
  * FOB terms) when omitted. Values mirror Shiprocket's international
- * `create/adhoc` contract (see apps/docs/notes/SHIPROCKET_INTERNATIONAL_API.md).
+ * `create/adhoc` contract (see private-notes/SHIPROCKET_INTERNATIONAL_API.md).
  */
 export type CustomsDeclaration = {
   /** 0 BONAFIDE_SAMPLE · 1 SAMPLE · 2 GIFT · 3 COMMERCIAL. Default 3 (a sale). */

@@ -444,7 +444,7 @@ export type DepositDecision =
  * collects (`planCartCollection`), `order-placed-mark-deposit` attaches the
  * order and marks the deposit paid, and `request_order_balance` raises the
  * rest. But a quote needs a partner and a catalogue variant, and a design order
- * is our own made-to-order line with neither — Cherry's 10 aprons (2026-10-27)
+ * is our own made-to-order line with neither — Tara's 10 aprons (2026-10-27)
  * had no way to take 10% down. The schedule service already anticipated this
  * with `source_type: "manual"`; nothing exposed it.
  *
@@ -455,7 +455,7 @@ export type DepositDecision =
  * - a cart that already HAS a schedule: one schedule per cart, and silently
  *   replacing one could change a figure a buyer was already shown — or paid.
  *   `replace: true` replaces an UNPAID MANUAL deposit only (the founder agreed
- *   a new figure with the buyer — Cherry's ₹800, 2026-10-28).
+ *   a new figure with the buyer — Tara's ₹800, 2026-10-28).
  * - a fixed `deposit_amount` that is not above 0 and below the total.
  * - a percentage that is not strictly between 0 and 100. 0 would mint a free
  *   checkout (a completed order having paid nothing), and 100 is no deposit at
@@ -630,7 +630,7 @@ export type AmendDecision =
  *
  * A design order could be repriced, given a buyer, a deposit, or cancelled —
  * but never given another garment. A buyer who asked for "one more trouser"
- * before paying (Sreeni Vasan, 2026-11-21) meant cancelling the whole order and
+ * before paying (Vikram Nair, 2026-11-21) meant cancelling the whole order and
  * re-issuing it: a new link, the old one dead, the reminder emails pointing at
  * nothing. The cart can hold the extra line perfectly well; nothing let an
  * admin write it.

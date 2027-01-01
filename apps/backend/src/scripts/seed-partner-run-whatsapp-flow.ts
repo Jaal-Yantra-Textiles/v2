@@ -165,7 +165,7 @@ const allAdmins = partner.admins || []
 // #2130 — ONLY the admin whose phone is the number we are messaging.
 //
 // This used to fall back to "the first active admin who has a preference",
-// then to "any admin who has a preference". On Sharlho that picked the OWNER's
+// then to "any admin who has a preference". On Devdaru that picked the OWNER's
 // language for a number stored on no admin at all: three admins, two with
 // phone null, the one whose phone we hold having no preference. The language
 // of a message was decided by list order — the same defect as stores[0]

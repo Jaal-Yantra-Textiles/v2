@@ -11,8 +11,8 @@ import { planSeedOwnershipRows } from "../set-location-ownership-job"
  * Measured against prod before the change, that rule would have marked NINE
  * locations core:
  *
- *   Le Atelier · Basak Handloom · Haresh Hemraj Manodhiya · Bhagalpur Silks
- *   bismajan · Shramdaan · GOF · Azmat Handloom · Ksaman Naturals Pvt Ltd
+ *   Studio Atelier · Mondal Handloom · Girish Mohanlal Vadhera · Gangatat Silks
+ *   sahelian · Suryaloom · Neelkala · Noorani Handloom · Bharani Naturals Pvt Ltd
  *
  * Six held nothing. One is the bench of the partner currently holding our
  * consigned pashminas — and marking that bench ours bypasses the #2111
@@ -28,9 +28,9 @@ describe("planSeedOwnershipRows", () => {
   const LOCATIONS = [
     { id: "sloc_dharamshala", name: "Dharamshala" },
     { id: "sloc_hq", name: "JYT HQ Delhi" },
-    { id: "sloc_ksaman", name: "Ksaman Naturals Pvt Ltd" },
-    { id: "sloc_gof", name: "GOF" },
-    { id: "sloc_gof_wh", name: "GOF Warehouse" },
+    { id: "sloc_bharani", name: "Bharani Naturals Pvt Ltd" },
+    { id: "sloc_neelkala", name: "Neelkala" },
+    { id: "sloc_neelkala_wh", name: "Neelkala Warehouse" },
   ]
 
   it("🔴 NEVER marks a location core — not even one no partner is linked to", () => {
@@ -40,9 +40,9 @@ describe("planSeedOwnershipRows", () => {
   })
 
   it("🔴 defaults an UNPROVABLE location to not-ours, and says it was never established", () => {
-    // `GOF` is linked to no partner store. The old rule read that as "ours".
+    // `Neelkala` is linked to no partner store. The old rule read that as "ours".
     const [row] = planSeedOwnershipRows(
-      [{ id: "sloc_gof", name: "GOF" }],
+      [{ id: "sloc_neelkala", name: "Neelkala" }],
       new Set(),
       new Set()
     )
@@ -53,8 +53,8 @@ describe("planSeedOwnershipRows", () => {
 
   it("records a proven partner location as not-ours, and says WHY it is certain", () => {
     const [row] = planSeedOwnershipRows(
-      [{ id: "sloc_ksaman", name: "Ksaman Naturals Pvt Ltd" }],
-      new Set(["sloc_ksaman"]),
+      [{ id: "sloc_bharani", name: "Bharani Naturals Pvt Ltd" }],
+      new Set(["sloc_bharani"]),
       new Set()
     )
     expect(row.is_core).toBe(false)
@@ -73,9 +73,9 @@ describe("planSeedOwnershipRows", () => {
       new Set(["sloc_dharamshala", "sloc_hq"])
     )
     expect(rows.map((r) => r.stock_location_id)).toEqual([
-      "sloc_ksaman",
-      "sloc_gof",
-      "sloc_gof_wh",
+      "sloc_bharani",
+      "sloc_neelkala",
+      "sloc_neelkala_wh",
     ])
   })
 
@@ -98,15 +98,15 @@ describe("planSeedOwnershipRows", () => {
 
   it("🔴 the prod case: nine 'not a partner store' locations, none of them ours", () => {
     const unlinked = [
-      "Le Atelier",
-      "Basak Handloom",
-      "Haresh Hemraj Manodhiya",
-      "Bhagalpur Silks",
-      "bismajan",
-      "Shramdaan",
-      "GOF",
-      "Azmat Handloom",
-      "Ksaman Naturals Pvt Ltd",
+      "Studio Atelier",
+      "Mondal Handloom",
+      "Girish Mohanlal Vadhera",
+      "Gangatat Silks",
+      "sahelian",
+      "Suryaloom",
+      "Neelkala",
+      "Noorani Handloom",
+      "Bharani Naturals Pvt Ltd",
     ].map((name, i) => ({ id: `sloc_${i}`, name }))
 
     const rows = planSeedOwnershipRows(unlinked, new Set(), new Set())

@@ -58,7 +58,7 @@ export const sendOrderCanceledCustomerEmailWorkflow = createWorkflow(
      * 🔴 #2578 — the `order-canceled` template reads FLAT variables
      * ({{customer_first_name}}, {{order_display_id}}), but this sent only the
      * nested `{ order, customer }`. Every cancellation went out as
-     * "Hi ," / "Your order # has been canceled" (seen on #158, 2026-11-22).
+     * "Hi ," / "Your order # has been canceled" (seen on #5019, 2026-11-22).
      * The flat set is the same one the confirmation uses; the nested shape is
      * kept alongside so nothing that reads it breaks.
      */
@@ -69,7 +69,7 @@ export const sendOrderCanceledCustomerEmailWorkflow = createWorkflow(
         ...basics,
         // What was actually captured and is owed back. Not "paid": a COD
         // order is authorized but unpaid, and was told "₹42,000 to be
-        // refunded" (#175, 2026-11-26).
+        // refunded" (#5021, 2026-11-26).
         refund_amount: cancellationRefund(d.order),
       }
     })

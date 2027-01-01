@@ -159,7 +159,7 @@ setupSharedTestSuite(() => {
     await warehouse(producer.id, "Producer")
     await warehouse(maker.id, "Maker")
     const designId = (
-      await api.post("/partners/designs", { name: "Oshen top", description: "silk", design_type: "Original", priority: "High" }, producer.headers)
+      await api.post("/partners/designs", { name: "Marlo top", description: "silk", design_type: "Original", priority: "High" }, producer.headers)
     ).data.design.id as string
     const req = (
       await api.post(`/partners/designs/${designId}/estimate-requests`, { maker_ids: [maker.id], facets: { technique, quantity: 4 } }, producer.headers)
@@ -537,7 +537,7 @@ setupSharedTestSuite(() => {
     const admin = await getAuthHeaders(api)
     const maker = await login("maker")
     const designId = (
-      await api.post("/partners/designs", { name: "Oshen top", description: "x", design_type: "Original", priority: "High" }, maker.headers)
+      await api.post("/partners/designs", { name: "Marlo top", description: "x", design_type: "Original", priority: "High" }, maker.headers)
     ).data.design.id as string
     const runs: any = getContainer().resolve("production_runs")
     const run = await runs.createProductionRuns({
@@ -551,7 +551,7 @@ setupSharedTestSuite(() => {
       role: "maker",
       metadata: { source: "partner.estimate_accepted" },
     })
-    // Sharlho's run, as approved: Pattern Cutting, Stitching, Finishing, Quality Check, JYT Quality Check.
+    // Devdaru's run, as approved: Pattern Cutting, Stitching, Finishing, Quality Check, JYT Quality Check.
     const picked = [t.pc, t.st, t.fin, t.qc, t.jyt_qc]
     const added = await api.post(`/admin/production-runs/${run.id}/add-steps`, { template_ids: picked }, admin)
     expect(added.status).toBe(201)

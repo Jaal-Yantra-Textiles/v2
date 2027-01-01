@@ -12,7 +12,7 @@
  * https://www.getyourguide.com/florence-l32/florence-silk-weaving-workshop-and-factory-tour-t1182610/
  *
  * Run:
- *   FORM_ID=form_01KQH52ECNWE1AFV0814VKTMCW \
+ *   FORM_ID=form_01FAKE00600000000000000060 \
  *     npx medusa exec ./src/scripts/seed-florence-tour.ts
  *
  * If FORM_ID is omitted the script falls back to the form whose

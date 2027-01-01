@@ -83,8 +83,8 @@ Two core rows:
 
 | location | pin | → NL, 1.2 kg |
 |---|---|---|
-| `sloc_01JPAQVGYJR3CDP2Q2AYV7GRDR` Dharamshala | 176215 | 1 courier, ₹2,916 |
-| `sloc_01M0RXH3XXDVR2PDC7XKXH7VTP` JYT HQ Delhi | 110096 | 8 couriers, ₹1,276 |
+| `sloc_01FAKE00030000000000000003` Dharamshala | 176215 | 1 courier, ₹2,916 |
+| `sloc_01FAKE01090000000000000109` JYT HQ Delhi | 110096 | 8 couriers, ₹1,276 |
 
 ## Caching
 
@@ -103,8 +103,8 @@ cache.
 
 - **Never run `set-location-ownership seed:true`.** Its inference keys on *"is
   this a partner store's default location"*, which is wrong for export
-  purposes. Against prod it proposes marking *Bhagalpur Silks*, *Le Atelier*,
-  *Azmat Handloom* and five others core while leaving **Main Warehouse** out.
+  purposes. Against prod it proposes marking *Gangatat Silks*, *Studio Atelier*,
+  *Noorani Handloom* and five others core while leaving **Main Warehouse** out.
   Applying it would silently turn a dozen unrelated addresses into export
   origins. Set rows one at a time.
 - **A rated route is not permission to ship it.** Readiness refuses a country

@@ -3,7 +3,7 @@
  *
  * Creating a legacy inventory order must additionally project a core `order`
  * (kind=inventory, discriminated by the order↔inventory_order link since
- * Chunk 6) per apps/docs/notes/ORDERS_UNIFICATION_342.md §3 + §5, without ever
+ * Chunk 6) per private-notes/ORDERS_UNIFICATION_342.md §3 + §5, without ever
  * failing the legacy create. Also probes the two gaps
  * the doc left to empirical verification:
  *   GAP-1 — core order_line_item.quantity accepts decimals (raw-material kg)

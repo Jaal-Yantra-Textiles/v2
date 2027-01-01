@@ -40,8 +40,8 @@ const DEST_PIN = "636010"
 // Normalized ShipmentAddress (adapter interface) — uses `address_1`/`address_2`.
 const TO_ADDRESS = {
   name: "TEST CUSTOMER",
-  phone: "7894561230",
-  address_1: "3/658 pillayar nagar karattur",
+  phone: "9000000107",
+  address_1: "1/100 example nagar testpuram",
   address_2: "",
   city: "SALEM",
   state: "Tamil Nadu",
@@ -50,8 +50,8 @@ const TO_ADDRESS = {
 
 const FROM_ADDRESS = {
   name: "TEST ENTERPRISES",
-  phone: "9987456321",
-  address_1: "Upper Ground Chandra Park Old Palam Road",
+  phone: "9000000108",
+  address_1: "Upper Ground Example Park Old Sample Road",
   address_2: "",
   city: "New Delhi",
   state: "Delhi",
@@ -61,8 +61,8 @@ const FROM_ADDRESS = {
 // Raw DtdcAddress (client interface) — uses `address_line_1`/`address_line_2`.
 const RAW_ORIGIN = {
   name: "TEST ENTERPRISES",
-  phone: "9987456321",
-  address_line_1: "Upper Ground Chandra Park Old Palam Road",
+  phone: "9000000108",
+  address_line_1: "Upper Ground Example Park Old Sample Road",
   pincode: ORIGIN_PIN,
   city: "New Delhi",
   state: "Delhi",
@@ -70,8 +70,8 @@ const RAW_ORIGIN = {
 
 const RAW_DEST = {
   name: "TEST CUSTOMER",
-  phone: "7894561230",
-  address_line_1: "3/658 pillayar nagar karattur",
+  phone: "9000000107",
+  address_line_1: "1/100 example nagar testpuram",
   pincode: DEST_PIN,
   city: "SALEM",
   state: "Tamil Nadu",
@@ -177,7 +177,7 @@ describe("DTDC shipping end-to-end (real test environment)", () => {
 
     it("refuses an unsupported service type with a structured failure", async () => {
       // GROUND_EXPRESS is a real type that DTDC refuses for this lane ("NOT
-      // APPLICABLE FOR THIS PINCODE PAIR", as HR Handloom's prod booking was on
+      // APPLICABLE FOR THIS PINCODE PAIR", as Devnath Handloom's prod booking was on
       // 2026-10-13) — the client must surface it as an error, not a silent
       // success. ⚠️ Not an UNKNOWN string: since plugin 0.2.0 an unrecognised
       // type resolves to the default (PRIORITY) and books.

@@ -10,7 +10,7 @@ import {
  * The progress toast for a batch of ID cards (#1816).
  *
  * Reading ten cards takes about three and a half minutes — measured on prod
- * batch 01M1R4XVAEW82NBDY9TZ4SQY8N — because the photographs are paced one at a
+ * batch 01FAKE01300000000000000130 — because the photographs are paced one at a
  * time on a clamped interval so the vision provider is never hammered. That is
  * far too long to block on and long enough that the operator will walk away.
  *

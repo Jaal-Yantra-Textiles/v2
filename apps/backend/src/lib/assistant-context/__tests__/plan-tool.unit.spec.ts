@@ -45,7 +45,7 @@ describe("assistant-context: runAssistantPlan", () => {
     const dispatch = jest.fn(async (name: string, args: any) =>
       ok(name, { orders: [{ customer_id: args.customer_id }] })
     )
-    const resolveEntity = jest.fn(async () => "cus_01KS9B")
+    const resolveEntity = jest.fn(async () => "cus_01FAKE0061")
 
     const r = await runAssistantPlan(
       { ctx, tools: [], dispatch, resolveEntity },
@@ -58,7 +58,7 @@ describe("assistant-context: runAssistantPlan", () => {
     expect(r.ok).toBe(true)
     expect(resolveEntity).toHaveBeenCalledWith("customer", "email", "delhi@gmail.com")
     expect(dispatch).toHaveBeenCalledTimes(1)
-    expect(dispatch).toHaveBeenCalledWith("list_orders", { customer_id: "cus_01KS9B" })
+    expect(dispatch).toHaveBeenCalledWith("list_orders", { customer_id: "cus_01FAKE0061" })
   })
 })
 

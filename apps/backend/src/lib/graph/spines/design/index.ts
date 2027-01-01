@@ -778,7 +778,7 @@ const resolveDesignGraph = async ({ scope, id }: SpineContext): Promise<Graph> =
      * returns null and its `when` guard simply does not fire. No exception, no
      * warning, nothing in any list.
      *
-     * Measured on prod 2026-09-20: all five Oshen designs, minted into
+     * Measured on prod 2026-09-20: all five Marlo designs, minted into
      * published products and viewed by the client from Australia, carried no
      * customer. So did the Pashmina Inspired Tunic, whose run is holding on a
      * delivery that will fire a production-started mail into nobody.

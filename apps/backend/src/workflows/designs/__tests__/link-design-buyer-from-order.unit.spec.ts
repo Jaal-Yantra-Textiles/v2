@@ -6,7 +6,7 @@ jest.mock("../../../modules/designs", () => ({ DESIGN_MODULE: "design" }))
 import { decideDesignBuyerLinks } from "../link-design-buyer-from-order"
 
 describe("decideDesignBuyerLinks — the buyer of a design order owns the design", () => {
-  it("links every design that has no customer (Rune: two trousers on order #176)", () => {
+  it("links every design that has no customer (Lars: two trousers on order #5022)", () => {
     const d = decideDesignBuyerLinks({
       customer_id: "cus_rune",
       is_work_order: false,

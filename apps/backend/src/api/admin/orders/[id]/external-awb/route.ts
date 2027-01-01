@@ -10,7 +10,7 @@ import { attachExternalAwb } from "../../../../../workflows/orders/external-awb"
  * The manual override: attach a waybill we did NOT book. For a carrier we do
  * not integrate (DTDC, India Post, a local courier), a counter booking, or a
  * waybill generated on a carrier's own portal because ours would not — which is
- * exactly where order 83 sat while Blue Dart answered with an empty 400.
+ * exactly where order 5003 sat while Blue Dart answered with an empty 400.
  *
  * NO carrier API is called, for creation OR validation. That is the whole
  * point: `POST /admin/orders/:id/shiprocket-attach-awb` validates by looking
@@ -34,7 +34,7 @@ const Body = z.object({
   /**
    * Email the customer their tracking when `mark_shipped` is set. Defaults to
    * TRUE, matching every other shipment — this path used to be silent, which is
-   * how order 79 shipped without its customer ever being told. Pass false for a
+   * how order 5002 shipped without its customer ever being told. Pass false for a
    * back-fill, where the customer already has the details.
    */
   notify_customer: z.boolean().optional(),

@@ -25,7 +25,7 @@ import {
 import { planOrderCredit, round2, type ScheduleChange } from "./order-credit-plan"
 
 /**
- * Credit a customer order and tell the buyer (order #176).
+ * Credit a customer order and tell the buyer (order #5022).
  *
  * Core's `POST /admin/orders/:id/credit-lines` books a credit line but emits
  * no event, sends no email, and leaves our payment schedule asking for the old

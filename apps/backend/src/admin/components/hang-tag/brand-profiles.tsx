@@ -192,7 +192,7 @@ export const HangTagBrandProfiles = ({ onDesign }: { onDesign?: (brand: HangTagB
           <Drawer.Body className="flex flex-col gap-y-5 overflow-y-auto p-6">
             <div className="flex flex-col gap-y-1">
               <Label size="small">Brand name</Label>
-              <Input value={form.brand_name} onChange={(e) => set("brand_name", e.target.value)} placeholder="Oshen" />
+              <Input value={form.brand_name} onChange={(e) => set("brand_name", e.target.value)} placeholder="Marlo" />
             </div>
             <div className="flex flex-col gap-y-2">
               <Label size="small">Logo</Label>

@@ -14,24 +14,24 @@ describe("pickMaterialSuppliers (#2442)", () => {
       ordersByMaterial: { rm_cotton: ["io_old", "io_new"], rm_silk: ["io_silk"] },
       orders: [
         order("io_old", "Old Mill", "03-01"),
-        order("io_new", "HR Handloom", "09-01"),
-        order("io_silk", "Bhagalpur Weavers", "05-01"),
+        order("io_new", "Devnath Handloom", "09-01"),
+        order("io_silk", "Gangatat Weavers", "05-01"),
       ],
       designOrderIds: [],
     })
     expect(suppliers).toEqual({
-      rm_cotton: { id: "p_HR Handloom", name: "HR Handloom" },
-      rm_silk: { id: "p_Bhagalpur Weavers", name: "Bhagalpur Weavers" },
+      rm_cotton: { id: "p_Devnath Handloom", name: "Devnath Handloom" },
+      rm_silk: { id: "p_Gangatat Weavers", name: "Gangatat Weavers" },
     })
   })
 
   it("prefers an order attached to this design over a newer one", () => {
     const suppliers = pickMaterialSuppliers({
       ordersByMaterial: { rm_cotton: ["io_for_design", "io_newer"] },
-      orders: [order("io_for_design", "HR Handloom", "02-01"), order("io_newer", "Other Mill", "10-01")],
+      orders: [order("io_for_design", "Devnath Handloom", "02-01"), order("io_newer", "Other Mill", "10-01")],
       designOrderIds: ["io_for_design"],
     })
-    expect(suppliers.rm_cotton.name).toBe("HR Handloom")
+    expect(suppliers.rm_cotton.name).toBe("Devnath Handloom")
   })
 
   it("never counts a cancelled order or one with no partner", () => {
@@ -50,11 +50,11 @@ describe("pickMaterialSuppliers (#2442)", () => {
       activitiesByRun: {},
       logs: [],
       personLinks: [],
-      partners: [{ stage_role: "stitching", partner: { id: "p_sharlho", name: "Sharlho" } }],
+      partners: [{ stage_role: "stitching", partner: { id: "p_devdaru", name: "Devdaru" } }],
       inventoryItems: [{ id: "inv_1", raw_materials: { id: "rm_cotton", name: "Kala Cotton" } }],
-      suppliers: { rm_cotton: { id: "p_hr", name: "HR Handloom" } },
+      suppliers: { rm_cotton: { id: "p_hr", name: "Devnath Handloom" } },
     })
-    expect(story.materials[0].supplier).toEqual({ id: "p_hr", name: "HR Handloom" })
-    expect(story.partners).toEqual([{ id: "p_sharlho", name: "Sharlho", stage_role: "stitching" }])
+    expect(story.materials[0].supplier).toEqual({ id: "p_hr", name: "Devnath Handloom" })
+    expect(story.partners).toEqual([{ id: "p_devdaru", name: "Devdaru", stage_role: "stitching" }])
   })
 })

@@ -33,7 +33,7 @@ import { networkOnly } from "../lib/instance-profile"
  *
  * 🔴 Two kinds of shipment carry a Delhivery AWB: core-order fulfillments
  * (`data.waybill`) and supplier/inventory-order shipments (`inventory_shipment`).
- * Until Nov 2026 only the first was polled, so GOF's parcel (AWB
+ * Until Nov 2026 only the first was polled, so Neelkala's parcel (AWB
  * 41712510000125, delivered 2026-11-03) sat at "created" with every push
  * dropped and no poll to catch it.
  */

@@ -126,7 +126,7 @@ export const BLUEDART_INTL_SUBPRODUCT = "P"
  * ⚠️ **UNVERIFIED.** Supplied 2026-08-14: `ProductType` 0 = Docs, 1 = Dutiables
  * (parcel); pickup `DoxNDox` "1" = Dox, "2" = NonDox. Neither enum is published
  * on developer.dhl.com. What IS confirmed is the symptom: with the old values
- * (`ProductType: 0`, `DoxNDox: "1"`), DHL Unified reported order 83's two
+ * (`ProductType: 0`, `DoxNDox: "1"`), DHL Unified reported order 5003's two
  * garments as `productName: "Documents"` — so the old values were wrong.
  *
  * A wrong value here now fails LOUDLY (#1296 surfaces `error-response`), and a

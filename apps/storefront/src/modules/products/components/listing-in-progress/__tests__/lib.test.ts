@@ -18,14 +18,14 @@ describe("listingJourney", () => {
 
   it("puts the real fabrics and makers in the journey", () => {
     const { steps, fromStory } = listingJourney({
-      fabrics: [{ id: "rm1", name: "Kala Cotton", supplier: "HR Handloom" }],
-      makers: [{ id: "p1", verb: "Stitched by", name: "Sharlho" }],
+      fabrics: [{ id: "rm1", name: "Kala Cotton", supplier: "Devnath Handloom" }],
+      makers: [{ id: "p1", verb: "Stitched by", name: "Devdaru" }],
     })
     expect(fromStory).toBe(true)
     expect(steps.map((s) => [s.title, s.detail])).toEqual([
       ["Design", "Drawn and sampled"],
-      ["Kala Cotton", "Fabric from HR Handloom"],
-      ["Sharlho", "Stitched by"],
+      ["Kala Cotton", "Fabric from Devnath Handloom"],
+      ["Devdaru", "Stitched by"],
       ["Photoshoot", "Being photographed"],
     ])
   })

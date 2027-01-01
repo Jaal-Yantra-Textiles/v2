@@ -11,9 +11,9 @@ import {
 } from "../../../../api/admin/payments/partners/[id]/ledger/fold"
 
 /**
- * hrhandloom's real numbers throughout: a 1,380 credit born from being paid
+ * devnathloom's real numbers throughout: a 1,380 credit born from being paid
  * 30,000 against a 28,620 payout, earmarked for the still-open order
- * 01K36TE2WB.
+ * 01FAKE0012.
  */
 const CREDIT = {
   amount: 1380,
@@ -233,7 +233,7 @@ describe("appliedCreditsFor (#1712)", () => {
 
 describe("settledFromLedger (#2523)", () => {
   /**
-   * HR Handloom's shape: one 25,000 payment split across two payouts. The old
+   * Devnath Handloom's shape: one 25,000 payment split across two payouts. The old
    * route summed the payment in full against EACH payout.
    */
   const subA = { id: "sub_A", status: "Approved", total_amount: 16380, currency: "inr", submitted_at: "2026-09-01T00:00:00.000Z" }

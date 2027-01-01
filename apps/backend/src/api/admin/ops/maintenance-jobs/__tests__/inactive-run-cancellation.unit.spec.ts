@@ -17,11 +17,11 @@ const decide = (runs: any[], days = 28) =>
  */
 describe("lastActivityOf", () => {
   it("prefers a re-dispatch over the creation date", () => {
-    // 🔴 prod_run_01KSHBWQ2GEG6GZ26Q3MAWFCT4 — created 2026-05-26 (93 days) and
+    // 🔴 prod_run_01FAKE00620000000000000062 — created 2026-05-26 (93 days) and
     // re-dispatched 2026-08-21 (6 days). A sweep keyed on `created_at` would
     // cancel live work out from under a partner who picked it up last week.
     const last = lastActivityOf({
-      id: "prod_run_01KSHBWQ2GEG6GZ26Q3MAWFCT4",
+      id: "prod_run_01FAKE00620000000000000062",
       status: "sent_to_partner",
       created_at: "2026-05-26T05:25:03.184Z",
       dispatch_started_at: "2026-08-21T09:33:34.936Z",
@@ -32,10 +32,10 @@ describe("lastActivityOf", () => {
   })
 
   it("falls back to creation for a run nothing ever happened to", () => {
-    // prod_run_01KTDS2N5DFWD6NNAPE220PD9T — in_progress since 2026-06-06 with
+    // prod_run_01FAKE00650000000000000065 — in_progress since 2026-06-06 with
     // no dispatch, no accept, no start. Inactive from the moment it existed.
     const last = lastActivityOf({
-      id: "prod_run_01KTDS2N5DFWD6NNAPE220PD9T",
+      id: "prod_run_01FAKE00650000000000000065",
       status: "in_progress",
       created_at: "2026-06-06T06:14:13.421Z",
     })
@@ -61,20 +61,20 @@ describe("decideInactiveRunCancellations", () => {
     // The two real rows together. Exactly one of them should go.
     const decisions = decide([
       {
-        id: "prod_run_01KSHBWQ2GEG6GZ26Q3MAWFCT4",
+        id: "prod_run_01FAKE00620000000000000062",
         status: "sent_to_partner",
         created_at: "2026-05-26T05:25:03.184Z",
         dispatch_started_at: "2026-08-21T09:33:34.936Z",
       },
       {
-        id: "prod_run_01KTDS2N5DFWD6NNAPE220PD9T",
+        id: "prod_run_01FAKE00650000000000000065",
         status: "in_progress",
         created_at: "2026-06-06T06:14:13.421Z",
       },
     ])
 
     expect(decisions.map((d) => d.id)).toEqual([
-      "prod_run_01KTDS2N5DFWD6NNAPE220PD9T",
+      "prod_run_01FAKE00650000000000000065",
     ])
     expect(decisions[0].inactive_days).toBe(81)
     expect(decisions[0].last_activity_field).toBe("created_at")

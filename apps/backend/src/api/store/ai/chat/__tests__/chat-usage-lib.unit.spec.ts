@@ -2,10 +2,10 @@ import { parseChatProvider } from "../chat-usage-lib"
 
 describe("parseChatProvider", () => {
   it("parses a DB-configured platform into source=platform + platformId", () => {
-    expect(parseChatProvider("db:dashscope:01KS4SEWZZ")).toEqual({
+    expect(parseChatProvider("db:dashscope:01FAKE9012")).toEqual({
       providerType: "dashscope",
       source: "platform",
-      platformId: "01KS4SEWZZ",
+      platformId: "01FAKE9012",
     })
   })
 

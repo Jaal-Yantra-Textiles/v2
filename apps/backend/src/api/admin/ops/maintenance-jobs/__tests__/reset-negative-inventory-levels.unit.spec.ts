@@ -24,7 +24,7 @@ describe("planNegativeLevelResets", () => {
   })
 
   it("resets a negative level to zero", () => {
-    // The live case: FAB-TWO-BLU-001 at Shramdaan.
+    // The live case: FAB-TWO-BLU-001 at Suryaloom.
     expect(planNegativeLevelResets([level("ilev_1", -2.5)])).toEqual([
       expect.objectContaining({
         level_id: "ilev_1",

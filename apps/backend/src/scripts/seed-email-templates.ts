@@ -697,7 +697,7 @@ export const emailTemplatesData = [
     variables: {
       customer_name: "Customer name",
       order_id: "Order display ID (bare number)",
-      order_display: "Order label ready to print, e.g. #176",
+      order_display: "Order label ready to print, e.g. #5022",
       delivered_at: "ISO timestamp the parcel was delivered",
       order_date: "ISO timestamp the order was placed",
       status_copy: "Status description",
@@ -1616,7 +1616,7 @@ export const emailTemplatesData = [
     is_active: true
   },
   {
-    // #176: the buyer-facing "we've taken a credit off your order" email, sent
+    // #5022: the buyer-facing "we've taken a credit off your order" email, sent
     // by POST /admin/orders/:id/apply-credit (MCP apply_order_credit). House
     // style of the order-refunded template.
     name: "Order Credit Applied",

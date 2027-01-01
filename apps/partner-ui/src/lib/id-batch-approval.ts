@@ -7,7 +7,7 @@ import type {
  * Turning what an operator typed into the approve call's `corrections` (#1816).
  *
  * The same ID card read five times in prod did not split the name identically
- * (4x `first_name: "Tarun Debnath"`, 1x `"Tarun"`). Correcting that by hand is
+ * (4x `first_name: "Manoj Biswas"`, 1x `"Manoj"`). Correcting that by hand is
  * the entire purpose of the review screen, so this is the function that decides
  * what the server is told — and there are two ways to get it wrong quietly.
  *

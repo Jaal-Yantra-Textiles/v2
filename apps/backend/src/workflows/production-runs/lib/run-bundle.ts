@@ -8,7 +8,7 @@ import type ProductionRunService from "../../../modules/production_runs/service"
  * #2500 — "is this run one design of a bundle?", for the daily reminders.
  *
  * A bundle is a work order holding two or more live runs for the SAME partner.
- * Shramdaan's #152 holds 9; a one-design order, or a customer order whose runs
+ * Suryaloom's #5017 holds 9; a one-design order, or a customer order whose runs
  * went to different partners, is not a bundle for that partner, and its runs
  * keep their own reminders.
  */
@@ -138,7 +138,7 @@ export async function orderNumber(container: any, workOrderId: string): Promise<
   return String(workOrderId).slice(-6).toUpperCase()
 }
 
-/** A short reference a person can read out: "order #152", else "ref 9EZ50S". */
+/** A short reference a person can read out: "order #5017", else "ref 000123". */
 export async function runReference(container: any, runId: string): Promise<string> {
   const workOrderId = await workOrderOfRun(container, runId).catch(() => null)
   return workOrderId ? `order #${await orderNumber(container, workOrderId)}` : `ref ${runId.slice(-6).toUpperCase()}`

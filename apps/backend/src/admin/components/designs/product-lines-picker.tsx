@@ -8,7 +8,7 @@ import type { WizardProductLine } from "./design-order-draft"
 /**
  * #2595 — put SHOP PRODUCTS on a design order, beside (or instead of) designs.
  *
- * Chirag's order is the case: two shirts we already list and one new trouser.
+ * Nikhil's order is the case: two shirts we already list and one new trouser.
  * A product line keeps the shop name and size, and is either taken FROM STOCK
  * (the piece is set aside when the order is placed, so the shop can't sell a
  * one-of-one twice) or MADE TO ORDER (a run for that product when the order is

@@ -6,15 +6,15 @@ import {
 
 /**
  * The local fallback, which is the half that misleads. When no carrier can be
- * called, these two functions ARE the tracking answer — and on order 83 they
+ * called, these two functions ARE the tracking answer — and on order 5003 they
  * would have said "Awaiting Shipping" for a parcel that had a Blue Dart waybill
  * printed days earlier. That is a true statement about our records and a
  * potentially false one about the parcel, which is why the route labels the
  * source rather than letting the two blur.
  */
 
-// Order 83's real shape at the time of writing: label created, never shipped.
-const ORDER_83 = {
+// Order 5003's real shape at the time of writing: label created, never shipped.
+const ORDER_5003 = {
   created_at: "2026-08-14T10:47:18.251Z",
   shipped_at: null,
   delivered_at: null,
@@ -23,7 +23,7 @@ const ORDER_83 = {
 
 describe("statusFromFulfillment", () => {
   it("reports Awaiting Shipping when nothing has been marked", () => {
-    expect(statusFromFulfillment(ORDER_83)).toBe("Awaiting Shipping")
+    expect(statusFromFulfillment(ORDER_5003)).toBe("Awaiting Shipping")
   })
 
   it("prefers Canceled over every other timestamp", () => {
@@ -54,7 +54,7 @@ describe("statusFromFulfillment", () => {
 
 describe("timelineFromFulfillment", () => {
   it("emits only the timestamps that exist", () => {
-    const events = timelineFromFulfillment(ORDER_83)
+    const events = timelineFromFulfillment(ORDER_5003)
     expect(events).toHaveLength(1)
     expect(events[0]).toMatchObject({
       status: "Fulfillment created",
@@ -88,7 +88,7 @@ describe("timelineFromFulfillment", () => {
  * answer is "no, and it isn't coming".
  */
 describe("pickupFromMetadata", () => {
-  it("reads order 83's Blue Dart token", () => {
+  it("reads order 5003's Blue Dart token", () => {
     expect(
       pickupFromMetadata({
         pickup_id: "4175751",

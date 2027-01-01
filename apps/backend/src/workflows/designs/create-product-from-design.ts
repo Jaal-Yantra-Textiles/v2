@@ -144,7 +144,7 @@ export type CreateProductFromDesignInput = {
    * `approve-run-output` is the case. A design can state S and M, which is
    * genuinely ambiguous and makes the design-level rule abstain — but the RUN
    * being approved made exactly one of them, and its snapshot says which.
-   * Order 89 is precisely this: design says [S, M], its run says [M].
+   * Order 5004 is precisely this: design says [S, M], its run says [M].
    *
    * Wins over the design's own size_sets when set. A blank string is not an
    * answer and falls back, rather than minting `CUSTOM-<id>-`.
@@ -261,7 +261,7 @@ export const designOptionValue = (
  * the design was created. The minter has no size axis at all: its only option
  * answers "WHICH DESIGN is this?" (#1874), never "which size?".
  *
- * What that cost: order 89's line was bound to exactly such a sizeless
+ * What that cost: order 5004's line was bound to exactly such a sizeless
  * placeholder, which a human then relabelled "Small" three minutes later while
  * adding the real sizes by hand. The line has read Small ever since; every run
  * that made it says Medium. Nothing was wrong with the binding — the thing it
@@ -808,7 +808,7 @@ const createProductAndVariantStep = createStep(
        * So a line re-pointed to design B sat in an order that only `design_order`
        * knew as design A's. Minting B's product found no order, matched nothing,
        * and reported nothing — the loop-closer looked identical to one that is
-       * not there. Reproduced on `ordli_01KWEXYYGE5RCYBCK3GC5Q753S`: the #1919
+       * not there. Reproduced on `ordli_01FAKE00740000000000000074`: the #1919
        * link named the new design, `design_order` named the three originals, and
        * the line kept `variant_id: null` through a successful mint.
        *

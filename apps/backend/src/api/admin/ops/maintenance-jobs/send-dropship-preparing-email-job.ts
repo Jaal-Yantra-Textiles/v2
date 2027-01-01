@@ -10,7 +10,7 @@ import type { MaintenanceJob, MaintenanceJobResult } from "./registry"
  * of a drop-ship order: maker, courier, AWB and tracking link.
  *
  * The mail fires by itself when the maker books the label. This job is for
- * orders whose label was booked before that existed (order #182, 2026-12-07),
+ * orders whose label was booked before that existed (order #5024, 2026-12-07),
  * or a buyer who says they never got it. It reads the order's CURRENT waybill.
  *
  * Keyed per order AND waybill: running it twice for the same waybill sends

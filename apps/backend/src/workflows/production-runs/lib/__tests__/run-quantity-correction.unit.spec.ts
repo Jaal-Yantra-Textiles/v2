@@ -6,7 +6,7 @@ import {
 /**
  * When a run's agreed quantity may still be corrected (#1695).
  *
- * The case these exist for: run `prod_run_01M0YVV2M7H7BZWJF5WN4MW4ZR` was sent
+ * The case these exist for: run `prod_run_01FAKE01130000000000000113` was sent
  * for 2 and the partner made 3. A ₹1,400 DRAFT submission stood against it —
  * unpaid, unclaimed, uncontested — and the correction was impossible from
  * either end. The run refused because work had begun; the payment refused

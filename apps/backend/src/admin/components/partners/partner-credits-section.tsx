@@ -23,7 +23,7 @@ import { remainingClaim } from "../../../modules/internal_payments/lib/apply-cre
  *
  * 🔑 And the earmark. The create route writes TWO links — partner→credit and
  * inventory_order→credit — and until #1712's follow-up no read exposed the
- * second, so "this 1,380 is earmarked against order 01K36TE2WB" was a fact the
+ * second, so "this 1,380 is earmarked against order 01FAKE0012" was a fact the
  * database held and no surface showed.
  */
 

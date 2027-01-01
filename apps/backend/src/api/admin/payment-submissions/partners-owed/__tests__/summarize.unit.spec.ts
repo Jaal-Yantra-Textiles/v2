@@ -5,7 +5,7 @@ import {
   summarizePartnerOwed,
 } from "../summarize"
 
-const PARTNER = { id: "partner_1", name: "Raja Shawls", handle: "raja", status: "active" }
+const PARTNER = { id: "partner_1", name: "Rani Shawls", handle: "rani", status: "active" }
 
 const run = (over: Record<string, any> = {}) => ({
   run_id: "run_1",
@@ -156,7 +156,7 @@ describe("summarizePartnerOwed — who to pay (#2480)", () => {
     expect(row.mixed_currency).toBe(false)
   })
 
-  it("a partner whose only goods are prepaid is owed nothing and drops off the list (Basak, #2815)", () => {
+  it("a partner whose only goods are prepaid is owed nothing and drops off the list (Mondal, #2815)", () => {
     const row = summarize({
       inventoryOrders: [{ payable: true, amount: 11750, currency_code: "inr", recorded_covers_amount: true }],
     })
@@ -164,7 +164,7 @@ describe("summarizePartnerOwed — who to pay (#2480)", () => {
     expect(partnerNeedsAttention(row)).toBe(false)
   })
 
-  it("amounts under ₹1 are rounding, not money owed (Prince Tailors ₹0.06, #2815)", () => {
+  it("amounts under ₹1 are rounding, not money owed (Meridian Tailors ₹0.06, #2815)", () => {
     const row = summarize({
       inventoryOrders: [{ payable: true, amount: 0.01, currency_code: "inr" }],
       ledger: {

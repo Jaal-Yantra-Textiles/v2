@@ -4,7 +4,7 @@ import {
   suggestShares,
 } from "../payment-allocation"
 
-/** HR Handloom, 2026-11-07. */
+/** Devnath Handloom, 2026-11-07. */
 const old = { submission_id: "sub_old", remaining: 16380, submitted_at: "2026-09-01" }
 const fresh = { submission_id: "sub_new", remaining: 86743, submitted_at: "2026-11-07" }
 

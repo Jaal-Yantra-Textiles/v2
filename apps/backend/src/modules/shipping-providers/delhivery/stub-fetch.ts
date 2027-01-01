@@ -14,7 +14,7 @@
  * `pickup_location.name` was not previously registered through
  * `/api/backend/clientwarehouse/create/`, reproducing Delhivery's exact wording
  * (`ClientWarehouse matching query does not exist.`) — the failure that left
- * order #83 holding a fulfillment with an empty waybill. A test that passes
+ * order #5003 holding a fulfillment with an empty waybill. A test that passes
  * against this stub has genuinely proved the registration path, not a string.
  *
  * Matching is EXACT and CASE-SENSITIVE, as Delhivery's docs specify.

@@ -134,10 +134,10 @@ describe("normaliseIdCardExtraction", () => {
   })
 
   it("keeps a single printed name whole rather than inventing a surname", () => {
-    const d = normaliseIdCardExtraction({ ...GOOD, first_name: "Tenzin", last_name: null })
+    const d = normaliseIdCardExtraction({ ...GOOD, first_name: "Pema", last_name: null })
 
     expect(d.creatable).toBe(true)
-    expect(d.first_name).toBe("Tenzin")
+    expect(d.first_name).toBe("Pema")
     expect(d.last_name).toBeNull()
     expect(d.warnings.join(" ")).toMatch(/one name field/i)
   })

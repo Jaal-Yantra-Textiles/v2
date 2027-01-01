@@ -8,7 +8,7 @@ import InventoryOrdersStockLocationsLink from "../../../links/inventory-orders-s
  * 🔴 The order ↔ stock_location link holds BOTH ends of the route, told apart
  * by the `to_location` / `from_location` columns on the link row. Reading the
  * order's `stock_locations[0]` therefore picks whichever end the database
- * returns first — for GOF → Ksaman that can be GOF's own warehouse, and a
+ * returns first — for Neelkala → Bharani that can be Neelkala's own warehouse, and a
  * receipt posted there is goods banked in the city they left. The detail
  * workflow already reads the flag (`list-single-inventory-order.ts`); receipt
  * and the partner's incoming list must read it the same way.

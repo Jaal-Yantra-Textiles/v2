@@ -88,15 +88,15 @@ describe("parcels to mark delivered — the rows", () => {
   it("lists the longest on the way first, with what a person needs to act", () => {
     const items = parcelItems(
       [
-        { fulfillment: jan, order: { id: "order_jan", display_id: 196, email: "j@example.com", country_code: "si" } },
-        { fulfillment: rune, order: { id: "order_rune", display_id: 176, email: "r@example.com", country_code: "au" } },
+        { fulfillment: jan, order: { id: "order_jan", display_id: 5027, email: "j@example.com", country_code: "si" } },
+        { fulfillment: rune, order: { id: "order_lars", display_id: 5022, email: "r@example.com", country_code: "au" } },
       ],
       NOW
     )
-    expect(items.map((i) => i.label)).toEqual(["Order #176", "Order #196"])
+    expect(items.map((i) => i.label)).toEqual(["Order #5022", "Order #5027"])
     expect(items[0].sublabel).toBe("India Post · LP993777063IN · sent 11 days ago · to AU")
     expect(items[1].sublabel).toBe("India Post · LP994730442IN · sent today · to SI")
-    expect(items[0].href).toBe("/orders/order_rune")
+    expect(items[0].href).toBe("/orders/order_lars")
     expect(items[0].status).toBe("on the way")
     // The board must never offer to close a parcel itself.
     expect(items.every((i) => i.remove === null)).toBe(true)

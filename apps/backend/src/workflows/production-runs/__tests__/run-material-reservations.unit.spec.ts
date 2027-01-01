@@ -4,14 +4,14 @@ import {
 } from "../lib/run-material-reservations"
 
 const SCARF = "iitem_scarf"
-const KSAMAN = "sloc_ksaman"
-const KEY = materialKey(SCARF, KSAMAN)
+const BHARANI = "sloc_bharani"
+const KEY = materialKey(SCARF, BHARANI)
 
 const alloc = (over: Partial<{ planned_quantity: number | null; location_id: string | null }> = {}) => [
   {
     inventory_item_id: SCARF,
     planned_quantity: 5,
-    location_id: KSAMAN,
+    location_id: BHARANI,
     ...over,
   },
 ]
@@ -28,7 +28,7 @@ describe("planRunMaterialReservations", () => {
   it("sets aside the allocated 5 of 10 scarves for a live run", () => {
     const plan = planRunMaterialReservations(base)
     expect(plan.create).toEqual([
-      { inventory_item_id: SCARF, location_id: KSAMAN, quantity: 5 },
+      { inventory_item_id: SCARF, location_id: BHARANI, quantity: 5 },
     ])
     expect(plan.update).toEqual([])
     expect(plan.remove).toEqual([])
@@ -38,7 +38,7 @@ describe("planRunMaterialReservations", () => {
   it("does nothing when the hold already matches (idempotent)", () => {
     const plan = planRunMaterialReservations({
       ...base,
-      existing: [{ id: "res_1", inventory_item_id: SCARF, location_id: KSAMAN, quantity: 5 }],
+      existing: [{ id: "res_1", inventory_item_id: SCARF, location_id: BHARANI, quantity: 5 }],
     })
     expect(plan.create).toEqual([])
     expect(plan.update).toEqual([])
@@ -51,7 +51,7 @@ describe("planRunMaterialReservations", () => {
       const plan = planRunMaterialReservations({
         ...base,
         status,
-        existing: [{ id: "res_1", inventory_item_id: SCARF, location_id: KSAMAN, quantity: 5 }],
+        existing: [{ id: "res_1", inventory_item_id: SCARF, location_id: BHARANI, quantity: 5 }],
       })
       expect(plan.create).toEqual([])
       expect(plan.remove.map((r) => r.id)).toEqual(["res_1"])
@@ -67,7 +67,7 @@ describe("planRunMaterialReservations", () => {
     const plan = planRunMaterialReservations({
       ...base,
       appliedKeys: new Set([KEY]),
-      existing: [{ id: "res_1", inventory_item_id: SCARF, location_id: KSAMAN, quantity: 5 }],
+      existing: [{ id: "res_1", inventory_item_id: SCARF, location_id: BHARANI, quantity: 5 }],
     })
     expect(plan.remove.map((r) => r.id)).toEqual(["res_1"])
     expect(plan.create).toEqual([])
@@ -84,10 +84,10 @@ describe("planRunMaterialReservations", () => {
   it("holds what is free and reports the shortfall when over-allocated", () => {
     const plan = planRunMaterialReservations({ ...base, availableByKey: { [KEY]: 3 } })
     expect(plan.create).toEqual([
-      { inventory_item_id: SCARF, location_id: KSAMAN, quantity: 3 },
+      { inventory_item_id: SCARF, location_id: BHARANI, quantity: 3 },
     ])
     expect(plan.short).toEqual([
-      { inventory_item_id: SCARF, location_id: KSAMAN, planned: 5, held: 3 },
+      { inventory_item_id: SCARF, location_id: BHARANI, planned: 5, held: 3 },
     ])
   })
 
@@ -101,7 +101,7 @@ describe("planRunMaterialReservations", () => {
     const plan = planRunMaterialReservations({
       ...base,
       allocation: alloc({ planned_quantity: 7 }),
-      existing: [{ id: "res_1", inventory_item_id: SCARF, location_id: KSAMAN, quantity: 5 }],
+      existing: [{ id: "res_1", inventory_item_id: SCARF, location_id: BHARANI, quantity: 5 }],
     })
     expect(plan.update).toEqual([{ id: "res_1", quantity: 7, was: 5 }])
   })
@@ -120,9 +120,9 @@ describe("planRunMaterialReservations", () => {
     const plan = planRunMaterialReservations({
       ...base,
       existing: [
-        { id: "res_1", inventory_item_id: SCARF, location_id: KSAMAN, quantity: 5 },
-        { id: "res_dup", inventory_item_id: SCARF, location_id: KSAMAN, quantity: 5 },
-        { id: "res_old", inventory_item_id: "iitem_dye", location_id: KSAMAN, quantity: 2 },
+        { id: "res_1", inventory_item_id: SCARF, location_id: BHARANI, quantity: 5 },
+        { id: "res_dup", inventory_item_id: SCARF, location_id: BHARANI, quantity: 5 },
+        { id: "res_old", inventory_item_id: "iitem_dye", location_id: BHARANI, quantity: 2 },
       ],
     })
     expect(plan.remove.map((r) => r.id).sort()).toEqual(["res_dup", "res_old"])

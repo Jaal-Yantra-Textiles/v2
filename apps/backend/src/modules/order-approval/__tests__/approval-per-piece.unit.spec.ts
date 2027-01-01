@@ -10,7 +10,7 @@ import {
 } from "../../../lib/order-approval/order-approval"
 
 /**
- * Approval per piece (2026-12-20): Sreeni's trouser was finished while his
+ * Approval per piece (2026-12-20): Vikram's trouser was finished while his
  * blazer, shirts and rajai were not started. Approving the trouser must not ask
  * for the ₹8,898.69 balance of the whole order.
  */
@@ -107,7 +107,7 @@ describe("photosFromDesign", () => {
 
 describe("pieceTitle", () => {
   it("drops the customer's name before an en dash", () => {
-    expect(pieceTitle("Sreeni Vasan – Trouser, beige twill cotton")).toBe("Trouser, beige twill cotton")
+    expect(pieceTitle("Vikram Nair – Trouser, beige twill cotton")).toBe("Trouser, beige twill cotton")
   })
   it("keeps a hyphenated name whole", () => {
     expect(pieceTitle("Jacket & Trouser - Design No 4")).toBe("Jacket & Trouser - Design No 4")

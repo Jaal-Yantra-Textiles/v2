@@ -12,7 +12,7 @@ import { sendManualBookingAlert } from "./lib/manual-booking-alert"
  * Cancel one carrier shipment (AWB) on an inventory order.
  *
  * The core-order side has had this since cancel-shipment.ts; the inventory
- * side had nothing, so a supplier pickup that failed (HR Handloom, AWB
+ * side had nothing, so a supplier pickup that failed (Devnath Handloom, AWB
  * 4867629825960, "not ready" then "not attempted", 2026-10-05/06) could only
  * be killed on the Shiprocket dashboard or with a hand-rolled curl, and a
  * rebook on top of a LIVE carrier order is a no-op: `create/adhoc` hands back

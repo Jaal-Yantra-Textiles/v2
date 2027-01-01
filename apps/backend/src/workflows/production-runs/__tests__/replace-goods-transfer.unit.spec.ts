@@ -12,7 +12,7 @@ import { assertReplaceableTransfer } from "../create-production-run-transfer"
  *   which double-counts the moment inventory learns to follow a transfer (S3).
  */
 
-const RUN = "prod_run_01KYPM4G2S85PX61HT25T8BFDT"
+const RUN = "prod_run_01FAKE00890000000000000089"
 
 const transfer = (over: any = {}) => ({
   id: "gtrf_old",

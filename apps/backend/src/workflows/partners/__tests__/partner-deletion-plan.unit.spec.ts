@@ -11,7 +11,7 @@ import { planPartnerDeletion, type PartnerDeletionFacts } from "../lib/partner-d
 
 const facts = (over: Partial<PartnerDeletionFacts> = {}): PartnerDeletionFacts => ({
   partner_id: "part_1",
-  partner_name: "Unique Pashmina",
+  partner_name: "Example Pashmina",
   store_ids: ["store_1"],
   sales_channel_ids: ["sc_1"],
   publishable_keys: [{ id: "apk_1", sales_channel_ids: ["sc_1"] }],

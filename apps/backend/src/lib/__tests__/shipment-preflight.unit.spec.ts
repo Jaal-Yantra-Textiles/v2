@@ -1,17 +1,17 @@
 import { assertShipmentBookable, indianMobile, shipmentPreflightProblems } from "../shipment-preflight"
 
-const richa = {
-  phone: "+91 98336 66473",
-  address_1: "Nirman Residency, B-705",
+const meera = {
+  phone: "+91 98765 43210",
+  address_1: "Example House, A-101",
   city: "Mumbai",
-  postal_code: "400093",
+  postal_code: "400001",
   country_code: "in",
 }
 
 describe("indianMobile", () => {
   it("accepts the prefixes Delhivery documents and returns 10 digits", () => {
-    for (const p of ["9833666473", "+919833666473", "+91 98336 66473", "91-9833666473", "09833666473"]) {
-      expect(indianMobile(p)).toBe("9833666473")
+    for (const p of ["9876543210", "+919876543210", "+91 98765 43210", "91-9876543210", "09876543210"]) {
+      expect(indianMobile(p)).toBe("9876543210")
     }
   })
   it("refuses empty, short and landline-looking numbers", () => {
@@ -21,15 +21,15 @@ describe("indianMobile", () => {
 
 describe("shipment preflight", () => {
   it("passes a complete Indian address", () => {
-    expect(shipmentPreflightProblems({ carrier: "delhivery", to: richa, weight_grams: 300 })).toEqual([])
+    expect(shipmentPreflightProblems({ carrier: "delhivery", to: meera, weight_grams: 300 })).toEqual([])
   })
-  it("names the missing buyer phone, as on order #189", () => {
-    expect(() => assertShipmentBookable({ carrier: "delhivery", to: { ...richa, phone: "" } })).toThrow(
+  it("names the missing buyer phone, as on order #5026", () => {
+    expect(() => assertShipmentBookable({ carrier: "delhivery", to: { ...meera, phone: "" } })).toThrow(
       "Can't book Delhivery yet: the buyer's phone number is missing. Fix it on the order's shipping address, then try again."
     )
   })
   it("lists every problem at once", () => {
-    const p = shipmentPreflightProblems({ carrier: "dtdc", to: { ...richa, phone: "123", postal_code: "4000" }, weight_grams: 0 })
+    const p = shipmentPreflightProblems({ carrier: "dtdc", to: { ...meera, phone: "123", postal_code: "4000" }, weight_grams: 0 })
     expect(p).toEqual([
       'the buyer\'s phone number "123" is not a valid Indian mobile number',
       'the PIN code "4000" is not 6 digits',
@@ -72,7 +72,7 @@ describe("parcel units", () => {
     expect(parcelProblems(undefined)).toEqual([])
   })
   it("points a parcel-only problem at the Parcel section, not the address", () => {
-    expect(() => assertShipmentBookable({ carrier: "delhivery", to: richa, parcel: { weight_grams: 0.035 } })).toThrow(
+    expect(() => assertShipmentBookable({ carrier: "delhivery", to: meera, parcel: { weight_grams: 0.035 } })).toThrow(
       'Can\'t book Delhivery yet: the parcel weight "0.035 g" is too small: weight is in grams (for 0.035 kg enter 35). Fix it in the Parcel section, then try again.'
     )
   })

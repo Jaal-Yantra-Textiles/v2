@@ -32,7 +32,7 @@ const DesignPreviewLink = model.define("design_preview_link", {
   token_hash: model.text().unique(),
   /** Who it was sent to — informational; the token is the capability. */
   partner_id: model.text().nullable(),
-  /** Heading on the page, e.g. "Bundle #152". */
+  /** Heading on the page, e.g. "Bundle #5017". */
   label: model.text().nullable(),
   expires_at: model.dateTime().nullable(),
   revoked_at: model.dateTime().nullable(),

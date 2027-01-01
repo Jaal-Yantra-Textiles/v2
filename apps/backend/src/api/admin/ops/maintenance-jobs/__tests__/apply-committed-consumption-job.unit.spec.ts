@@ -250,7 +250,7 @@ describe("apply-committed-consumption-to-inventory — level update shape", () =
  */
 describe("apply-committed-consumption-to-inventory — location rule (#2406)", () => {
   const OURS = "sloc_dharamshala"
-  const PARTNER = "sloc_sharlho"
+  const PARTNER = "sloc_devdaru"
   const ownership = [
     { stock_location_id: OURS, is_core: true },
     { stock_location_id: PARTNER, is_core: false },
@@ -333,37 +333,37 @@ describe("apply-committed-consumption-to-inventory — location rule (#2406)", (
 })
 
 /**
- * Consignment by transfer — prod 2026-11-04. Prince's denim run had no material
- * allocation; our 13.3 m of handloom denim reached Prince's warehouse through
+ * Consignment by transfer — prod 2026-11-04. Meridian's denim run had no material
+ * allocation; our 13.3 m of handloom denim reached Meridian's warehouse through
  * two admin material transfers out of Dharamshala, and the design's Preferred
  * location still pointed at Dharamshala. Completing the run consumed 6.45 m and
  * the deduction skipped as partner-held; the level was corrected by hand.
  */
 describe("apply-committed-consumption-to-inventory — material we transferred to the partner", () => {
   const OURS = "sloc_dharamshala"
-  const PRINCE = "sloc_prince"
+  const MERIDIAN = "sloc_meridian"
   const OTHER = "sloc_other_partner"
   const ownership = [
     { stock_location_id: OURS, is_core: true },
-    { stock_location_id: PRINCE, is_core: false },
+    { stock_location_id: MERIDIAN, is_core: false },
     { stock_location_id: OTHER, is_core: false },
   ]
   const levels = [
     { id: "ilev_ours", inventory_item_id: ITEM, location_id: OURS, stocked_quantity: 0 },
-    { id: "ilev_prince", inventory_item_id: ITEM, location_id: PRINCE, stocked_quantity: 12.3 },
+    { id: "ilev_meridian", inventory_item_id: ITEM, location_id: MERIDIAN, stocked_quantity: 12.3 },
     { id: "ilev_other", inventory_item_id: ITEM, location_id: OTHER, stocked_quantity: 4 },
   ]
-  const runs = [{ id: "run_prince", partner_id: "partner_prince", design_id: "design_1", status: "completed", produced_quantity: 3 }]
-  const delivered = { inventory_item_id: ITEM, to_location_id: PRINCE, status: "delivered" }
+  const runs = [{ id: "run_meridian", partner_id: "partner_meridian", design_id: "design_1", status: "completed", produced_quantity: 3 }]
+  const delivered = { inventory_item_id: ITEM, to_location_id: MERIDIAN, status: "delivered" }
   const runLog = (over: Log = {}) =>
-    committedLog({ production_run_id: "run_prince", quantity: 6.45, ...over })
+    committedLog({ production_run_id: "run_meridian", quantity: 6.45, ...over })
 
   const apply = (o: Partial<Parameters<typeof makeContainer>[0]> & { logs: Log[] }) => {
     const made = makeContainer({
       levels,
       ownership,
       runs,
-      partnerLocations: { partner_prince: PRINCE },
+      partnerLocations: { partner_meridian: MERIDIAN },
       designLinks: [{ design_id: "design_1", inventory_item_id: ITEM, location_id: OURS }],
       ...o,
     })
@@ -373,12 +373,12 @@ describe("apply-committed-consumption-to-inventory — material we transferred t
   }
 
   it("deducts at the partner's warehouse when we transferred that cloth there (admin log naming it)", async () => {
-    const { result } = await apply({ logs: [runLog({ location_id: PRINCE })], transfers: [delivered] })
+    const { result } = await apply({ logs: [runLog({ location_id: MERIDIAN })], transfers: [delivered] })
 
     expect(result.applied).toBe(true)
     const [{ input }] = runInventoryLevels.mock.calls[0]
     expect(input.updates).toEqual([
-      { id: "ilev_prince", inventory_item_id: ITEM, location_id: PRINCE, stocked_quantity: 5.85 },
+      { id: "ilev_meridian", inventory_item_id: ITEM, location_id: MERIDIAN, stocked_quantity: 5.85 },
     ])
     expect(result.summary).toMatch(/consignment/)
   })
@@ -388,11 +388,11 @@ describe("apply-committed-consumption-to-inventory — material we transferred t
 
     expect(result.applied).toBe(true)
     const [{ input }] = runInventoryLevels.mock.calls[0]
-    expect(input.updates[0]).toMatchObject({ location_id: PRINCE, stocked_quantity: 5.85 })
+    expect(input.updates[0]).toMatchObject({ location_id: MERIDIAN, stocked_quantity: 5.85 })
   })
 
   it("still skips when no transfer of ours reached that warehouse (the partner's own cloth)", async () => {
-    const { result } = await apply({ logs: [runLog({ location_id: PRINCE })], transfers: [] })
+    const { result } = await apply({ logs: [runLog({ location_id: MERIDIAN })], transfers: [] })
 
     expect(result.applied).toBe(false)
     expect(runInventoryLevels).not.toHaveBeenCalled()
@@ -400,7 +400,7 @@ describe("apply-committed-consumption-to-inventory — material we transferred t
 
   it("does not count a transfer that has not been counted in yet", async () => {
     const { result } = await apply({
-      logs: [runLog({ location_id: PRINCE })],
+      logs: [runLog({ location_id: MERIDIAN })],
       transfers: [{ ...delivered, status: "in_transit" }],
     })
 

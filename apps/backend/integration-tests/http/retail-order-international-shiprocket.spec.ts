@@ -365,7 +365,7 @@ setupSharedTestSuite(() => {
      * A code can be PRESENT and still rejected. `/international/*` requires at
      * least 8 digits; the domestic endpoint documents 1–15, which is what
      * `normalizeHsCode` enforces. So a 6-digit WCO heading passed every check we
-     * had and died at the carrier — the live 422 on order 79 (2026-08-07) named
+     * had and died at the carrier — the live 422 on order 5002 (2026-08-07) named
      * all six lines at once:
      *   "order_items.0.hsn: The order_items.0.hsn must be at least 8 characters"
      *

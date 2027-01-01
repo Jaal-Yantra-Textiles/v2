@@ -2,7 +2,7 @@ import FacebookService from "../facebook-service"
 import { FACEBOOK_MAX_PHOTO_BYTES, transformForFacebook } from "../image-transformer"
 
 /**
- * spost 01M8EHEW003KS4AT3RJVMMY2CK (2026-11-27): the album carried four camera
+ * spost 01FAKE01670000000000000167 (2026-11-27): the album carried four camera
  * JPEGs of 18–23 MB. Facebook fetched them by URL, rejected the first with
  * 100/1366046 "Can't read files … less than 10 MB", and the whole Facebook
  * post failed (Instagram, sent separately, went through).

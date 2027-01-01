@@ -131,7 +131,7 @@ export async function processPayuLinkWebhook(
   // An ordinary CHECKOUT payment carries our payment SESSION id (`payses_…`),
   // not a cart id. Completing that cart re-verifies the session's own txnid
   // with PayU, so this is safe to run on an unverified webhook (2026-12-03,
-  // order #182: the redirect failed and the webhook used to give up here).
+  // order #5024: the redirect failed and the webhook used to give up here).
   const checkoutSessionId = checkoutSessionIdFromUdf1(payload.udf1)
   if (checkoutSessionId) {
     const done = await completeCartForCheckoutSession(scope, checkoutSessionId)

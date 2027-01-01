@@ -12,7 +12,7 @@ jest.setTimeout(120 * 1000)
  * GET /admin/orders/:id/design — the read that answered "no designs" about an
  * order full of them.
  *
- * 🔴 Found on prod. Order #101 (nine garments, deposit paid, A$220.34
+ * 🔴 Found on prod. Order #5005 (nine garments, deposit paid, A$220.34
  * outstanding) returned `{ design: null, designs: [] }` while every one of its
  * four line items pointed at a design-created product. The route answered from
  * the ORDER-level `design_order` link alone, and a quote-accepted order never

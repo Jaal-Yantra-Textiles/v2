@@ -4,7 +4,7 @@ import {
 } from "../completion-materials"
 
 describe("completionMaterialRows", () => {
-  // Shaped like Prince's denim run on prod: no allocation, BOM on the snapshot.
+  // Shaped like Meridian's denim run on prod: no allocation, BOM on the snapshot.
   const run = {
     snapshot: {
       inventory_links: [

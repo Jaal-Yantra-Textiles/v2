@@ -2,7 +2,7 @@
 //
 // Used by specs under integration-tests/http/partner-api-parity/ to
 // assert that partner routes mirror their admin counterpart's wire
-// shape. Per apps/docs/notes/PARTNER_API_PARITY.md:
+// shape. Per private-notes/PARTNER_API_PARITY.md:
 //
 //   • Top-level envelope keys must match exactly (strict equality).
 //   • Resource object keys: partner is a SUPERSET of admin's keys —

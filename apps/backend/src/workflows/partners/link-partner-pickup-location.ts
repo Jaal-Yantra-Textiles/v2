@@ -19,7 +19,7 @@ import {
  * #2818 — link a stock location that ALREADY exists to a partner as a
  * pickup-only address.
  *
- * Bhagalpur SHG ships from a second weaving site (Mujahidpur). Its location was
+ * Gangatat SHG ships from a second weaving site (Rampur). Its location was
  * created on its own on 2026-12-08 and already registered with Delhivery, but
  * it belonged to no partner, because a second linked location used to make the
  * partner's home warehouse ambiguous and stop their runs completing. A

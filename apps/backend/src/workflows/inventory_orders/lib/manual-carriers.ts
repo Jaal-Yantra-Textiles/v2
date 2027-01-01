@@ -81,7 +81,7 @@ export function partnerBookingStage(
  * it up: an India Post request waiting for the team, or an API booking whose
  * pickup has not happened yet. While one is open the partner cannot book
  * another — that is how a second, accidental courier booking happened on
- * inv_order_01M8DGBJ81JBJ04C7A3ATPR0TV. Once the open booking is cancelled, or
+ * inv_order_01FAKE01660000000000000166. Once the open booking is cancelled, or
  * the goods are moving (picked up / in transit / delivered / returned), a new
  * booking is allowed again (a later part-shipment, or a rebook after RTO).
  *

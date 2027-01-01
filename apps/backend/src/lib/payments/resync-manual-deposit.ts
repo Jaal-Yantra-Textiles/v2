@@ -6,7 +6,7 @@
  * Reprice and amend refused on any cart with a payment schedule, because the
  * schedule stores `total_due` / `deposit_amount` / `balance_amount` and a
  * changed total would leave them disagreeing. But the founder sets a deposit
- * the moment an order is created (Sreeni Vasan: 70% on 17 Nov) — so every such
+ * the moment an order is created (Vikram Nair: 70% on 17 Nov) — so every such
  * order was frozen, and "add one more trouser" meant cancel and re-issue.
  *
  * A PERCENTAGE deposit nobody has paid has nothing to protect: re-split it on

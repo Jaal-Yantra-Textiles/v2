@@ -1,8 +1,8 @@
 # JYT backend on Cloudflare Containers — runbook
 
 Operational guide for deploying the Medusa backend (`apps/backend`) to
-Cloudflare Containers. Architecture and decisions live in [PLAN.md](./PLAN.md);
-this file is the "do the thing" reference.
+Cloudflare Containers. The architecture plan is kept
+outside this public repo; this file is the "do the thing" reference.
 
 > ⚠️  **DEFERRED as of 2026-05-17.** Active deploy is on AWS Lightsail — see
 > `deploy/aws/README.md`. This config is preserved as a future option.
@@ -18,7 +18,6 @@ this file is the "do the thing" reference.
 ├── apps/backend/Dockerfile        ← reused as-is from Railway
 ├── pnpm-workspace.yaml            ← deploy/cloudflare added as a workspace
 └── deploy/cloudflare/
-    ├── PLAN.md                    ← architecture & decisions
     ├── README.md                  ← this file
     ├── package.json               ← wrangler + types
     ├── tsconfig.json
@@ -198,7 +197,7 @@ TODO if the trial deploy uncovers a gap.
 - [ ] `wrangler.toml` `image = "./apps/backend/Dockerfile"` with root build
       context actually works. (If wrangler treats Dockerfile dir as context,
       we'll need to move wrangler.toml or use a different syntax — fallback
-      noted in PLAN §5.1.)
+      noted in the private plan, §5.1.)
 - [ ] `linux/amd64` build from Apple Silicon produces a runnable image.
 - [ ] `MedusaWorker.envVars` referencing `env.X` resolves correctly at start
       (vs. needing `startAndWaitForPorts({ startOptions: { envVars } })`).

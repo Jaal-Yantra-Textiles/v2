@@ -32,7 +32,7 @@ const GENERIC_STEPS: ListingStep[] = [
  * The steps the "listing in progress" panel shows.
  *
  * With a production story, the real fabrics and makers from `craftedBy()`
- * become the middle of the journey ("Stitched by Sharlho"), in the same order
+ * become the middle of the journey ("Stitched by Devdaru"), in the same order
  * the "Crafted by" section lists them. Nothing is invented: a stage with no
  * maker on record is simply not shown. With no story, the generic journey.
  */

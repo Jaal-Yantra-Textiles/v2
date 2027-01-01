@@ -1,5 +1,5 @@
 /**
- * Pure planning for `reinstate-balance-from-credit-line` (order #176).
+ * Pure planning for `reinstate-balance-from-credit-line` (order #5022).
  *
  * A buyer owed a 50% deposit was charged in full. The admin refunded part of
  * it with the reason "Pricing Error", and Medusa recorded that as a CREDIT

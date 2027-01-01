@@ -5,8 +5,8 @@ import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
  *
  * The "Cart Recovery — Hourly Discoverer" visual flow looks at one cart at a
  * time. A buyer who retries payment leaves a trail of carts behind the one
- * that became the order, and each of those still looks abandoned. Order #182:
- * Geetha paid on 3 Dec after several attempts, then got four "you left
+ * that became the order, and each of those still looks abandoned. Order #5024:
+ * Kamala paid on 3 Dec after several attempts, then got four "you left
  * something in your cart" mails on 3 and 4 Dec.
  *
  * The flow's classify body lives in the database and sees only carts, so the

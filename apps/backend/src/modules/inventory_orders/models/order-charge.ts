@@ -8,7 +8,7 @@ import Order from "./order";
  *
  * Three of these turned up in a single reconciliation and none had a home:
  * 200 of tax on a Terry Towel order, 1,960 of shipping on
- * `inv_order_01K5QSCSK…`, and an 829 write-off on the same order. The model
+ * `inv_order_01FAKE0015…`, and an 829 write-off on the same order. The model
  * carried `total_price` and nothing else, so an order whose real cost included
  * freight understated it, and a settled remainder could not be recorded at all.
  * The only writable home was `metadata` — the trap #1557 closed, where an

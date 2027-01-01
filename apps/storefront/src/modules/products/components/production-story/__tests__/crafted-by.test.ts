@@ -31,15 +31,15 @@ describe("craftedBy (#2442)", () => {
   it("names each fabric's supplier and each maker's stage", () => {
     const out = craftedBy(
       story({
-        materials: [fabric("rm1", "Organic Kala Cotton", "HR Handloom"), fabric("rm2", "Matka Silk")],
-        partners: [{ id: "p1", name: "Sharlho", stage_role: "stitching" }],
+        materials: [fabric("rm1", "Organic Kala Cotton", "Devnath Handloom"), fabric("rm2", "Matka Silk")],
+        partners: [{ id: "p1", name: "Devdaru", stage_role: "stitching" }],
       })
     )
     expect(out.fabrics).toEqual([
-      { id: "rm1", name: "Organic Kala Cotton", supplier: "HR Handloom" },
+      { id: "rm1", name: "Organic Kala Cotton", supplier: "Devnath Handloom" },
       { id: "rm2", name: "Matka Silk", supplier: null },
     ])
-    expect(out.makers).toEqual([{ id: "p1", verb: "Stitched by", name: "Sharlho" }])
+    expect(out.makers).toEqual([{ id: "p1", verb: "Stitched by", name: "Devdaru" }])
   })
 
   it("lends a roster supplier to fabrics no order named, and does not list them twice", () => {
@@ -47,13 +47,13 @@ describe("craftedBy (#2442)", () => {
       story({
         materials: [fabric("rm1", "Handloom Denim")],
         partners: [
-          { id: "p_mill", name: "JP Handloom", stage_role: "supplier" },
-          { id: "p_t", name: "Prince Tailors", stage_role: null },
+          { id: "p_mill", name: "OM Handloom", stage_role: "supplier" },
+          { id: "p_t", name: "Meridian Tailors", stage_role: null },
         ],
       })
     )
-    expect(out.fabrics[0].supplier).toBe("JP Handloom")
-    expect(out.makers).toEqual([{ id: "p_t", verb: "Made by", name: "Prince Tailors" }])
+    expect(out.fabrics[0].supplier).toBe("OM Handloom")
+    expect(out.makers).toEqual([{ id: "p_t", verb: "Made by", name: "Meridian Tailors" }])
   })
 
   it("lists a fabric once when two records share its name", () => {
@@ -67,8 +67,8 @@ describe("craftedBy (#2442)", () => {
     expect(
       craftedBy(story({ partners: [{ id: "p", name: "Studio", stage_role: "photoshoot" }] })).makers
     ).toEqual([])
-    expect(craftedBy(null, [{ id: "p1", name: "Sharlho" }]).makers).toEqual([
-      { id: "p1", verb: "Made by", name: "Sharlho" },
+    expect(craftedBy(null, [{ id: "p1", name: "Devdaru" }]).makers).toEqual([
+      { id: "p1", verb: "Made by", name: "Devdaru" },
     ])
   })
 })

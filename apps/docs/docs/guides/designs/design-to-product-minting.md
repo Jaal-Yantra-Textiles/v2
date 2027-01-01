@@ -119,7 +119,7 @@ title and sku, which adds no option and no second variant.
 design does not: **which size the work actually produced.** Each run snapshots
 its own `size_sets` at the moment the work was commissioned.
 
-Order 89 is exactly this shape:
+Order 5004 is exactly this shape:
 
 | Source | Says | Usable? |
 |---|---|---|
@@ -154,9 +154,9 @@ production run, no partner, no prior history:
 
 | Step | Result |
 |---|---|
-| Created design `01M2F1649Y82W0NYW4T9TXV9NF` with `size_sets` **S and M** | both sizes present from creation |
-| Approved it 28 minutes later | minted `prod_01M2F2V2C1A656WMHTX0FFNKDH` |
-| Read the product back | **one** variant, sku `CUSTOM-01M2F1649Y82W0NYW4T9TXV9NF` |
+| Created design `01FAKE01480000000000000148` with `size_sets` **S and M** | both sizes present from creation |
+| Approved it 28 minutes later | minted `prod_01FAKE01490000000000000149` |
+| Read the product back | **one** variant, sku `CUSTOM-01FAKE01480000000000000148` |
 | Looked for the sizes | **neither "S" nor "M" appeared anywhere** — not as option, value, title or sku |
 
 The cause was not a race and not a bad merge. The workflow's `query.graph`
@@ -267,7 +267,7 @@ purely `status === "Technical_Review"`. Put it where a person looks for it.
 ### 4. Re-point line items when real sizes arrive
 
 When size variants are added to a design-backed product after the fact, existing
-line items still point at the placeholder. Nothing moves them. Order 89 is the
+line items still point at the placeholder. Nothing moves them. Order 5004 is the
 open instance.
 
 ---

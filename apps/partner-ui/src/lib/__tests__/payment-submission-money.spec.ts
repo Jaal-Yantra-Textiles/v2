@@ -382,13 +382,13 @@ describe("describeLine", () => {
   it("labels an inventory-order line as goods, with the order on it", () => {
     const line = describeLine({
       source_type: "inventory_order",
-      inventory_order_id: "inv_order_01KWAKAZE17CC95XDEY7Q0M8SN",
-      inventory_order_name: "Parmar cotton",
+      inventory_order_id: "inv_order_01FAKE00730000000000000073",
+      inventory_order_name: "Solanki cotton",
     })
 
     expect(line.badge).toBe("Goods")
-    expect(line.title).toBe("Parmar cotton")
-    expect(line.subtitle).toBe("inv_order_01KWAKAZE17CC95XDEY7Q0M8SN")
+    expect(line.title).toBe("Solanki cotton")
+    expect(line.subtitle).toBe("inv_order_01FAKE00730000000000000073")
   })
 
   it("labels a run line, which the two old tables could not render either", () => {

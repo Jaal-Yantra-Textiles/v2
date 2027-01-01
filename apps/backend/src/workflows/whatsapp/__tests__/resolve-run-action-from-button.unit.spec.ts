@@ -4,7 +4,7 @@
  *
  * Before this function existed only the command path could answer the
  * question, and the consent gate — which runs FIRST on a partner's very first
- * message — silently dropped the tap. Two of Ksaman Naturals' three "Accept"
+ * message — silently dropped the tap. Two of Bharani Naturals' three "Accept"
  * taps on 2026-09-09 died there, and nine days later the platform reassigned
  * one of those runs away from her for "no response".
  *
@@ -42,13 +42,13 @@ describe("resolveRunActionFromButton", () => {
     it("rejoins a run id that contains underscores", () => {
       expect(
         resolveRunActionFromButton(
-          "start_prod_run_01M22YXTZKQXBSD23MZAQBVRTE",
+          "start_prod_run_01FAKE01340000000000000134",
           undefined,
           {}
         )
       ).toEqual({
         action: "start",
-        runId: "prod_run_01M22YXTZKQXBSD23MZAQBVRTE",
+        runId: "prod_run_01FAKE01340000000000000134",
       })
     })
 
@@ -79,11 +79,11 @@ describe("resolveRunActionFromButton", () => {
     it("maps the localized title to an action and pins the run from the conversation", () => {
       expect(
         resolveRunActionFromButton("Accept", "Accept", {
-          pending_run_id: "prod_run_01M22YXTZKQXBSD23MZAQBVRTE",
+          pending_run_id: "prod_run_01FAKE01340000000000000134",
         })
       ).toEqual({
         action: "accept",
-        runId: "prod_run_01M22YXTZKQXBSD23MZAQBVRTE",
+        runId: "prod_run_01FAKE01340000000000000134",
       })
     })
 
@@ -122,8 +122,8 @@ describe("resolveRunActionFromButton", () => {
 describe("runIdFromContextId", () => {
   it("reads a bare assignment context", () => {
     expect(
-      runIdFromContextId("production_run", "prod_run_01M22YXTZKQXBSD23MZAQBVRTE")
-    ).toBe("prod_run_01M22YXTZKQXBSD23MZAQBVRTE")
+      runIdFromContextId("production_run", "prod_run_01FAKE01340000000000000134")
+    ).toBe("prod_run_01FAKE01340000000000000134")
   })
 
   it("🔴 strips the per-day dedup suffix a reminder carries", () => {
@@ -135,20 +135,20 @@ describe("runIdFromContextId", () => {
     expect(
       runIdFromContextId(
         "production_run",
-        "prod_run_01M22YXTZKQXBSD23MZAQBVRTE:reminder:2026-09-15"
+        "prod_run_01FAKE01340000000000000134:reminder:2026-09-15"
       )
-    ).toBe("prod_run_01M22YXTZKQXBSD23MZAQBVRTE")
+    ).toBe("prod_run_01FAKE01340000000000000134")
   })
 
   it("ignores a context that is not about a run", () => {
-    expect(runIdFromContextId("design", "01M22YVTXMY4Z2F6C662TTW403")).toBeNull()
+    expect(runIdFromContextId("design", "01FAKE01330000000000000133")).toBeNull()
     expect(runIdFromContextId(null, "prod_run_1")).toBeNull()
   })
 
   it("🔴 refuses a value that is not a run id rather than passing it through", () => {
     // A mis-tagged row must read as "no answer", so the caller falls back to
     // the slot instead of dispatching against a design id.
-    expect(runIdFromContextId("production_run", "01M22YVTX")).toBeNull()
+    expect(runIdFromContextId("production_run", "01FAKE0133")).toBeNull()
     expect(runIdFromContextId("production_run", "")).toBeNull()
     expect(runIdFromContextId("production_run", null)).toBeNull()
   })

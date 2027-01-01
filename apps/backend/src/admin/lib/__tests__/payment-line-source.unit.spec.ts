@@ -10,7 +10,7 @@ import {
  * two buckets, `design` and `task`. `source_type` has been
  * `design | task | run | inventory_order` since #1614, so run- and
  * inventory-order-sourced lines matched NEITHER filter and rendered NOWHERE —
- * the GOF payout showed a ₹30,000 total with no line explaining it, under a
+ * the Neelkala payout showed a ₹30,000 total with no line explaining it, under a
  * stat tile that called an inventory order a "Design".
  */
 describe("paymentLineKind", () => {
@@ -57,13 +57,13 @@ describe("describePaymentLine", () => {
   it("describes a run line by its run COUNT, not by one run", () => {
     const described = describePaymentLine({
       source_type: "run",
-      order_id: "order_79",
+      order_id: "order_5002",
       production_run_ids: ["a", "b", "c", "d", "e", "f", "g"],
     })
 
     expect(described.label).toBe("Production runs")
     expect(described.title).toBe("7 production runs")
-    expect(described.reference).toBe("order_79")
+    expect(described.reference).toBe("order_5002")
   })
 
   it("singularises a one-run line", () => {
@@ -76,10 +76,10 @@ describe("describePaymentLine", () => {
     expect(
       describePaymentLine({
         source_type: "run",
-        design_name: "Retail order #79 - 7 garments",
+        design_name: "Retail order #5002 - 7 garments",
         production_run_ids: ["a", "b"],
       }).title
-    ).toBe("Retail order #79 - 7 garments")
+    ).toBe("Retail order #5002 - 7 garments")
   })
 
   it("falls back to a run id when the line names no order", () => {

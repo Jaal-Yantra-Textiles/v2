@@ -356,10 +356,10 @@ const ORDER_FIELDS = [
  * - `claims`: live `store_sale` lines per order (rejected payouts excluded).
  * - `paidElsewhere` (#2815): orders a live payout of ANOTHER kind names by
  *   `order_id` — before store-sale lines existed, a seller's store order was
- *   paid as one run line on that order (Sharlho #79: ₹8,974, the seller's net
+ *   paid as one run line on that order (Devdaru #5002: ₹8,974, the seller's net
  *   after commission and shipping). That payout settled the sale, so the
  *   order is not payable again; counting it only by `store_sale` lines put
- *   #79 back on "Who to pay" as ₹17,999 and it was recorded paid twice.
+ *   #5002 back on "Who to pay" as ₹17,999 and it was recorded paid twice.
  *
  * Only lines from BEFORE store-sale lines existed (`STORE_SALE_LINES_SINCE`)
  * count that way: since then a seller's own runs on their store order are

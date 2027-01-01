@@ -7,7 +7,7 @@ import { classifyProductTaxClassWorkflow } from "../workflows/tax/classify-produ
  *
  * Keeps the JYT-managed tax-class product_type assignment in sync
  * with the product's current max INR variant price. See
- * `apps/docs/notes/TAX_NOTES.md` + the workflow file for context.
+ * `private-notes/TAX_NOTES.md` + the workflow file for context.
  *
  * Why both events: `product.created` covers the initial classify;
  * `product.updated` covers admin edits to title/variants. Price

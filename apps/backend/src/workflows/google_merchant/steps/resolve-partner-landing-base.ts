@@ -16,7 +16,7 @@ import type { RemoteQueryFunction } from "@medusajs/types"
  *   (store.default_sales_channel_id is a plain column), so it's resolved
  *   with an explicit second query rather than a dot-path join.
  *
- * Domains are stored bare (e.g. "gof.asia", "acme.cicilabel.com"); the
+ * Domains are stored bare (e.g. "neelkala.example", "acme.cicilabel.com"); the
  * serving convention everywhere else is `https://<host>` (see
  * set-storefront-base-url.ts), so we normalize to that.
  */

@@ -1,10 +1,10 @@
 /**
  * What `order.placed` writes onto a MANUAL (design-order) deposit schedule
- * (#2645, hardening after #176).
+ * (#2645, hardening after #5022).
  *
  * A manual deposit is set before tax and freight are final, so at placement
  * the schedule is re-based on the order as placed. Before this the re-base
- * took whatever checkout COLLECTED as "the deposit" — so when #176's 50%
+ * took whatever checkout COLLECTED as "the deposit" — so when #5022's 50%
  * deposit was charged in full (195 AUD, not 97.50), the schedule was quietly
  * rewritten to "deposit 195, balance 0" and nothing looked wrong.
  *

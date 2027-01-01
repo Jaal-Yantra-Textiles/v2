@@ -114,7 +114,7 @@ describe("proposalFromClasses", () => {
   })
 
   it("🔴 never credits a partner with the CLOTH's technique — records say what they did", () => {
-    // Sharlho stitched a jacket from handwoven tweed: technique handloom is true
+    // Devdaru stitched a jacket from handwoven tweed: technique handloom is true
     // of the item, but the partner's action is stitch, from the run's tasks.
     const p = proposalFromClasses(
       cat([item("Hand-Woven Wool Tweed Jacket", { hints: { actions: ["stitch"], material: "Tweed wool" } })]),

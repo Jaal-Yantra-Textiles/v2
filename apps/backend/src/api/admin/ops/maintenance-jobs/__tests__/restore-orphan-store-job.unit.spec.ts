@@ -14,7 +14,7 @@ import {
 
 const facts = (over: Partial<OrphanStoreRestoreFacts> = {}): OrphanStoreRestoreFacts => ({
   store_id: "store_1",
-  store_name: "Sharhlo Store",
+  store_name: "Devdrau Store",
   store_exists: true,
   store_deleted: true,
   sales_channel_id: "sc_1",

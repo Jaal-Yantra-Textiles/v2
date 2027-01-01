@@ -310,7 +310,7 @@ export const applyAdminCompletionOverrideStep = createStep(
  * override above stamps `started_at`/`finished_at` on the RUN but never
  * signalled those awaits, so for a run that was only accepted the completion's
  * `await-run-complete` signal hit a step the transaction had not reached yet:
- * "Cannot set step success when status is idle" (Embroprint, 2026-10-04).
+ * "Cannot set step success when status is idle" (Tankaprint, 2026-10-04).
  *
  * Signal start, then finish, before completing. A step the partner already
  * signalled, or a lifecycle that expired, is fine — anything else surfaces,

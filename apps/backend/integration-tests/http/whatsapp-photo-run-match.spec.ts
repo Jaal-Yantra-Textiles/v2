@@ -116,7 +116,7 @@ setupSharedTestSuite(() => {
       let run2: any = null
       if (extraRun) {
         const d2 = await (container.resolve(DESIGN_MODULE) as any).createDesigns({
-          name: `Oshen Robe ${unique}`,
+          name: `Marlo Robe ${unique}`,
           description: "photo context test 2",
           status: "In_Development",
         })

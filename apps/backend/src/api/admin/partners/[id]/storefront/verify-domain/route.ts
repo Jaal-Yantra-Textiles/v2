@@ -8,7 +8,7 @@ import { verifyPartnerStorefrontDomain } from "../../../../../../workflows/store
  * @scope admin
  *
  * Verify the partner's provisioned storefront subdomain (e.g.
- * shramdaan.cicilabel.com): publishes Vercel's `_vercel` TXT challenge in our
+ * suryaloom.cicilabel.com): publishes Vercel's `_vercel` TXT challenge in our
  * Cloudflare zone — added beside the other stores' records, never replacing
  * one — and asks Vercel to verify. Idempotent; safe to call repeatedly while
  * DNS propagates. (The sibling `/storefront/domain/verify` handles a

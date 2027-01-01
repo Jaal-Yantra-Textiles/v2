@@ -28,7 +28,7 @@ export const SHIPMENT_CARRIERS = [
  * DTDC speeds a partner can pick. DTDC has no rate API on our account, so this
  * is a plain choice, sent as `preferred_courier_id`. Leaving it on Standard is
  * the backend's own default (its cheapest B2C service). Air was asked for on
- * GOF's swatch envelope #189 (2026-12-15).
+ * Neelkala's swatch envelope #5026 (2026-12-15).
  */
 export const DTDC_SERVICES = [
   { value: "B2C SMART EXPRESS", label: "Standard", hint: "Cheapest DTDC service." },

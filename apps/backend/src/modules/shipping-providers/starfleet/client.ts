@@ -15,7 +15,7 @@
  *
  * Live-verified against api-stage-starfleet (a real AWB `DL001113245XB` was
  * manifested end-to-end). The full contract is in
- * apps/docs/notes/STARFLEET_API.md — read it before touching this file. The
+ * private-notes/STARFLEET_API.md — read it before touching this file. The
  * load-bearing gotchas:
  *
  *  1. SCOPE MUST BE QUOTED. The /auth/token `scope` parameter is the literal

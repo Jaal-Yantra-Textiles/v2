@@ -57,7 +57,7 @@ export const round2 = (n: number): number => {
  * its stored `deposit_amount` is final. A design order is not: its cart is
  * ₹8,000 before the buyer gives an address, and ₹8,400 once 5% GST applies. A
  * fixed amount stored at ₹8,000 charged 10% of the wrong total and left a
- * balance the order would never agree with (Cherry, 2026-10-27). So the
+ * balance the order would never agree with (Tara, 2026-10-27). So the
  * percentage is the agreement, and the amount is taken from the live total.
  *
  * Null when this is not a manual schedule, or the pct or total is unusable —

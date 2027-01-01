@@ -147,7 +147,7 @@ describe("buildSendToView", () => {
           id: "sloc_jyt",
           name: "Dharamshala Warehouse",
           address: {
-            address_1: "Khanyara Road",
+            address_1: "Example Road",
             city: "Dharamshala",
             postal_code: "176215",
             country_code: "in",

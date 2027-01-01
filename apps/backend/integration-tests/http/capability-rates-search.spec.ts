@@ -128,7 +128,7 @@ setupSharedTestSuite(() => {
       expect((await search({ technique: "natural_dyeing" })).map((p: any) => p.partner.id)).toEqual([ids["Kutch Weavers"]])
 
       // A rate + a material sample on ANOTHER (or no) technique still counts
-      // for "technique + material" (GOF on prod, 2026-11-24).
+      // for "technique + material" (Neelkala on prod, 2026-11-24).
       await getContainer().resolve(PARTNER_CAPABILITY_MODULE).createPartnerCapabilitySamples({
         partner_id: ids["Ludhiana Stitch"], title: `Merino offcuts ${u}`, material: "merino wool",
         source: "admin", captured_at: new Date(),

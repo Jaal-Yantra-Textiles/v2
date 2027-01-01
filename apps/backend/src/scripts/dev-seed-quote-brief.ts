@@ -62,20 +62,20 @@ export default async function seedQuoteBrief({ container }: ExecArgs) {
     token = key.token
   }
 
-  const gof = await partner("local-gof", "Ghosh and Organic Fashionary")
-  const wfs = await partner("local-woven-fabric-studio", "Woven Fabric Studio")
+  const neelkala = await partner("local-neelkala", "Mitra and Organic Loomcrafts")
+  const wfs = await partner("local-loomcraft-fabric-studio", "Loomcraft Fabric Studio")
   const akshit = await partner("local-akshit", "Akshit", { workspace_type: "individual" })
   const bodhi = await partner("local-bodhi", "Bodhi")
   const aarohi = await partner("local-aarohi", "Aarohi")
-  const shramdaan = await partner("local-shramdaan", "Shramdaan")
-  // Sharlho is the Dharamshala unit (prod 01K4PJMNMNRGMK0ZXMKBBDZDGD).
-  const sharlho = await partner("local-sharlho", "Sharlho")
+  const suryaloom = await partner("local-suryaloom", "Suryaloom")
+  // Devdaru is the Dharamshala unit (prod 01FAKE00140000000000000014).
+  const devdaru = await partner("local-devdaru", "Devdaru")
 
   // Public profiles (local only) so the brief can show "About this workshop".
   const publish = (p: any, about: string, extra: Record<string, unknown> = {}) =>
     partners.updatePartners({ id: p.id, is_public: true, status: "active", metadata: { ...(p.metadata ?? {}), business_description: about }, ...extra })
-  await publish(gof, "Handloom weavers in West Bengal working in organic cotton, muslin and linen.")
-  await publish(sharlho, "Our stitching unit in Dharamshala, Himachal Pradesh: jackets, bags and small-batch tailoring.")
+  await publish(neelkala, "Handloom weavers in West Bengal working in organic cotton, muslin and linen.")
+  await publish(devdaru, "Our stitching unit in Dharamshala, Himachal Pradesh: jackets, bags and small-batch tailoring.")
   await publish(akshit, "An illustrator who paints by hand on cloth and paper.")
   await publish(bodhi, "Eco-dye and hand printing studio: screen and wooden-block prints with pigment colours.", { storefront_domain: "bodhi.cicilabel.com" })
 
@@ -93,17 +93,17 @@ export default async function seedQuoteBrief({ container }: ExecArgs) {
     })
   }
 
-  const sGof = await sample(gof, "Handloom cotton canvas", "handloom", "cotton", ["weave"])
+  const sNeelkala = await sample(neelkala, "Handloom cotton canvas", "handloom", "cotton", ["weave"])
   const sWfs = await sample(wfs, "Handloom cotton fabric", "handloom", "cotton", ["weave"])
   const sAkshit = await sample(akshit, "Hand-painted comic-panel portraits", "hand painting", "paper", ["paint"])
   const sBodhiScreen = await sample(bodhi, "Hand screen printing (eco, pigment)", "screen printing", "cotton", ["print"])
   const sBodhiBlock = await sample(bodhi, "Hand block printing", "block printing", "cotton", ["print"])
   const sAarohi = await sample(aarohi, "Block printed cotton jacket", "block printed", "cotton", ["print"])
-  const sShramdaan = await sample(shramdaan, "Bag making (structured / crossbody)", "stitching", "cotton", ["stitch"])
-  const sSharlho = await sample(sharlho, "Handloom wool jacket", "stitching", "wool", ["stitch"])
-  const sSharlho2 = await sample(sharlho, "Block printed cotton jacket", "stitching", "cotton", ["stitch"])
+  const sSuryaloom = await sample(suryaloom, "Bag making (structured / crossbody)", "stitching", "cotton", ["stitch"])
+  const sDevdaru = await sample(devdaru, "Handloom wool jacket", "stitching", "wool", ["stitch"])
+  const sDevdaru2 = await sample(devdaru, "Block printed cotton jacket", "stitching", "cotton", ["stitch"])
 
-  const rGof = await rate(gof, "handloom_weaving", "metre", 150, null)
+  const rNeelkala = await rate(neelkala, "handloom_weaving", "metre", 150, null)
   const rWfs = await rate(wfs, "handloom_weaving", "metre", 281.82, null, { tax_basis: "unknown" })
   const rAkshit = await rate(akshit, "hand_painting", "piece", 500, 1500, { source: "partner_quoted", tax_basis: "unknown" })
 
@@ -111,15 +111,15 @@ export default async function seedQuoteBrief({ container }: ExecArgs) {
     label: "Fabric", kind: "fabric" as const, technique: "handloom_weaving" as const, qty_per_piece: 0.6, lead_days: 7,
     note: "About 0.6 m of handloom cotton per bag",
     choices: [
-      { partner_id: gof.id, rate_id: rGof.id, sample_ids: [sGof.id] },
+      { partner_id: neelkala.id, rate_id: rNeelkala.id, sample_ids: [sNeelkala.id] },
       { partner_id: wfs.id, rate_id: rWfs.id, sample_ids: [sWfs.id] },
     ],
   }
   const stitching = {
     label: "Bag stitching", technique: "stitching" as const, lead_days: 10,
     choices: [
-      { partner_id: sharlho.id, sample_ids: [sSharlho.id, sSharlho2.id], note: "Our unit in Dharamshala, good with bags" },
-      { partner_id: shramdaan.id, sample_ids: [sShramdaan.id], note: "Non-leather only" },
+      { partner_id: devdaru.id, sample_ids: [sDevdaru.id, sDevdaru2.id], note: "Our unit in Dharamshala, good with bags" },
+      { partner_id: suryaloom.id, sample_ids: [sSuryaloom.id], note: "Non-leather only" },
     ],
   }
 
@@ -166,7 +166,7 @@ export default async function seedQuoteBrief({ container }: ExecArgs) {
           steps: [
             { label: "Leather", kind: "fabric", choices: [] },
             { label: "Hand painting", technique: "hand_painting", choices: [{ partner_id: akshit.id, rate_id: rAkshit.id, sample_ids: [sAkshit.id] }] },
-            { label: "Leather stitching", technique: "stitching", note: "Shramdaan doesn't do leather; a second workshop is needed", choices: [] },
+            { label: "Leather stitching", technique: "stitching", note: "Suryaloom doesn't do leather; a second workshop is needed", choices: [] },
           ],
         },
       ],

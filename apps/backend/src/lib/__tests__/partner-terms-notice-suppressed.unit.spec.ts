@@ -1,7 +1,7 @@
 import { isRealSend, notifyPartnersOfTerms, TERMS_NOTICES_KEY } from "../partner-terms-notice"
 
 /**
- * 2026-12-09: GOF, Ielo craft and SD Handicrafts are on the suppression list.
+ * 2026-12-09: Neelkala, Vela craft and Kiran Handicrafts are on the suppression list.
  * Their sends came back "success" with a placeholder id, and the first run
  * recorded them as mailed. A suppressed send is not a send.
  */
@@ -22,7 +22,7 @@ describe("terms email: a suppressed address is not mailed (#2732)", () => {
     const updates: any[] = []
     const partner = {
       id: "partner_1",
-      name: "GOF",
+      name: "Neelkala",
       status: "active",
       metadata: {},
       admins: [

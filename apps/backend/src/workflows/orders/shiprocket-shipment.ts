@@ -272,7 +272,7 @@ export function buildCreateShipmentInput(
   const subTotal = Number.isFinite(goodsTotal) && goodsTotal > 0 ? goodsTotal : lineSum
 
   // Recipient name: walk shipping → billing → customer, the same fallback the
-  // phone and pincode already do above. Order 79's shipping address was replaced
+  // phone and pincode already do above. Order 5002's shipping address was replaced
   // with one carrying NO first/last name while billing still held "Yosef Pivk",
   // so we sent `shipping_customer_name: "Customer"` with an empty
   // `shipping_last_name` — and an international shipment must name its

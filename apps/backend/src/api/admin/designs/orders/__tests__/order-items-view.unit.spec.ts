@@ -9,7 +9,7 @@ import {
 /**
  * #1918 — ordered vs delivered, on Aline's real order.
  *
- * order_01KNP520PT94BN8SC0JKZ6ZVJ9: 5 items, 1 delivered, 4 owed. Three of the
+ * order_01FAKE00460000000000000046: 5 items, 1 delivered, 4 owed. Three of the
  * four owed have a null variant_id, which is what makes them uneditable.
  */
 
@@ -131,7 +131,7 @@ describe("summariseOrderItems — Aline's order", () => {
   const alines = [
     // Flowy Skirt: delivered.
     buildOrderItemRow(
-      item({ id: "ordli_skirt", title: "Flowy Skirt", variant_id: "variant_01KVCY5",
+      item({ id: "ordli_skirt", title: "Flowy Skirt", variant_id: "variant_01FAKE9003",
              detail: { fulfilled_quantity: 1, shipped_quantity: 0, delivered_quantity: 1 } }),
       null
     ),
@@ -139,7 +139,7 @@ describe("summariseOrderItems — Aline's order", () => {
     buildOrderItemRow(item({ id: "ordli_jacket", title: "Floral Prints Open Jacket", variant_id: null }), null),
     buildOrderItemRow(item({ id: "ordli_dress", title: "Simple blue striped white dress", variant_id: null }), null),
     buildOrderItemRow(item({ id: "ordli_dark", title: "Dark Desires Dress", variant_id: null }), null),
-    buildOrderItemRow(item({ id: "ordli_jungle", title: "Jolly jungle", variant_id: "variant_01M20AXJ" }), null),
+    buildOrderItemRow(item({ id: "ordli_jungle", title: "Jolly jungle", variant_id: "variant_01FAKE9004" }), null),
   ]
 
   it("counts 5 ordered, 1 delivered, 4 outstanding", () => {

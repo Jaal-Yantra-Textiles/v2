@@ -21,7 +21,7 @@ import type {
  *
  *   1. **The consent gate returned first.** It sits before the media branch, so
  *      anything sent before the partner agreed was never downloaded. On
- *      2026-08-25 ten photographs from Bhagalpur Handloom SHG arrived in a
+ *      2026-08-25 ten photographs from Gangatat Handloom SHG arrived in a
  *      two-second burst twenty-eight seconds before consent was recorded.
  *   2. **A newest-row race.** The post-download update matched "the newest row
  *      in this conversation" against the message being handled; in a burst the

@@ -46,15 +46,15 @@ export type ListPartnerOrdersWorkflowInput = {
  * A canceled order that a run split superseded — the planning artifact, not work
  * the partner was ever asked to do (#2030).
  *
- * 🔴 What this fixes, in the partner's own words: Sharlho's portal listed THREE
- * rows for one jacket. One (order 110) was `canceled` yet its work-status badge
+ * 🔴 What this fixes, in the partner's own words: Devdaru's portal listed THREE
+ * rows for one jacket. One (order 5009) was `canceled` yet its work-status badge
  * still read `assigned`, because the sidecar is written when the run is
  * dispatched and the supersession cancels the ORDER without touching the RUN. A
  * canceled order advertising live work is worse than a redundant row: it reads
  * as a job the partner still owes.
  *
  * ⚠️ It only reaches the partner at all when the PARENT run carried the partner
- * (Sharlho's did). Where only the children are assigned, the parent order has no
+ * (Devdaru's did). Where only the children are assigned, the parent order has no
  * D3 link and was never listed — which is exactly why a test for this must link
  * the parent deliberately, or it passes with this function deleted.
  *

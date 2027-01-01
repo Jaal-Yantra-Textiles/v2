@@ -14,20 +14,20 @@ const T0 = "2026-09-19T10:00:00.000Z"
 
 describe("recordMediaAck", () => {
   it("starts a burst from nothing", () => {
-    const b = recordMediaAck(null, "m1", { kind: "shared_folder", label: "GOF" }, at(T0))
+    const b = recordMediaAck(null, "m1", { kind: "shared_folder", label: "Neelkala" }, at(T0))
     expect(b.message_ids).toEqual(["m1"])
-    expect(b.entries).toEqual([{ kind: "shared_folder", label: "GOF" }])
+    expect(b.entries).toEqual([{ kind: "shared_folder", label: "Neelkala" }])
     expect(b.first_at).toBe(T0)
     expect(b.last_at).toBe(T0)
     expect(b.acked_at).toBeNull()
   })
 
   it("a second file resets last_at but never first_at", () => {
-    const one = recordMediaAck(null, "m1", { kind: "shared_folder", label: "GOF" }, at(T0))
+    const one = recordMediaAck(null, "m1", { kind: "shared_folder", label: "Neelkala" }, at(T0))
     const two = recordMediaAck(
       one,
       "m2",
-      { kind: "shared_folder", label: "GOF" },
+      { kind: "shared_folder", label: "Neelkala" },
       at("2026-09-19T10:00:09.000Z")
     )
     expect(two.message_ids).toEqual(["m1", "m2"])
@@ -41,11 +41,11 @@ describe("recordMediaAck", () => {
    * number they can check us on.
    */
   it("is idempotent on message id — a redelivery does not inflate the count", () => {
-    const one = recordMediaAck(null, "m1", { kind: "shared_folder", label: "GOF" }, at(T0))
+    const one = recordMediaAck(null, "m1", { kind: "shared_folder", label: "Neelkala" }, at(T0))
     const again = recordMediaAck(
       one,
       "m1",
-      { kind: "shared_folder", label: "GOF" },
+      { kind: "shared_folder", label: "Neelkala" },
       at("2026-09-19T10:00:05.000Z")
     )
     expect(again.message_ids).toEqual(["m1"])
@@ -55,23 +55,23 @@ describe("recordMediaAck", () => {
   it("keeps entries index-aligned with message_ids on the redelivery path", () => {
     let b = recordMediaAck(null, "m1", { kind: "run", label: "run_1" }, at(T0))
     b = recordMediaAck(b, "m1", { kind: "run", label: "run_1" }, at(T0))
-    b = recordMediaAck(b, "m2", { kind: "shared_folder", label: "GOF" }, at(T0))
+    b = recordMediaAck(b, "m2", { kind: "shared_folder", label: "Neelkala" }, at(T0))
     expect(b.message_ids).toHaveLength(b.entries.length)
-    expect(b.entries[1]).toEqual({ kind: "shared_folder", label: "GOF" })
+    expect(b.entries[1]).toEqual({ kind: "shared_folder", label: "Neelkala" })
   })
 
   it("files sent AFTER an acknowledgement start a fresh burst", () => {
     const acked: MediaAckBatch = {
       message_ids: ["m1", "m2"],
       entries: [
-        { kind: "shared_folder", label: "GOF" },
-        { kind: "shared_folder", label: "GOF" },
+        { kind: "shared_folder", label: "Neelkala" },
+        { kind: "shared_folder", label: "Neelkala" },
       ],
       first_at: T0,
       last_at: T0,
       acked_at: T0,
     }
-    const next = recordMediaAck(acked, "m3", { kind: "shared_folder", label: "GOF" })
+    const next = recordMediaAck(acked, "m3", { kind: "shared_folder", label: "Neelkala" })
     expect(next.message_ids).toEqual(["m3"])
     expect(next.acked_at).toBeNull()
   })
@@ -81,8 +81,8 @@ describe("decideMediaAckAction", () => {
   const burst = (last: string, first = T0): MediaAckBatch => ({
     message_ids: ["m1", "m2"],
     entries: [
-      { kind: "shared_folder", label: "GOF" },
-      { kind: "shared_folder", label: "GOF" },
+      { kind: "shared_folder", label: "Neelkala" },
+      { kind: "shared_folder", label: "Neelkala" },
     ],
     first_at: first,
     last_at: last,
@@ -163,28 +163,28 @@ describe("buildMediaAckText", () => {
    * partner who sent twelve files and is told "received your file" cannot tell
    * whether the other eleven arrived.
    */
-  it("names the count — Rahul's twelve swatches", () => {
+  it("names the count — Arun's twelve swatches", () => {
     const text = buildMediaAckText(
-      b(Array.from({ length: 12 }, () => ({ kind: "shared_folder" as const, label: "GOF" })))
+      b(Array.from({ length: 12 }, () => ({ kind: "shared_folder" as const, label: "Neelkala" })))
     )
     expect(text).toContain("12 files")
-    expect(text).toContain("*GOF*")
+    expect(text).toContain("*Neelkala*")
   })
 
   it("says 1 file, not 1 files", () => {
-    expect(buildMediaAckText(b([{ kind: "shared_folder", label: "GOF" }]))).toContain("1 file")
-    expect(buildMediaAckText(b([{ kind: "shared_folder", label: "GOF" }]))).not.toContain("1 files")
+    expect(buildMediaAckText(b([{ kind: "shared_folder", label: "Neelkala" }]))).toContain("1 file")
+    expect(buildMediaAckText(b([{ kind: "shared_folder", label: "Neelkala" }]))).not.toContain("1 files")
   })
 
   it("does not repeat one destination once per file", () => {
     const text = buildMediaAckText(
       b([
-        { kind: "shared_folder", label: "GOF" },
-        { kind: "shared_folder", label: "GOF" },
-        { kind: "shared_folder", label: "GOF" },
+        { kind: "shared_folder", label: "Neelkala" },
+        { kind: "shared_folder", label: "Neelkala" },
+        { kind: "shared_folder", label: "Neelkala" },
       ])
     )
-    expect(text.match(/GOF/g)).toHaveLength(1)
+    expect(text.match(/Neelkala/g)).toHaveLength(1)
   })
 
   /**
@@ -197,12 +197,12 @@ describe("buildMediaAckText", () => {
       b([
         { kind: "run", label: "run_1" },
         { kind: "run", label: "run_1" },
-        { kind: "shared_folder", label: "GOF" },
+        { kind: "shared_folder", label: "Neelkala" },
       ])
     )
     expect(text).toContain("3 files")
     expect(text).toContain("run run_1")
-    expect(text).toContain("*GOF*")
+    expect(text).toContain("*Neelkala*")
   })
 
   it("appends an admin's context confirmation verbatim", () => {
@@ -240,7 +240,7 @@ describe("a guessed run is stated and asked about", () => {
   })
 
   it("does not ask about a mixed burst — two buttons cannot answer two destinations", () => {
-    const b = burst([guess, { kind: "shared_folder", label: "GOF" }])
+    const b = burst([guess, { kind: "shared_folder", label: "Neelkala" }])
     expect(mediaAckAsksConfirmation(b)).toBeNull()
     expect(autoMatchedRun(b)?.message_ids).toEqual(["m1"])
   })

@@ -11,7 +11,7 @@ jest.setTimeout(120 * 1000)
 // integration-tests/http/partner-api-parity/regions.spec.ts; this file
 // covers the *behaviors* that are invisible to a shape-only diff.
 //
-// Background — apps/docs/notes/PARTNER_API_PARITY.md and
+// Background — private-notes/PARTNER_API_PARITY.md and
 // feedback_partner_region_extend_not_lockdown memory:
 //
 //   • Clone-on-write — when a partner updates a region row that's
@@ -111,7 +111,7 @@ setupSharedTestSuite(() => {
         // also claim those countries, and stealing them from the
         // original would break other partners). The handler refuses
         // with NOT_ALLOWED and an explanatory message. See
-        // apps/docs/notes/PARTNER_API_PARITY.md for the data-model
+        // private-notes/PARTNER_API_PARITY.md for the data-model
         // constraint.
 
         // Partner A creates a store + default region (country=us).

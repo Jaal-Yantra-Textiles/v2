@@ -7,7 +7,7 @@ import { sdk } from "../../../lib/config"
  * #2858 — attach a waybill from a carrier we do NOT integrate (India Post, a
  * local courier, a counter booking). Calls `POST /admin/orders/:id/external-awb`,
  * which checks nothing with any carrier: the person holding the waybill is the
- * authority. Before this the founder ran that route with curl (Rune #176,
+ * authority. Before this the founder ran that route with curl (Lars #5022,
  * India Post, 2026-12-11).
  *
  * The "Already booked elsewhere?" box above is different: it LOOKS the AWB up

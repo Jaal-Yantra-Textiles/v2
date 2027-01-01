@@ -716,7 +716,7 @@ export const foldPartnerLedger = (input: {
      * What the allocation above gave this payout. Already capped at the payout's
      * own claim, so the `Math.min` the old code applied per payment is now a
      * property of the allocation rather than a clamp that could silently absorb
-     * a surplus — the clamp that hid hrhandloom's 1,380 (#1712 defect 3).
+     * a surplus — the clamp that hid devnathloom's 1,380 (#1712 defect 3).
      */
     const settledAmount =
       Math.round((allocationBySubmission.get(submission.id) ?? 0) * 100) / 100

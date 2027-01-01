@@ -19,7 +19,7 @@
  * `links/production-runs-tasks.ts` says `field: "tasks"` explicitly. Whether
  * that omission is the cause is exactly what this test settles.
  *
- * Measured on prod 2026-09-21: Mehak Chauhan (`01M2J1DN9X78EY0XADKYEMGXP8`)
+ * Measured on prod 2026-09-21: Mehak Chauhan (`01FAKE01500000000000000150`)
  * had a "Photoshoot" task, ₹5,000, pending. The admin tool and the partner
  * graph both reported it. Her portal showed nothing.
  *

@@ -15,7 +15,7 @@ import { UPDATES_FROM_EMAIL } from "./email-senders"
  * which passes `no_notification: true` (since #441), so the generic
  * "order-fulfillment-created" mail never fires on any of them. That is right
  * for the house paths — the shipped mail follows with the tracking — but on a
- * drop-ship order the buyer heard nothing from the day they paid (order #182:
+ * drop-ship order the buyer heard nothing from the day they paid (order #5024:
  * paid 3 Dec, label booked 7 Dec, silence). The generic mail would not have
  * helped anyway: it carries neither the maker nor the waybill.
  *
@@ -43,7 +43,7 @@ export const DROPSHIP_PREPARING_TEMPLATE = {
   subject: "{{maker_name}} is preparing your order {{order_display_id}}",
   variables: {
     customer_name: "Buyer's first name",
-    order_display_id: "Human-readable order number, e.g. #182",
+    order_display_id: "Human-readable order number, e.g. #5024",
     maker_name: "The maker packing the order",
     maker_place: "Maker's town and state, may be empty",
     items: "List of { title, quantity }",

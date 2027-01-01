@@ -228,5 +228,4 @@ The partner sees an activity sidebar with raw timestamps. No progress bar, no ti
 ## Related
 
 - [Design Production Lifecycle](./design-production-lifecycle.md) — Overview and retirement recommendation
-- [Production Run Convergence Plan](./production-run-convergence-plan.md) — Gap analysis and implementation steps
 - [Send-to-Partner Migration Guide](./send-to-partner-migration.md) — Migration steps

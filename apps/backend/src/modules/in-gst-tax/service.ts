@@ -16,8 +16,8 @@ import {
  * The 18% band used to hang off a JYT product type
  * (`jyt_tax_in_textile_over_2500`) that a classifier put on products whose
  * dearest INR variant was over ₹2,500. That missed, on prod 2026-12-20:
- * - every design-order line (no product → always 5%; #169 short ₹3,639.84),
- * - every shipping line (no product → always 5%; #182 short ₹39.29),
+ * - every design-order line (no product → always 5%; #5020 short ₹3,639.84),
+ * - every shipping line (no product → always 5%; #5024 short ₹39.29),
  * - 23 products that already carried another type ("India-2024", "2026"…),
  *   which the classifier refuses to overwrite, and 2 untyped ₹44,000 shawls,
  * - discounts (the tag looked at list price, not the price paid),

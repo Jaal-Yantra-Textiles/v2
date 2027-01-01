@@ -7,7 +7,7 @@ import { resolveRunVariant } from "./run-variant"
 /**
  * #2401 — a piece the partner sold offline is not in their warehouse.
  *
- * Sharlho's Ivory run (2026-10-12) had all 10 pieces sold offline, and closing
+ * Devdaru's Ivory run (2026-10-12) had all 10 pieces sold offline, and closing
  * it banked +10 anyway; the founder zeroed it by hand. Two rules close that:
  *
  *  1. Closing a run banks made − already sold (`bankAfterSales`).

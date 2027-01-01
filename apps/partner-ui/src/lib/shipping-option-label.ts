@@ -2,9 +2,9 @@
  * What a shipping option actually does, for the partner choosing how to ship.
  *
  * Option names are written for buyers ("Standard Shipping", "Domestic
- * Shipping · YP63ZDXB") and say nothing about who books the parcel. On GOF's
+ * Shipping · YP63ZDXB") and say nothing about who books the parcel. On Neelkala's
  * store "Standard Shipping" was Delhivery booked on our account, and the
- * partner could not tell it from self-ship (order #189, 2026-12-13).
+ * partner could not tell it from self-ship (order #5026, 2026-12-13).
  */
 type OptionLike = {
   name?: string | null

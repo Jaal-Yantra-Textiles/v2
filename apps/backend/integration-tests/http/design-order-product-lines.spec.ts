@@ -10,7 +10,7 @@ import { PRODUCTION_RUNS_MODULE } from "../../src/modules/production_runs"
 jest.setTimeout(120 * 1000)
 
 /**
- * #2595 — a shop product on a design order (Chirag's case): a one-of-one shirt
+ * #2595 — a shop product on a design order (Nikhil's case): a one-of-one shirt
  * from stock, a shirt in M made to order, and a new design, in ONE order.
  *
  * Real routes and real Medusa stock: the from-stock piece must be reserved when
@@ -145,12 +145,12 @@ setupSharedTestSuite(() => {
       )
     })
 
-    it("builds Chirag's order from 2 products + 1 design, reserves the stock piece on convert, and produces only the made-to-order line", async () => {
+    it("builds Nikhil's order from 2 products + 1 design, reserves the stock piece on convert, and produces only the made-to-order line", async () => {
       const container = getContainer()
       const trouserDesignId = await newDesign("Trouser")
 
       // The Lion shirt's design is already in ANOTHER open checkout as a design
-      // line. That blocked Chirag's order; a product line must not be blocked.
+      // line. That blocked Nikhil's order; a product line must not be blocked.
       const other = await api
         .post("/admin/designs/draft-order", { design_ids: [lionDesignId], currency_code: "inr", country_code: "in" }, adminHeaders)
         .catch((e: any) => e.response)
@@ -280,7 +280,7 @@ setupSharedTestSuite(() => {
     })
 
     // A product whose design is ALREADY on someone else's converted sale — the
-    // Lion shirt's design on Kunal's #123.
+    // Lion shirt's design on Rohan's #5013.
     const productOnSoldDesign = async () => {
       const designId = await newDesign("Sold")
       const sale = await api.post(

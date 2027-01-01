@@ -17,7 +17,7 @@ import { assertCeilingCoversClaims } from "../../../charge-claims-guard"
  * ## Why this exists
  *
  * A charge could only be ADDED. When J.P. Handloom's order
- * `inv_order_01M3BZ2E3M0X4JW9MGD7FPWABM` was cut from ₹45,717 to ₹17,955 of
+ * `inv_order_01FAKE01540000000000000154` was cut from ₹45,717 to ₹17,955 of
  * goods, its 5% tax stayed at ₹2,285.85 — ₹1,388.10 more than is owed — and
  * the only correction available was a second, offsetting charge, so the order
  * would read as two tax facts that are really one.

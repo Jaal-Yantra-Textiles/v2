@@ -110,7 +110,7 @@ describe("buildQuoteEmailData", () => {
   const build = (quote: any) =>
     buildQuoteEmailData({
       quote,
-      partnerName: "Unique Pashmina",
+      partnerName: "Example Pashmina",
       quoteUrl: "https://shop.example.com/de/quotes/tok_abc",
       lineCount: 2,
       totalQuantity: 40,
@@ -120,7 +120,7 @@ describe("buildQuoteEmailData", () => {
   it("carries exactly what the template declares", () => {
     expect(build(QUOTE)).toEqual({
       recipient_name: "Anja Weber",
-      partner_name: "Unique Pashmina",
+      partner_name: "Example Pashmina",
       quote_url: "https://shop.example.com/de/quotes/tok_abc",
       landed_total: "€4,210.50",
       destination: "Berlin, Germany",

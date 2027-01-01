@@ -18,7 +18,7 @@ export type IssueDecision =
  * The billable content of an invoice — everything but number and dates.
  *
  * The seller is part of it: a corrected registered address or GSTIN is a
- * different bill (#2532 — Cherry's 0001/0002 went out with a placeholder
+ * different bill (#2532 — Tara's 0001/0002 went out with a placeholder
  * address and had to be reissued), so it must be able to trigger a reissue.
  */
 /**
@@ -27,7 +27,7 @@ export type IssueDecision =
  * length, then bytes): the seller block is written as legal_name, gstin, lines
  * and read back as gstin, lines, legal_name. A plain JSON.stringify then calls
  * an unchanged invoice "changed" — #2539 shipped exactly that, and it blocked
- * Cherry's 0003/0004 from being emailed.
+ * Tara's 0003/0004 from being emailed.
  */
 const canonical = (value: unknown): string =>
   JSON.stringify(value, (_key, v) =>

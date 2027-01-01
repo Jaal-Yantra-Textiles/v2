@@ -239,7 +239,7 @@ class BlueDartFulfillmentService extends AbstractFulfillmentProviderService {
       })
     }
 
-    // No variant carried a weight — estimate. Order 83 hit exactly this path;
+    // No variant carried a weight — estimate. Order 5003 hit exactly this path;
     // the real fix is per-variant weights alongside #1223.
     if (!hasWeight) {
       const totalQty = shipItems.reduce((s, i) => s + i.quantity, 0)

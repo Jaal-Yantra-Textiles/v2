@@ -91,7 +91,7 @@ describe("pending work — the board", () => {
 
 describe("balanceStanding — when an open balance should be asked for", () => {
   const manual = { balance_status: "not_due", balance_trigger: "manual" }
-  it("calls a manual-trigger balance DUE once the goods are delivered (#149, #176)", () => {
+  it("calls a manual-trigger balance DUE once the goods are delivered (#5016, #5022)", () => {
     const st = balanceStanding(manual, [{ delivered_at: "2026-11-17T10:00:00Z", shipped_at: null }])
     expect(st.due).toBe(true)
     expect(st.label).toMatch(/^due · delivered Nov 17 2026 · not asked yet$/)
@@ -100,7 +100,7 @@ describe("balanceStanding — when an open balance should be asked for", () => {
     const st = balanceStanding({ ...manual, balance_link_ref: "x" }, [{ shipped_at: "2026-11-20T00:00:00Z" }])
     expect(st).toEqual({ due: true, label: "due · shipped Nov 20 2026 · link sent" })
   })
-  it("is not due while nothing has shipped (#169), or the only shipment was cancelled", () => {
+  it("is not due while nothing has shipped (#5020), or the only shipment was cancelled", () => {
     expect(balanceStanding(manual, []).due).toBe(false)
     expect(balanceStanding(manual, [{ shipped_at: "2026-11-20", canceled_at: "2026-11-21" }]).due).toBe(false)
   })

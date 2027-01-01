@@ -7,7 +7,7 @@ import {
   type ReconcileRun,
 } from "../lib/reconcile-production-consumption"
 
-const DENIM = "01KWWJ0S3ZWWNK6YTDSC2AFARQ"
+const DENIM = "01FAKE00780000000000000078"
 
 /** The real prod shape for design "Denim Trouser". */
 const denimRuns: ReconcileRun[] = [
@@ -35,7 +35,7 @@ const denimLogs: ReconcileLog[] = [
   {
     id: "log_1",
     design_id: DENIM,
-    inventory_item_id: "iitem_01KMEYT9C8JSK12TK7ZY0G3WXT",
+    inventory_item_id: "iitem_01FAKE00380000000000000038",
     production_run_id: null,
     quantity: 2.15,
     quantity_basis: "total",
@@ -85,15 +85,15 @@ describe("reconcileDesigns", () => {
   })
 
   it("flags an implausible per-piece rate", () => {
-    // "Bakshi's Design" on prod: 9 pieces, 1.75 m logged = 0.19 m/piece.
+    // "Anand's Design" on prod: 9 pieces, 1.75 m logged = 0.19 m/piece.
     const [r] = reconcileDesigns({
       runs: [
-        { id: "r1", design_id: "d_bakshi", status: "completed", produced_quantity: 9 },
+        { id: "r1", design_id: "d_anand", status: "completed", produced_quantity: 9 },
       ],
       logs: [
         {
           id: "l1",
-          design_id: "d_bakshi",
+          design_id: "d_anand",
           inventory_item_id: "iitem_x",
           quantity: 1.75,
           quantity_basis: "total",
@@ -198,7 +198,7 @@ describe("reconcileDesigns", () => {
  * a log that is already right.
  */
 describe("reconcileDesigns — quantity_basis (#1559)", () => {
-  const JACKET = "01KWKHSQ8FDGSKNW4FNY3K5FF0"
+  const JACKET = "01FAKE00750000000000000075"
   const jacketRuns: ReconcileRun[] = [
     { id: "run_jacket", design_id: JACKET, status: "completed", produced_quantity: 4 },
   ]
@@ -343,9 +343,9 @@ describe("isProvenanceRun / leafRuns", () => {
  */
 describe("reconcileConsumption — product anchors (#1619)", () => {
   const productRun = {
-    id: "prod_run_01KZ3DA8TV6SR2A90FR1Q1WGWW",
+    id: "prod_run_01FAKE00940000000000000094",
     design_id: null,
-    product_id: "prod_01KKV2B0SF4SQHCW41RYX3TYJ5",
+    product_id: "prod_01FAKE00340000000000000034",
     status: "completed",
     produced_quantity: 2,
     quantity: 2,
@@ -353,11 +353,11 @@ describe("reconcileConsumption — product anchors (#1619)", () => {
 
   /** The real log committed on 2026-08-28: 3m Kala Cotton, product-anchored. */
   const productLog = {
-    id: "01M13S4TFR1BMF6APEGT31VD7X",
+    id: "01FAKE01170000000000000117",
     design_id: null,
-    product_id: "prod_01KKV2B0SF4SQHCW41RYX3TYJ5",
-    inventory_item_id: "iitem_01KXZ5JZBQ961KPQ7ZRPV6D7BZ",
-    production_run_id: "prod_run_01KZ3DA8TV6SR2A90FR1Q1WGWW",
+    product_id: "prod_01FAKE00340000000000000034",
+    inventory_item_id: "iitem_01FAKE00820000000000000082",
+    production_run_id: "prod_run_01FAKE00940000000000000094",
     quantity: 3,
     quantity_basis: "total" as const,
     is_committed: true,
@@ -371,7 +371,7 @@ describe("reconcileConsumption — product anchors (#1619)", () => {
 
     expect(rows).toHaveLength(1)
     expect(rows[0].anchor_type).toBe("product")
-    expect(rows[0].anchor_id).toBe("prod_01KKV2B0SF4SQHCW41RYX3TYJ5")
+    expect(rows[0].anchor_id).toBe("prod_01FAKE00340000000000000034")
     expect(rows[0].design_id).toBeNull()
     expect(rows[0].produced).toBe(2)
     expect(rows[0].consumed).toBe(3)

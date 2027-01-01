@@ -12,7 +12,7 @@ import { tryGetPartnerStore } from "../helpers"
  *    before, so a partner with a store sees no change.
  * 2. Otherwise the typed partner → stock_location link (#2053) via
  *    `resolvePartnerLocation`. 17 of 30 partners have no store; before this they
- *    saw an empty inventory however much sat in their warehouse (Ksaman).
+ *    saw an empty inventory however much sat in their warehouse (Bharani).
  *
  * An ambiguous link (two warehouses) resolves to nothing, deliberately — the
  * caller shows an empty state rather than one warehouse picked at random.

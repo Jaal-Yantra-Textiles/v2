@@ -42,7 +42,7 @@ const FROM = {
 
 const orderRow = (metadata: Record<string, unknown> | null, customer: any = null) => ({
   id: "order_1",
-  display_id: 182,
+  display_id: 5024,
   metadata,
   customer,
   shipping_address: {

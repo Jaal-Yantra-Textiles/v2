@@ -62,7 +62,7 @@ describe("technique vocabulary", () => {
 
 describe("sampleTechniqueSlug (#2606)", () => {
 
-  it("drops a weave technique on a stitch-only sample (Prince Tailors' tangaliya skirt)", () => {
+  it("drops a weave technique on a stitch-only sample (Meridian Tailors' tangaliya skirt)", () => {
     expect(sampleTechniqueSlug("tangaliya", ["stitch"])).toBeNull()
   })
 

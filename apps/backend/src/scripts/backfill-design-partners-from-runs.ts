@@ -16,7 +16,7 @@ import { PARTNER_MODULE } from "../modules/partner"
  * surface queries `design_partners_link`, so designs assigned via
  * production runs never appeared on the partner's design list — they
  * could see the run but not the design (e.g. design
- * `01KPET5HBGNH9QXGC0MC8RHR39` was re-assigned to Sharlho via a
+ * `01FAKE00540000000000000054` was re-assigned to Devdaru via a
  * production run but the design_partners_link still pointed at the
  * earlier assignee).
  *

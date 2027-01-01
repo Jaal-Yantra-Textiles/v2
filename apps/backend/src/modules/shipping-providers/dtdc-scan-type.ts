@@ -5,7 +5,7 @@ import type { TrackingResult } from "./provider-interface"
  *
  * The published DTDC plugin's own mapper reads any text containing "pick" as
  * `picked_up` and any containing "delivered" as `delivered`. So "Pickup
- * Awaited" and "Not Picked" (Geetha #182, AWB 7D138870718, Not Picked every day
+ * Awaited" and "Not Picked" (Kamala #5024, AWB 7D138870718, Not Picked every day
  * 23–26 Dec) showed as picked up, and a failed attempt ("Not Delivered",
  * "Undelivered") as delivered. Pre-pickup and failure wording is matched
  * FIRST here, before the words it contains.

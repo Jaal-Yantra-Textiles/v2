@@ -41,7 +41,7 @@ import type { BlueDartConfig } from "./types"
 /**
  * Blue Dart as a `ShippingProviderClient`.
  *
- * Why it exists (#1236 / order #83's lineage): some of our pickup locations
+ * Why it exists (#1236 / order #5003's lineage): some of our pickup locations
  * simply do not work with the incumbent carriers — the pickup never materialises
  * — and Blue Dart serves those lanes. Unlike our Delhivery integration it is
  * NOT domestic-only: product `H` (IPC) is a real export product on the same
@@ -106,7 +106,7 @@ export class BlueDartProviderAdapter implements ShippingProviderClient {
     const request: Record<string, any> = {
       Consignee: {
         ConsigneeName: blueDartField(input.to.name),
-        // Packed, not truncated: a 43-character street line (order 83's
+        // Packed, not truncated: a 43-character street line (order 5003's
         // Gandhinagar address) has to wrap onto the optional lines or Blue Dart
         // 400s with an empty body naming nothing.
         ConsigneeAddress1: consignee.line1,
@@ -186,7 +186,7 @@ export class BlueDartProviderAdapter implements ShippingProviderClient {
         ProductCode: international
           ? BLUEDART_PRODUCT.international
           : BLUEDART_PRODUCT.domestic,
-        // Parcel, not documents. `0` shipped order 83's two garments as
+        // Parcel, not documents. `0` shipped order 5003's two garments as
         // `productName: "Documents"` — see BLUEDART_PRODUCT_TYPE_PARCEL.
         ProductType: BLUEDART_PRODUCT_TYPE_PARCEL,
         // Booked separately by `schedulePickup` — see the class docblock.
@@ -521,7 +521,7 @@ export function classifyBlueDartScan(status: string): string {
   if (/out for delivery/.test(s)) return "out_for_delivery"
   // Registering a pickup is a REQUEST for a courier, not a collection. Blue Dart
   // says "PICKUP HAS BEEN REGISTERED" the moment the booking lands and keeps
-  // saying it until someone physically collects — order 83 sat on that scan for
+  // saying it until someone physically collects — order 5003 sat on that scan for
   // three days while its own StatusCode read `pre-transit`. Matching /pick/
   // first called that "picked_up", so the timeline an operator reads to answer
   // "has it been collected?" answered yes for a parcel still on the shelf.

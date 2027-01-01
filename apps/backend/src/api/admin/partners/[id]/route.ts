@@ -214,8 +214,8 @@ export const PUT = async (
     if (!verdict.ok) {
       return res.status(400).json({ message: verdict.error })
     }
-    // Normalised (trimmed + upper-cased), so `21aalck3037b1z4` and
-    // ` 21AALCK3037B1Z4 ` cannot become two different registrations.
+    // Normalised (trimmed + upper-cased), so `21abcde1234f1z4` and
+    // ` 21ABCDE1234F1Z4 ` cannot become two different registrations.
     partnerData.tax_id = verdict.tax_id
     partnerData.tax_id_type = verdict.tax_id_type
   }

@@ -13,7 +13,7 @@ import {
 jest.setTimeout(240 * 1000)
 
 /**
- * A buying request FOR the producer's own customer (Richa's stoles).
+ * A buying request FOR the producer's own customer (Meera's stoles).
  *
  * With `for_customer_email` on the request, the supplier's quote is addressed
  * to the customer: she gets the link, accepts it on the public quote page, and
@@ -73,7 +73,7 @@ setupSharedTestSuite(() => {
     let customerQuoteId: string
     let customerToken: string
     let producerQuoteId: string
-    const customerEmail = `richa-${Date.now()}@jaalyantra.test`
+    const customerEmail = `meera-${Date.now()}@jaalyantra.test`
 
     beforeAll(async () => {
       const { api, getContainer } = getSharedTestEnv()
@@ -88,10 +88,10 @@ setupSharedTestSuite(() => {
           "/admin/quote-enquiries",
           {
             buyer_partner_id: producer.id,
-            title: "5 stoles for Richa",
+            title: "5 stoles for Meera",
             quantity: 5,
             destination_country_code: "IN",
-            for_customer_name: "Richa",
+            for_customer_name: "Meera",
             // Mixed case on purpose: stored and addressed lower-case.
             for_customer_email: customerEmail.toUpperCase(),
             for_customer_phone: "98450 00000",
@@ -112,7 +112,7 @@ setupSharedTestSuite(() => {
             buyer_partner_id: producer.id,
             title: "5 stoles for stock",
             quantity: 5,
-            for_customer_name: "Richa",
+            for_customer_name: "Meera",
             supplier_partner_ids: [supplier.partnerId],
           },
           { headers: adminHeaders }
@@ -164,7 +164,7 @@ setupSharedTestSuite(() => {
       const service: any = getContainer().resolve(PARTNER_QUOTE_MODULE)
       const row = await service.retrievePartnerQuote(customerQuoteId)
       expect(row.email_sent_to).toBe(customerEmail.toLowerCase())
-      expect(row.recipient_name).toBe("Richa")
+      expect(row.recipient_name).toBe("Meera")
       expect(row.recipient_company).toBeNull()
       expect(row.destination_city).toBe("Bengaluru")
       expect(row.destination_postal_code).toBe("560001")
@@ -184,13 +184,13 @@ setupSharedTestSuite(() => {
       const q = one.data.enquiry.quotes.find((x: any) => x.id === customerQuoteId)
       expect(q).toBeTruthy()
       expect(q.addressed_to).toBe("customer")
-      expect(q.sent_to_name).toBe("Richa")
+      expect(q.sent_to_name).toBe("Meera")
       expect(q.sent_to_email).toBe(customerEmail.toLowerCase())
       expect(q.viewed_at).toBeNull()
 
       const notifications: any = getContainer().resolve(Modules.NOTIFICATION)
       const rows = await notifications.listNotifications({ receiver_id: producer.id, channel: "feed" })
-      expect(rows.some((n: any) => n.resource_id === customerEnquiryId && /Richa/.test(n.data?.title ?? ""))).toBe(true)
+      expect(rows.some((n: any) => n.resource_id === customerEnquiryId && /Meera/.test(n.data?.title ?? ""))).toBe(true)
     })
 
     it("the producer cannot accept the customer's quote through the request", async () => {

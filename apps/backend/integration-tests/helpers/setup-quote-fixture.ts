@@ -220,8 +220,8 @@ export async function setupQuoteFixture(
     {
       store_id: storeId,
       product: {
-        title: `Unique Pashmina ${unique}`,
-        handle: `unique-pashmina-${unique}`,
+        title: `Example Pashmina ${unique}`,
+        handle: `example-pashmina-${unique}`,
         status: ProductStatus.PUBLISHED,
         weight: VARIANT_A_WEIGHT,
         options: [{ title: "Weave", values: ["Twill", "Diamond"] }],

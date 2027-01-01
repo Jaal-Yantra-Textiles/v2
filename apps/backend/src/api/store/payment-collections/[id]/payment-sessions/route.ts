@@ -108,7 +108,7 @@ export const POST = async (req: MedusaRequest, res: MedusaResponse) => {
   }
 
   /**
-   * 🔴 Put a deposit back BEFORE the card session is created (order #176,
+   * 🔴 Put a deposit back BEFORE the card session is created (order #5022,
    * 2026-11-26: a 50% design-order deposit charged in full, 195 not 97.50).
    *
    * Core refreshes a cart's payment collection to the FULL cart total on every

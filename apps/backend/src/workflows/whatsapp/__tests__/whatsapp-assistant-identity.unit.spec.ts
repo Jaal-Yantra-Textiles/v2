@@ -15,7 +15,7 @@ import { buildFreeformSystemPrompt } from "../whatsapp-freeform-prompt"
 
 const build = (over: Record<string, any> = {}) =>
   buildFreeformSystemPrompt({
-    partnerName: "Sharlho",
+    partnerName: "Devdaru",
     contextText: "(no open work)",
     ...over,
   })
@@ -61,7 +61,7 @@ describe("assistant identity in the free-form prompt", () => {
     // be confused for each other — the prompt already forbids renaming the
     // partner, and adding a second name must not weaken that.
     const prompt = build({ contactName: "Saransh" })
-    expect(prompt).toContain("The partner's name is Sharlho")
+    expect(prompt).toContain("The partner's name is Devdaru")
     expect(prompt).toContain("Saransh")
   })
 

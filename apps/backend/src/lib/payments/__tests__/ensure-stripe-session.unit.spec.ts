@@ -9,13 +9,13 @@ import { collectionPayPath } from "../../../api/payment-collection/[id]/route"
 
 /**
  * The collection an order EDIT leaves behind (#1985). Figures are the live EUR
- * order that exposed the gap: `order_01KNP520PT94BN8SC0JKZ6ZVJ9` was edited
- * onto five rebuilt products, leaving `pay_col_01M25NHFRS498JEP8PY4CNS8DC` at
+ * order that exposed the gap: `order_01FAKE00460000000000000046` was edited
+ * onto five rebuilt products, leaving `pay_col_01FAKE01440000000000000144` at
  * €174.97, `not_paid`, with NO payment sessions at all — so "Copy payment link"
  * had nothing to link to.
  */
 const EDIT_COLLECTION = {
-  id: "pay_col_01M25NHFRS498JEP8PY4CNS8DC",
+  id: "pay_col_01FAKE01440000000000000144",
   amount: 174.97,
   status: "not_paid",
   currency_code: "eur",
@@ -25,13 +25,13 @@ const EDIT_COLLECTION = {
 
 /** The order's ORIGINAL collection: €335.39, paid through Stripe. */
 const PAID_COLLECTION = {
-  id: "pay_col_01KNATK6D6ASRP2GEZ81ZVFWS8",
+  id: "pay_col_01FAKE00440000000000000044",
   amount: 335.39,
   status: "completed",
   currency_code: "eur",
   payment_sessions: [
     {
-      id: "payses_01KNBJ3JMB0HMS6PSCZ4CXKKF9",
+      id: "payses_01FAKE00450000000000000045",
       provider_id: "pp_stripe_stripe",
       status: "authorized",
       data: { client_secret: "pi_123_secret_abc" },
@@ -39,7 +39,7 @@ const PAID_COLLECTION = {
   ],
   payments: [
     {
-      id: "pay_01KNP522S2H9B790VQSJA01098",
+      id: "pay_01FAKE00490000000000000049",
       amount: 335.39,
       captured_at: "2026-04-08T08:59:01.731Z",
     },
@@ -55,7 +55,7 @@ describe("pickStripeSession", () => {
 
   it("finds the standard Stripe session", () => {
     expect(pickStripeSession(PAID_COLLECTION)?.id).toBe(
-      "payses_01KNBJ3JMB0HMS6PSCZ4CXKKF9"
+      "payses_01FAKE00450000000000000045"
     )
   })
 
@@ -160,7 +160,7 @@ describe("pickStripeProviderId", () => {
 
   /**
    * Both enabled is the live Europe region on prod — the one
-   * `order_01KNP520PT94BN8SC0JKZ6ZVJ9` sits in. Here the partner's Connect
+   * `order_01FAKE00460000000000000046` sits in. Here the partner's Connect
    * status decides, matching `dedupeStripeProviders` so a buyer is charged
    * through the same provider whichever door they came in by.
    */
@@ -210,8 +210,8 @@ describe("pickStripeProviderId", () => {
 
 describe("collectionPayPath", () => {
   it("forwards a real collection id to the hosted page", () => {
-    expect(collectionPayPath("pay_col_01M25NHFRS498JEP8PY4CNS8DC")).toBe(
-      "/stripe/pay/collection/pay_col_01M25NHFRS498JEP8PY4CNS8DC"
+    expect(collectionPayPath("pay_col_01FAKE01440000000000000144")).toBe(
+      "/stripe/pay/collection/pay_col_01FAKE01440000000000000144"
     )
   })
 
@@ -247,7 +247,7 @@ describe("collectionPayPath", () => {
   })
 })
 
-// Order #101 (2026-11-02): the balance collection moved 220.34 → 347.36 after an
+// Order #5005 (2026-11-02): the balance collection moved 220.34 → 347.36 after an
 // edit, its session stayed at 220.34, and the buyer was charged 220.34.
 describe("isStaleStripeSession", () => {
   const collection = { amount: 347.36 }

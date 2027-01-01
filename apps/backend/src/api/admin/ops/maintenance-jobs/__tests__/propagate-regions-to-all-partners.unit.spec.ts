@@ -102,7 +102,7 @@ describe("propagate-regions-to-all-partners", () => {
     const res = await propagateRegionsToAllPartnersJob.run(
       makeContainer({
         regions: [{ id: "r_old", name: "India" }, { id: "r_new", name: "Israel" }],
-        partners: [{ id: "p1", name: "Sharlho" }, { id: "p2", name: "Kiyo Beauty" }],
+        partners: [{ id: "p1", name: "Devdaru" }, { id: "p2", name: "Miko Beauty" }],
         links: [{ partner_id: "p1", region_id: "r_old" }],
       }),
       { dry_run: true, params: {} }
@@ -119,7 +119,7 @@ describe("propagate-regions-to-all-partners", () => {
     const res = await propagateRegionsToAllPartnersJob.run(
       makeContainer({
         regions: [{ id: "r1", name: "India" }],
-        partners: [{ id: "p1", name: "Sharlho" }],
+        partners: [{ id: "p1", name: "Devdaru" }],
         links: [{ partner_id: "p1", region_id: "r1" }],
       }),
       { dry_run: true, params: {} }
@@ -256,9 +256,9 @@ describe("propagate-regions-to-all-partners — surplus link reporting", () => {
     const res = await propagateRegionsToAllPartnersJob.run(
       makeContainer({
         regions: [{ id: "r_eu", name: "Europe" }],
-        partners: [{ id: "p_live", name: "Sharlho" }],
+        partners: [{ id: "p_live", name: "Devdaru" }],
         allPartners: [
-          { id: "p_live", name: "Sharlho", deleted_at: null },
+          { id: "p_live", name: "Devdaru", deleted_at: null },
           { id: "p_gone", name: "Old Partner", deleted_at: "2026-01-01" },
         ],
         links: [

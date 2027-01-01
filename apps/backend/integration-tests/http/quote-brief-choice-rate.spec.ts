@@ -1,6 +1,6 @@
 /**
  * #2608 — attach a partner's rate to a brief choice after the brief exists
- * (Sharlho quoted for stitching once the RMIT brief was already sent).
+ * (Devdaru quoted for stitching once the RMIT brief was already sent).
  *
  * Run:
  *   pnpm test:integration:http:shared ./integration-tests/http/quote-brief-choice-rate
@@ -21,7 +21,7 @@ setupSharedTestSuite(() => {
   describe("POST /admin/quote-briefs/:id/choices/:choiceId", () => {
     let headers: Record<string, any>
     let briefId: string
-    let sharlhoChoiceId: string
+    let devdaruChoiceId: string
     let otherBriefChoiceId: string
     const ids: Record<string, string> = {}
 
@@ -56,7 +56,7 @@ setupSharedTestSuite(() => {
                 {
                   label: "Bag stitching",
                   technique: "stitching",
-                  choices: [{ partner_id: ids.sharlho }, { partner_id: ids.shramdaan }],
+                  choices: [{ partner_id: ids.devdaru }, { partner_id: ids.suryaloom }],
                 },
               ],
             },
@@ -76,7 +76,7 @@ setupSharedTestSuite(() => {
 
       const partners: any = container.resolve(PARTNER_MODULE)
       const link: any = container.resolve(ContainerRegistrationKeys.LINK)
-      for (const name of ["lead", "sharlho", "shramdaan"]) {
+      for (const name of ["lead", "devdaru", "suryaloom"]) {
         const p = await partners.createPartners({ name: `${name} ${u}`, handle: `${name}-${u}`, status: "active" })
         ids[name] = p.id
       }
@@ -86,46 +86,46 @@ setupSharedTestSuite(() => {
 
       const brief = await createBrief(`Bags ${u}`)
       briefId = brief.id
-      sharlhoChoiceId = brief.options[0].steps[0].choices.find((c: any) => c.partner.id === ids.sharlho).id
+      devdaruChoiceId = brief.options[0].steps[0].choices.find((c: any) => c.partner.id === ids.devdaru).id
       const other = await createBrief(`Other ${u}`)
       otherBriefChoiceId = other.options[0].steps[0].choices[0].id
     })
 
     it("attaches the partner's own rate and the estimate picks it up", async () => {
-      const r = await rate(ids.sharlho, "stitching", 1000, 1500)
-      const res = await api.post(`/admin/quote-briefs/${briefId}/choices/${sharlhoChoiceId}`, { rate_id: r.id, note: "Dharamshala unit" }, headers)
+      const r = await rate(ids.devdaru, "stitching", 1000, 1500)
+      const res = await api.post(`/admin/quote-briefs/${briefId}/choices/${devdaruChoiceId}`, { rate_id: r.id, note: "Dharamshala unit" }, headers)
       expect(res.status).toBe(200)
 
       const step = res.data.brief.options[0].steps[0]
-      const choice = step.choices.find((c: any) => c.id === sharlhoChoiceId)
+      const choice = step.choices.find((c: any) => c.id === devdaruChoiceId)
       expect(choice.rate_id).toBe(r.id)
       expect(choice.note).toBe("Dharamshala unit")
       expect(choice.estimate).toMatchObject({ low: 1000, high: 1500, currency_code: "inr" })
       expect(step.state).toBe("estimated")
 
       // Read the row back, not just the response.
-      const [row] = await getContainer().resolve<any>(PARTNER_QUOTE_MODULE).listPartnerQuoteBriefChoices({ id: sharlhoChoiceId })
+      const [row] = await getContainer().resolve<any>(PARTNER_QUOTE_MODULE).listPartnerQuoteBriefChoices({ id: devdaruChoiceId })
       expect(row.rate_id).toBe(r.id)
 
       // Clearing goes back to "we'll confirm".
-      const cleared = await api.post(`/admin/quote-briefs/${briefId}/choices/${sharlhoChoiceId}`, { rate_id: null }, headers)
+      const cleared = await api.post(`/admin/quote-briefs/${briefId}/choices/${devdaruChoiceId}`, { rate_id: null }, headers)
       expect(cleared.data.brief.options[0].steps[0].state).toBe("ask")
     })
 
     it("refuses another workshop's rate under this partner's name", async () => {
-      const shramdaanRate = await rate(ids.shramdaan, "stitching", 800, null)
+      const suryaloomRate = await rate(ids.suryaloom, "stitching", 800, null)
       const res = await api
-        .post(`/admin/quote-briefs/${briefId}/choices/${sharlhoChoiceId}`, { rate_id: shramdaanRate.id }, headers)
+        .post(`/admin/quote-briefs/${briefId}/choices/${devdaruChoiceId}`, { rate_id: suryaloomRate.id }, headers)
         .catch((e: any) => e.response)
       expect(res.status).toBe(400)
       expect(res.data.message).toContain("belongs to another partner")
 
-      const [row] = await getContainer().resolve<any>(PARTNER_QUOTE_MODULE).listPartnerQuoteBriefChoices({ id: sharlhoChoiceId })
+      const [row] = await getContainer().resolve<any>(PARTNER_QUOTE_MODULE).listPartnerQuoteBriefChoices({ id: devdaruChoiceId })
       expect(row.rate_id).toBeNull()
     })
 
     it("treats a choice from another brief as not found", async () => {
-      const r = await rate(ids.sharlho, "stitching", 1000, 1500)
+      const r = await rate(ids.devdaru, "stitching", 1000, 1500)
       const res = await api
         .post(`/admin/quote-briefs/${briefId}/choices/${otherBriefChoiceId}`, { rate_id: r.id }, headers)
         .catch((e: any) => e.response)
@@ -134,15 +134,15 @@ setupSharedTestSuite(() => {
 
     it("refuses once the brief is closed", async () => {
       await getContainer().resolve<any>(PARTNER_QUOTE_MODULE).updatePartnerQuoteBriefs({ id: briefId, status: "closed" })
-      const r = await rate(ids.sharlho, "stitching", 1000, 1500)
+      const r = await rate(ids.devdaru, "stitching", 1000, 1500)
       const res = await api
-        .post(`/admin/quote-briefs/${briefId}/choices/${sharlhoChoiceId}`, { rate_id: r.id }, headers)
+        .post(`/admin/quote-briefs/${briefId}/choices/${devdaruChoiceId}`, { rate_id: r.id }, headers)
         .catch((e: any) => e.response)
       expect(res.status).toBe(400)
     })
 
     it("refuses an empty body", async () => {
-      const res = await api.post(`/admin/quote-briefs/${briefId}/choices/${sharlhoChoiceId}`, {}, headers).catch((e: any) => e.response)
+      const res = await api.post(`/admin/quote-briefs/${briefId}/choices/${devdaruChoiceId}`, {}, headers).catch((e: any) => e.response)
       expect(res.status).toBe(400)
     })
   })

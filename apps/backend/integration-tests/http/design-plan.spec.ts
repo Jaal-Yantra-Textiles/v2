@@ -281,7 +281,7 @@ setupSharedTestSuite(() => {
     expect(phase(p, "full").total_days).toEqual({ min: 0, max: 0 })
     expect(p.partners.map((x: any) => x.state)).toEqual(["fabric_at_maker", "done"])
     // 🔴 No money, address or contact of anybody.
-    expect(JSON.stringify(p)).not.toMatch(/unit_cost|"price"|amount|Sample Road|9999999999|@jyt\.test|Workshop|Loom shed/)
+    expect(JSON.stringify(p)).not.toMatch(/unit_cost|"price"|amount|Sample Road|9000000111|@jyt\.test|Workshop|Loom shed/)
   })
 
   it("where the metres are decides the steps: JYT, the weaver, mixed", async () => {

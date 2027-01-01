@@ -97,8 +97,8 @@ export async function produceDesignsAsWorkOrder(
      * Where these runs' lines land (#1597).
      *
      * - `"new"` (**default**, since 2026-10-14) — mint a fresh order for this
-     *   batch. A new job is a new order: Sharlho's customer jacket for Dovra
-     *   landed as a third line on a 9-day-old stock order (#128), under that
+     *   batch. A new job is a new order: Devdaru's customer jacket for Dovra
+     *   landed as a third line on a 9-day-old stock order (#5014), under that
      *   order's old number and date, so it read as part of the old batch.
      * - `"partner-open"` — opt in to appending to the partner's most recent
      *   open work-order (#1597) when there is one; falls back to minting.

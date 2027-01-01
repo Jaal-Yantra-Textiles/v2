@@ -23,8 +23,8 @@ const run = async (data: Record<string, any>) => {
 }
 
 const bundle = {
-  work_order_id: "order_152",
-  partner_id: "partner_shramdaan",
+  work_order_id: "order_5017",
+  partner_id: "partner_suryaloom",
   production_run_ids: ["run_a", "run_b", "run_c"],
   design_ids_by_run: { run_a: "d_a", run_b: "d_b", run_c: "d_c" },
 }
@@ -40,8 +40,8 @@ describe("workOrderSentWhatsapp (#2500)", () => {
     const emit = await run(bundle)
     expect(notify).toHaveBeenCalledTimes(1)
     expect(notify.mock.calls[0][1]).toEqual({
-      work_order_id: "order_152",
-      partner_id: "partner_shramdaan",
+      work_order_id: "order_5017",
+      partner_id: "partner_suryaloom",
       production_run_ids: ["run_a", "run_b", "run_c"],
     })
     expect(emit).not.toHaveBeenCalled()
@@ -65,7 +65,7 @@ describe("workOrderSentWhatsapp (#2500)", () => {
     ])
     expect(events[1].data).toEqual({
       production_run_id: "run_b",
-      partner_id: "partner_shramdaan",
+      partner_id: "partner_suryaloom",
       design_id: "d_b",
       bundle_fallback: true,
       bundle_push_sent: true,

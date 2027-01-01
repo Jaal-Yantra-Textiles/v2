@@ -1,8 +1,8 @@
 import { buildApprovalCheck } from "../approval-check"
 
 /** Shapes and figures copied from live orders (read 2026-12-29). */
-const HRHANDLOOM = "inv_order_01K36TE2WB5BQR1MS6KESXP7Q3"
-const TANGALIYA = "inv_order_01KKB850WNVQ9WXXCPG3SE1V3P"
+const DEVNATHLOOM = "inv_order_01FAKE00120000000000000012"
+const TANGALIYA = "inv_order_01FAKE00280000000000000028"
 
 const orderline = (id: string, quantity: number, price: number, received: number) => ({
   id,
@@ -12,7 +12,7 @@ const orderline = (id: string, quantity: number, price: number, received: number
   line_fulfillments: received ? [{ quantity_delta: received }] : [],
 })
 /** ₹88,885 ordered, ₹25,620 of it arrived. */
-const hrhandloom = (over: any = {}): any => ({
+const devnathloom = (over: any = {}): any => ({
   total_price: 88885,
   payment_terms: "on_receipt",
   orderlines: [orderline("a", 61, 420, 61), orderline("b", 100, 632.65, 0)],
@@ -54,11 +54,11 @@ const codes = (result: { warnings: { code: string }[] }) => result.warnings.map(
 
 describe("buildApprovalCheck (#1712)", () => {
   it("warns that ₹25,670 is over the ₹25,620 allowed, and asks for a confirm", () => {
-    const result = check([[HRHANDLOOM, 25670]], { [HRHANDLOOM]: hrhandloom() })
+    const result = check([[DEVNATHLOOM, 25670]], { [DEVNATHLOOM]: devnathloom() })
     expect(result.orders[0]).toMatchObject({ claimed: 25670, allowed: 25620, order_total: 88885, recorded_paid: 0 })
     expect(codes(result)).toEqual(["over_limit"])
     expect(result.warnings[0].message).toContain(
-      `${HRHANDLOOM}: This claim is ₹25,670, but at most ₹25,620 can be billed now (₹50 over).`
+      `${DEVNATHLOOM}: This claim is ₹25,670, but at most ₹25,620 can be billed now (₹50 over).`
     )
     expect(result.needs_confirmation).toBe(true)
   })
@@ -87,7 +87,7 @@ describe("buildApprovalCheck (#1712)", () => {
   })
 
   it("says nothing on a clean claim, but still shows the figures", () => {
-    const result = check([[HRHANDLOOM, 25620]], { [HRHANDLOOM]: hrhandloom() })
+    const result = check([[DEVNATHLOOM, 25620]], { [DEVNATHLOOM]: devnathloom() })
     expect(result.orders[0]).toMatchObject({ claimed: 25620, allowed: 25620, recorded_paid: 0 })
     expect(result.warnings).toEqual([])
     expect(result.needs_confirmation).toBe(false)
@@ -95,22 +95,22 @@ describe("buildApprovalCheck (#1712)", () => {
 
   it("weighs two orders separately, adding up lines on the same order", () => {
     const result = check(
-      [[HRHANDLOOM, 25000], [TANGALIYA, 9800], [HRHANDLOOM, 670]],
-      { [HRHANDLOOM]: hrhandloom(), [TANGALIYA]: tangaliya() }
+      [[DEVNATHLOOM, 25000], [TANGALIYA, 9800], [DEVNATHLOOM, 670]],
+      { [DEVNATHLOOM]: devnathloom(), [TANGALIYA]: tangaliya() }
     )
     expect(result.orders.map((o) => [o.claimed, o.warnings.map((w) => w.code)])).toEqual([
       [25670, ["over_limit"]],
       [9800, ["already_paid"]],
     ])
-    expect(result.warnings.map((w) => w.message.split(":")[0])).toEqual([HRHANDLOOM, TANGALIYA])
+    expect(result.warnings.map((w) => w.message.split(":")[0])).toEqual([DEVNATHLOOM, TANGALIYA])
   })
 
   it("counts what other live claims hold, and says so", () => {
-    const claims = new Map([[HRHANDLOOM, { claimed_total: 25000, claims: [] }]])
-    const result = check([[HRHANDLOOM, 700]], { [HRHANDLOOM]: hrhandloom() }, { claims })
+    const claims = new Map([[DEVNATHLOOM, { claimed_total: 25000, claims: [] }]])
+    const result = check([[DEVNATHLOOM, 700]], { [DEVNATHLOOM]: devnathloom() }, { claims })
     expect(result.orders[0]).toMatchObject({ claimed_elsewhere: 25000, allowed: 620 })
     expect(result.warnings[0].message).toContain("Other claims already hold ₹25,000")
-    expect(check([[HRHANDLOOM, 620]], { [HRHANDLOOM]: hrhandloom() }, { claims }).warnings).toEqual([])
+    expect(check([[DEVNATHLOOM, 620]], { [DEVNATHLOOM]: devnathloom() }, { claims }).warnings).toEqual([])
   })
 
   it("shows a payment that belongs to another claim, and does not warn about it", () => {
@@ -125,7 +125,7 @@ describe("buildApprovalCheck (#1712)", () => {
 
   it("an approved or paid claim shows its figures, never asks, and is not warned about its own payment", () => {
     for (const status of ["Approved", "Paid"]) {
-      const over = check([[HRHANDLOOM, 25670]], { [HRHANDLOOM]: hrhandloom() }, { status })
+      const over = check([[DEVNATHLOOM, 25670]], { [DEVNATHLOOM]: devnathloom() }, { status })
       expect(codes(over)).toEqual(["over_limit"])
       expect(over.needs_confirmation).toBe(false)
 
@@ -139,11 +139,11 @@ describe("buildApprovalCheck (#1712)", () => {
   })
 
   it("checks the amount the reviewer typed", () => {
-    const orders = { [HRHANDLOOM]: hrhandloom(), [TANGALIYA]: tangaliya({ internal_payments: [] }) }
-    expect(check([[HRHANDLOOM, 25670]], orders, { amount_override: 25620 }).needs_confirmation).toBe(false)
-    expect(check([[HRHANDLOOM, 25000]], orders, { amount_override: 25620.01 }).needs_confirmation).toBe(true)
+    const orders = { [DEVNATHLOOM]: devnathloom(), [TANGALIYA]: tangaliya({ internal_payments: [] }) }
+    expect(check([[DEVNATHLOOM, 25670]], orders, { amount_override: 25620 }).needs_confirmation).toBe(false)
+    expect(check([[DEVNATHLOOM, 25000]], orders, { amount_override: 25620.01 }).needs_confirmation).toBe(true)
     // Across two orders a typed amount cannot be split, only compared.
-    const two: Array<[string, number]> = [[HRHANDLOOM, 25620], [TANGALIYA, 9800]]
+    const two: Array<[string, number]> = [[DEVNATHLOOM, 25620], [TANGALIYA, 9800]]
     const more = check(two, orders, { amount_override: 36000 })
     expect(codes(more)).toEqual(["pays_more_than_claim"])
     expect(more.warnings[0].message).toContain("₹36,000, is ₹580 more")
@@ -152,15 +152,15 @@ describe("buildApprovalCheck (#1712)", () => {
   })
 
   it("respects a stated paid-ahead note, and an order with no price", () => {
-    const line = { inventory_order_id: HRHANDLOOM, amount: 60000, cost_breakdown: { paid_ahead: true } }
-    expect(check([], { [HRHANDLOOM]: hrhandloom() }, { extraItems: [line] }).warnings).toEqual([])
-    const unpriced = check([[HRHANDLOOM, 500]], { [HRHANDLOOM]: hrhandloom({ total_price: null }) })
+    const line = { inventory_order_id: DEVNATHLOOM, amount: 60000, cost_breakdown: { paid_ahead: true } }
+    expect(check([], { [DEVNATHLOOM]: devnathloom() }, { extraItems: [line] }).warnings).toEqual([])
+    const unpriced = check([[DEVNATHLOOM, 500]], { [DEVNATHLOOM]: devnathloom({ total_price: null }) })
     expect(unpriced.orders[0].allowed).toBeNull()
     expect(unpriced.warnings).toEqual([])
   })
 
   it("has nothing to say about a claim with no goods, or a rejected one", () => {
     expect(check([], {}, { extraItems: [{ design_id: "d", amount: 5 }] })).toBeNull()
-    expect(check([[HRHANDLOOM, 25670]], { [HRHANDLOOM]: hrhandloom() }, { status: "Rejected" })).toBeNull()
+    expect(check([[DEVNATHLOOM, 25670]], { [DEVNATHLOOM]: devnathloom() }, { status: "Rejected" })).toBeNull()
   })
 })

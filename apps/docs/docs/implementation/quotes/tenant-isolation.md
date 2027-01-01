@@ -67,11 +67,11 @@ channels" hatch could only ever have been the dangling key of #1397.
 
 ## Verified on prod (24 Aug 2026)
 
-Live quote `01M0S1TMHCJ72FJ7766ZGAVMKB` on the Unique Pashmina storefront:
+Live quote `01FAKE01100000000000000110` on the Example Pashmina storefront:
 
 | key | result |
 |---|---|
-| Unique Pashmina publishable key | **200** |
+| Example Pashmina publishable key | **200** |
 | JYT Medu Store publishable key (same token) | **404** |
 
 ## ⚠️ Watch-outs

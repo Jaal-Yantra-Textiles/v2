@@ -6,8 +6,8 @@
  * warehouse, whoever supplies them.
  *
  * Inventory work orders are listed for the partner an order was SENT to (the
- * supplier). The partner it is delivered to could not see it at all — Ksaman
- * held GOF's 70.60 m with no order on their screen and no way to say it had
+ * supplier). The partner it is delivered to could not see it at all — Bharani
+ * held Neelkala's 70.60 m with no order on their screen and no way to say it had
  * arrived. This is their side of the same order.
  *
  * Deliberately NO prices: what we paid the supplier is not the receiving

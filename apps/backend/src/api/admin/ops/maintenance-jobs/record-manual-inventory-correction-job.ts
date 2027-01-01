@@ -6,7 +6,7 @@ import type { MaintenanceChange, MaintenanceJob, MaintenanceJobResult } from "./
 /**
  * Data Plumbing — record a stock correction that was made BY HAND.
  *
- * The live case (#1259): `FAB-TWO-BLU-001` sat at -2.5 at Shramdaan India
+ * The live case (#1259): `FAB-TWO-BLU-001` sat at -2.5 at Suryaloom India
  * Warehouse and was corrected to 0 through the admin, not through a job. Every
  * job-driven write leaves an `ops_maintenance_run` row; that one left nothing.
  * So the single most consequential inventory write of the whole #1248 thread is

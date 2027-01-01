@@ -5,9 +5,9 @@ import { composeOutreachText, type OutreachFacts } from "./whatsapp-outreach-pro
  *
  * What a partner gets today is a fixed template with their details slotted in:
  *
- *     Sharlho · Alpha 60 Top · prod_run_01M25XAZZM8BEKDSPHK5MT11G7 · 1 · 1
+ *     Devdaru · Alpha 60 Top · prod_run_01FAKE01460000000000000146 · 1 · 1
  *
- * The same shape every morning, for every run, for months. Sharlho received
+ * The same shape every morning, for every run, for months. Devdaru received
  * 235 of them and replied twelve times in five months. A message that looks
  * identical to the last forty is a message that has stopped being read, and a
  * reminder nobody reads is not a reminder — it is noise that still costs us a
@@ -67,7 +67,7 @@ export type ReminderFacts = {
  * understands.
  *
  * 🔴 `hi` becomes **hinglish**, not `devanagari`. The partners on this channel
- * write to us in Latin script far more often than in Devanagari — Sharlho's own
+ * write to us in Latin script far more often than in Devanagari — Devdaru's own
  * inbound messages are "Ok", "Accept", "I Agree" alongside "हिंदी" — and a wall
  * of Devanagari is harder to skim on a phone for someone who types Hinglish.
  * A partner who genuinely wants Devanagari is a preference we do not currently

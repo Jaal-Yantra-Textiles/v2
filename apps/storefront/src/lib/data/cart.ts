@@ -56,7 +56,7 @@ export async function retrieveCart(cartId?: string, fields?: string) {
      * The store API still returns a cart after checkout, and the cookie can
      * outlive it: the abandoned-cart link (`/checkout/cart/[cartId]`) writes the
      * cookie for 7 days, and a design-order cart is completed by the ADMIN, so
-     * the buyer's browser never runs `placeOrder`'s `removeCartId()`. Order #149
+     * the buyer's browser never runs `placeOrder`'s `removeCartId()`. Order #5016
      * (2026-10-28): the buyer came back 3 days later, saw the paid apron in the
      * bag, and every remove hit "Cart … is already completed" — a 500 page.
      *

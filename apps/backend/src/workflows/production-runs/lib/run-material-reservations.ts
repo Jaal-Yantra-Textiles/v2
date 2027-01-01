@@ -1,7 +1,7 @@
 // A run's issued materials are SET ASIDE at the location they were issued to.
 //
 // The allocation (production_run ↔ inventory_item link) says "this run gets 5
-// linen scarves at Ksaman". Until now nothing on the stock side said so: Ksaman
+// linen scarves at Bharani". Until now nothing on the stock side said so: Bharani
 // showed 10 scarves, all 10 available, while 5 were already promised to a
 // painting run. Stock only moved when the consumption was committed at the end.
 //

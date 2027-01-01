@@ -2,12 +2,12 @@
  * Completing a run takes the material it used off OUR stock — from the admin
  * door too, and for cloth we transferred to the partner's own warehouse.
  *
- * The prod case, 2026-11-04: Prince Tailors' denim trouser run. Our 13.3 m of
- * handloom denim had reached Prince's warehouse through admin material
+ * The prod case, 2026-11-04: Meridian Tailors' denim trouser run. Our 13.3 m of
+ * handloom denim had reached Meridian's warehouse through admin material
  * transfers out of Dharamshala; the run had no material allocation. The admin
  * door could not say what the run used, so the 6.45 m was logged and committed
  * by hand afterwards — and the deduction then skipped it as "partner-held",
- * leaving Prince's level at 12.3 m until it was corrected by hand.
+ * leaving Meridian's level at 12.3 m until it was corrected by hand.
  */
 import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
 import { PARTNER_MODULE } from "../../src/modules/partner"

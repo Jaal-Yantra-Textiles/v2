@@ -79,13 +79,13 @@ hallucinates, the prompt forces **every claim to cite a backticked
 
 ```bash
 node scripts/agent-daemon/delegate.mjs --mode analysis \
-  --files "apps/docs/notes/modules/visual-flows-behaviour.md" \
+  --files "private-notes/modules/visual-flows-behaviour.md" \
   "Document the visual_flows module: routes under src/api/admin/visual-flows, the operations registry, and the live executor. Cite path:symbol for every claim."
 ```
 Then **verify per module mechanically** — the citation checker confirms every
 cited file/symbol actually exists (a missing file = hallucination → exit 1):
 ```bash
-node scripts/agent-daemon/verify-analysis.mjs apps/docs/notes/modules/visual-flows-behaviour.md
+node scripts/agent-daemon/verify-analysis.mjs private-notes/modules/visual-flows-behaviour.md
 ```
 The verifier auto-catches invented files/symbols; you still spot-read the prose
 and the routes (which aren't auto-checked) before keeping the doc. Same guardrails

@@ -11,9 +11,9 @@ import { sendShipmentStatusEmail } from "../workflows/email/send-notification-em
  * That is not hypothetical. Core's create-shipment writes `labels: input.labels
  * ?? []`, and `updateFulfillment` REPLACES the labels collection rather than
  * merging it — so marking an order shipped through the API without echoing the
- * existing labels back DELETES them. Order 83 lost its Blue Dart label that way
+ * existing labels back DELETES them. Order 5003 lost its Blue Dart label that way
  * on 2026-08-17 and the customer was emailed a contentless shipped notice
- * (`noti_01M075WC7Q7SQ6KM4C6B9CH6B2`) seconds later.
+ * (`noti_01FAKE01000000000000000100`) seconds later.
  *
  * `resend-shipment-email` (#1314) already refuses this exact case, on the
  * grounds that a second wrong tracking mail is worse than the first. This is the

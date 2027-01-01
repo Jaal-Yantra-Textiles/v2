@@ -101,7 +101,7 @@ export const listPayableRuns = async (
    * `filter((r) => !!r.design_id)` was the first thing this endpoint did, and
    * everything downstream is design-keyed, so a run without one simply ceased
    * to exist here — no row, no exclusion, no count. The seven runs behind
-   * retail order #79 are exactly that: minted by `order.fulfillment_created`
+   * retail order #5002 are exactly that: minted by `order.fulfillment_created`
    * with `design_id: null`, completed, delivered, and never offered for payment
    * by any screen (#1598).
    *
@@ -112,7 +112,7 @@ export const listPayableRuns = async (
    *
    * These runs are real payable labour, so they are surfaced — grouped by the
    * ORDER that commissioned them, because that is the unit the payout is
-   * agreed in. Order #79 is one payment of ₹8,974, not seven of ₹1,282.
+   * agreed in. Order #5002 is one payment of ₹8,974, not seven of ₹1,282.
    */
   // `commissionedRuns`, not `allRuns` — the self-serve split is applied before
   // every downstream bucket, so a partner's own run can never reappear here as
@@ -174,7 +174,7 @@ export const listPayableRuns = async (
    * id, which is why `run_ids` is given in full rather than a count.
    *
    * ⚠️ No `amount` is offered. These runs carry `partner_cost_estimate: null`
-   * — all seven of order #79's do — so any figure here would be a 0 dressed up
+   * — all seven of order #5002's do — so any figure here would be a 0 dressed up
    * as a price. The rate was agreed out of band and an operator must state it;
    * `create` refuses a zero-value run line for the same reason.
    */
@@ -214,7 +214,7 @@ export const listPayableRuns = async (
    * `partner_cost_estimate` — so every filter above passes and it was offered
    * beside its own child, billing one garment twice.
    *
-   * Sharlho's tweed jacket drew THREE ₹1,200 payouts for TWO garments exactly
+   * Devdaru's tweed jacket drew THREE ₹1,200 payouts for TWO garments exactly
    * this way. The cancellation was recorded 15 seconds after the parent order
    * was created; this screen had the evidence one link away and never read it.
    *
@@ -414,7 +414,7 @@ export const listPayableRuns = async (
          *
          * 🔴 A suggestion, never a price. `design.estimated_cost` is per
          * finished unit and routinely disagrees with what was actually agreed —
-         * pricing Bakshi's from the design would bill 11,530.80 against the
+         * pricing Anand's from the design would bill 11,530.80 against the
          * run's 7,650. It is returned so the screen can SHOW it next to an
          * empty rate box; nothing may bill from it without someone typing it in
          * deliberately. That silent substitution is #1554.

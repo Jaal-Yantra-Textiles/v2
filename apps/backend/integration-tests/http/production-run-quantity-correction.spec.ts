@@ -6,7 +6,7 @@ jest.setTimeout(180000)
 /**
  * Correcting a run's agreed quantity after the work is done (#1695).
  *
- * The real case: run `prod_run_01M0YVV2M7H7BZWJF5WN4MW4ZR` was sent for 2 and
+ * The real case: run `prod_run_01FAKE01130000000000000113` was sent for 2 and
  * the partner made 3, with a ₹1,400 DRAFT submission standing against it —
  * unpaid, unclaimed, uncontested. The correction was impossible from either
  * end. The run refused because work had begun; `PATCH .../items/:itemId`

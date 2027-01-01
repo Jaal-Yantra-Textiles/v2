@@ -46,7 +46,7 @@ export async function resolveLineItemDesignId(
     /**
      * The ORDER line item's id. Without it a design-order item — which has
      * neither a product nor a variant — cannot be resolved at all, which is
-     * how five paid-for designs on `order_01KNP520PT94BN8SC0JKZ6ZVJ9` reached
+     * how five paid-for designs on `order_01FAKE00460000000000000046` reached
      * `order-placed.ts` and were skipped (#1918).
      */
     lineItemId?: string | null
@@ -289,7 +289,7 @@ export function isOwnedProvenanceRun(
  *    looks like dead weight. Remove it without this flag and every converted
  *    design order starts auto-producing customer orders.
  *  · The same absent field ALSO suppressed five paid-for design items on
- *    `order_01KNP520PT94BN8SC0JKZ6ZVJ9` that SHOULD have produced (#1918).
+ *    `order_01FAKE00460000000000000046` that SHOULD have produced (#1918).
  *    One condition was standing in for two opposite intentions.
  *
  * So: the intention is now written down. `no_auto_produce: true` on an order

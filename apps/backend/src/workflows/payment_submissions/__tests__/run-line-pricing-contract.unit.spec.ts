@@ -8,8 +8,8 @@ import {
  * #1616 — the offer screen and the create path were two different pricers over
  * one run.
  *
- * `payable-runs` offered ₹810 for `prod_run_01KWPVZ4R2PWK6DW1X8X5DKNZE`
- * ("Princess Highway", Sharlho). Creating the submission for that exact run,
+ * `payable-runs` offered ₹810 for `prod_run_01FAKE00760000000000000076`
+ * ("Princess Highway", Devdaru). Creating the submission for that exact run,
  * naming it in `production_run_ids`, wrote ₹1,056.40 — the DESIGN's
  * `estimated_cost`. +30%, and invisible: `create` returns `items: []`, so the
  * amount could not be seen until the submission was fetched again.
@@ -20,9 +20,9 @@ import {
 
 /** The real prod row that exposed the defect. */
 const PRINCESS_HIGHWAY = {
-  id: "prod_run_01KWPVZ4R2PWK6DW1X8X5DKNZE",
+  id: "prod_run_01FAKE00760000000000000076",
   design_id: "design_1",
-  partner_id: "01K4PJMNMNRGMK0ZXMKBBDZDGD",
+  partner_id: "01FAKE00140000000000000014",
   status: "completed",
   quantity: 1,
   produced_quantity: 1,

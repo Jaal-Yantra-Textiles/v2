@@ -12,7 +12,7 @@ import {
  */
 describe("normalizeLandingBase", () => {
   it("prefixes https:// for bare domains and strips trailing slash", () => {
-    expect(normalizeLandingBase("gof.asia")).toBe("https://gof.asia")
+    expect(normalizeLandingBase("neelkala.example")).toBe("https://neelkala.example")
     expect(normalizeLandingBase("acme.cicilabel.com/")).toBe("https://acme.cicilabel.com")
   })
 

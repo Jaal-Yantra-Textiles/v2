@@ -439,7 +439,7 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
           type: "object",
           additionalProperties: true,
           description:
-            "Per-item field overrides, keyed by item id, e.g. {\"<item_id>\": {\"first_name\": \"Tapas\", \"last_name\": \"Ghosh\"}}. Use it whenever the operator corrects a name you read back to them.",
+            "Per-item field overrides, keyed by item id, e.g. {\"<item_id>\": {\"first_name\": \"Asha\", \"last_name\": \"Verma\"}}. Use it whenever the operator corrects a name you read back to them.",
         },
       },
       ["id"]
@@ -702,7 +702,7 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
       {
         store: obj(
           {
-            name: STR("Store display name, e.g. 'HR Handloom'."),
+            name: STR("Store display name, e.g. 'Devnath Handloom'."),
             supported_currencies: {
               type: "array",
               description: "At least one currency; mark one is_default.",
@@ -7078,7 +7078,7 @@ export const PARTNER_MCP_TOOLS: PartnerMcpToolDef[] = [
     inputSchema: obj(
       {
         reference_id: STR("Your own id for this write (any unique text). Send the same one on a retry: it is done once."),
-        name: STR("Design name, e.g. 'Oshen top'."),
+        name: STR("Design name, e.g. 'Marlo top'."),
         description: STR("What it is."),
         design_type: { type: "string", enum: ["Original", "Derivative", "Custom", "Collaboration"], description: "How original." },
         priority: { type: "string", enum: ["Low", "Medium", "High", "Urgent"], description: "Priority." },

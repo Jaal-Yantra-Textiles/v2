@@ -28,17 +28,17 @@ describe("child runs are reachable in the review queue (#1898)", () => {
 })
 
 describe("which runs await output review (#1898)", () => {
-  // The real pair from design 01KKP0RHEW57DSCSRSQQW0SAN2 — one parent, one
+  // The real pair from design 01FAKE00310000000000000031 — one parent, one
   // child, both completed 2026-07-25, both undecided since.
   const JACKET_RUNS = [
-    { id: "prod_run_01KW74KBC1XZ5724G1XWY73XZK", status: "completed", parent_run_id: null, approval_decision: null },
-    { id: "prod_run_01KW74KC1J431DBMG5MCG0Q43K", status: "completed", parent_run_id: "prod_run_01KW74KBC1XZ5724G1XWY73XZK", approval_decision: null },
+    { id: "prod_run_01FAKE00710000000000000071", status: "completed", parent_run_id: null, approval_decision: null },
+    { id: "prod_run_01FAKE00720000000000000072", status: "completed", parent_run_id: "prod_run_01FAKE00710000000000000071", approval_decision: null },
   ]
 
   it("finds both runs on the design whose page offered no way to review them", () => {
     expect(runsAwaitingOutputReview(JACKET_RUNS).map((r) => r.id)).toEqual([
-      "prod_run_01KW74KBC1XZ5724G1XWY73XZK",
-      "prod_run_01KW74KC1J431DBMG5MCG0Q43K",
+      "prod_run_01FAKE00710000000000000071",
+      "prod_run_01FAKE00720000000000000072",
     ])
   })
 

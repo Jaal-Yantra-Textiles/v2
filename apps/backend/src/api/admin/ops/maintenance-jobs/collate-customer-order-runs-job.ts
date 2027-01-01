@@ -7,8 +7,8 @@ import type { MaintenanceChange, MaintenanceJob, MaintenanceJobResult } from "./
 /**
  * Give already-dispatched customer-order runs their work-order (#2281).
  *
- * The live case: order #101's four Oshen runs went to Ksaman on 2026-09-25 and
- * landed on no work-order, so Ksaman's portal listed nothing. The dispatch hook
+ * The live case: order #5005's four Marlo runs went to Bharani on 2026-09-25 and
+ * landed on no work-order, so Bharani's portal listed nothing. The dispatch hook
  * now covers new dispatches; this repairs the ones before it, through the SAME
  * function, one run at a time — the first run per partner gets an order, each
  * sibling joins it.

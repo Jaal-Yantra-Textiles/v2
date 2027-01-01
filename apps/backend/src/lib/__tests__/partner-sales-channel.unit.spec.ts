@@ -19,8 +19,8 @@ const ZOVVY = {
 }
 const LIVE_PARTNER = {
   id: "sc_live",
-  name: "GOF - Default",
-  metadata: partnerChannelMetadata("partner_gof"),
+  name: "Neelkala - Default",
+  metadata: partnerChannelMetadata("partner_neelkala"),
 }
 
 const facts = (over: Partial<PartnerChannelCleanupFacts> = {}): PartnerChannelCleanupFacts => ({

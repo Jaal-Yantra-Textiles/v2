@@ -36,7 +36,7 @@
  *   npx medusa exec ./src/scripts/seed-product-customs-flow.ts
  * or, with no shell, the Data Plumbing job `install-product-customs-flows`.
  *
- * Docs: apps/docs/notes/PRODUCT_CUSTOMS_FLOW.md
+ * Docs: private-notes/PRODUCT_CUSTOMS_FLOW.md
  */
 
 import { VISUAL_FLOWS_MODULE } from "../modules/visual_flows"

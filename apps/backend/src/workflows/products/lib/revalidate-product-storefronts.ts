@@ -34,7 +34,7 @@ export function storefrontOriginsFor(
 /**
  * After a product spec is saved, tell the storefront(s) showing it to drop
  * their cached product pages, so the new colours/choices appear now instead
- * of whenever the page cache happens to expire (GOF, 2026-11-28: the dye
+ * of whenever the page cache happens to expire (Neelkala, 2026-11-28: the dye
  * palette stayed invisible for hours).
  *
  * Fire-and-forget by design: never throws, never blocks the save. Returns the

@@ -328,7 +328,7 @@ setupSharedTestSuite(() => {
     })
 
     /**
-     * 🔴 #2401: Sharlho's customer jacket became line 3 of a 9-day-old stock
+     * 🔴 #2401: Devdaru's customer jacket became line 3 of a 9-day-old stock
      * order. With no `collate`, a second batch must NOT join the open order.
      */
     it("gives a second dispatch its own order by default (#2401)", async () => {

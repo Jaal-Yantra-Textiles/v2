@@ -45,7 +45,7 @@ const buildService = (createShipment: jest.Mock) => {
 }
 
 const ORDER: any = {
-  id: "order_01KYPCSTQ783ZT1FKM72VHQABS",
+  id: "order_01FAKE00870000000000000087",
   payment_status: "captured",
   email: "buyer@example.com",
   shipping_address: {

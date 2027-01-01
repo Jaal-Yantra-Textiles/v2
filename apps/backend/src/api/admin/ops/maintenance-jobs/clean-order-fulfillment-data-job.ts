@@ -19,7 +19,7 @@ import type {
  * `fulfillment.data` is a free-form JSON column that every carrier adapter
  * writes its own response into. When an order moves carrier mid-flight, the new
  * carrier's values land ON TOP of the old carrier's — they do not replace them.
- * Order 83 is the worked example: it carries a Blue Dart AWB, tracking URL and
+ * Order 5003 is the worked example: it carries a Blue Dart AWB, tracking URL and
  * `provider_refs` sitting on a Delhivery manifest response, so `data.name` still
  * reads "Delhivery Express" and `data.packages[0].client` is still a Delhivery
  * account string.
@@ -59,7 +59,7 @@ import type {
  * `fulfillmentService_.update([{ id, ...data }])`. The spread is real, but the
  * key never lands: `Fulfillment` declares `provider: model.hasOne(..., {
  * foreignKey: true })`, so the column belongs to a RELATION, and the loose
- * scalar is dropped by the ORM **without raising**. On order 83 that produced
+ * scalar is dropped by the ORM **without raising**. On order 5003 that produced
  * the worst possible outcome — `applied: true`, a change record reading
  * `delhivery_delhivery → bluedart_bluedart`, and a row that never moved.
  *
@@ -178,7 +178,7 @@ const sameValue = (a: unknown, b: unknown): boolean =>
  * `data` merge (a `delete` or an omission changes nothing) and the `provider_id`
  * relation FK (a loose scalar is discarded by the ORM). Neither raises, so
  * without a read-back the job's own success report is just a restatement of its
- * intent. Order 83 was repaired, reported `applied: true`, and kept pointing at
+ * intent. Order 5003 was repaired, reported `applied: true`, and kept pointing at
  * Delhivery.
  */
 export function unlandedWrites(

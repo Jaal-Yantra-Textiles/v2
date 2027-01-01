@@ -171,7 +171,7 @@ describe("mint sales channel resolution (#2059)", () => {
     })
 
     /**
-     * #2477 — Sharlho, 2026-10-12: a design minted into a store that was
+     * #2477 — Devdaru, 2026-10-12: a design minted into a store that was
      * switched off. Not live means no product, and NOT a fallback to the
      * house store either — where it goes is the admin's call (explicit).
      */

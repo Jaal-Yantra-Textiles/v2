@@ -452,7 +452,7 @@ describe("decideDeposit — a part payment through the same checkout link", () =
     })
   })
 
-  // Cherry, 2026-10-28: ₹800 agreed against an ₹8,400 total — not 10%.
+  // Tara, 2026-10-28: ₹800 agreed against an ₹8,400 total — not 10%.
   it("takes a fixed deposit_amount with no percentage", () => {
     expect(decideDeposit({ cart, depositAmount: 800 })).toEqual({
       ok: true,

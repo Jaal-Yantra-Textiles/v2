@@ -24,9 +24,9 @@ import { deleteShippingOptionsWorkflow } from "@medusajs/medusa/core-flows"
  * revoked quotes, and two of them surfaced on a real customer's quote:
  *
  * ```
- * Quoted freight — 01M0Q7T078TQ36D3PQV1AGG472    35 eur
- * Quoted freight — 01M0QF8CN2S0TPA0HTKD0YHGJ7    99 inr   ← wins any INR quote
- * Quoted freight — 01M0QGQ4SW665XZH1QMTSFWX7Z    48.5 eur
+ * Quoted freight — 01FAKE01040000000000000104    35 eur
+ * Quoted freight — 01FAKE01050000000000000105    99 inr   ← wins any INR quote
+ * Quoted freight — 01FAKE01060000000000000106    48.5 eur
  * ```
  *
  * The picker sorts on the raw amount, so ₹99 beats every real rate on every

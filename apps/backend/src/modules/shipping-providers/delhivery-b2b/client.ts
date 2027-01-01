@@ -6,7 +6,7 @@
  * and a different object: one booking is an LR (a 9-digit LR number) holding
  * one or more boxes, booked through an ASYNC manifest job.
  *
- * What each call is based on (see apps/docs/notes/CARRIER_B2B.md):
+ * What each call is based on (see private-notes/CARRIER_B2B.md):
  *
  *  LIVE  = shape read from a call on the real account, 2026-12-21
  *  PATH  = the path answered a read-only call (so it exists), but only its

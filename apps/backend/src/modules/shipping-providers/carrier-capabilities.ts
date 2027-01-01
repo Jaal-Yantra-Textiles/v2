@@ -148,7 +148,7 @@ export const CARRIER_CAPABILITIES: CarrierCapability[] = [
     // account is billed the duty is the usual commercial arrangement).
     can_declare_ddp: true,
     notes:
-      "Delhivery's cross-border product (India → international), OAuth2 password-grant at api-starfleet.delhivery.com. Manifests (batch + poll), tracks via auth-track, but has NO rate API (so it can only be a flat-priced option) and no cancellation. Label/invoice/KYC endpoints are still gated on Delhivery's side (403/502) — see apps/docs/notes/STARFLEET_API.md.",
+      "Delhivery's cross-border product (India → international), OAuth2 password-grant at api-starfleet.delhivery.com. Manifests (batch + poll), tracks via auth-track, but has NO rate API (so it can only be a flat-priced option) and no cancellation. Label/invoice/KYC endpoints are still gated on Delhivery's side (403/502) — see private-notes/STARFLEET_API.md.",
   },
 ]
 

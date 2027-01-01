@@ -1,5 +1,5 @@
 /**
- * Vercel domain-verification TXT records (2026-10-10, shramdaan.cicilabel.com
+ * Vercel domain-verification TXT records (2026-10-10, suryaloom.cicilabel.com
  * stayed unverified with HTTPS dead).
  *
  * Pinned: every `*.cicilabel.com` storefront's challenge lives at the SAME
@@ -23,7 +23,7 @@ const make = (existing: Array<{ id: string; content: string }>) => {
 const CHALLENGE = {
   type: "TXT",
   domain: "_vercel.cicilabel.com",
-  value: "vc-domain-verify=shramdaan.cicilabel.com,eda2facb548e16d185e4",
+  value: "vc-domain-verify=suryaloom.cicilabel.com,0123456789abcdef0123",
 }
 
 describe("createVercelVerificationRecords", () => {

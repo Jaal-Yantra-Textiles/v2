@@ -9,7 +9,7 @@ import partnerRegionLink from "../../../../../links/partner-region"
 // Partner-scoped region routes.
 //
 // Wire contract mirrors `@medusajs/medusa/dist/api/admin/regions/route.js`
-// (see apps/docs/notes/PARTNER_API_PARITY.md). Partner-specific behavior:
+// (see private-notes/PARTNER_API_PARITY.md). Partner-specific behavior:
 //
 //   • Ownership scope — only regions linked to this partner via the
 //     `partner_region` link are visible. No fallback to

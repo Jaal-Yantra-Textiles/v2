@@ -18,7 +18,7 @@ import { listPayableRuns } from "../../../../workflows/payment_submissions/lib/p
  * `design.estimated_cost` — a PER-UNIT figure — exactly once. That is #1554,
  * and it was ₹850 for nine garments.
  *
- * Pricing from the design is not a near-miss either: for Bakshi's Design the
+ * Pricing from the design is not a near-miss either: for Anand's Design the
  * design's own cost would have billed 11,530.80 where the run says 7,650, and
  * Denim Trouser has no design cost at all and would have billed 0.
  *

@@ -114,10 +114,10 @@ describe("customer consignee (#2949, run sent straight to a buyer)", () => {
     const noGst = decidePayerGst({
       ownerIds: [],
       platformGst: JYT_GST,
-      customer: { type: "business", gstin: null, company_name: "Acme Textiles", order_label: "#182" },
+      customer: { type: "business", gstin: null, company_name: "Acme Textiles", order_label: "#5024" },
     })
     expect(noGst.gst_number).toBeNull()
-    expect((noGst as any).reason).toContain("Acme Textiles on order #182 is a business buyer with no valid GST number")
+    expect((noGst as any).reason).toContain("Acme Textiles on order #5024 is a business buyer with no valid GST number")
 
     const individual = decidePayerGst({
       ownerIds: [],

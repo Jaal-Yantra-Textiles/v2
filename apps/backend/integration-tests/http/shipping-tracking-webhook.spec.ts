@@ -212,7 +212,7 @@ setupSharedTestSuite(() => {
   });
 
   it("Delhivery push sent as text/plain (aiohttp) is read, not dropped as 'no AWB'", async () => {
-    // Nov 2026: 26 Delhivery pushes for GOF's parcel were acked 200 and all
+    // Nov 2026: 26 Delhivery pushes for Neelkala's parcel were acked 200 and all
     // dropped — the JSON arrived as a text/plain string.
     const { orderId } = await createOrderWithShipment();
 

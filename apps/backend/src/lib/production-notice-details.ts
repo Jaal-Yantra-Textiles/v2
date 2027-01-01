@@ -118,7 +118,7 @@ export function buildProductionNoticeDetails(
   /**
    * When the making began: the EARLIEST real event (sent to the maker,
    * accepted, started) on this run or its parent. Not `started_at` alone: a run
-   * the admin closes in one step gets started_at = completed_at (Sreeni's
+   * the admin closes in one step gets started_at = completed_at (Vikram's
    * trouser read "started 19 Dec" though the maker took it on 14 Dec).
    */
   const startedAt = earliest([

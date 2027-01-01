@@ -164,7 +164,7 @@ curl "$BACKEND/admin/notifications?channel=whatsapp&limit=200" \
 
 The audit data fits the `/admin/stats` dashboard system natively — each panel is a saved `read_data` / `aggregate_data` / `time_series` operation pointed at the `notification` entity.
 
-Three panels recommended on the **"Partners & Production"** dashboard (`dash_01KPN994E4BP9M8Y10BRQFS69B` in prod):
+Three panels recommended on the **"Partners & Production"** dashboard (`dash_01FAKE00580000000000000058` in prod):
 
 #### 1. Recent admin actions on production runs (list)
 

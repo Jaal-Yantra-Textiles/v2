@@ -94,7 +94,7 @@ export const InventoryOrderLines = ({
 
   /**
    * The supplier's own note first — it names the invoice the charge came from
-   * ("IGST @ 5% — GOF invoice GOF/2026-27/007") and beats any generic label.
+   * ("IGST @ 5% — Neelkala invoice Neelkala/2026-27/007") and beats any generic label.
    *
    * ⚠️ LITERAL translation keys, not an interpolated one: the key type is a
    * union of every known key, so a template string resolves to `unknown` and

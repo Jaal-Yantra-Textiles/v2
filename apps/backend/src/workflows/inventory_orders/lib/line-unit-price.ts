@@ -10,7 +10,7 @@
  * `dual-write-unified-order` folds `extra_cost` into the unified order's
  * mirrored unit price at CREATE; `reproject-inventory-mirror-items`, which runs
  * on every LINE EDIT, wrote `line.price` alone — so the first edit of a dyed
- * order silently stripped the whole job cost back out of the mirror. On the GOF
+ * order silently stripped the whole job cost back out of the mirror. On the Neelkala
  * order that was ₹8,208 (68.4 dyed metres × ₹120), and a 5% tax computed off
  * the understated mirror would have read ₹2,389 against the ₹2,800 actually
  * invoiced — wrong, and plausible. See #2172.

@@ -38,7 +38,7 @@ describe("buildCreateShipmentInput — phone / pincode fallbacks", () => {
   }
 
   /**
-   * Order 79's shipping address was replaced on 2026-08-07 with one carrying no
+   * Order 5002's shipping address was replaced on 2026-08-07 with one carrying no
    * first/last name, while billing still held "Yosef Pivk" — so the recipient
    * went out as the placeholder "Customer" on a commercial-invoice-bearing
    * international shipment. The name walks the same chain as phone/pincode.
@@ -184,7 +184,7 @@ describe("buildCreateShipmentInput (#404 PR-B)", () => {
   })
 
   describe("declared value excludes shipping", () => {
-    // Live order order_01KXWHFP132AM0H940WFD2P0XW: item_total 241.85 +
+    // Live order order_01FAKE00810000000000000081: item_total 241.85 +
     // shipping_total 39 = subtotal 280.85. Declaring `subtotal` put the freight
     // into the customs invoice — an inflated total that also contradicted the
     // FOB terms we state, and inflated the duty the buyer pays on arrival.
@@ -438,7 +438,7 @@ describe("buildCreateShipmentInput (#404 PR-B)", () => {
  * fulfillment overstated the customs value and listed goods that weren't being
  * shipped — a misdeclaration, and (for COD) a double charge at the door.
  *
- * Shapes here mirror live prod data (order_01KXWHFP132AM0H940WFD2P0XW): fulfillment
+ * Shapes here mirror live prod data (order_01FAKE00810000000000000081): fulfillment
  * items carry `line_item_id` + `quantity`, and their `title` is the VARIANT name
  * ("Chrome Yellow", "S") while the order line carries the product name — so the
  * join must be on the id.

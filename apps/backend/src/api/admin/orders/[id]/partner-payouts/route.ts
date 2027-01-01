@@ -5,7 +5,7 @@
  * What this retail order cost us in partner labour (#1622).
  *
  * 🔴 A retail order's runs are linked to it, and the payout for those runs is
- * not. Order #79 is seven production runs and one ₹8,974 payout, and standing
+ * not. Order #5002 is seven production runs and one ₹8,974 payout, and standing
  * on the order there was no way to learn the second half of that sentence.
  *
  * `payment_submission_item.order_id` was denormalised onto the line precisely

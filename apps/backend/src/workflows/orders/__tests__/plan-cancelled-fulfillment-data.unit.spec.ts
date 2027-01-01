@@ -35,7 +35,7 @@ describe("planCancelledFulfillmentData", () => {
 
     // This assertion used to be `not.toHaveProperty` and passed for months while
     // the refs sat untouched on prod: `updateFulfillment` MERGES `data`, so a key
-    // this function removes is re-supplied from the stored row. Order 83's
+    // this function removes is re-supplied from the stored row. Order 5003's
     // cancellation (Delhivery AWB 41712510000092) is the proof — audit entry
     // written, labels dropped, `waybill` still there. The key must be PRESENT and
     // null, which is what actually overwrites the stored value.

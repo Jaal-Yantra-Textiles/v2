@@ -142,7 +142,7 @@ describe("computeAdminDeliveryPosting reads both receipt records (#1613)", () =>
   })
 
   it("keeps the blob when the TYPED side is the one missing an entry", () => {
-    // `inv_order_01K3BAM50H…` in production: 62 units in the blob, zero typed
+    // `inv_order_01FAKE0013…` in production: 62 units in the blob, zero typed
     // rows. Switching outright to the typed record would post the whole line
     // again — worse than the bug being fixed.
     const { levels } = computeAdminDeliveryPosting(

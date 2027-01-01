@@ -19,8 +19,8 @@ import type { MaintenanceChange, MaintenanceJob, MaintenanceJobResult } from "./
  * to put it right.
  *
  * The live case: `5210-MUSLIN-100S` is stocked only at Dharamshala
- * (`sloc_01JPAQVG…`), but its log on "Butterfly in muslin" carries
- * `sloc_01KKTXV7…`. The apply job reads that as partner-held and skips it, so
+ * (`sloc_01FAKE0003…`), but its log on "Butterfly in muslin" carries
+ * `sloc_01FAKE0033…`. The apply job reads that as partner-held and skips it, so
  * 4 m of muslin stays on the books forever.
  *
  * Corrections only — this never creates or deletes a log, and it refuses to
@@ -96,7 +96,7 @@ export const repairConsumptionLogJob: MaintenanceJob = {
       name: "log_id",
       type: "string",
       required: true,
-      description: "The consumption log to correct, e.g. '01KXQNH5301PBA9H2BF9ZWWAJJ'",
+      description: "The consumption log to correct, e.g. '01FAKE00800000000000000080'",
     },
     {
       name: "set_location_id",

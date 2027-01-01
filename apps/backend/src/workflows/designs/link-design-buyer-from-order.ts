@@ -13,7 +13,7 @@ import { DESIGN_MODULE } from "../../modules/designs"
  * delivered, production complete — resolves its recipient through the
  * design ↔ customer link and returns SILENTLY when there is none. A design
  * order converted into a real order linked the design to the ORDER but never
- * to the BUYER, so Rune (order #176) was sold two custom trousers and heard
+ * to the BUYER, so Lars (order #5022) was sold two custom trousers and heard
  * nothing as they were made.
  *
  * Rules (decideDesignBuyerLinks, pure):

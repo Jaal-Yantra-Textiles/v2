@@ -50,7 +50,7 @@ const DONE = "DAEMON_DONE"
 
 const modeClause = (mode) => {
   if (mode === "analyze")
-    return `This is an ANALYSIS chunk. Do NOT ship code. Deeply understand ONE subsystem/open question, write a concise notes doc under apps/docs/notes/, and persist a memory file. Then end.`
+    return `This is an ANALYSIS chunk. Do NOT ship code. Deeply understand ONE subsystem/open question, write a concise notes doc under private-notes/, and persist a memory file. Then end.`
   if (mode === "build")
     return `This is a BUILD chunk. Implement the next buildable slice and open a PR.`
   return `AUTO: if there is a clean, well-scoped buildable slice, BUILD it and open a PR. If nothing is cleanly buildable (blocked/ambiguous/needs a decision/guessing), switch to an ANALYSIS chunk: understand one subsystem, write a notes doc + memory file, end. Prefer analysis over a risky build.`
@@ -64,13 +64,13 @@ ${modeClause(MODE)}
 
 RESUME (first, in order):
   1. \`gh issue view 352\` → latest "Session pointer".
-  2. Read apps/docs/notes/AUTONOMOUS_DAEMON.md — work queue + conventions.
+  2. Read private-notes/AUTONOMOUS_DAEMON.md — work queue + conventions.
   3. ${
     ISSUE
       ? `Work issue **#${ISSUE}**: \`gh issue view ${ISSUE} --comments\`, read its latest "Handoff".`
       : `Pick the next buildable task: the active issue in the #352 pointer if it has remaining work, else the next \`roadmap\`-labelled issue in the queue.`
   }
-  4. Read .claude/SESSION_HANDOFF.md and any design/plan note under apps/docs/notes/ for that issue.
+  4. Read .claude/SESSION_HANDOFF.md and any design/plan note under private-notes/ for that issue.
   5. Check recent memory: list ${MEMORY_DIR} and read its MEMORY.md for what's already known.
   6. Read scripts/agent-daemon/CODEBASE_MAP.md — the durable map of WHERE things live (file paths,
      route/symbol locations) + per-pattern "to do X, edit Y" recipes from past chunks. TRUST it to jump
@@ -105,7 +105,7 @@ YOURSELF. If the drafter returns DRAFT_BLOCKED or strays out of scope, just do i
 
 ANALYSIS CHUNKS can ALSO delegate the first draft of a per-module BEHAVIOUR doc (the drafter reads the module and
 writes a grounded doc that cites \`path:symbol\` for every claim):
-  node scripts/agent-daemon/delegate.mjs --mode analysis --files "apps/docs/notes/<area>-behaviour.md" "<what module to document>"
+  node scripts/agent-daemon/delegate.mjs --mode analysis --files "private-notes/<area>-behaviour.md" "<what module to document>"
 Then VERIFY it mechanically — \`node scripts/agent-daemon/verify-analysis.mjs <doc>\` checks every cited file/symbol exists
 (a missing file = hallucination, exit 1) — then read the prose + routes yourself and correct or DISCARD. The free model
 is hallucination-prone on analysis, so this verify step is mandatory; you own the truth of the doc.

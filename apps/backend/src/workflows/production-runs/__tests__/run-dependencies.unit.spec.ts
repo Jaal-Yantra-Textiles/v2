@@ -139,8 +139,8 @@ describe("resolveUnmetDependencies", () => {
 
 /**
  * A supplier who is not on the platform has no tracked shipment, so its order
- * never reaches `Delivered`; the goods arrive as a RECEIPT. Cherry's aprons sat
- * on exactly this (2026-10-29): Woven Fabric Studio cloth → Prince's run.
+ * never reaches `Delivered`; the goods arrive as a RECEIPT. Tara's aprons sat
+ * on exactly this (2026-10-29): Loomcraft Fabric Studio cloth → Meridian's run.
  */
 describe("resolveUnmetDependencies — goods arrived by receipt", () => {
   const receiptContainer = (order: {

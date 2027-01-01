@@ -65,7 +65,7 @@ export type BrandedLabelInput = {
   courier_name?: string | null
   /** Hub/area code to print large (Blue Dart destination area). */
   routing_code?: string | null
-  /** Shown as "Order #182". */
+  /** Shown as "Order #5024". */
   order_ref: string
   to: LabelAddress
   from?: LabelAddress | null

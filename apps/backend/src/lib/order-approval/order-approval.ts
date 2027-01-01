@@ -71,7 +71,7 @@ export function photosFromDesign(design: { media_files?: any } | null | undefine
 
 /**
  * PURE: the piece's name as the customer should read it. Design-order lines
- * are named "<Customer> – <piece>" ("Sreeni Vasan – Trouser, beige twill
+ * are named "<Customer> – <piece>" ("Vikram Nair – Trouser, beige twill
  * cotton"); the customer's own name is dropped. Only an en dash splits, so
  * "Jacket & Trouser - Design No 4" stays whole.
  */
@@ -85,7 +85,7 @@ export function pieceTitle(title: string | null | undefined): string {
 /**
  * PURE: after a piece is approved, is every line of the order now approved?
  * The balance is asked for only then — approving the trouser must not bill for
- * the blazer still on the loom (Sreeni, 2026-12-20). A whole-order approval
+ * the blazer still on the loom (Vikram, 2026-12-20). A whole-order approval
  * covers every line.
  */
 export function piecesApproval(

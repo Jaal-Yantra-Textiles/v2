@@ -24,7 +24,7 @@ jest.setTimeout(300 * 1000)
  * order placed and the sample run created, and nothing a previous `it` did.
  *
  * A made-to-order deal: 10% deposit now, the balance when the buyer approves
- * a first sample (2026-10-09 — indigo handloom denim woven by Shramdaan).
+ * a first sample (2026-10-09 — indigo handloom denim woven by Suryaloom).
  *
  * Driven end to end against a real container: mint with
  * `balance_trigger: sample_approved` → accept → pay the deposit and complete

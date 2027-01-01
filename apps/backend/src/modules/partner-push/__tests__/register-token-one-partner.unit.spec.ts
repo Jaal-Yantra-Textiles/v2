@@ -40,7 +40,7 @@ const harness = (rows: Row[]) => {
 describe("PartnerPushService.registerToken — one partner per device", () => {
   it("moves a device to the newly signed-in partner and drops the old partner's row", async () => {
     const { table, register } = harness([
-      { id: "pptok_1", partner_id: "sharlho", token: "fcm-A", platform: "android", app_version: "1.0" },
+      { id: "pptok_1", partner_id: "devdaru", token: "fcm-A", platform: "android", app_version: "1.0" },
     ])
 
     await register({ partner_id: "other", token: "fcm-A", platform: "android", app_version: "1.1" })
@@ -50,21 +50,21 @@ describe("PartnerPushService.registerToken — one partner per device", () => {
 
   it("leaves the old partner's OTHER devices alone", async () => {
     const { table, register } = harness([
-      { id: "pptok_1", partner_id: "sharlho", token: "fcm-A", platform: "android", app_version: null },
-      { id: "pptok_2", partner_id: "sharlho", token: "fcm-B", platform: "android", app_version: null },
+      { id: "pptok_1", partner_id: "devdaru", token: "fcm-A", platform: "android", app_version: null },
+      { id: "pptok_2", partner_id: "devdaru", token: "fcm-B", platform: "android", app_version: null },
     ])
 
     await register({ partner_id: "other", token: "fcm-A", platform: "android" })
 
-    expect(table.find((r) => r.token === "fcm-B")?.partner_id).toBe("sharlho")
+    expect(table.find((r) => r.token === "fcm-B")?.partner_id).toBe("devdaru")
   })
 
   it("re-registering the same partner updates in place, no duplicate", async () => {
     const { table, register } = harness([
-      { id: "pptok_1", partner_id: "sharlho", token: "fcm-A", platform: "android", app_version: "1.0" },
+      { id: "pptok_1", partner_id: "devdaru", token: "fcm-A", platform: "android", app_version: "1.0" },
     ])
 
-    await register({ partner_id: "sharlho", token: "fcm-A", platform: "android", app_version: "1.2" })
+    await register({ partner_id: "devdaru", token: "fcm-A", platform: "android", app_version: "1.2" })
 
     expect(table).toHaveLength(1)
     expect(table[0]).toMatchObject({ id: "pptok_1", app_version: "1.2" })

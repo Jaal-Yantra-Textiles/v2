@@ -9,8 +9,8 @@ import {
   readAmount,
 } from "../order-confirmation-email-lib"
 
-// Shape of order #158 as prod returned it on 2026-11-22 (trimmed).
-const order158 = {
+// Shape of order #5019 as prod returned it on 2026-11-22 (trimmed).
+const order5019 = {
   currency_code: "inr",
   total: 1.05,
   item_subtotal: 1,
@@ -25,7 +25,7 @@ const order158 = {
       unit_price: 1,
       quantity: 1,
       subtotal: 1,
-      metadata: { design_id: "01M7RRA9XAFNZE94DNGHEGZHDZ" },
+      metadata: { design_id: "01FAKE01600000000000000160" },
     },
   ],
   shipping_address: { country_code: "in" },
@@ -42,7 +42,7 @@ const order158 = {
 describe("order confirmation details (#2578)", () => {
   it("lists each piece with price; drops a line with no readable price", () => {
     const lines = confirmationLines(
-      [...order158.items, { title: "No price", unit_price: null, quantity: 1 }],
+      [...order5019.items, { title: "No price", unit_price: null, quantity: 1 }],
       "inr"
     )
     expect(lines).toEqual([
@@ -64,7 +64,7 @@ describe("order confirmation details (#2578)", () => {
   })
 
   it("shows only the totals rows that are real, non-zero amounts", () => {
-    expect(confirmationTotals(order158)).toEqual({
+    expect(confirmationTotals(order5019)).toEqual({
       subtotal: "₹1.00",
       shipping_total: null,
       tax_total: "₹0.05",
@@ -73,7 +73,7 @@ describe("order confirmation details (#2578)", () => {
   })
 
   it("says what was paid and how — the live UPI order", () => {
-    expect(confirmationPayment(order158)).toEqual({
+    expect(confirmationPayment(order5019)).toEqual({
       paid: "₹1.05",
       method: "UPI via PayU",
       balance_due: null,
@@ -83,7 +83,7 @@ describe("order confirmation details (#2578)", () => {
 
   it("shows the balance still due on a deposit order", () => {
     const deposit = {
-      ...order158,
+      ...order5019,
       total: 10000,
       summary: { paid_total: 3000 },
       payment_collections: [{ captured_amount: 3000, payments: [{ provider_id: "pp_system_default" }] }],
@@ -98,7 +98,7 @@ describe("order confirmation details (#2578)", () => {
 
   it("counts an authorised-not-yet-captured payment as paid (storefront checkout)", () => {
     const authorised = {
-      ...order158,
+      ...order5019,
       summary: { paid_total: 0 },
       payment_collections: [{ captured_amount: 0, authorized_amount: 1.05, payments: [{ provider_id: "pp_stripe_stripe" }] }],
     }
@@ -106,13 +106,13 @@ describe("order confirmation details (#2578)", () => {
   })
 
   /**
-   * #175 (Chirag, 2026-11-26): a COD order, cancelled. The cash provider
+   * #5021 (Nikhil, 2026-11-26): a COD order, cancelled. The cash provider
    * AUTHORIZES at checkout though nobody paid, and the email said
    * "₹42,000 to be refunded to your bank transfer".
    */
   it("🔴 an unpaid cash/COD authorization is not money paid", () => {
     const cod = {
-      ...order158,
+      ...order5019,
       total: 42000,
       summary: { paid_total: 0 },
       payment_collections: [
@@ -130,12 +130,12 @@ describe("order confirmation details (#2578)", () => {
 
   it("a cancellation refunds only what was captured, less refunds already made", () => {
     const hold = {
-      ...order158,
+      ...order5019,
       payment_collections: [{ captured_amount: 0, authorized_amount: 500, payments: [{ provider_id: "pp_stripe_stripe" }] }],
     }
     expect(cancellationRefund(hold)).toBeNull() // a card hold is released, not refunded
     const paid = {
-      ...order158,
+      ...order5019,
       currency_code: "aud",
       payment_collections: [{ captured_amount: 195, refunded_amount: 90, payments: [{ provider_id: "pp_stripe_stripe" }] }],
     }
@@ -143,7 +143,7 @@ describe("order confirmation details (#2578)", () => {
   })
 
   it("never invents a payment: nothing held → no paid row, the whole total due", () => {
-    const unpaid = { ...order158, summary: {}, payment_collections: [] }
+    const unpaid = { ...order5019, summary: {}, payment_collections: [] }
     expect(confirmationPayment(unpaid)).toEqual({
       paid: null,
       method: null,
@@ -159,7 +159,7 @@ describe("order confirmation details (#2578)", () => {
   })
 
   it("delivery: a design-only order is made to order; a bare country is not an address", () => {
-    expect(confirmationDelivery(order158)).toEqual({ method: null, address_lines: [], made_to_order: true, pickup: null })
+    expect(confirmationDelivery(order5019)).toEqual({ method: null, address_lines: [], made_to_order: true, pickup: null })
   })
 
   it("delivery: shipping method and a full address as lines", () => {
@@ -192,10 +192,10 @@ describe("order confirmation details (#2578)", () => {
     expect(readAmount({ value: "1.05" })).toBe(1.05)
   })
 
-  it("🔴 the cancel email's flat fields are never blank (#158 went out as 'Hi ,' / 'Order #')", () => {
-    const v = orderEmailBasics({ ...order158, id: "order_1", display_id: 158, email: "saranshforgpay@gmail.com" })
-    expect(v.customer_first_name).toBe("saranshforgpay")
-    expect(v.order_display_id).toBe("#158")
+  it("🔴 the cancel email's flat fields are never blank (#5019 went out as 'Hi ,' / 'Order #')", () => {
+    const v = orderEmailBasics({ ...order5019, id: "order_1", display_id: 5019, email: "exampleperson@gmail.com" })
+    expect(v.customer_first_name).toBe("exampleperson")
+    expect(v.order_display_id).toBe("#5019")
     expect(v.order_total).toBe("₹1.05")
     expect(v.item_count).toBe("1")
     expect(v.payment.paid).toBe("₹1.05")

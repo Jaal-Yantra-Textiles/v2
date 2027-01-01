@@ -1,7 +1,7 @@
 import { Migration } from "@medusajs/framework/mikro-orm/migrations"
 
 /**
- * A deposit can be a fixed amount (Cherry's ₹800, 2026-10-28). A fixed deposit
+ * A deposit can be a fixed amount (Tara's ₹800, 2026-10-28). A fixed deposit
  * has no percentage, so `deposit_pct` becomes nullable. Existing rows keep
  * their percentage — no backfill.
  */

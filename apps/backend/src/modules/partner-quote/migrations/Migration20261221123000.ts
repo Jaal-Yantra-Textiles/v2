@@ -2,7 +2,7 @@ import { Migration } from "@medusajs/framework/mikro-orm/migrations";
 
 /**
  * A buying request can name the producer's own customer and where the goods
- * ship (sila.you buying stoles for Richa). The quote stays addressed to the
+ * ship (sila.you buying stoles for Meera). The quote stays addressed to the
  * producer; suppliers only see who it is for and the ship-to city/postcode.
  */
 export class Migration20261221123000 extends Migration {

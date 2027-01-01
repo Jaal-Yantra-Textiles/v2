@@ -7,7 +7,7 @@ import {
 import { delhiveryWarehouseNameForLocation } from "../warehouse-name"
 
 /**
- * The order-#83 path, driven end to end against the stub transport.
+ * The order-#5003 path, driven end to end against the stub transport.
  *
  * This is the closest we can get to a live test: Delhivery has no usable
  * sandbox, so a real `create` mints a billable waybill. The stub enforces the
@@ -16,7 +16,7 @@ import { delhiveryWarehouseNameForLocation } from "../warehouse-name"
  * actually holds, not that a canned string was matched.
  */
 
-const LOCATION_ID = "sloc_01JPAQVGYJR3CDP2Q2AYV7GRDR"
+const LOCATION_ID = "sloc_01FAKE00030000000000000003"
 const EXPECTED_PICKUP = delhiveryWarehouseNameForLocation(LOCATION_ID)!
 
 const logger: any = {
@@ -33,7 +33,7 @@ const buildService = () =>
   )
 
 const ORDER: any = {
-  id: "order_01KYPCSTQ783ZT1FKM72VHQABS",
+  id: "order_01FAKE00870000000000000087",
   payment_status: "captured",
   shipping_address: {
     first_name: "Test",

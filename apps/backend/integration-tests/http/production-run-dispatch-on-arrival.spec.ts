@@ -13,7 +13,7 @@ import { getSharedTestEnv, setupSharedTestSuite } from "./shared-test-setup"
  * REACHES the release code at all — the event bus, the subscriber registration,
  * the `Delivered` constant and the dependency read are all outside the stubs.
  *
- * The thing being protected is a date: when the GOF cloth lands, four runs
+ * The thing being protected is a date: when the Neelkala cloth lands, four runs
  * either dispatch or sit silent, and nobody finds out from a unit test.
  *
  * Three outcomes, one delivery each:

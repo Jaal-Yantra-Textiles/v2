@@ -518,7 +518,7 @@ const TEMPLATE_PARTNER_MESSAGE: TemplateSpec = {
       language: "en",
       body: "A note from JYT Textiles.\n\n{{1}}\n\nReply to this message and we'll pick it up from here.",
       examples: [
-        "Hi Ksaman Naturals, this is JYT Textiles. We've set you up on WhatsApp so we can send you production work and answer questions here. Have a look when you get a moment.",
+        "Hi Bharani Naturals, this is JYT Textiles. We've set you up on WhatsApp so we can send you production work and answer questions here. Have a look when you get a moment.",
       ],
       footer: "JYT Textiles",
     },
@@ -526,7 +526,7 @@ const TEMPLATE_PARTNER_MESSAGE: TemplateSpec = {
       language: "hi",
       body: "JYT Textiles की ओर से एक संदेश.\n\n{{1}}\n\nइस संदेश का उत्तर दें, हम यहीं से आगे बात करेंगे।",
       examples: [
-        "नमस्ते Ksaman Naturals, यह JYT Textiles है। हमने आपको व्हाट्सएप पर जोड़ दिया है ताकि हम यहीं से काम भेज सकें।",
+        "नमस्ते Bharani Naturals, यह JYT Textiles है। हमने आपको व्हाट्सएप पर जोड़ दिया है ताकि हम यहीं से काम भेज सकें।",
       ],
       footer: "JYT Textiles",
     },
@@ -554,7 +554,7 @@ const TEMPLATE_FINAL_START_REMINDER: TemplateSpec = {
       body:
         "Hello {{1}}, you accepted the work on {{2}}. Please start it, " +
         "so our record of accepted work stays correct.",
-      examples: ["Rajesh", "Block Print Kurta (order #152)"],
+      examples: ["Rajesh", "Block Print Kurta (order #5017)"],
       footer: "JYT Textiles",
     },
     {
@@ -562,7 +562,7 @@ const TEMPLATE_FINAL_START_REMINDER: TemplateSpec = {
       body:
         "Namaste {{1}} ji, aapne {{2}} ka kaam accept kiya tha. Kripya isko shuru kar lijiye, " +
         "taaki accept kiye kaam ka record sahi rahe.",
-      examples: ["Rajesh", "Block Print Kurta (order #152)"],
+      examples: ["Rajesh", "Block Print Kurta (order #5017)"],
       footer: "JYT Textiles",
     },
   ],
@@ -592,14 +592,14 @@ const TEMPLATE_PARTNER_WORK_MESSAGE: TemplateSpec = {
     {
       language: "en",
       body: "Hello {{1}}, {{2}} has sent you a message on JYT about {{3}}: {{4}} Please open the job in the JYT app to answer them.",
-      examples: ["Rajesh", "Sample Looms", "Block Print Kurta (order #152)", "Can you send a photo of the first piece?"],
+      examples: ["Rajesh", "Sample Looms", "Block Print Kurta (order #5017)", "Can you send a photo of the first piece?"],
       footer: "JYT Textiles",
       buttons: [{ type: "URL", text: "Open job", url: "https://partner.jaalyantra.com/{{1}}", example: ["https://partner.jaalyantra.com/production-runs/sample"] }],
     },
     {
       language: "hi",
       body: "Namaste {{1}}, {{2}} ne JYT par {{3}} ke baare mein message bheja hai: {{4}} Jawab dene ke liye JYT app mein kaam kholiye.",
-      examples: ["Rajesh", "Sample Looms", "Block Print Kurta (order #152)", "Kya aap pehle piece ki photo bhej sakte hain?"],
+      examples: ["Rajesh", "Sample Looms", "Block Print Kurta (order #5017)", "Kya aap pehle piece ki photo bhej sakte hain?"],
       footer: "JYT Textiles",
       buttons: [{ type: "URL", text: "Open job", url: "https://partner.jaalyantra.com/{{1}}", example: ["https://partner.jaalyantra.com/production-runs/sample"] }],
     },

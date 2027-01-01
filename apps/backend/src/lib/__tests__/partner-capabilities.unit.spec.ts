@@ -21,7 +21,7 @@ const noEvidence: PhysicalGoodsEvidence = {
 describe("sellsDirect", () => {
   it("is true only when a storefront is actually provisioned", () => {
     expect(
-      sellsDirect({ vercel_linked: true, storefront_domain: "gof.asia" })
+      sellsDirect({ vercel_linked: true, storefront_domain: "neelkala.example" })
     ).toBe(true)
   })
 
@@ -38,12 +38,12 @@ describe("sellsDirect", () => {
   })
 
   it("does not read a workspace_type or a use_type to decide", () => {
-    // Unique Pashmina's shape: manufacturer in the column, seller in the blob,
+    // Example Pashmina's shape: manufacturer in the column, seller in the blob,
     // and a verified custom domain. The domain is what makes it true.
     expect(
       sellsDirect({
         vercel_linked: true,
-        storefront_domain: "uniquepashmina.cicilabel.com",
+        storefront_domain: "examplepashmina.cicilabel.com",
       } as never)
     ).toBe(true)
     expect(sellsDirect(null)).toBe(false)

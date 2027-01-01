@@ -15,7 +15,7 @@ import { linkOff, OFF_LINK } from "../lib/instance-modules"
  *
  *   1. **Exactly 1 of 146 runs on prod uses that field** (2026-09-20). For
  *      every other run the edge simply is not there to follow.
- *   2. A design that has no run yet cannot have one. The four Oshen designs are
+ *   2. A design that has no run yet cannot have one. The four Marlo designs are
  *      `Conceptual`; the cloth for them is commissioned long before anybody is
  *      assigned to cut it. That is precisely when a client most wants to hear
  *      that their material is moving.

@@ -12,8 +12,8 @@ import type { PartnerIdExtractionBatchApproveReqType } from "../../validators"
  *
  * 🔴 This is the ONLY door from a batch to a person. The reading workflow never
  * creates one, however confident the model sounded — in prod the same ID card
- * read five times did not split the name identically (4x "Tarun Debnath", 1x
- * "Tarun"). At ten photographs a run that would seed a roster with wrong names
+ * read five times did not split the name identically (4x "Manoj Biswas", 1x
+ * "Manoj"). At ten photographs a run that would seed a roster with wrong names
  * and nothing would mark which.
  *
  * `corrections` is where the operator's fix lands, keyed by item id. A

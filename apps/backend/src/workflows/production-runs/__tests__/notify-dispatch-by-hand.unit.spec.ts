@@ -24,8 +24,8 @@ beforeEach(() => {
 describe("notifyDispatchByHand", () => {
   it("raises an admin-feed notice naming the run and what released it", async () => {
     const ok = await notifyDispatchByHand(container, {
-      runId: "prod_run_oshen",
-      releasedBy: "inv_order_gof",
+      runId: "prod_run_marlo",
+      releasedBy: "inv_order_neelkala",
       releasedByKind: "inventory order",
     })
 
@@ -38,11 +38,11 @@ describe("notifyDispatchByHand", () => {
     const [arg] = notificationService.createNotifications.mock.calls[0]
     expect(arg.channel).toBe("feed")
     expect(arg.template).toBe("admin-ui")
-    expect(arg.data.description).toContain("prod_run_oshen")
-    expect(arg.data.description).toContain("inv_order_gof")
+    expect(arg.data.description).toContain("prod_run_marlo")
+    expect(arg.data.description).toContain("inv_order_neelkala")
     expect(arg.data.metadata).toMatchObject({
-      production_run_id: "prod_run_oshen",
-      released_by: "inv_order_gof",
+      production_run_id: "prod_run_marlo",
+      released_by: "inv_order_neelkala",
       released_by_kind: "inventory order",
       reason: "no_templates",
     })

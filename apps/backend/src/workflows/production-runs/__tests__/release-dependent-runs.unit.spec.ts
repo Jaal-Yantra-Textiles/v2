@@ -178,7 +178,7 @@ describe("releaseRunIfReady — dispatch defaults (#2202)", () => {
         { when: { run_type: "production", product_type: "robe" }, template_ids: [STITCH] },
       ]),
       {
-        id: "run_oshen",
+        id: "run_marlo",
         run_type: "production",
         design_id: "design_1",
         depends_on_inventory_order_ids: ["inv_a"],
@@ -186,12 +186,12 @@ describe("releaseRunIfReady — dispatch defaults (#2202)", () => {
     )
 
     expect(outcome).toEqual({
-      run_id: "run_oshen",
+      run_id: "run_marlo",
       result: "dispatched",
       via: "policy_default",
     })
     expect(runMock).toHaveBeenCalledWith({
-      input: { production_run_id: "run_oshen", template_ids: [STITCH] },
+      input: { production_run_id: "run_marlo", template_ids: [STITCH] },
     })
   })
 
@@ -243,7 +243,7 @@ describe("releaseRunIfReady — dispatch defaults (#2202)", () => {
     }
 
     const outcome = await releaseRunIfReady(container, {
-      id: "run_oshen",
+      id: "run_marlo",
       run_type: "production",
       design_id: "design_1",
       depends_on_inventory_order_ids: ["inv_a"],
@@ -256,7 +256,7 @@ describe("releaseRunIfReady — dispatch defaults (#2202)", () => {
   it("still reports no_templates when no rule matches this job", async () => {
     const outcome = await releaseRunIfReady(
       containerWith([{ when: { run_type: "sample" }, template_ids: [STITCH] }]),
-      { id: "run_oshen", run_type: "production", design_id: "design_1" }
+      { id: "run_marlo", run_type: "production", design_id: "design_1" }
     )
 
     expect(outcome.result).toBe("no_templates")
@@ -269,7 +269,7 @@ describe("releaseRunIfReady — dispatch defaults (#2202)", () => {
         [{ when: { run_type: "production" }, template_ids: [STITCH] }],
         null
       ),
-      { id: "run_oshen", run_type: "production", design_id: "design_1" }
+      { id: "run_marlo", run_type: "production", design_id: "design_1" }
     )
 
     expect(outcome).toMatchObject({ result: "dispatched", via: "policy_default" })
@@ -294,7 +294,7 @@ describe("releaseRunIfReady — dispatch defaults (#2202)", () => {
     }
 
     const outcome = await releaseRunIfReady(exploding, {
-      id: "run_oshen",
+      id: "run_marlo",
       run_type: "production",
       depends_on_inventory_order_ids: ["inv_a"],
     })
@@ -348,20 +348,20 @@ describe("releaseRunsAwaitingInventoryOrder — telling someone", () => {
     const outcomes = await releaseRunsAwaitingInventoryOrder(
       containerFor([
         {
-          id: "prod_run_oshen",
+          id: "prod_run_marlo",
           run_type: "production",
-          depends_on_inventory_order_ids: ["inv_gof"],
+          depends_on_inventory_order_ids: ["inv_neelkala"],
         },
       ]),
-      "inv_gof"
+      "inv_neelkala"
     )
 
-    expect(outcomes).toEqual([{ run_id: "prod_run_oshen", result: "no_templates" }])
+    expect(outcomes).toEqual([{ run_id: "prod_run_marlo", result: "no_templates" }])
     expect(createNotifications).toHaveBeenCalledTimes(1)
     const [arg] = createNotifications.mock.calls[0]
     expect(arg.data.metadata).toMatchObject({
-      production_run_id: "prod_run_oshen",
-      released_by: "inv_gof",
+      production_run_id: "prod_run_marlo",
+      released_by: "inv_neelkala",
       reason: "no_templates",
     })
   })
@@ -372,10 +372,10 @@ describe("releaseRunsAwaitingInventoryOrder — telling someone", () => {
         {
           id: "run_ok",
           dispatch_template_ids: ["tpl_a"],
-          depends_on_inventory_order_ids: ["inv_gof"],
+          depends_on_inventory_order_ids: ["inv_neelkala"],
         },
       ]),
-      "inv_gof"
+      "inv_neelkala"
     )
 
     expect(runMock).toHaveBeenCalled()
@@ -391,10 +391,10 @@ describe("releaseRunsAwaitingInventoryOrder — telling someone", () => {
 
     const outcomes = await releaseRunsAwaitingInventoryOrder(
       containerFor([
-        { id: "run_a", depends_on_inventory_order_ids: ["inv_gof"] },
-        { id: "run_b", depends_on_inventory_order_ids: ["inv_gof"] },
+        { id: "run_a", depends_on_inventory_order_ids: ["inv_neelkala"] },
+        { id: "run_b", depends_on_inventory_order_ids: ["inv_neelkala"] },
       ]),
-      "inv_gof"
+      "inv_neelkala"
     )
 
     expect(outcomes.map((o) => o.run_id)).toEqual(["run_a", "run_b"])
@@ -551,7 +551,7 @@ describe("releaseRunOnDependencyAttach", () => {
  *
  * The old release scanned only the completed run's SIBLINGS. A wait attached
  * after approval points at a run under another parent (embroidery added later
- * for the same pieces Sharlho stitches), and a sibling scan never sees it.
+ * for the same pieces Devdaru stitches), and a sibling scan never sees it.
  */
 describe("findRunsAwaitingRun / releaseRunsAwaitingRun", () => {
   it("matches approved runs naming this run, under ANY parent", async () => {
@@ -580,7 +580,7 @@ describe("findRunsAwaitingRun / releaseRunsAwaitingRun", () => {
             listProductionRuns: async () => [
               {
                 id: "stitch",
-                parent_run_id: "parent_sharlho",
+                parent_run_id: "parent_devdaru",
                 dispatch_template_ids: ["tpl_stitch"],
                 depends_on_run_ids: ["embroider"],
               },

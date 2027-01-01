@@ -46,7 +46,7 @@ setupSharedTestSuite(() => {
       })
       photos.push(f.id)
     }
-    const partner = await (container.resolve(PARTNER_MODULE) as any).createPartners({ name: `Unique Pashmina ${u}`, handle: `up-${u}` })
+    const partner = await (container.resolve(PARTNER_MODULE) as any).createPartners({ name: `Example Pashmina ${u}`, handle: `up-${u}` })
 
     // Mint, not sent.
     const minted = await api.post(

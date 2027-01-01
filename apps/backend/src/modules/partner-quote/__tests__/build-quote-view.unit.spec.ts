@@ -864,7 +864,7 @@ describe("buildQuoteView — provenance", () => {
       scopeWith(captured, {
         partner: {
           id: "part_1",
-          name: "Unique Pashmina",
+          name: "Example Pashmina",
           country_code: "IN",
           is_verified: true,
           status: "active",
@@ -875,7 +875,7 @@ describe("buildQuoteView — provenance", () => {
       baseInput({ partner_id: "part_1" })
     )
 
-    expect(view.provenance?.maker_name).toBe("Unique Pashmina")
+    expect(view.provenance?.maker_name).toBe("Example Pashmina")
     expect(view.provenance?.maker_story).toBe("Woven on pit looms.")
     expect(view.provenance?.rows.map((r) => r.key)).toContain("weaving")
   })

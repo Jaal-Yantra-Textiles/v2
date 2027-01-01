@@ -19,7 +19,7 @@ import {
 // existed (T2+). The link-only T4 backfill
 // (`backfill-unified-order-links.ts`) deliberately left pre-T2 rows — the 90
 // `noBackref` rows from the 2026-06-14 prod run — legacy-only, so partners like
-// GOF can't see those orders under `/orders` (the unified surface). This
+// Neelkala can't see those orders under `/orders` (the unified surface). This
 // workflow rebuilds the SAME projection the create path would have produced,
 // from current DB state, reusing the exact same steps so semantics never drift.
 //

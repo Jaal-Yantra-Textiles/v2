@@ -8,7 +8,7 @@ import { foldPartnerLedger } from "../fold"
  * the PR are checked against data rather than against a fixture I invented. A
  * fixture tidier than reality certifies the wrong code.
  *
- * Partner 01K4PJMNMNRGMK0ZXMKBBDZDGD is the busiest payee on prod and the exact
+ * Partner 01FAKE00140000000000000014 is the busiest payee on prod and the exact
  * case #1612 exists for: 11 submissions AND 3 `internal_payments`, one of which
  * is the settlement of one of the submissions.
  */
@@ -30,20 +30,20 @@ describe("foldPartnerLedger over production data", () => {
 
   /** GET /admin/payments/partners/:id — three rows, spanning eleven months. */
   const payments = [
-    { id: "01K5XCDRA4VPDRZT2HHBAGY46T", amount: 18000, status: "Completed", payment_type: "Bank", payment_date: "2025-09-23T18:30:00.000Z" },
-    { id: "01KKGD28A09F296QMX10AVY00S", amount: 28000, status: "Completed", payment_type: "Bank", payment_date: "2026-03-11T18:30:00.000Z" },
+    { id: "01FAKE00200000000000000020", amount: 18000, status: "Completed", payment_type: "Bank", payment_date: "2025-09-23T18:30:00.000Z" },
+    { id: "01FAKE00290000000000000029", amount: 28000, status: "Completed", payment_type: "Bank", payment_date: "2026-03-11T18:30:00.000Z" },
     /**
      * 🔴 The one that made the two-panel UI lie. It is the SETTLEMENT of
      * s_8974 — same amount, written 13 seconds before the submission's
      * `paid_at` — and it is still `Pending` while the submission says `Paid`.
      * One payout, two records, two statuses.
      */
-    { id: "01M13SZWDDFJ4NHP1D7VX4JKK6", amount: 8974, status: "Pending", payment_type: "Bank", payment_date: "2026-08-28T09:07:39.563Z" },
+    { id: "01FAKE01180000000000000118", amount: 8974, status: "Pending", payment_type: "Bank", payment_date: "2026-08-28T09:07:39.563Z" },
   ]
 
   /** GET /admin/payment_reports/reconciliation — 5 rows on prod, 1 for this partner. */
   const reconciliations = [
-    { reference_type: "payment_submission", reference_id: "s_8974", payment_id: "01M13SZWDDFJ4NHP1D7VX4JKK6", settled_at: "2026-08-28T09:07:52.065Z" },
+    { reference_type: "payment_submission", reference_id: "s_8974", payment_id: "01FAKE01180000000000000118", settled_at: "2026-08-28T09:07:52.065Z" },
   ]
 
   const result = () =>
@@ -62,7 +62,7 @@ describe("foldPartnerLedger over production data", () => {
   it("attaches the settlement to its payout", () => {
     const payout = result().entries.find((e) => e.submission_id === "s_8974")
 
-    expect(payout?.settled_by?.payment_id).toBe("01M13SZWDDFJ4NHP1D7VX4JKK6")
+    expect(payout?.settled_by?.payment_id).toBe("01FAKE01180000000000000118")
   })
 
   it("bills 30,554 — the sum of the eleven submissions", () => {
@@ -112,14 +112,14 @@ describe("foldPartnerLedger over production data", () => {
  * payment, and no reconciliation is missing either end.
  */
 describe("the prod reconciliation set resolves every Paid payout", () => {
-  const paidSubmissions = ["01M13RM1ATYW7XT1JG60VKC5CQ", "01M13MPTSC5N510CEW1KR2R7RV", "01KZWY5PCBNXAG6G8JHED3WT73", "01KYCXJ7BS4CT302M1D0Q9B2MK", "01KPDKVM9YVWHRT7007ZK1PSGD"]
+  const paidSubmissions = ["01FAKE01160000000000000116", "01FAKE01140000000000000114", "01FAKE00990000000000000099", "01FAKE00840000000000000084", "01FAKE00520000000000000052"]
 
   const reconciliations = [
-    { reference_type: "payment_submission", reference_id: "01M13RM1ATYW7XT1JG60VKC5CQ", payment_id: "01M13SZWDDFJ4NHP1D7VX4JKK6" },
-    { reference_type: "payment_submission", reference_id: "01M13MPTSC5N510CEW1KR2R7RV", payment_id: "01M13QV30QSF7XWT1CKCXYRYBG" },
-    { reference_type: "payment_submission", reference_id: "01KZWY5PCBNXAG6G8JHED3WT73", payment_id: "01M0XWHA0S0C10MSET11CWQHAS" },
-    { reference_type: "payment_submission", reference_id: "01KYCXJ7BS4CT302M1D0Q9B2MK", payment_id: "01KYCY7V59X3FETCHVFMZPYJQ4" },
-    { reference_type: "payment_submission", reference_id: "01KPDKVM9YVWHRT7007ZK1PSGD", payment_id: "01KPDKWX41V5TSNV7TS80RVAWY" },
+    { reference_type: "payment_submission", reference_id: "01FAKE01160000000000000116", payment_id: "01FAKE01180000000000000118" },
+    { reference_type: "payment_submission", reference_id: "01FAKE01140000000000000114", payment_id: "01FAKE01150000000000000115" },
+    { reference_type: "payment_submission", reference_id: "01FAKE00990000000000000099", payment_id: "01FAKE01110000000000000111" },
+    { reference_type: "payment_submission", reference_id: "01FAKE00840000000000000084", payment_id: "01FAKE00850000000000000085" },
+    { reference_type: "payment_submission", reference_id: "01FAKE00520000000000000052", payment_id: "01FAKE00530000000000000053" },
   ]
 
   it("names both ends on every row", () => {

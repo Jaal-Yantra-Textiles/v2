@@ -663,7 +663,7 @@ async function seedAdminQuotes(container: any): Promise<{
   })
 
   const supersededQuoteId = await mkQuote("s", {
-    recipient_name: "Rahul Iyer",
+    recipient_name: "Arun Iyer",
     recipient_company: supersededCompany,
     email_sent_to: `e2e-superseded-${stamp}@buyer.test`,
     status: "superseded",

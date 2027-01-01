@@ -191,7 +191,7 @@ if (imageAttachments.length > 1) {
 POST /admin/social-posts
 {
   "caption": "Check out our winter collection!",
-  "platform_id": "01K9FGB5WSDYWY9S7XDRZHJ3VD",
+  "platform_id": "01FAKE00240000000000000024",
   "media_attachments": [
     { "url": "https://automatic.jaalyantra.com/img1.jpg", "type": "image" },
     { "url": "https://automatic.jaalyantra.com/img2.jpg", "type": "image" },
@@ -223,7 +223,7 @@ POST /admin/social-posts/{post_id}/publish
 {
   "success": true,
   "post": {
-    "id": "01K9PJF8Z2ZPKNFS8SQD6FEMP2",
+    "id": "01FAKE00250000000000000025",
     "status": "posted",
     "insights": {
       "publish_results": [

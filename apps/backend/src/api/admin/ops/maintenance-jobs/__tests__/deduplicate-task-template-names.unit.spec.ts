@@ -7,19 +7,19 @@ import { planTemplateNameDeduplication } from "../deduplicate-task-template-name
  */
 const PROD = [
   {
-    id: "01JW0Y60",
+    id: "01FAKE0009",
     name: "Stitching",
     category_name: "Pre Production",
     created_at: "2026-01-01T00:00:00.000Z",
   },
   {
-    id: "01K5S31S",
+    id: "01FAKE0019",
     name: "Stitching",
     category_name: "Production",
     created_at: "2026-05-01T00:00:00.000Z",
   },
   {
-    id: "01JW0Y61",
+    id: "01FAKE9008",
     name: "Sampling",
     category_name: "Pre Production",
     created_at: "2026-01-01T00:00:00.000Z",
@@ -33,11 +33,11 @@ describe("planTemplateNameDeduplication", () => {
 
     expect(plan).toEqual([
       {
-        id: "01K5S31S",
+        id: "01FAKE0019",
         category_name: "Production",
         before: "Stitching",
         after: "Stitching (Production)",
-        kept_id: "01JW0Y60",
+        kept_id: "01FAKE0009",
       },
     ])
   })
@@ -51,11 +51,11 @@ describe("planTemplateNameDeduplication", () => {
 
     expect(plan).toEqual([
       {
-        id: "01JW0Y60",
+        id: "01FAKE0009",
         category_name: "Pre Production",
         before: "Stitching",
         after: "Stitching (Pre Production)",
-        kept_id: "01K5S31S",
+        kept_id: "01FAKE0019",
       },
     ])
   })

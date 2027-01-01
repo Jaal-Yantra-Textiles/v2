@@ -24,7 +24,7 @@ import type { MaintenanceChange, MaintenanceJob, MaintenanceJobResult } from "./
  * The live case: Alpha 60 Top ×1 and Luong Shirt ×3 were completed on
  * 2026-09-24 when their designs had no product, so stocking had nothing to bank
  * onto. Approval minted the products a day later and banked nothing — goods
- * that physically exist at Sharlho appear in no inventory at all.
+ * that physically exist at Devdaru appear in no inventory at all.
  *
  * 🔴 One run per call, named by id. Never a sweep: many older runs' goods were
  * already shipped or sold, and banking them now would mint phantom stock — the

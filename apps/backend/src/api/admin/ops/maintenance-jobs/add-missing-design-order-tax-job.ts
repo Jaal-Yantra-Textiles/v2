@@ -19,7 +19,7 @@ import type {
  * Add the GST a design order was placed without, and optionally record what
  * the buyer paid on top as received.
  *
- * 🔴 Prod #148 (2026-10-27): a design-order cart minted with no tax lines was
+ * 🔴 Prod #5015 (2026-10-27): a design-order cart minted with no tax lines was
  * checked out In Person Pickup with no address typed, so checkout never
  * recomputed tax. The order charged ₹2,285.71 with ₹0 GST; the shipping
  * method alone carried its 5% line. The buyer then paid the agreed ₹2,400.
@@ -54,7 +54,7 @@ export const addMissingDesignOrderTaxJob: MaintenanceJob = {
   id: "add-missing-design-order-tax",
   label: "Add the GST a design order was placed without",
   description:
-    "Add tax lines to a design order's untaxed lines (checked out before #2467, when an In Person Pickup buyer who typed no address paid no GST — prod #148), and move the order's stored summary to the taxed total so the gap reads as owed, not as an overpayment. `record_received: true` then records that gap as a received payment (the buyer paid the GST-inclusive figure off-platform). REFUSES a non-design order, a cancelled one, and one already fully taxed. Preview (default) writes nothing.",
+    "Add tax lines to a design order's untaxed lines (checked out before #2467, when an In Person Pickup buyer who typed no address paid no GST — prod #5015), and move the order's stored summary to the taxed total so the gap reads as owed, not as an overpayment. `record_received: true` then records that gap as a received payment (the buyer paid the GST-inclusive figure off-platform). REFUSES a non-design order, a cancelled one, and one already fully taxed. Preview (default) writes nothing.",
   params: [
     {
       name: "order_id",
@@ -150,7 +150,7 @@ export const addMissingDesignOrderTaxJob: MaintenanceJob = {
 
     /**
      * `quantity` re-states a single line as N units at the SAME line total —
-     * #148 was 2 samples entered as 1 at ₹2,285.71 (founder, 2026-10-28). The
+     * #5015 was 2 samples entered as 1 at ₹2,285.71 (founder, 2026-10-28). The
      * order-edit flow refuses a line with no variant (#1937), so it is set
      * here, before tax is computed on it.
      */

@@ -3,7 +3,7 @@ import { planDeliverOnFullReceipt } from "../deliver-on-full-receipt"
 describe("planDeliverOnFullReceipt", () => {
   const full = [{ quantity: 10, received: 10 }]
 
-  it("delivers a Shipped order whose lines are all counted (inv_order_01M896CN…: 10/10 m)", () => {
+  it("delivers a Shipped order whose lines are all counted (inv_order_01FAKE0164…: 10/10 m)", () => {
     expect(planDeliverOnFullReceipt({ status: "Shipped", lines: full })).toEqual({ deliver: true, from: "Shipped" })
   })
 

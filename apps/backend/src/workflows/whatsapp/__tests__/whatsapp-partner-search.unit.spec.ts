@@ -2,7 +2,7 @@
  * #2106 — an admin on WhatsApp asking for a partner by name.
  *
  * The regression here is not "the search was small". It is that a FULL page
- * and a genuine absence produced the identical sentence — `Partner "sharlho"
+ * and a genuine absence produced the identical sentence — `Partner "devdaru"
  * not found.` — so 26 of 31 partners read as non-existent to the only person
  * who could have noticed.
  */
@@ -20,13 +20,13 @@ const P = (name: string, handle = name.toLowerCase(), id = `p_${handle}`) => ({
 })
 
 const THIRTY_ONE = [
-  P("Sharlho"),
-  P("Bhuttico"),
-  P("Unique Pashmina", "unique-pashmina"),
-  P("Ielo craft", "ielo"),
-  P("Raja Shawls", "raja-shawls"),
-  P("Ghosh and Organic Fashionary", "gof"),
-  P("Woven Futures", "woven"),
+  P("Devdaru"),
+  P("Kulvi"),
+  P("Example Pashmina", "example-pashmina"),
+  P("Vela craft", "ielo"),
+  P("Rani Shawls", "rani-shawls"),
+  P("Mitra and Organic Loomcrafts", "neelkala"),
+  P("Loom Futures", "woven"),
   ...Array.from({ length: 24 }, (_, i) => P(`Filler ${i}`, `filler-${i}`)),
 ]
 
@@ -35,7 +35,7 @@ describe("searchPartners", () => {
    * The exact defect. Under the old `take: 5`, a partner sitting at row 6+ was
    * unreachable — and these are the partners we actually transact with.
    */
-  it.each(["Sharlho", "Ghosh and Organic Fashionary", "Woven Futures"])(
+  it.each(["Devdaru", "Mitra and Organic Loomcrafts", "Loom Futures"])(
     "finds %s, which the old five-row read could never reach",
     (name) => {
       const found = searchPartners(THIRTY_ONE, name)
@@ -45,17 +45,17 @@ describe("searchPartners", () => {
   )
 
   it("matches case-insensitively and on a handle", () => {
-    expect(searchPartners(THIRTY_ONE, "gof")).toMatchObject({
+    expect(searchPartners(THIRTY_ONE, "neelkala")).toMatchObject({
       kind: "one",
-      partner: { name: "Ghosh and Organic Fashionary" },
+      partner: { name: "Mitra and Organic Loomcrafts" },
     })
-    expect(searchPartners(THIRTY_ONE, "SHARLHO")).toMatchObject({ kind: "one" })
+    expect(searchPartners(THIRTY_ONE, "DEVDARU")).toMatchObject({ kind: "one" })
   })
 
   it("matches on a substring of the name", () => {
     expect(searchPartners(THIRTY_ONE, "pashmina")).toMatchObject({
       kind: "one",
-      partner: { name: "Unique Pashmina" },
+      partner: { name: "Example Pashmina" },
     })
   })
 
@@ -64,8 +64,8 @@ describe("searchPartners", () => {
    * failure as the take:1 selectors — a plausible answer that is arbitrary.
    */
   it("reports several matches rather than picking one", () => {
-    const rows = [P("Raja Shawls", "raja-shawls"), P("Raja Handloom", "raja-hl")]
-    const found = searchPartners(rows, "raja")
+    const rows = [P("Rani Shawls", "rani-shawls"), P("Rani Handloom", "rani-hl")]
+    const found = searchPartners(rows, "rani")
 
     expect(found.kind).toBe("many")
     expect((found as any).partners).toHaveLength(2)
@@ -76,10 +76,10 @@ describe("searchPartners", () => {
    * when it is also a substring of something longer.
    */
   it("lets an exact handle win over a longer partial match", () => {
-    const rows = [P("Raja", "raja"), P("Raja Shawls", "raja-shawls")]
-    expect(searchPartners(rows, "raja")).toMatchObject({
+    const rows = [P("Rani", "rani"), P("Rani Shawls", "rani-shawls")]
+    expect(searchPartners(rows, "rani")).toMatchObject({
       kind: "one",
-      partner: { handle: "raja" },
+      partner: { handle: "rani" },
     })
   })
 
@@ -115,32 +115,32 @@ describe("describeNotFound", () => {
    * one of them is entitled to claim the partner does not exist.
    */
   it("does not claim absence when the page was full", () => {
-    const honest = describeNotFound("sharlho", true)
-    const absent = describeNotFound("sharlho", false)
+    const honest = describeNotFound("devdaru", true)
+    const absent = describeNotFound("devdaru", false)
 
     expect(honest).not.toEqual(absent)
     expect(honest).toContain("there may be more I did not search")
     expect(honest).toContain(String(PARTNER_SEARCH_PAGE))
-    expect(absent).toBe('Partner "sharlho" not found.')
+    expect(absent).toBe('Partner "devdaru" not found.')
   })
 })
 
 describe("describeAmbiguous", () => {
   it("names the candidates and asks the admin to choose", () => {
     const text = describeAmbiguous(
-      [P("Raja Shawls", "raja-shawls"), P("Raja Handloom", "raja-hl")],
-      "raja"
+      [P("Rani Shawls", "rani-shawls"), P("Rani Handloom", "rani-hl")],
+      "rani"
     )
 
     expect(text).toContain("matches 2 partners")
-    expect(text).toContain("raja-shawls")
-    expect(text).toContain("raja-hl")
+    expect(text).toContain("rani-shawls")
+    expect(text).toContain("rani-hl")
     expect(text).toContain("Reply with the handle or id")
   })
 
   it("caps the list rather than pasting thirty lines onto a phone", () => {
-    const many = Array.from({ length: 9 }, (_, i) => P(`Raja ${i}`, `raja-${i}`))
-    const text = describeAmbiguous(many, "raja")
+    const many = Array.from({ length: 9 }, (_, i) => P(`Rani ${i}`, `rani-${i}`))
+    const text = describeAmbiguous(many, "rani")
 
     expect(text).toContain("and 4 more")
     expect(text.split("•")).toHaveLength(6) // 5 bullets + the preamble

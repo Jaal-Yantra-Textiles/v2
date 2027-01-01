@@ -46,7 +46,7 @@ const DELHIVERY = { id: "so_std", name: "Standard Shipping", provider_id: "delhi
 const MANUAL = { id: "so_self", name: "Self-ship", provider_id: "manual_manual" }
 
 describe("adminFulfilCarrierGuard", () => {
-  it("refuses a partner order whose option books Delhivery (GOF #189)", async () => {
+  it("refuses a partner order whose option books Delhivery (Neelkala #5026)", async () => {
     const err = await run({ body: { shipping_option_id: "so_std" }, options: [DELHIVERY], partnerFee: true })
     expect(err?.message).toMatch(/books Delhivery by itself/)
     expect(err?.message).toMatch(/allow_carrier_booking/)

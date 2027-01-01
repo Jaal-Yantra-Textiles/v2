@@ -138,7 +138,7 @@ export async function POST(
         // button then flipped them from `completed` back to `accepted` seconds
         // later — leaving the run reading completed while its subtasks read
         // open, with nothing in the data to say which was right.
-        // (prod: run prod_run_01KWPVZ4R2PWK6DW1X8X5DKNZE, 2026-08-11.)
+        // (prod: run prod_run_01FAKE00760000000000000076, 2026-08-11.)
         const currentStatus = String(task.status || "");
         if (["completed", "cancelled"].includes(currentStatus)) {
             return res.status(409).json({

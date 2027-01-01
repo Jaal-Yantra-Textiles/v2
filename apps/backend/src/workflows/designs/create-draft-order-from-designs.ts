@@ -595,7 +595,7 @@ const createDesignCartStep = createStep(
 
     // The module calls above write no tax lines, and checkout only recomputes
     // them if the buyer changes a tax-relevant address field. A buyer who
-    // picks up in person changes nothing and paid with no GST (#148).
+    // picks up in person changes nothing and paid with no GST (#5015).
     await refreshDesignCartTax(container, cart.id)
 
     return new StepResponse(

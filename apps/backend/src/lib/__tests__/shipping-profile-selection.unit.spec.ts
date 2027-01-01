@@ -168,7 +168,7 @@ describe("what a partner may see and change (cross-partner leak, 2026-12-11)", (
   const { partnerCanSeeProfile, partnerOwnsProfile } = require("../shipping-profile-selection")
   const house = { id: "sp_h", name: "Default Shipping Profile", type: "default", metadata: null }
   const shared = { id: "sp_p", name: "Partner Shipping Profile", type: "custom", metadata: null }
-  const wovenDropship = { id: "sp_w", name: "Drop-ship · Woven Fabric Studio", type: "dropship", metadata: { supplier_partner_id: "pt_woven" } }
+  const wovenDropship = { id: "sp_w", name: "Drop-ship · Loomcraft Fabric Studio", type: "dropship", metadata: { supplier_partner_id: "pt_woven" } }
   const mine = { id: "sp_m", name: "Heavy parcels", type: "custom", metadata: { partner_id: "pt_me" } }
   const theirs = { id: "sp_t", name: "Their parcels", type: "custom", metadata: { partner_id: "pt_other" } }
 

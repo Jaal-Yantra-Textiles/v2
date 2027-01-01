@@ -9,7 +9,7 @@ sidebar_position: 1
 How to let Claude, ChatGPT or Cursor drive the Admin MCP as you, and how to take
 that away again. The per-credential restriction model it sits on top of is
 covered separately, in the internal scopes runbook
-(`apps/docs/notes/ADMIN_MCP_SCOPES_OPERATOR_GUIDE.md`); this is the front door in
+(`private-notes/ADMIN_MCP_SCOPES_OPERATOR_GUIDE.md`); this is the front door in
 front of it.
 
 Everything marked ✅ below was measured against **prod** on 2026-08-17, on `main`

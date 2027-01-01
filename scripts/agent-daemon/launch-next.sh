@@ -11,6 +11,8 @@ export DAEMON_BUDGET_USD="${DAEMON_BUDGET_USD:-25}"
 export DAEMON_DELEGATE="${DAEMON_DELEGATE:-1}"
 export DAEMON_CWD="${DAEMON_CWD:-/Users/saranshsharma/Developer/jyt}"
 export DAEMON_AUTONOMOUS="${DAEMON_AUTONOMOUS:-1}"
+# Not in git (this repo is public): write it before launching.
+[ -s next-wave-task.txt ] || { echo "[launch-next] next-wave-task.txt is missing or empty" >&2; exit 1; }
 export DAEMON_TASK="$(cat next-wave-task.txt)"
 
 # Self-heal SDK if a prior destructive chunk nuked it.

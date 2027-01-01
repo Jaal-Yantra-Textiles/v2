@@ -28,7 +28,7 @@ const story = () =>
     },
     logs: [{ consumption_type: "energy_electricity", quantity: 12, unit_of_measure: "kWh" }],
     personLinks: [{ role: "Tailor", person: { id: "p1", first_name: "Asha", last_name: "Devi" } }],
-    partners: [{ id: "pt1", name: "Sharlho" }],
+    partners: [{ id: "pt1", name: "Devdaru" }],
     inventoryItems: [{ raw_materials: { id: "rm1", name: "Kala Cotton" } }],
   })
 
@@ -69,7 +69,7 @@ describe("public teaser — the page and the API show the same", () => {
 
   it("keeps what sells: makers and materials", () => {
     const teaser = toStoryTeaser(story())
-    expect(teaser.partners.map((p) => p.name)).toEqual(["Sharlho"])
+    expect(teaser.partners.map((p) => p.name)).toEqual(["Devdaru"])
     expect(teaser.materials.map((m) => m.name)).toEqual(["Kala Cotton"])
   })
 })
@@ -106,7 +106,7 @@ describe("public impact — measured energy per piece", () => {
   })
 
   it("counts the same pieces once across stage runs, even when each stage is its own root", () => {
-    // Cherry's apron in prod: two roots, each with one stage child, all 2 pieces.
+    // Tara's apron in prod: two roots, each with one stage child, all 2 pieces.
     expect(
       piecesMade([
         { id: "emb", parent_run_id: null, run_type: "sample", status: "completed", produced_quantity: 2 },
@@ -148,7 +148,7 @@ describe("emailed story — everything the teaser withheld", () => {
     expect(data.title).toBe("Short Story Dress")
     expect(data.steps.map((s) => s.label)).toHaveLength(5)
     expect(data.people).toEqual(["Asha Devi (Tailor)"])
-    expect(data.makers).toEqual(["Sharlho"])
+    expect(data.makers).toEqual(["Devdaru"])
     expect(data.energy).toEqual(["Electricity: 12 kWh"])
   })
 })

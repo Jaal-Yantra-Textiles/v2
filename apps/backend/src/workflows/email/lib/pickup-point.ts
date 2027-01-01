@@ -21,7 +21,7 @@ export type PickupPoint = {
 /**
  * Was this really handed over in person at the pickup point?
  *
- * The shipping option alone is not enough. Order #123 (2026-12-04) was
+ * The shipping option alone is not enough. Order #5013 (2026-12-04) was
  * fulfilled on the Dharamshala "In Person Pickup" option because the order had
  * no shipping method, then sent by courier to Sweden — and marking it
  * delivered told the buyer it was "handed to you in person at Dharamshala".

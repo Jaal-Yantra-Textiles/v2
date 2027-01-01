@@ -103,7 +103,7 @@ describe("resolvePaymentOwners — the three homes (#1712)", () => {
   })
 
   /**
-   * 🔴 `submit-payment` writes ONLY the order link, so Parmar's two INR 10,000
+   * 🔴 `submit-payment` writes ONLY the order link, so Solanki's two INR 10,000
    * rows are reachable through nothing else. Two hops: payment → order →
    * partner.
    */

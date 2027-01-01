@@ -286,7 +286,7 @@ setupSharedTestSuite(() => {
       it("attaches an inventory order and reads it back with its switch", async () => {
         const res = await api.post(
           `/admin/designs/${designId}/inventory-orders`,
-          { inventory_order_id: inventoryOrderId, note: "the GOF cloth" },
+          { inventory_order_id: inventoryOrderId, note: "the Neelkala cloth" },
           headers
         )
 
@@ -303,7 +303,7 @@ setupSharedTestSuite(() => {
           id: inventoryOrderId,
           status: "Pending",
           notify_customer: true,
-          note: "the GOF cloth",
+          note: "the Neelkala cloth",
         })
       })
 

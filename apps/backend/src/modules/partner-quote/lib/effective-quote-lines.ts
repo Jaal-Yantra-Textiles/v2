@@ -20,7 +20,7 @@
  *    again."
  *
  * on a quote minted minutes earlier and open for a fortnight. Live on
- * `01M1BPV6TM…` (Oshen, four design lines).
+ * `01FAKE0122…` (Marlo, four design lines).
  *
  * A mapping that silently omits a pricing input is exactly the shape a test
  * can hold, so it lives here where one can reach it.

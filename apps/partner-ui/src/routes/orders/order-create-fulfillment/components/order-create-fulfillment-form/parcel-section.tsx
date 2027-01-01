@@ -7,8 +7,8 @@ import { ParcelField, ParcelUnitIssue, isSmallFlatParcel, parcelUnitIssues } fro
  * The parcel's weight and box size, asked when the chosen shipping method
  * books a courier for the partner (Delhivery, Shiprocket...). The courier
  * prices and accepts the parcel on these, so a guessed weight is a wrong
- * charge: GOF's swatch set went to Delhivery at an estimated 300 g with no
- * box size (order #189, 2026-12-13).
+ * charge: Neelkala's swatch set went to Delhivery at an estimated 300 g with no
+ * box size (order #5026, 2026-12-13).
  *
  * Weight is REQUIRED when any product in the box has no weight of its own, or
  * only an estimated one; otherwise it is prefilled from the products.

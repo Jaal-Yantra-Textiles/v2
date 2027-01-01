@@ -1,6 +1,6 @@
 // Material ON LOAN to a production run, and its way home.
 //
-// The case: dye (or cloth, or a frame) we own goes from Dharamshala to Ksaman
+// The case: dye (or cloth, or a frame) we own goes from Dharamshala to Bharani
 // to be used by one run, and whatever is left comes back. Before this, the
 // outbound hop was a plain material transfer that knew nothing about the run,
 // and the return was a second transfer somebody had to remember to make, with

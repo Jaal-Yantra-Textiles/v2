@@ -16,7 +16,7 @@ import { decideDeposit, type DepositRefusal } from "./mutate-design-order"
  * The PayU link and the buyer email both price off the schedule
  * (`planCartCollection`). Created without one, the first link asks for the
  * full total and the first email quotes it: a buyer who pays it has paid in
- * full on an order the founder meant to take 50% on (#176's shape, on PayU).
+ * full on an order the founder meant to take 50% on (#5022's shape, on PayU).
  *
  * 🔴 A stale payment collection. If the buyer already opened checkout, the
  * cart holds a collection for the FULL total, and `ensureCartPaymentCollection`

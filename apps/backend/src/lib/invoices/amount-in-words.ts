@@ -3,7 +3,7 @@
  *
  * Every supplier invoice in this business carries an amount-in-words line, and
  * it is not decoration: it is the line a human checks the figures against, and
- * the one a bank reads when the numerals are smudged. GOF's own invoice prints
+ * the one a bank reads when the numerals are smudged. Neelkala's own invoice prints
  * "Fifty eight thousand eight hundred fifty only".
  *
  * 🔑 INDIAN grouping, not international. After the hundreds the groups are

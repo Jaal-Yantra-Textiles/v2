@@ -188,12 +188,12 @@ describe("checkAllocationEdit", () => {
   const SILK = mat({
     inventory_item_id: "iitem_silk",
     planned_quantity: 5,
-    location_id: "sloc_kiyo",
+    location_id: "sloc_miko",
   })
   const PASHMINA = mat({
     inventory_item_id: "iitem_pashmina",
     planned_quantity: 2,
-    location_id: "sloc_kiyo",
+    location_id: "sloc_miko",
   })
 
   const check = (existing: NormalizedRunMaterial[], next: NormalizedRunMaterial[]) =>
@@ -220,7 +220,7 @@ describe("checkAllocationEdit", () => {
   })
 
   it("allows recording a quantity that was never agreed", () => {
-    const unstated = mat({ inventory_item_id: "iitem_silk", location_id: "sloc_kiyo" })
+    const unstated = mat({ inventory_item_id: "iitem_silk", location_id: "sloc_miko" })
     expect(check([unstated], [{ ...unstated, planned_quantity: 3 }])).toEqual({
       allowed: true,
     })
@@ -258,7 +258,7 @@ describe("checkAllocationEdit", () => {
 
   it("allows setting a location where none was recorded", () => {
     const noLoc = mat({ inventory_item_id: "iitem_silk", planned_quantity: 5 })
-    expect(check([noLoc], [{ ...noLoc, location_id: "sloc_kiyo" }])).toEqual({
+    expect(check([noLoc], [{ ...noLoc, location_id: "sloc_miko" }])).toEqual({
       allowed: true,
     })
   })

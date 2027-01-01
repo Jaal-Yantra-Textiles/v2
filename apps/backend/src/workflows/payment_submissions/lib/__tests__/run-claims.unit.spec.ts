@@ -104,14 +104,14 @@ describe("listPartnerRunClaims", () => {
           submission_id: "sub_1",
           submission: { id: "sub_1", status: "Paid" },
           design_id: null, // ← the whole point
-          production_run_ids: ["run_order_79"],
+          production_run_ids: ["run_order_5002"],
         },
       ]
     )
 
     const claims = await listPartnerRunClaims(svc as any, "partner_1")
 
-    expect(claims.has("run_order_79")).toBe(true)
+    expect(claims.has("run_order_5002")).toBe(true)
     // Scoped by partner, so the submission lookup is the partner's, not a design's.
     expect(svc.listPaymentSubmissions).toHaveBeenCalledWith({
       partner_id: "partner_1",
@@ -565,7 +565,7 @@ describe("assessInventoryOrderClaims — payment terms (#2315)", () => {
   })
 
   describe("paid ahead of the terms (#2817)", () => {
-    // Bhagalpur SHG: ₹42,000 ordered, 27% advance (₹11,340), ₹15,000 already
+    // A weavers' group: ₹42,000 ordered, 27% advance (₹11,340), ₹15,000 already
     // billed, a second ₹15,000 paid before delivery.
     const order = { ...NOTHING_RECEIVED, total_price: 42000, payment_terms: "advance", advance_percent: 27 }
 

@@ -15,9 +15,9 @@ import {
  * so the bias throughout is: when in doubt, dispatch nothing.
  */
 
-const STITCH = "01K5S31SPKSW31S7XP3TYY296F" // Stitching (Production)
-const QC = "01KMQ7R0NQGN50B7PSJZBSE1FQ" // Quality Check
-const SAMPLING = "01JSV5QCNDEY73Q3RK1EHSE44K" // Sampling (Pre Production)
+const STITCH = "01FAKE00190000000000000019" // Stitching (Production)
+const QC = "01FAKE00410000000000000041" // Quality Check
+const SAMPLING = "01FAKE00060000000000000006" // Sampling (Pre Production)
 
 describe("dispatch defaults — the policy shape", () => {
   it("ships EMPTY, so nothing dispatches itself until someone writes a rule", () => {

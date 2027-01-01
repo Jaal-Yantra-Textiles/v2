@@ -10,7 +10,7 @@ import {
 describe("#2745 drop-ship from a supplier", () => {
   describe("chooseOrderShipFrom (where the label is booked from)", () => {
     const own = "sloc_own"
-    it("every line drop-shipped from one point → the supplier's point (order #182)", () => {
+    it("every line drop-shipped from one point → the supplier's point (order #5024)", () => {
       expect(
         chooseOrderShipFrom({ own_location_id: own, existing_fulfillment_location_id: null, line_points: ["sloc_point"] })
       ).toEqual({ location_id: "sloc_point", source: "dropship" })

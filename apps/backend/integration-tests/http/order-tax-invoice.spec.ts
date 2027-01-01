@@ -33,7 +33,7 @@ setupSharedTestSuite(() => {
           {
             name: `Dharamshala ${Date.now()}`,
             address: {
-              address_1: "Sidhbari",
+              address_1: "Example Lane",
               city: "Dharamshala",
               province: "Himachal Pradesh",
               postal_code: "176057",
@@ -73,7 +73,7 @@ setupSharedTestSuite(() => {
         email: `tax-invoice-${Date.now()}@jaalyantra.test`,
         status: "pending",
         shipping_address: opts.pickup
-          ? { first_name: "Cherry", last_name: "M", country_code: "in" }
+          ? { first_name: "Tara", last_name: "M", country_code: "in" }
           : {
               first_name: "Priya",
               last_name: "Sharma",
@@ -190,7 +190,7 @@ setupSharedTestSuite(() => {
       const res = await api
         .post(
           "/admin/platform-tax-identities/ptid_jyt_in/registered-address",
-          { address_1: "Ram Nagar Road", city: "Dharamshala", province: "Himachal Pradesh", postal_code: "176215" },
+          { address_1: "Fir Nagar Road", city: "Dharamshala", province: "Himachal Pradesh", postal_code: "176215" },
           adminHeaders
         )
         .catch((e: any) => e.response)

@@ -24,8 +24,8 @@ export type SetDefaultPaymentMethodInput = {
  * tables, so the sibling set has to be resolved through whichever one applies.
  *
  * 🔴 Why an owner scope is mandatory rather than "unset every other row".
- * Sharlho (`01K4PJMNMNRGMK0ZXMKBBDZDGD`) has FOUR bank accounts in production,
- * one per employee — Shashi kumar, Shashi Kumar, Archana Thakur, Tenzin Norbu —
+ * Devdaru (`01FAKE00140000000000000014`) has FOUR bank accounts in production,
+ * one per employee — Mohan kumar, Mohan Kumar, Leela Rao, Pema Dorje —
  * and three of them have been paid at different times. A global unset would
  * silently clear another partner's default while setting this one.
  */

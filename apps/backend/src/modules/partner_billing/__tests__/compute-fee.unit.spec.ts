@@ -62,7 +62,7 @@ describe("computeRetailSplitFee (2% gateway + 15% commission)", () => {
     expect(r.total_bps).toBe(1700)
   })
 
-  it("matches order #79 (total 280.85): gateway 5.62 + commission 42.13 = 47.75", () => {
+  it("matches order #5002 (total 280.85): gateway 5.62 + commission 42.13 = 47.75", () => {
     // 280.85 * 0.02 = 5.617 → 5.62 ; 280.85 * 0.15 = 42.1275 → 42.13
     const r = computeRetailSplitFee(280.85, 200, 1500)
     expect(r.payment_gateway_amount).toBe(5.62)

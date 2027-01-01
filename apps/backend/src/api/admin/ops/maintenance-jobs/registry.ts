@@ -2186,7 +2186,7 @@ export function summarizeOrderCurrencyBackfill(
  *
  * This is a RELABEL, not a conversion: the amounts were entered in the partner's
  * native currency (INR) all along — only the persisted `currency_code` was
- * wrong (see apps/docs/notes/485_PARTNER_CURRENCY_EUR_ROOT_CAUSE.md). Dry-run
+ * wrong (see private-notes/485_PARTNER_CURRENCY_EUR_ROOT_CAUSE.md). Dry-run
  * (default) previews every before→after without persisting; apply writes
  * `currency_code` via the order module (idempotent — re-running is a no-op once
  * currencies match). A partner whose own store currency equals `from_currency`
@@ -5862,9 +5862,9 @@ const backfillPartnerStockLocationsParamsSchema = z.object({
    * 🔴 Deliberately explicit, with NO name-matching heuristic.
    *
    * The obvious implementation matches a partner to a warehouse by name, and on
-   * this data it mislinks. Measured 2026-09-14: partner "Kiyo Beauty" owns the
-   * location "Kiyo Designs"; "Basak Handlooms Phuliya" owns "Basak Handloom";
-   * and "Bhagalpur Handloom SHG" owns "Bhagalpur Silks" — which shares not one
+   * this data it mislinks. Measured 2026-09-14: partner "Miko Beauty" owns the
+   * location "Miko Designs"; "Mondal Handlooms Rampur" owns "Mondal Handloom";
+   * and "Gangatat Handloom SHG" owns "Gangatat Silks" — which shares not one
    * word with a fuzzy match's likely pick. A wrong link banks a partner's goods
    * in a city they are not in, and inventory that is findable-but-wrong is worse
    * than inventory that is absent, because nothing reports it.

@@ -55,20 +55,20 @@ describe("backfill-partner-stock-locations", () => {
   /** Mirrors the prod shape: some partners linked, some on the legacy chain, some stranded. */
   const PARTNERS = [
     // Linked directly — healthy.
-    { id: "p_linked", name: "Sharlho", stock_locations: [{ id: "sloc_sharlho" }], stores: [] },
+    { id: "p_linked", name: "Devdaru", stock_locations: [{ id: "sloc_devdaru" }], stores: [] },
     // No link, but the legacy store chain still reaches exactly one location.
     {
       id: "p_chain",
-      name: "Unique Pashmina",
+      name: "Example Pashmina",
       stock_locations: [],
       stores: [{ id: "store_up", default_sales_channel_id: "sc_up" }],
     },
     // No link, no store — the 17.
-    { id: "p_stranded", name: "Kiyo Beauty", stock_locations: [], stores: [] },
+    { id: "p_stranded", name: "Miko Beauty", stock_locations: [], stores: [] },
     // Store exists but names no sales channel.
     {
       id: "p_nochannel",
-      name: "Prince Tailors",
+      name: "Meridian Tailors",
       stock_locations: [],
       stores: [{ id: "store_pt", default_sales_channel_id: null }],
     },
@@ -82,12 +82,12 @@ describe("backfill-partner-stock-locations", () => {
   ]
 
   const LOCATIONS = [
-    { id: "sloc_sharlho", name: "Sharlho Store Warehouse" },
-    { id: "sloc_up", name: "Unique Pashmina Store Warehouse" },
+    { id: "sloc_devdaru", name: "Devdaru Store Warehouse" },
+    { id: "sloc_up", name: "Example Pashmina Store Warehouse" },
     { id: "sloc_a", name: "A" },
     { id: "sloc_b", name: "B" },
-    // The real case: a warehouse nothing can reach. Kiyo Beauty owns it.
-    { id: "sloc_kiyo", name: "Kiyo Designs" },
+    // The real case: a warehouse nothing can reach. Miko Beauty owns it.
+    { id: "sloc_miko", name: "Miko Designs" },
   ]
 
   const makeContainer = (opts: { onCreate?: (p: any) => void; createThrows?: boolean } = {}) => ({
@@ -155,8 +155,8 @@ describe("backfill-partner-stock-locations", () => {
         params: {},
       })
       const orphans = res.changes.filter((c) => c.entity === "stock_location")
-      expect(orphans.map((c) => c.id)).toEqual(["sloc_kiyo"])
-      expect(orphans[0].note).toMatch(/Kiyo Designs/)
+      expect(orphans.map((c) => c.id)).toEqual(["sloc_miko"])
+      expect(orphans[0].note).toMatch(/Miko Designs/)
     })
 
     // An audit is a read. dry_run=false must not make it claim it changed something.
@@ -174,13 +174,13 @@ describe("backfill-partner-stock-locations", () => {
       const created: any[] = []
       const res = await backfillPartnerStockLocationsJob.run(
         makeContainer({ onCreate: (p) => created.push(p) }),
-        { dry_run: false, params: { pairs: "p_stranded:sloc_kiyo" } }
+        { dry_run: false, params: { pairs: "p_stranded:sloc_miko" } }
       )
       expect(created).toHaveLength(1)
       expect(res.applied).toBe(true)
       expect(res.changes[0].after).toEqual({
         partner_id: "p_stranded",
-        stock_location_id: "sloc_kiyo",
+        stock_location_id: "sloc_miko",
       })
     })
 
@@ -188,7 +188,7 @@ describe("backfill-partner-stock-locations", () => {
       const created: any[] = []
       const res = await backfillPartnerStockLocationsJob.run(
         makeContainer({ onCreate: (p) => created.push(p) }),
-        { dry_run: true, params: { pairs: "p_stranded:sloc_kiyo" } }
+        { dry_run: true, params: { pairs: "p_stranded:sloc_miko" } }
       )
       expect(created).toHaveLength(0)
       expect(res.applied).toBe(false)
@@ -205,7 +205,7 @@ describe("backfill-partner-stock-locations", () => {
       const created: any[] = []
       const res = await backfillPartnerStockLocationsJob.run(
         makeContainer({ onCreate: (p) => created.push(p) }),
-        { dry_run: false, params: { pairs: "p_linked:sloc_kiyo" } }
+        { dry_run: false, params: { pairs: "p_linked:sloc_miko" } }
       )
       expect(created).toHaveLength(0)
       expect(res.changes).toHaveLength(0)
@@ -216,7 +216,7 @@ describe("backfill-partner-stock-locations", () => {
       const created: any[] = []
       const res = await backfillPartnerStockLocationsJob.run(
         makeContainer({ onCreate: (p) => created.push(p) }),
-        { dry_run: false, params: { pairs: "p_linked:sloc_sharlho" } }
+        { dry_run: false, params: { pairs: "p_linked:sloc_devdaru" } }
       )
       expect(created).toHaveLength(0)
       expect(res.changes).toHaveLength(0)
@@ -226,7 +226,7 @@ describe("backfill-partner-stock-locations", () => {
     it("rejects unknown ids rather than creating a dangling link", async () => {
       const res = await backfillPartnerStockLocationsJob.run(makeContainer(), {
         dry_run: false,
-        params: { pairs: "p_nope:sloc_kiyo,p_stranded:sloc_nope" },
+        params: { pairs: "p_nope:sloc_miko,p_stranded:sloc_nope" },
       })
       expect(res.changes).toHaveLength(0)
       expect(res.errors).toHaveLength(2)
@@ -237,7 +237,7 @@ describe("backfill-partner-stock-locations", () => {
     it("records a failed link as an error instead of claiming success", async () => {
       const res = await backfillPartnerStockLocationsJob.run(
         makeContainer({ createThrows: true }),
-        { dry_run: false, params: { pairs: "p_stranded:sloc_kiyo" } }
+        { dry_run: false, params: { pairs: "p_stranded:sloc_miko" } }
       )
       expect(res.changes).toHaveLength(0)
       expect(res.applied).toBe(false)

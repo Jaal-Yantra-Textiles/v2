@@ -193,6 +193,4 @@ Expected test execution times:
 
 ## Related Documentation
 
-- [Analytics Implementation Guide](../../../docs/ANALYTICS_IMPLEMENTATION.md)
-- [Architecture Decision](../../../docs/ANALYTICS_ARCHITECTURE_DECISION.md)
 - [MedusaJS Testing Framework](https://docs.medusajs.com/resources/test-tools-reference)

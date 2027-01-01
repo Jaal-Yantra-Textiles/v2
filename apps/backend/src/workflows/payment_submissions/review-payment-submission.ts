@@ -421,7 +421,7 @@ const resolvePaidToMethodStep = createStep(
      * Four branches, in order. The last one REFUSES rather than guessing.
      *
      * 🔴 The old code took `methods[0]` — whichever row the link query happened
-     * to return first. In production Sharlho has four bank accounts, one per
+     * to return first. In production Devdaru has four bank accounts, one per
      * employee, and three of them have received money at different times; two
      * more partners have two methods each. Taking the first row there does not
      * pay the wrong account, it pays the wrong PERSON. A partner with several
@@ -738,7 +738,7 @@ export const reviewPaymentSubmissionWorkflow = createWorkflow(
      * It was wired so an inventory order could show the payout it paid for, but
      * it drew its edge from the `internal_payments` row that approval no longer
      * creates. Nothing regresses: #1625 made payouts reachable from the order
-     * through the submission's LINES, which is why GOF's order already showed
+     * through the submission's LINES, which is why Neelkala's order already showed
      * its ₹30,000 with no such link present. `links/inventory-orders-internal-
      * payments.ts` stays declared for the historical rows.
      */

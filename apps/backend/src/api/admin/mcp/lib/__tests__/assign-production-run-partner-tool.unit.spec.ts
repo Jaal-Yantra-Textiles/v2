@@ -5,7 +5,7 @@ import { ADMIN_MCP_TOOLS } from "../registry"
  *
  * It exists because `update_production_run` deliberately DROPS `partner_id`,
  * which left the agent surface unable to un-park a run at all: on 2026-09-21 a
- * run that had been auto-reassigned away from Ksaman Naturals could only be
+ * run that had been auto-reassigned away from Bharani Naturals could only be
  * recovered through the batch redispatch tool, and only because that tool
  * happens to send work back to `previous_partner_id`. There was no way to give
  * a run to a DIFFERENT partner.

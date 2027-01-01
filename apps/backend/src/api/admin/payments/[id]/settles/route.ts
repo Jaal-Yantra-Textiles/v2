@@ -34,7 +34,7 @@ import { decideSamePartner, resolvePaymentOwners } from "./same-partner"
  *
  * 🔴 The ledger will NOT decide this on its own, and that is the whole design.
  * A payment sitting on the same inventory order as a payout may be an advance,
- * a deposit, or money for a different delivery — Parmar's other order carries
+ * a deposit, or money for a different delivery — Solanki's other order carries
  * INR 9,800 with no payout in existence at all. So the ledger WARNS
  * (`recorded_against_open`) and refuses to net. This route is where a human
  * turns that warning into a fact, after which the money counts toward `paid`

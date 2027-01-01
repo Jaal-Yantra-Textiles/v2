@@ -188,8 +188,8 @@ export const proposalFromModel = (
   for (const k of answer.knowledge.slice(0, MAX_KNOWLEDGE)) {
     const fact = clean(k.fact)
     if (!fact || seenFacts.has(fact.toLowerCase())) continue
-    // A fact naming a record id ("16.5 units … on order 01K36TE2…") restates
-    // the evidence list; it is not knowledge (hrhandloom's first scan: 12 of 13).
+    // A fact naming a record id ("16.5 units … on order 01FAKE0012…") restates
+    // the evidence list; it is not knowledge (devnathloom's first scan: 12 of 13).
     if (RESTATES_EVIDENCE.test(fact)) continue
     seenFacts.add(fact.toLowerCase())
     const sampleKey =
@@ -222,7 +222,7 @@ export const proposalFromModel = (
 
 /**
  * A shop's own "type" is often a merchandising label, not a kind of product —
- * Bhuttico files shawls under "New Arrival". Such a label groups nothing.
+ * Kulvi files shawls under "New Arrival". Such a label groups nothing.
  */
 const MERCHANDISING_LABEL = /\b(new|arrivals?|sale|featured|best ?sellers?|trending|collection|offers?|default|all)\b/i
 

@@ -8,7 +8,7 @@
  * same class as `Remarks` rejecting an em dash — the gateway validates, then
  * says nothing.)
  *
- * Both real addresses on order 83 exceed the cap: the Dharamshala origin is 40
+ * Both real addresses on order 5003 exceed the cap: the Dharamshala origin is 40
  * characters and the Gandhinagar destination 43. So this is not an edge case
  * being defended against — it is the normal shape of an Indian street address,
  * and no Blue Dart waybill for that order could ever have been generated
@@ -31,7 +31,7 @@ export const BLUEDART_TEXT_MAX = 30
  *
  * Blue Dart answers a breach with a bare 400 and an empty body — no field name,
  * no reason, indistinguishable from an auth or routing fault. Three separate
- * violations hid behind that same silence on order 83 (blank shipper address,
+ * violations hid behind that same silence on order 5003 (blank shipper address,
  * over-long address lines, and a 32-character `CreditReferenceNo`), and each
  * one cost a live round trip to find because the previous fix simply revealed
  * the next.
@@ -150,7 +150,7 @@ export function blueDartField(
  * `CreditReferenceNo` — our reference, echoed back by Blue Dart. **Mandatory,
  * max 20, A-Z and 0-9 ONLY.**
  *
- * A Medusa order id (`order_01KYPCSTQ783ZT1FKM72VHQABS`) breaks all three
+ * A Medusa order id (`order_01FAKE00870000000000000087`) breaks all three
  * rules at once: 32 characters, lowercase, and an underscore. It is passed
  * verbatim as `reference_id` by every caller, so this field alone rejected
  * every waybill the app has ever attempted — silently, with an empty 400.
@@ -186,7 +186,7 @@ export function blueDartDigits(value: unknown, max?: number): string {
  * Pack address parts into Blue Dart's three 30-character lines.
  *
  * Wraps on WORD boundaries so a line breaks between words rather than mid-street
- * — "Ram Nagar Road Sharlho Factory" / "Ward 11" instead of a hard cut. A single
+ * — "Fir Nagar Road Devdaru Factory" / "Ward 11" instead of a hard cut. A single
  * word longer than the cap (rare, but a run-on building code does it) is split
  * hard, because refusing to split would drop it entirely.
  *

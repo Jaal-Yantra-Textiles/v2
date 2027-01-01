@@ -18,7 +18,7 @@ type ListTaskTemplatesInput = {
      *
      * The id is the natural key here but nobody outside the database knows it —
      * an operator (or the assistant) says "the Production ones", never
-     * "01K5S2WE…". Without this, narrowing by category means listing everything
+     * "01FAKE9032…". Without this, narrowing by category means listing everything
      * first just to read an id back, which is the round trip the filter exists
      * to avoid.
      */

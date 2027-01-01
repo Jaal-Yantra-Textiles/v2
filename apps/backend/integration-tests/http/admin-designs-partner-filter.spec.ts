@@ -4,7 +4,7 @@
  *
  * 🔴 The filter used the index engine, whose result has no `count`; the
  * route fell back to the page length, so the admin list asked for 20, was
- * told 20 existed and never offered page 2 (prod: Sharlho, 49 linked, 20 shown).
+ * told 20 existed and never offered page 2 (prod: Devdaru, 49 linked, 20 shown).
  *
  * Run:
  *   pnpm test:integration:http:shared ./integration-tests/http/admin-designs-partner-filter

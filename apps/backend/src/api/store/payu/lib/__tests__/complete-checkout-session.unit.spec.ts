@@ -43,8 +43,8 @@ beforeEach(() => jest.clearAllMocks())
 
 describe("checkoutSessionIdFromUdf1", () => {
   it("recognises a payment session id and nothing else", () => {
-    expect(checkoutSessionIdFromUdf1("payses_01M8XPHJGJ8FMKCG3ANTZ9KWBH")).toBe("payses_01M8XPHJGJ8FMKCG3ANTZ9KWBH")
-    expect(checkoutSessionIdFromUdf1("cart_01M8XP4J")).toBeNull()
+    expect(checkoutSessionIdFromUdf1("payses_01FAKE01680000000000000168")).toBe("payses_01FAKE01680000000000000168")
+    expect(checkoutSessionIdFromUdf1("cart_01FAKE9013")).toBeNull()
     expect(checkoutSessionIdFromUdf1("pbill:pbpay_1")).toBeNull()
     expect(checkoutSessionIdFromUdf1("balance:sched_1")).toBeNull()
     expect(checkoutSessionIdFromUdf1("payses_")).toBeNull()
@@ -53,12 +53,12 @@ describe("checkoutSessionIdFromUdf1", () => {
 })
 
 describe("completeCartForCheckoutSession", () => {
-  it("finds the cart behind the session and completes it (the order #182 case)", async () => {
+  it("finds the cart behind the session and completes it (the order #5024 case)", async () => {
     const { scope } = scopeWith({ session: payuSession, links: [{ cart_id: "cart_1" }], cart: { id: "cart_1", completed_at: null } })
-    const completeCart = jest.fn(async () => ({ order_id: "order_182" }))
+    const completeCart = jest.fn(async () => ({ order_id: "order_5024" }))
     const out = await completeCartForCheckoutSession(scope, "payses_1", { completeCart })
     expect(completeCart).toHaveBeenCalledWith(scope, "cart_1")
-    expect(out).toEqual({ completed: true, order_id: "order_182", reason: "completed" })
+    expect(out).toEqual({ completed: true, order_id: "order_5024", reason: "completed" })
   })
 
   /**

@@ -290,7 +290,7 @@ export const config: SubscriberConfig = {
     // "Partner WhatsApp — Payment Submission Status" flow listens on
     // payment_submission.* and maps created / paid / rejected to templates,
     // but none of these were subscribed, so it never ran (found 2026-11-29:
-    // a Pending advance payout for Chittaranjan Sai produced zero executions).
+    // a Pending advance payout for Narayan Das produced zero executions).
     // Asserted by payment-submission-events-are-subscribed.unit.spec.ts.
     "payment_submission.created",
     "payment_submission.drafted",

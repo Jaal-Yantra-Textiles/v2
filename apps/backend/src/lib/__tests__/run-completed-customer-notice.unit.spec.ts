@@ -11,7 +11,7 @@ describe("runNoticeKey", () => {
 })
 
 describe("openSiblingStages", () => {
-  // Sreeni's trouser, 2026-12-19: one parent, one stitching child.
+  // Vikram's trouser, 2026-12-19: one parent, one stitching child.
   it("a lone child whose parent is still open is NOT held back by its parent", () => {
     const child = { id: "c1", parent_run_id: "p1", order_line_item_id: "ordli_1" }
     const runs = [

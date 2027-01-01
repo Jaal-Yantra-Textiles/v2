@@ -5,7 +5,7 @@
  * Flip a partner-owned APEX storefront (apex + www) from its dedicated Vercel
  * project onto the shared multi-tenant project — with NO DNS change.
  *
- * Why flip-only works (proven on ielocraft/aurumkashmir/perennial):
+ * Why flip-only works (proven on ielocraft/aurumkashmir/evergreen):
  *   - Partner apexes are NOT claimed on another Vercel account, so a fresh add
  *     verifies via the A/CNAME alone — no `_vercel` TXT (unlike cicilabel.com
  *     subdomains, whose apex IS on another account → TXT required).
@@ -24,7 +24,7 @@
  * re-adding the source with its redirect.
  *
  * Usage:
- *   node scripts/migrate-apex-to-shared.mjs --apex perennial.to --dedicated prj_xxx --shared prj_yyy [--dry-run]
+ *   node scripts/migrate-apex-to-shared.mjs --apex evergreen.to --dedicated prj_xxx --shared prj_yyy [--dry-run]
  */
 
 import { readFileSync } from "node:fs"

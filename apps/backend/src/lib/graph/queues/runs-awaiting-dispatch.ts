@@ -95,9 +95,9 @@ export type AwaitingDispatchVerdict =
  * ever fire again, and the run sits `approved`/`idle` forever holding a
  * perfectly good set of template ids.
  *
- * Measured on prod 2026-09-21: `prod_run_01M2RV80NQJRKKHJE4S99FQ4QG`
- * (Pashmina Inspired Tunic, stitching, Ksaman) depends on
- * `inv_order_01M232123QP7WD4E7NBSNZWJHM`, delivered 2026-09-17 18:17. The
+ * Measured on prod 2026-09-21: `prod_run_01FAKE01520000000000000152`
+ * (Pashmina Inspired Tunic, stitching, Bharani) depends on
+ * `inv_order_01FAKE01370000000000000137`, delivered 2026-09-17 18:17. The
  * dependency was attached on 2026-09-20 — three days after the only event
  * that could have released it. It carries `dispatch_template_ids` and has
  * dispatched nothing. Excluding it would have made the board report calm over

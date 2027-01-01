@@ -4,7 +4,7 @@ const designs = {
   d_bag: { name: "Bag for Paris", status: "In_Development" },
   d_jt1: { name: "Jacket & Trouser - Design No 1 ", status: "In_Development" },
 }
-const partners = { p_shram: "Shramdaan", p_luck: "Lucknavi boutique" }
+const partners = { p_surya: "Suryaloom", p_luck: "Chikankala boutique" }
 
 describe("buildBundleRows", () => {
   it("makes one bundle row per collated order with its designs as children", () => {
@@ -16,8 +16,8 @@ describe("buildBundleRows", () => {
           created_at: "2026-11-02T04:03:40Z",
           partner_status: "sent",
           runs: [
-            { id: "run_a", design_id: "d_bag", partner_id: "p_shram", status: "sent_to_partner", quantity: 10 },
-            { id: "run_b", design_id: "d_jt1", partner_id: "p_shram", status: "sent_to_partner", quantity: 2 },
+            { id: "run_a", design_id: "d_bag", partner_id: "p_surya", status: "sent_to_partner", quantity: 10 },
+            { id: "run_b", design_id: "d_jt1", partner_id: "p_surya", status: "sent_to_partner", quantity: 2 },
           ],
         },
       ],
@@ -27,7 +27,7 @@ describe("buildBundleRows", () => {
     expect(bundle).toMatchObject({
       kind: "bundle",
       label: "Order #42",
-      partner: "Shramdaan",
+      partner: "Suryaloom",
       status: "sent",
       design_count: 2,
       pieces: 12,
@@ -69,7 +69,7 @@ describe("buildBundleRows", () => {
         {
           id: "o",
           runs: [
-            { id: "r1", design_id: "d_missing", partner_id: "p_shram", quantity: 3 },
+            { id: "r1", design_id: "d_missing", partner_id: "p_surya", quantity: 3 },
             { id: "r2", design_id: "d_bag", partner_id: "p_luck", quantity: null },
           ],
         },
@@ -80,7 +80,7 @@ describe("buildBundleRows", () => {
     expect(b.design_count).toBe(2)
     expect(b.children[0].name).toBe("d_missing")
     expect(b.pieces).toBe(3)
-    expect(b.partner).toBe("Shramdaan, Lucknavi boutique")
+    expect(b.partner).toBe("Suryaloom, Chikankala boutique")
     expect(b.label).toBe("o")
   })
 })

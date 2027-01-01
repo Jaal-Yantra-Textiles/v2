@@ -38,7 +38,7 @@ export const shortBalanceOwed = (expected: number, captured: number): number | n
  *    balance workflow would refuse; the collection is created directly, which
  *    core's own `createOrderPaymentCollectionWorkflow` allows.
  * 2. Move the schedule's balance to what is still owed — the same move a
- *    part-paid balance makes on resync (#101) — so the buyer's balance page
+ *    part-paid balance makes on resync (#5005) — so the buyer's balance page
  *    charges the remainder and the reconcile settles against it.
  * 3. Email the buyer the link, through the store's own `order-payment-link`
  *    template.

@@ -105,7 +105,7 @@ setupSharedTestSuite(() => {
           status: "Pending",
           expected_delivery_date: new Date(Date.now() + 7 * 864e5).toISOString(),
           order_date: new Date().toISOString(),
-          shipping_address: { address_1: "1 Ram Nagar Road", city: "Dharamshala", postal_code: "176215", country_code: "in", phone: "7580067026" },
+          shipping_address: { address_1: "1 Fir Nagar Road", city: "Dharamshala", postal_code: "176215", country_code: "in", phone: "9000000101" },
           stock_location_id: stockLocationId,
           to_stock_location_id: stockLocationId,
           from_stock_location_id: fromStockLocationId,

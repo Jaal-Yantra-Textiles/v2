@@ -9,7 +9,7 @@
  * 5. Write the result to design.estimated_cost
  *
  * Usage:
- *   npx medusa exec src/scripts/calculate-sample-cost.ts -- --design_id=01KE6E3NY88RB64J6D1CCT0E0C
+ *   npx medusa exec src/scripts/calculate-sample-cost.ts -- --design_id=01FAKE00270000000000000027
  *   npx medusa exec src/scripts/calculate-sample-cost.ts -- --production_run_id=prod_run_xxx
  *   npx medusa exec src/scripts/calculate-sample-cost.ts -- --all-samples
  *

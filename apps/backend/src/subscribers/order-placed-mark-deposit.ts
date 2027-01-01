@@ -80,7 +80,7 @@ async function markDepositPaidOnOrderPlaced({
      * and the balance is the difference — the same figure the order will report
      * as outstanding, so `request_order_balance` reconciles instead of refusing.
      *
-     * 🔴 #176 / #2645: when the collection is NOT the planned deposit, the
+     * 🔴 #5022 / #2645: when the collection is NOT the planned deposit, the
      * re-base used to write it in anyway, hiding a full charge as "the deposit".
      * `decideDepositRebase` flags it and, for an overcharge, keeps the planned
      * figures (see that file for why not refuse, and why an undercharge differs).

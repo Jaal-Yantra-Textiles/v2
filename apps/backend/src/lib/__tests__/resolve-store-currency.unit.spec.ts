@@ -153,9 +153,9 @@ describe("storefront currency resolution", () => {
       { currency_code: "eur", is_default: true },
     ],
   }
-  const SHARLHO = {
-    id: "store_sharlho",
-    default_sales_channel_id: "sc_sharlho",
+  const DEVDARU = {
+    id: "store_devdaru",
+    default_sales_channel_id: "sc_devdaru",
     supported_currencies: [
       { currency_code: "eur", is_default: false },
       { currency_code: "inr", is_default: true },
@@ -166,7 +166,7 @@ describe("storefront currency resolution", () => {
     default_sales_channel_id: "sc_woven",
     supported_currencies: [{ currency_code: "aud", is_default: true }],
   }
-  const ALL = [PLATFORM, SHARLHO, WOVEN]
+  const ALL = [PLATFORM, DEVDARU, WOVEN]
 
   describe("pickStorefrontCurrency", () => {
     it("returns the is_default currency, lower-cased", () => {
@@ -206,7 +206,7 @@ describe("storefront currency resolution", () => {
 
   describe("pickStoreForSalesChannels", () => {
     it("picks the store whose DEFAULT channel the key grants — not row 0", () => {
-      expect(pickStoreForSalesChannels(ALL, ["sc_sharlho"])?.id).toBe("store_sharlho")
+      expect(pickStoreForSalesChannels(ALL, ["sc_devdaru"])?.id).toBe("store_devdaru")
       expect(pickStoreForSalesChannels(ALL, ["sc_woven"])?.id).toBe("store_woven")
       expect(pickStoreForSalesChannels(ALL, ["sc_platform"])?.id).toBe("store_platform")
     })
@@ -219,15 +219,15 @@ describe("storefront currency resolution", () => {
 
     it("returns null when no store claims the granted channel", () => {
       expect(pickStoreForSalesChannels(ALL, ["sc_orphan"])).toBeNull()
-      expect(pickStoreForSalesChannels([], ["sc_sharlho"])).toBeNull()
-      expect(pickStoreForSalesChannels(null, ["sc_sharlho"])).toBeNull()
+      expect(pickStoreForSalesChannels([], ["sc_devdaru"])).toBeNull()
+      expect(pickStoreForSalesChannels(null, ["sc_devdaru"])).toBeNull()
     })
 
     // Ambiguity is a data fault. Answering it with [0] is the selector bug.
     it("refuses rather than guessing when two stores share a default channel", () => {
       const clash = [
         { ...PLATFORM, default_sales_channel_id: "sc_dupe" },
-        { ...SHARLHO, default_sales_channel_id: "sc_dupe" },
+        { ...DEVDARU, default_sales_channel_id: "sc_dupe" },
       ]
       expect(pickStoreForSalesChannels(clash, ["sc_dupe"])).toBeNull()
     })
@@ -236,7 +236,7 @@ describe("storefront currency resolution", () => {
     // nothing meaningful — `undefined === undefined` would pair them up.
     it("ignores stores with no default sales channel", () => {
       const orphan = [{ id: "store_x", supported_currencies: [] }]
-      expect(pickStoreForSalesChannels(orphan, ["sc_sharlho"])).toBeNull()
+      expect(pickStoreForSalesChannels(orphan, ["sc_devdaru"])).toBeNull()
     })
   })
 
@@ -256,7 +256,7 @@ describe("storefront currency resolution", () => {
     it("resolves the requesting storefront's currency, not the platform's", async () => {
       await expect(
         resolveStorefrontCurrency(makeContainer(ALL), {
-          sales_channel_ids: ["sc_sharlho"],
+          sales_channel_ids: ["sc_devdaru"],
         })
       ).resolves.toBe("inr")
 
@@ -270,8 +270,8 @@ describe("storefront currency resolution", () => {
     it("expands supported_currencies and filters by default_sales_channel_id", async () => {
       let seen: any
       await resolveStorefrontCurrency(
-        makeContainer([SHARLHO], (a) => (seen = a)),
-        { sales_channel_ids: ["sc_sharlho"] }
+        makeContainer([DEVDARU], (a) => (seen = a)),
+        { sales_channel_ids: ["sc_devdaru"] }
       )
       // `fields: ["*"]` does NOT expand a hasMany; the default flag would be
       // missing and every store would resolve to null.
@@ -281,7 +281,7 @@ describe("storefront currency resolution", () => {
           "supported_currencies.is_default",
         ])
       )
-      expect(seen.filters).toEqual({ default_sales_channel_id: ["sc_sharlho"] })
+      expect(seen.filters).toEqual({ default_sales_channel_id: ["sc_devdaru"] })
     })
 
     it("returns null when the key grants no sales channel", async () => {
@@ -305,7 +305,7 @@ describe("storefront currency resolution", () => {
         }),
       }
       await expect(
-        resolveStorefrontCurrency(container, { sales_channel_ids: ["sc_sharlho"] })
+        resolveStorefrontCurrency(container, { sales_channel_ids: ["sc_devdaru"] })
       ).resolves.toBeNull()
     })
 

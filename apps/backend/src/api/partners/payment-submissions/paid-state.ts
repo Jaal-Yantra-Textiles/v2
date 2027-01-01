@@ -10,7 +10,7 @@ import { readPartnerLedger } from "../../admin/payments/partners/[id]/ledger/rea
  * payout (link_payment_to_payout) and the payout is deliberately never
  * settled, because settling records the money a second time and WhatsApps the
  * partner. Those payouts stay `Pending` or `Draft` forever, fully paid. The
- * partner app showed them as pending money (Shramdaan, 2026-12-08: ₹85,931
+ * partner app showed them as pending money (Suryaloom, 2026-12-08: ₹85,931
  * across two payouts, owed ₹0).
  *
  * This reads the same ledger "Who to pay" reads and adds two read-only fields;

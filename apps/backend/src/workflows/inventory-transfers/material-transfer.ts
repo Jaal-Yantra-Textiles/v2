@@ -1,7 +1,7 @@
 /**
  * #2144 — moving MATERIAL we already own between two locations.
  *
- * The case, dated: 86 m of GOF cloth is delivered to Ksaman Naturals' bench.
+ * The case, dated: 86 m of Neelkala cloth is delivered to Bharani Naturals' bench.
  * She keeps what she will cut; the rest goes on to our warehouse, or to a
  * second partner who does the next operation. That onward hop is a real
  * movement of real stock and, until now, there was no way to record it.

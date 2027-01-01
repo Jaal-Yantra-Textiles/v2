@@ -41,7 +41,7 @@ function CheckoutItem({
   /**
    * A design-order line is a custom line: no product, no variant, so
    * `product_title` and `product_handle` are null and the name lives in
-   * `title` (cart cart_01M7KWCZZJHZECV1965QQY53BD showed five blank rows).
+   * `title` (cart cart_01FAKE01590000000000000159 showed five blank rows).
    * The cart page and order page already fall back the same way.
    */
   const title = item.product_title || item.title

@@ -41,7 +41,7 @@ export const DROPSHIP_MAKER_NEW_TEMPLATE = {
   variables: {
     greet_name: "Maker's first name",
     seller_name: "The seller the maker ships for",
-    order_ref: "Order number, e.g. #182",
+    order_ref: "Order number, e.g. #5024",
     items: "List of { title, variant_title, quantity }",
     ship_to: "Destination town and PIN code, may be empty",
     order_url: "Portal page for the order (signed-in)",

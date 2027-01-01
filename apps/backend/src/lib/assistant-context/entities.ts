@@ -22,7 +22,7 @@ export interface EntityResolution {
   key: string
   /** The key's value, e.g. "delhi@gmail.com". */
   value: string
-  /** The resolved entity id, e.g. "cus_01KS9B...". */
+  /** The resolved entity id, e.g. "cus_01FAKE0061...". */
   id: string
   /** Optional display label (name/title) for diagnostics. */
   label?: string

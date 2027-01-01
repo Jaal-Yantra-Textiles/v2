@@ -3,7 +3,7 @@
  *
  * 🔴 Every payout screen currently renders raw ULIDs. `partner_id` on the
  * submission detail is the sharpest case: the one field naming WHO is being
- * paid renders as `01K4PJMNMNRGMK0ZXMKBBDZDGD`, so the page cannot be read
+ * paid renders as `01FAKE00140000000000000014`, so the page cannot be read
  * without a second lookup — and the reconciliation table repeats it per row.
  *
  * Best-effort, and per entity. A design that has since been deleted, or a link

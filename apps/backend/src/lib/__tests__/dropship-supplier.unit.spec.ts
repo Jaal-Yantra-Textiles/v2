@@ -10,7 +10,7 @@ const productPoint = new Map([["prod_quilt", "sloc_point"]])
 
 const order = (over: Record<string, any> = {}) => ({
   id: "order_1",
-  display_id: 182,
+  display_id: 5024,
   status: "pending",
   created_at: "2026-12-03T10:00:00Z",
   sales_channel_id: SC,
@@ -45,7 +45,7 @@ describe("supplierShipmentFor", () => {
     const s = supplierShipmentFor(order(), productPoint, [POINT], "Silau")!
     expect(s).toMatchObject({
       order_id: "order_1",
-      display_id: 182,
+      display_id: 5024,
       seller_name: "Silau",
       ship_from: { location_id: "sloc_point" },
       status: "new",

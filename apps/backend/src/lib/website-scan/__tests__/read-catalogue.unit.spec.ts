@@ -137,11 +137,11 @@ describe("extractJsonLdProducts", () => {
       <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Organization","name":"X"},{"@type":"Product","name":"Muslin 150s","image":["/m.jpg"],"material":"cotton","url":"/p/muslin"}]}</script>
       <script type="application/ld+json">{"@type":"ItemList","itemListElement":[{"item":{"@type":"Product","name":"Matka Silk","image":{"url":"https://img.example/k.jpg"}}}]}</script>
       <script type="application/ld+json">{ not json </script>`
-    const out = extractJsonLdProducts(html, "https://gof.example/shop")
+    const out = extractJsonLdProducts(html, "https://neelkala.example/shop")
     expect(out.map((p) => p.title)).toEqual(["Muslin 150s", "Matka Silk"])
-    expect(out[0].images).toEqual(["https://gof.example/m.jpg"])
+    expect(out[0].images).toEqual(["https://neelkala.example/m.jpg"])
     expect(out[0].tags).toEqual(["cotton"])
-    expect(out[0].url).toBe("https://gof.example/p/muslin")
+    expect(out[0].url).toBe("https://neelkala.example/p/muslin")
     expect(out[1].images).toEqual(["https://img.example/k.jpg"])
   })
 })

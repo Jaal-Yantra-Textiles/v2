@@ -23,10 +23,10 @@ import type {
  * falls through to the classifier's default: RETAIL. A raw-material purchase
  * order starts reading as a customer sale.
  *
- * Live on production when this was written: `order_01M231KWSJGQS2V5AMDBDXGNEH`
- * (#107, ₹14,000) sat among EIGHT retail orders, while
- * `inv_order_01M231KWG9CG5VQJHXCS36T0YH` — the id its own metadata names —
- * 404s. Its twin #108, created seven minutes later, is a real shipment.
+ * Live on production when this was written: `order_01FAKE01360000000000000136`
+ * (#5007, ₹14,000) sat among EIGHT retail orders, while
+ * `inv_order_01FAKE01350000000000000135` — the id its own metadata names —
+ * 404s. Its twin #5008, created seven minutes later, is a real shipment.
  *
  * The classifier now reads `legacy_id` as a fallback, so an orphan no longer
  * misreports as retail. This job is the other half: the row itself is still
@@ -47,7 +47,7 @@ import type {
  *   · an order with no `legacy_id` — a genuine retail order, never eligible.
  *   · an order that is `completed`, or that has captured payment, unless
  *     `include_settled=true`. A mirror that reached either is a record of
- *     something that happened, and #107's shape (cancelled, unpaid) is the one
+ *     something that happened, and #5007's shape (cancelled, unpaid) is the one
  *     this exists for.
  *
  * Idempotent: a soft-deleted row is not returned by the scan, so a second run
@@ -63,7 +63,7 @@ const paramsSchema = z.object({
    * orders, `design` mirrors production runs.
    */
   kind: z.enum(["inventory", "design"]).optional(),
-  /** Act on exactly this order and nothing else — the surgical case (#107). */
+  /** Act on exactly this order and nothing else — the surgical case (#5007). */
   order_id: z.string().min(1).optional(),
   /**
    * Also retire mirrors that completed or took money. Off by default: those
@@ -143,7 +143,7 @@ export const deleteOrphanWorkOrderMirrorsJob: MaintenanceJob = {
   id: "delete-orphan-work-order-mirrors",
   label: "Retire work-order mirrors whose execution row is gone",
   description:
-    "Soft-delete core `order` rows that mirror an inventory order or production run which no longer exists. An orphan mirror is collected by no execution walk, so /admin/orders falls back to its default and lists it as a RETAIL sale — a raw-material PO reading as a customer order (#107, ₹14,000, live). Preview (default) lists exactly which rows would be retired and why any were skipped; apply soft-deletes them, which is reversible. Refuses mirrors whose execution row still exists, orders with no legacy_id, and (unless include_settled) anything completed or paid.",
+    "Soft-delete core `order` rows that mirror an inventory order or production run which no longer exists. An orphan mirror is collected by no execution walk, so /admin/orders falls back to its default and lists it as a RETAIL sale — a raw-material PO reading as a customer order (#5007, ₹14,000, live). Preview (default) lists exactly which rows would be retired and why any were skipped; apply soft-deletes them, which is reversible. Refuses mirrors whose execution row still exists, orders with no legacy_id, and (unless include_settled) anything completed or paid.",
   params: [
     {
       name: "kind",
@@ -217,7 +217,7 @@ export const deleteOrphanWorkOrderMirrorsJob: MaintenanceJob = {
        *
        *     "No work-order mirrors found whose execution row is missing."
        *
-       * on a database where #107 was sitting in plain sight — a clean bill of
+       * on a database where #5007 was sitting in plain sight — a clean bill of
        * health from a query that had not looked. The unit tests could not catch
        * it: they hand the pure selection functions rows that already carry
        * metadata, so they test the RULE while the fault was in the READ. Only

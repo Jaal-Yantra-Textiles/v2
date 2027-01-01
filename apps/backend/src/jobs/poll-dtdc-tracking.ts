@@ -12,7 +12,7 @@ import { networkOnly } from "../lib/instance-profile"
 /**
  * Hourly DTDC tracking — inventory-order shipments AND customer orders.
  *
- * Customer orders (#2732, order #182): a drop-ship maker books DTDC, so the
+ * Customer orders (#2732, order #5024): a drop-ship maker books DTDC, so the
  * parcel lives on `fulfillment.data.waybill` with `carrier: "dtdc"`. Until this
  * job looked at fulfillments, such an order sat at "fulfilled" forever. Now one
  * batch per hour asks DTDC about every open parcel and:
