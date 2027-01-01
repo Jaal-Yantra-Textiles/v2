@@ -7,7 +7,8 @@ import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
 import { resolveCartCheckoutLink } from "../../../../../../lib/carts/resolve-cart-link"
 import {
   clearUnpaidCheckoutCollection,
-  withDesignOrderCartLock,
+  withCartLock,
+  withDesignOrderEditLock,
 } from "../../../../../../lib/design-orders/checkout-after-edit"
 import { createPayuLinkForCart } from "../../../../../../lib/payments/payu-cart-link"
 import designLineItemLink from "../../../../../../links/design-line-item-link"
@@ -60,11 +61,13 @@ import { decideReprice } from "../../mutate-design-order"
  *
  * ## The race with a payment
  *
- * Everything below runs under the cart's lock — the one cart completion takes
- * — and every refusal is decided on rows read INSIDE it. A buyer finishing
- * checkout while staff change the line gets one of two clean outcomes: the
- * order at the old figures and this route refusing (409), or this route
- * winning and the payment meeting a cart with no open payment request.
+ * The decision and the write run under the cart's lock — the one cart
+ * completion takes — and every refusal is decided on rows read INSIDE it. A
+ * buyer finishing checkout while staff change the line gets one of two clean
+ * outcomes: the order at the old figures and this route refusing (409), or
+ * this route winning and the payment meeting a cart with no open payment
+ * request. The whole change also holds the design order's edit lock, so two
+ * staff changes (or a change and a convert) run one after the other.
  */
 type RepriceBody = { unit_price?: unknown; quantity?: unknown; notify?: unknown }
 
@@ -104,7 +107,14 @@ export async function POST(
     }
     const cartId: string = found.cart_id
 
-    const answer = await withDesignOrderCartLock<Answer>(req.scope, cartId, async () => {
+    const answer = await withDesignOrderEditLock<Answer>(req.scope, cartId, async () => {
+      const schedules: any = req.scope.resolve(PAYMENT_SCHEDULE_MODULE)
+
+      /**
+       * Decide, clear the open payment request and write the line under the
+       * CART's lock. Module calls only in here — see `withCartLock`.
+       */
+      const written = await withCartLock(req.scope, cartId, async () => {
       // Read again, inside the lock: these are the rows the decision stands on.
       const [lineItem] = await cartService.listLineItems(
         { id: lineItemId },
@@ -146,7 +156,9 @@ export async function POST(
             : decision.reason === "no_cart"
               ? 404
               : 400
-        return { status, body: { message: decision.message, reason: decision.reason } }
+        return {
+          refused: { status, body: { message: decision.message, reason: decision.reason } } as Answer,
+        }
       }
 
       /**
@@ -154,11 +166,12 @@ export async function POST(
        * percentage deposit is re-split below (#2566); a paid, quote or fixed one
        * still refuses — see `depositBlocksEdit`.
        */
-      const schedules: any = req.scope.resolve(PAYMENT_SCHEDULE_MODULE)
       const schedule = await schedules.findByCartId(cartId)
       const blocked = depositBlocksEdit(schedule)
       if (blocked) {
-        return { status: 409, body: { reason: "has_deposit", message: blocked } }
+        return {
+          refused: { status: 409, body: { reason: "has_deposit", message: blocked } } as Answer,
+        }
       }
 
       /**
@@ -167,7 +180,12 @@ export async function POST(
        */
       const cleared = await clearUnpaidCheckoutCollection(req.scope, cartId)
       if (!cleared.ok) {
-        return { status: 409, body: { reason: cleared.reason, message: cleared.message } }
+        return {
+          refused: {
+            status: 409,
+            body: { reason: cleared.reason, message: cleared.message },
+          } as Answer,
+        }
       }
 
       // One write: the price and the quantity land together or not at all.
@@ -179,6 +197,11 @@ export async function POST(
           is_custom_price: true,
         }
       )
+      return { refused: null, decision, schedule, cleared, cart }
+      })
+      if (written.refused) return written.refused
+      const { decision, schedule, cleared, cart } = written
+
       // A cart minted before tax was computed at mint has no tax lines to carry
       // the new price; recompute so the buyer is charged GST on it.
       const totals = await refreshDesignCartTax(req.scope, cartId)

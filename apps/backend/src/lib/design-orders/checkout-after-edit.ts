@@ -3,14 +3,33 @@ import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
 import { deletePaymentSessionsWorkflow } from "@medusajs/medusa/core-flows"
 
 /**
- * One design-order cart, one writer at a time.
+ * One staff change to a design order at a time.
  *
- * The key is the cart id — the same key `completeCartWorkflow` takes — so a
- * change to what the cart is worth cannot run while a payment is turning that
- * cart into an order, and the other way round. The caller re-reads everything
- * it decides on INSIDE the lock: a check made before it proves nothing.
+ * Its OWN key, not the cart's: the work inside (recomputing tax, opening a
+ * payment collection) runs core workflows that take the cart's lock
+ * themselves, and the lock is not re-entrant — holding the cart's lock around
+ * them makes every one of them fail to acquire it. This key keeps reprice,
+ * convert and send from interleaving with each other.
  */
-export const withDesignOrderCartLock = <T>(
+export const withDesignOrderEditLock = <T>(
+  container: MedusaContainer,
+  cartId: string,
+  work: () => Promise<T>
+): Promise<T> =>
+  (container.resolve(Modules.LOCKING) as any).execute(`design-order-edit:${cartId}`, work, {
+    timeout: 60,
+  })
+
+/**
+ * The CART's own lock — the key `completeCartWorkflow` takes — for the short
+ * stretch where a change is decided and written: re-read, refuse or not, clear
+ * the open payment request, write the line. A buyer's payment turning the cart
+ * into an order cannot run in the middle of that, and the other way round.
+ *
+ * 🔴 Nothing inside may run a core cart workflow (they take this same lock and
+ * it is not re-entrant). Module calls only.
+ */
+export const withCartLock = <T>(
   container: MedusaContainer,
   cartId: string,
   work: () => Promise<T>

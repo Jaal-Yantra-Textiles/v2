@@ -5,7 +5,7 @@ import {
 import { Modules } from "@medusajs/framework/utils"
 import { z } from "zod"
 
-import { withDesignOrderCartLock } from "../../../../../../lib/design-orders/checkout-after-edit"
+import { withDesignOrderEditLock } from "../../../../../../lib/design-orders/checkout-after-edit"
 import { convertDesignOrderToOrder } from "../../../../../../workflows/designs/convert-design-order"
 
 /**
@@ -48,7 +48,7 @@ export const POST = async (
     })
 
   /**
-   * Under the cart's lock, so a convert and a change to a line's price or
+   * Under the design order's edit lock, so a convert and a change to a line's price or
    * quantity cannot interleave: the order is made from the lines as they
    * stand, and the change is either in it or refused. An unknown line has no
    * cart to lock; the convert itself answers 404 for it.
@@ -57,7 +57,7 @@ export const POST = async (
     .listLineItems({ id: lineItemId }, { select: ["id", "cart_id"] })
     .catch(() => [])
   const result = line?.cart_id
-    ? await withDesignOrderCartLock(req.scope, line.cart_id, convert)
+    ? await withDesignOrderEditLock(req.scope, line.cart_id, convert)
     : await convert()
 
   res.status(200).json({ design_order_conversion: result })
