@@ -74,6 +74,10 @@ on:
         description: 'Comma-separated spec paths (or path fragments) to run ONLY these. Pair with shard_total = number of specs and shard_list = [1..N] to give each spec its own runner and database.'
         required: false
         default: ''
+      shared_app:
+        description: 'on = files that can share one app; off = every file starts its own (slow)'
+        required: false
+        default: 'on'
   push:
     branches: [ main ]
     paths:
@@ -698,7 +702,13 @@ jobs:
     # the same files locally as on CI and a red shard is reproducible verbatim.
     - name: Run integration suite shard
       if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-      run: pnpm --filter @jyt/backend test:integration:http:batched
+      # Sunday's run (IST) gives every file its own app, the old and slow way:
+      # it catches a spec that passes only because of files it shares an app with.
+      run: |
+        if [ "$GITHUB_EVENT_NAME" = schedule ] && [ "$(TZ=Asia/Kolkata date +%u)" = 7 ]; then
+          export SHARED_APP=off
+        fi
+        pnpm --filter @jyt/backend test:integration:http:batched
       env:
         NODE_ENV: test
         DATABASE_URL: postgresql://runner@localhost:5432/postgres
@@ -708,6 +718,7 @@ jobs:
         SHARD_TOTAL: ${{ github.event.inputs.shard_total || env.SUITE_SHARDS }}
         BATCH_SIZE: ${{ github.event.inputs.batch_size || '' }}
         TEST_FILTER: ${{ github.event.inputs.spec_filter || '' }}
+        SHARED_APP: ${{ github.event.inputs.shared_app || 'on' }}
         # The full suite never SKIPS from the spec pass ledger. It writes the
         # clean passes of each batch here; the `ledger` job folds the shards'
         # files into one cache entry that later runs on this branch can read.

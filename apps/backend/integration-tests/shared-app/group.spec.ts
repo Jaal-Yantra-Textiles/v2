@@ -6,7 +6,7 @@ import {
 } from "../http/shared-test-setup"
 
 /**
- * TRIAL: many spec files on ONE running app.
+ * Many spec files on ONE running app (scripts/shared-app-files.js says which).
  *
  * Jest gives every test file its own module registry, so every spec file boots
  * its own app, and that boot is most of the suite's time. This file is the one

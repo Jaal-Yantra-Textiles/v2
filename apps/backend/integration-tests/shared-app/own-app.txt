@@ -1,0 +1,2 @@
+# Spec files that must keep an app of their own although they look shareable.
+# One path per line, relative to apps/backend, with the reason after a `#`.

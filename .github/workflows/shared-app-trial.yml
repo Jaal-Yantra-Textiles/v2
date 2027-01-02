@@ -1,7 +1,6 @@
-# TRIAL: the same 20 spec files six ways, at the same time. One app per file
-# (as today), all on ONE app, and all on one app in four shuffled orders.
-# `compare` fails unless every way ran the same tests with the same results.
-# See apps/backend/integration-tests/shared-app/group.spec.ts.
+# TRIAL: every spec file that can share an app (scripts/shared-app-files.js),
+# run by the nightly's own runner in two different orders at the same time.
+# `compare` fails unless both orders ran the same tests and all passed.
 name: Shared app trial
 
 on:
@@ -20,19 +19,14 @@ concurrency:
 
 jobs:
   run:
-    name: ${{ matrix.way }}
+    name: order ${{ matrix.seed }} (${{ matrix.shard }})
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { way: separate, seed: 0 }
-          - { way: shared, seed: 0 }
-          - { way: shared-shuffled-1, seed: 11 }
-          - { way: shared-shuffled-2, seed: 2027 }
-          - { way: shared-shuffled-3, seed: 404 }
-          - { way: shared-shuffled-4, seed: 77777 }
+        seed: [0, 2027]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
     services:
       postgres:
         image: postgres:latest
@@ -79,38 +73,23 @@ jobs:
           # openssl rand -base64 32 and store in your secret manager.
           ENCRYPTION_KEY=bPH59JuZDRQULLeDD62+NiwqwcChpOLN/j7aqu3A+Hw=
           EOF
-      - name: Run the 20 files
-        working-directory: apps/backend
+      - name: Run this shard's shared groups
         env:
           NODE_ENV: test
           DATABASE_URL: postgresql://runner@localhost:5432/postgres
           POSTGRES_USER: runner
           POSTGRES_PASSWORD: runner
-          WAY: ${{ matrix.way }}
-          SEED: ${{ matrix.seed }}
+          SHARED_APP_ONLY: 'true'
+          SHARED_APP_SEED: ${{ matrix.seed }}
+          SHARD_INDEX: ${{ matrix.shard }}
+          SHARD_TOTAL: '8'
           RESULTS_FILE: ${{ github.workspace }}/results.tsv
-          TEST_DB_TIMING: '1'
-        run: |
-          LIST=$(cat integration-tests/shared-app/trial.txt)
-          REPORTERS="--reporters=default --reporters=$PWD/integration-tests/shared-app/results-reporter.js"
-          CODE=0
-          START=$(date +%s)
-          if [ "$WAY" = separate ]; then
-            # Ten files per jest process, as the nightly does.
-            echo "$LIST" | xargs -n 10 pnpm test:integration:http:shared $REPORTERS --runTestsByPath || CODE=1
-          else
-            SHARED_APP_SPECS="$LIST" SHARED_APP_SEED="$SEED" \
-              pnpm test:integration:http:shared $REPORTERS --runTestsByPath integration-tests/shared-app/group.spec.ts || CODE=1
-          fi
-          echo "$(( $(date +%s) - START ))" > "$GITHUB_WORKSPACE/seconds.txt"
-          exit $CODE
+        run: pnpm --filter @jyt/backend test:integration:http:batched
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: way-${{ matrix.way }}
-          path: |
-            results.tsv
-            seconds.txt
+          name: order-${{ matrix.seed }}-${{ matrix.shard }}
+          path: results.tsv
           retention-days: 7
 
   compare:
@@ -118,23 +97,22 @@ jobs:
     if: always() && needs.run.result != 'cancelled'
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
-      - name: Same tests, same results
+        with:
+          path: results
+      - name: Every file ran, same results in both orders
         run: |
           CODE=0
-          {
-            echo "| Way | Passed | Not passed | Test time |"
-            echo "|---|---|---|---|"
-          } | tee -a "$GITHUB_STEP_SUMMARY"
-          for W in separate shared shared-shuffled-1 shared-shuffled-2 shared-shuffled-3 shared-shuffled-4; do
-            F=way-$W/results.tsv
-            if [ ! -s "$F" ]; then echo "| $W | no results | | |" | tee -a "$GITHUB_STEP_SUMMARY"; CODE=1; continue; fi
-            sort "$F" > "$W.sorted"
-            P=$(grep -c '^passed' "$F" || true); N=$(grep -vc '^passed' "$F" || true)
-            [ "$P" -gt 0 ] && [ "$N" -eq 0 ] || CODE=1
-            echo "| $W | $P | $N | $(cat way-$W/seconds.txt)s |" | tee -a "$GITHUB_STEP_SUMMARY"
+          node apps/backend/scripts/shared-app-files.js --list | sort > expected.txt
+          echo "Files that share an app: $(wc -l < expected.txt)" | tee -a "$GITHUB_STEP_SUMMARY"
+          for S in 0 2027; do
+            cat results/order-$S-*/results.tsv | sort > "$S.sorted"
+            cut -f2 "$S.sorted" | sort -u > "$S.files"
+            BAD=$(grep -cE '^(failed|no-tests)' "$S.sorted" || true)
+            echo "- order $S: $(wc -l < $S.files) files, $(grep -c '^passed' $S.sorted) passed, $BAD failed" | tee -a "$GITHUB_STEP_SUMMARY"
+            [ "$BAD" -eq 0 ] || { CODE=1; grep -E '^(failed|no-tests)' "$S.sorted"; }
+            diff expected.txt "$S.files" || { echo "::error::order $S did not run every file"; CODE=1; }
           done
-          for W in shared shared-shuffled-1 shared-shuffled-2 shared-shuffled-3 shared-shuffled-4; do
-            diff separate.sorted "$W.sorted" && echo "$W: identical to separate" || { echo "::error::$W differs from separate"; CODE=1; }
-          done
+          diff 0.sorted 2027.sorted && echo "both orders identical" || { echo "::error::the two orders differ"; CODE=1; }
           exit $CODE

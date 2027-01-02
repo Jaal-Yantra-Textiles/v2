@@ -28,6 +28,7 @@ const os = require('os');
 const path = require('path');
 
 const specPassCache = require('./spec-pass-cache');
+const { splitSpecs } = require('./shared-app-files');
 
 const BACKEND_ROOT = path.join(__dirname, '..');
 const TEST_ROOT = path.join(BACKEND_ROOT, 'integration-tests/http');
@@ -54,6 +55,15 @@ const config = {
   // every spec that already passed — so one flake multiplies runner time and
   // masks the flake besides. Opt in per-run when chasing a known-flaky spec.
   maxRetries: parseInt(process.env.MAX_RETRIES) || 0,
+  // Spec files that can are run many to ONE app (scripts/shared-app-files.js
+  // decides which): starting an app per file was most of the suite's time.
+  // SHARED_APP=off gives every file its own app again; the weekly run does
+  // that, to catch a spec that passes only because of its neighbours.
+  sharedApp: process.env.SHARED_APP !== 'off',
+  // Files per shared app. One app that dies takes its whole group with it.
+  sharedAppSize: parseInt(process.env.SHARED_APP_SIZE) || 25,
+  // Run only the files that share an app (the trial workflow).
+  sharedAppOnly: process.env.SHARED_APP_ONLY === 'true',
   parallel: process.env.PARALLEL === 'true',
   parallelCount: parseInt(process.env.PARALLEL_COUNT) || 2,
   filter: process.env.TEST_FILTER || '',
@@ -242,6 +252,21 @@ async function dropTestDbBase() {
 
 // Run tests in batches to prevent memory issues
 let currentBatch = 0;
+
+const { shared: sharedFiles, own: ownFiles } = config.sharedApp
+  ? splitSpecs(testFiles)
+  : { shared: [], own: testFiles.map((spec) => ({ spec })) };
+const batches = [];
+const addBatches = (files, size, shared) => {
+  for (let i = 0; i < files.length; i += size) {
+    batches.push({ files: files.slice(i, i + size), number: batches.length + 1, shared });
+  }
+};
+addBatches(sharedFiles, config.sharedAppSize, true);
+if (!config.sharedAppOnly) addBatches(ownFiles.map((f) => f.spec), config.batchSize, false);
+const totalBatches = batches.length;
+console.log(`   Sharing an app:   ${sharedFiles.length} files, ${config.sharedAppSize} to an app`);
+console.log(`   On their own app: ${ownFiles.length} files${config.sharedAppOnly ? ' (NOT RUN: SHARED_APP_ONLY)' : ''}`);
 const batchErrors = [];
 
 /**
@@ -268,15 +293,14 @@ function readJestSummary(resultFile) {
   }
 }
 
-async function runBatch(batch, batchNumber, retryCount = 0) {
+async function runBatch({ files: batch, number: batchNumber, shared }, retryCount = 0) {
   const batchStartTime = Date.now();
-  const totalBatches = Math.ceil(testFiles.length / config.batchSize);
   const resultFile = path.join(
     os.tmpdir(),
     `jest-batch-${process.pid}-${batchNumber}-${retryCount}.json`
   );
 
-  console.log(`\n📦 Batch ${batchNumber}/${totalBatches}${retryCount > 0 ? ` (Retry ${retryCount})` : ''}:`);
+  console.log(`\n📦 Batch ${batchNumber}/${totalBatches}${retryCount > 0 ? ` (Retry ${retryCount})` : ''}${shared ? ` (${batch.length} files on one app)` : ''}:`);
   console.log(batch.map(f => `   - ${f}`).join('\n'));
 
   return new Promise((resolve, reject) => {
@@ -289,8 +313,11 @@ async function runBatch(batch, batchNumber, retryCount = 0) {
       'test:integration:http:shared',
       '--reporters=default',
       `--reporters=${path.join(__dirname, 'jest-batch-summary-reporter.js')}`,
+      ...(process.env.RESULTS_FILE
+        ? [`--reporters=${path.join(BACKEND_ROOT, 'integration-tests/shared-app/results-reporter.js')}`]
+        : []),
       '--runTestsByPath',
-      ...batch,
+      ...(shared ? ['integration-tests/shared-app/group.spec.ts'] : batch),
     ];
 
     if (config.coverage) {
@@ -304,6 +331,7 @@ async function runBatch(batch, batchNumber, retryCount = 0) {
         ...process.env,
         JEST_BATCH_SUMMARY_FILE: resultFile,
         TEST_DB_BASE: testDbBase,
+        SHARED_APP_SPECS: shared ? batch.join('\n') : '',
         NODE_OPTIONS: '--experimental-vm-modules --max-old-space-size=8192 --expose-gc'
       }
     });
@@ -359,7 +387,7 @@ async function runBatch(batch, batchNumber, retryCount = 0) {
           await new Promise(r => setTimeout(r, 2000));
 
           try {
-            await runBatch(batch, batchNumber, retryCount + 1);
+            await runBatch({ files: batch, number: batchNumber, shared }, retryCount + 1);
             resolve();
           } catch (error) {
             reject(error);
@@ -393,13 +421,6 @@ async function runBatch(batch, batchNumber, retryCount = 0) {
 
 async function runAllBatches() {
   try {
-    const batches = [];
-    for (let i = 0; i < testFiles.length; i += config.batchSize) {
-      batches.push({
-        files: testFiles.slice(i, i + config.batchSize),
-        number: Math.floor(i / config.batchSize) + 1,
-      });
-    }
 
     if (config.parallel) {
       // Run batches in parallel (limited concurrency)
@@ -408,7 +429,7 @@ async function runAllBatches() {
       for (let i = 0; i < batches.length; i += config.parallelCount) {
         const parallelBatches = batches.slice(i, i + config.parallelCount);
         await Promise.all(
-          parallelBatches.map(batch => runBatch(batch.files, batch.number))
+          parallelBatches.map(batch => runBatch(batch))
         );
 
         // Force garbage collection between parallel groups
@@ -430,7 +451,7 @@ async function runAllBatches() {
       // iterating on a single batch locally.
       for (const batch of batches) {
         try {
-          await runBatch(batch.files, batch.number);
+          await runBatch(batch);
         } catch (error) {
           console.log(`   ↳ continuing to the next batch (${error.message})`);
           batchErrors.push(error.message);
