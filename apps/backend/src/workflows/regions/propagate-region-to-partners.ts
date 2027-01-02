@@ -93,6 +93,69 @@ export function selectPropagationTargets<T extends { id?: string | null }>(
     .filter((p) => !owner || String(p?.id ?? "") === owner)
 }
 
+const ADD_CURRENCY_ATTEMPTS = 3
+
+/**
+ * Add a currency to a store. Returns false when the store already has it.
+ *
+ * Two runs can reach the same store at once (`region.created` beside
+ * `region.updated` or a manual share). When the currency is new to the
+ * platform, both try to create its price preference and one is refused. That
+ * run's rollback then restores the store's OLD currency list, which also
+ * removes what the other run had just saved. So after a failure the store is
+ * read again and, if the currency is missing, it is added again: by then the
+ * price preference exists and nothing is refused.
+ */
+async function addStoreCurrency(
+  container: any,
+  query: any,
+  store: any,
+  currencyCode: string
+): Promise<boolean> {
+  let current = (store.supported_currencies ?? []) as Array<{
+    currency_code: string
+    is_default?: boolean
+  }>
+  for (let attempt = 1; ; attempt++) {
+    const has = current.some(
+      (c) => String(c.currency_code).toLowerCase() === currencyCode
+    )
+    if (has) {
+      return false
+    }
+    try {
+      await updateStoresWorkflow(container).run({
+        input: {
+          selector: { id: store.id },
+          update: {
+            supported_currencies: [
+              ...current.map((c) => ({
+                currency_code: c.currency_code,
+                is_default: !!c.is_default,
+              })),
+              { currency_code: currencyCode, is_default: false },
+            ],
+          },
+        },
+      })
+      return true
+    } catch (err) {
+      if (attempt >= ADD_CURRENCY_ATTEMPTS) {
+        throw err
+      }
+      const { data } = await query.graph({
+        entity: "stores",
+        filters: { id: store.id },
+        fields: [
+          "supported_currencies.currency_code",
+          "supported_currencies.is_default",
+        ],
+      })
+      current = data?.[0]?.supported_currencies ?? current
+    }
+  }
+}
+
 const propagateStep = createStep(
   "propagate-region-to-partners-step",
   async (input: PropagateRegionInput, { container }) => {
@@ -228,28 +291,17 @@ const propagateStep = createStep(
 
       // Currency extension per store.
       for (const store of partner.stores ?? []) {
-        const existing = (store.supported_currencies ?? []) as Array<{
-          currency_code: string
-          is_default?: boolean
-        }>
-        const has = existing.some(
-          (c) => String(c.currency_code).toLowerCase() === regionCurrency
-        )
-        if (has) {
-          output.stores_currency_already_current++
-          continue
-        }
-        const next = [
-          ...existing.map((c) => ({
-            currency_code: c.currency_code,
-            is_default: !!c.is_default,
-          })),
-          { currency_code: regionCurrency, is_default: false },
-        ]
         try {
-          await updateStoresWorkflow(container).run({
-            input: { selector: { id: store.id }, update: { supported_currencies: next } },
-          })
+          const added = await addStoreCurrency(
+            container,
+            query,
+            store,
+            regionCurrency
+          )
+          if (!added) {
+            output.stores_currency_already_current++
+            continue
+          }
           output.stores_currency_updated++
           logger.info(
             `[propagate-region] ${tag} store "${store.name}" — added ${regionCurrency} to supported_currencies`
