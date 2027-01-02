@@ -5,8 +5,12 @@
  *
  * Loaded by jest (setupFilesAfterEnv of the shared integration config) only
  * when SPEC_EXERCISED_FILE names a file, and only acts on `*-scenario.spec.ts`.
- * It uses V8's precise coverage at function granularity: counters are reset
- * when the spec file starts and read when it ends. One JSON line per spec:
+ * It uses V8's precise coverage at function granularity: switched on when the
+ * spec file starts, read and switched OFF when it ends. Off matters: every spec
+ * file of a batch shares one process, and coverage left running slowed each
+ * later file by about 60% until its boot passed the hook limit (the nightly of
+ * 2027-01-02: 121 of 129 red files came after a scenario spec in their batch).
+ * One JSON line per spec:
  *   { s: <spec file>, files: { <absolute source path>: [<function id>, ...] } }
  * A function id is its start offset in the compiled file, so the ids of two specs of the same commit can
  * be compared (that is how the shared boot is recognised and dropped).
@@ -43,25 +47,22 @@ try {
 if (outputFile && testPath && /-scenario\.spec\.ts$/.test(testPath)) {
   beforeAll(async () => {
     try {
-      if (!inspector[STATE]) {
-        const session = new inspector.Session();
-        session.connect();
-        await post(session, 'Profiler.enable');
-        await post(session, 'Profiler.startPreciseCoverage', { callCount: true, detailed: false });
-        Object.defineProperty(inspector, STATE, { value: { session }, enumerable: false });
-      } else {
-        // Reading the counters resets them: drop what ran before this spec.
-        await post(inspector[STATE].session, 'Profiler.takePreciseCoverage');
-      }
+      const session = new inspector.Session();
+      session.connect();
+      inspector[STATE] = { session };
+      await post(session, 'Profiler.enable');
+      // Starting clears the counters, so nothing from an earlier spec is read.
+      // No call counts: only "ran or not" is used, and counting doubles the boot.
+      await post(session, 'Profiler.startPreciseCoverage', { callCount: false, detailed: false });
     } catch (error) {
       // No recording for this spec: the selector then always runs it.
     }
   });
 
   afterAll(async () => {
+    const state = inspector[STATE];
+    if (!state) return;
     try {
-      const state = inspector[STATE];
-      if (!state) return;
       const taken = await post(state.session, 'Profiler.takePreciseCoverage');
       if (!taken || !Array.isArray(taken.result)) return;
       const files = {};
@@ -79,6 +80,11 @@ if (outputFile && testPath && /-scenario\.spec\.ts$/.test(testPath)) {
       fs.appendFileSync(outputFile, `${JSON.stringify({ s: testPath, files })}\n`);
     } catch (error) {
       // Same: never fail a spec over the recording.
+    } finally {
+      await post(state.session, 'Profiler.stopPreciseCoverage');
+      await post(state.session, 'Profiler.disable');
+      state.session.disconnect();
+      delete inspector[STATE];
     }
   });
 }

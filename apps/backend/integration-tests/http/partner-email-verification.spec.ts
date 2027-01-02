@@ -32,6 +32,7 @@ const uniqueEmail = () =>
   `verify-${Date.now()}-${Math.random().toString(36).slice(2, 7)}@medusa-test.com`
 
 medusaIntegrationTestRunner({
+  dbName: process.env.TEST_DB_NAME,
   testSuite: ({ api, getContainer }) => {
     beforeAll(async () => {
       // Ensure the verification email template exists so the subscriber's

@@ -227,6 +227,19 @@ const stats = {
   tripwireFailures: [],
 };
 
+// Every batch resets its database from ONE migrated copy, built by the first
+// spec file that runs (integration-tests/one-database.js). Named here so the
+// batches share it; dropped here after the last one.
+const oneDatabase = require('../integration-tests/one-database');
+const testDbBase = process.env.TEST_DB_BASE || `jyt-test-base-${process.pid}`;
+
+async function dropTestDbBase() {
+  if (process.env.TEST_DB_BASE) return; // the caller's own: not ours to drop
+  await oneDatabase
+    .dropDatabases(testDbBase)
+    .catch((error) => console.log(`⚠️  test base database not dropped: ${error.message}`));
+}
+
 // Run tests in batches to prevent memory issues
 let currentBatch = 0;
 const batchErrors = [];
@@ -290,6 +303,7 @@ async function runBatch(batch, batchNumber, retryCount = 0) {
       env: {
         ...process.env,
         JEST_BATCH_SUMMARY_FILE: resultFile,
+        TEST_DB_BASE: testDbBase,
         NODE_OPTIONS: '--experimental-vm-modules --max-old-space-size=8192 --expose-gc'
       }
     });
@@ -437,6 +451,8 @@ async function runAllBatches() {
       }
     }
 
+    await dropTestDbBase();
+
     // Print summary
     printSummary();
 
@@ -445,6 +461,7 @@ async function runAllBatches() {
     }
   } catch (error) {
     console.error('\n❌ Test run failed:', error.message);
+    await dropTestDbBase();
     printSummary();
     process.exit(1);
   }
