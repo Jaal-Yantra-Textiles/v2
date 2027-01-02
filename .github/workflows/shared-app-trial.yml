@@ -53,15 +53,37 @@ jobs:
           cache: 'pnpm'
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter "@jytextiles/medusa-plugin-etsy-sync" build
+      # The next two steps are copied from test-and-release.yml.
+      - name: Setup Database
+        run: |
+          psql -h localhost -U postgres -d postgres -c "CREATE USER runner SUPERUSER CREATEDB CREATEROLE;"
+          psql -h localhost -U postgres -d postgres -c "GRANT ALL PRIVILEGES ON DATABASE postgres TO runner;"
+          psql -h localhost -U postgres -d postgres -c "GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO runner;"
+
+      - name: Create test environment file
+        run: |
+          cat << EOF > apps/backend/.env.test
+          DATABASE_TYPE=postgres
+          DATABASE_URL=postgresql://runner@localhost:5432/postgres
+          REDIS_URL=redis://localhost:6379
+          JWT_SECRET=secret
+          COOKIE_SECRET=secret
+          ADMIN_CORS=http://localhost:7001
+          STORE_CORS=http://localhost:8000
+          NODE_ENV=test
+          # Test-only AES-256 key for the EncryptionService module. Not real
+          # cryptographic material — CI runs against a throwaway DB, no
+          # production data is encrypted with it. Generate prod keys via
+          # openssl rand -base64 32 and store in your secret manager.
+          ENCRYPTION_KEY=bPH59JuZDRQULLeDD62+NiwqwcChpOLN/j7aqu3A+Hw=
+          EOF
       - name: Run the 20 files
         working-directory: apps/backend
         env:
           NODE_ENV: test
-          DATABASE_URL: postgresql://postgres@localhost:5432/postgres
-          JWT_SECRET: secret
-          COOKIE_SECRET: secret
-          ADMIN_CORS: http://localhost:7001
-          STORE_CORS: http://localhost:8000
+          DATABASE_URL: postgresql://runner@localhost:5432/postgres
+          POSTGRES_USER: runner
+          POSTGRES_PASSWORD: runner
           WAY: ${{ matrix.way }}
           SEED: ${{ matrix.seed }}
           RESULTS_FILE: ${{ github.workspace }}/results.tsv
