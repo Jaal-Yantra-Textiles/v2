@@ -34,6 +34,7 @@ const HAS_LLM_KEY = Boolean(process.env.OPENROUTER_API_KEY)
 const describeLLM = HAS_LLM_KEY ? describe : describe.skip
 
 medusaIntegrationTestRunner({
+  dbName: process.env.TEST_DB_NAME,
   testSuite: ({ api, getContainer }) => {
     let headers: Record<string, string>
 

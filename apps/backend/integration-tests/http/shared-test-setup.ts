@@ -38,6 +38,8 @@ export function setupSharedTestSuite(
   testSuite: (env: { api: AxiosInstance; getContainer: any; dbUtils: any }) => void
 ) {
   return medusaIntegrationTestRunner({
+    // One name for the whole run (integration-tests/one-database.js).
+    dbName: process.env.TEST_DB_NAME,
     testSuite: ({ api, getContainer, dbUtils }) => {
       // Store the environment for reuse
       attachHttpLogging(api);

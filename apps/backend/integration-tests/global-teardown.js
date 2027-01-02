@@ -8,6 +8,14 @@ module.exports = async () => {
   // Clean up any global resources
   resetSharedTestEnvironment();
 
+  // The base copy goes with the run that made it. run-batched-tests.js drops
+  // its own, after the last batch.
+  if (process.env.TEST_DB_BASE_OWNED === '1') {
+    await require('./one-database')
+      .dropDatabases(process.env.TEST_DB_BASE)
+      .catch((e) => console.warn(`test base database not dropped: ${e.message}`));
+  }
+
   // The CRM store is in memory now (#1648) and writes nothing. This sweep stays
   // only to clear the per-run directories older checkouts left behind; it is a
   // no-op on a machine that has only ever run the in-memory store.

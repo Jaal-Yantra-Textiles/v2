@@ -176,6 +176,9 @@ try {
   // Module not available — skip patch
 }
 
+// One database for the whole run, migrated once (see the file's own header).
+require("./one-database").install()
+
 const { MetadataStorage } = require("@mikro-orm/core")
 
 jest.mock(
