@@ -183,6 +183,24 @@ async function getStoreSupportedCurrencies(container: any, storeId: string) {
   )
 }
 
+// The app's own subscriber runs beside the handler the test calls. When both
+// add the currency at once, one is refused ("Price preference ... already
+// exists") and the other's write lands a moment later, so wait for it.
+async function waitForStoreCurrency(
+  container: any,
+  storeId: string,
+  code: string,
+  timeoutMs = 5000
+) {
+  const start = Date.now()
+  let currencies = await getStoreSupportedCurrencies(container, storeId)
+  while (!currencies.includes(code) && Date.now() - start < timeoutMs) {
+    await new Promise((r) => setTimeout(r, 100))
+    currencies = await getStoreSupportedCurrencies(container, storeId)
+  }
+  return currencies
+}
+
 setupSharedTestSuite(() => {
   const { api, getContainer } = getSharedTestEnv()
 
@@ -223,13 +241,15 @@ setupSharedTestSuite(() => {
       ).toBe(1)
 
       // Both stores now include aud in supported_currencies.
-      const aCurrencies = await getStoreSupportedCurrencies(
+      const aCurrencies = await waitForStoreCurrency(
         container,
-        partnerA.storeId
+        partnerA.storeId,
+        "aud"
       )
-      const bCurrencies = await getStoreSupportedCurrencies(
+      const bCurrencies = await waitForStoreCurrency(
         container,
-        partnerB.storeId
+        partnerB.storeId,
+        "aud"
       )
       expect(aCurrencies).toContain("aud")
       expect(bCurrencies).toContain("aud")

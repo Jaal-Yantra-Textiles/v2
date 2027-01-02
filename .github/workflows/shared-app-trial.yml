@@ -1,5 +1,5 @@
-# TRIAL: the same 20 spec files four ways, at the same time. One app per file
-# (as today), all on ONE app, and all on one app in two shuffled orders.
+# TRIAL: the same 20 spec files six ways, at the same time. One app per file
+# (as today), all on ONE app, and all on one app in four shuffled orders.
 # `compare` fails unless every way ran the same tests with the same results.
 # See apps/backend/integration-tests/shared-app/group.spec.ts.
 name: Shared app trial
@@ -31,6 +31,8 @@ jobs:
           - { way: shared, seed: 0 }
           - { way: shared-shuffled-1, seed: 11 }
           - { way: shared-shuffled-2, seed: 2027 }
+          - { way: shared-shuffled-3, seed: 404 }
+          - { way: shared-shuffled-4, seed: 77777 }
     services:
       postgres:
         image: postgres:latest
@@ -124,7 +126,7 @@ jobs:
             echo "| Way | Passed | Not passed | Test time |"
             echo "|---|---|---|---|"
           } | tee -a "$GITHUB_STEP_SUMMARY"
-          for W in separate shared shared-shuffled-1 shared-shuffled-2; do
+          for W in separate shared shared-shuffled-1 shared-shuffled-2 shared-shuffled-3 shared-shuffled-4; do
             F=way-$W/results.tsv
             if [ ! -s "$F" ]; then echo "| $W | no results | | |" | tee -a "$GITHUB_STEP_SUMMARY"; CODE=1; continue; fi
             sort "$F" > "$W.sorted"
@@ -132,7 +134,7 @@ jobs:
             [ "$P" -gt 0 ] && [ "$N" -eq 0 ] || CODE=1
             echo "| $W | $P | $N | $(cat way-$W/seconds.txt)s |" | tee -a "$GITHUB_STEP_SUMMARY"
           done
-          for W in shared shared-shuffled-1 shared-shuffled-2; do
+          for W in shared shared-shuffled-1 shared-shuffled-2 shared-shuffled-3 shared-shuffled-4; do
             diff separate.sorted "$W.sorted" && echo "$W: identical to separate" || { echo "::error::$W differs from separate"; CODE=1; }
           done
           exit $CODE
