@@ -1,3 +1,10 @@
+## [13.215.1](https://github.com/Jaal-Yantra-Textiles/v2/compare/v13.215.0...v13.215.1) (2027-01-02)
+
+
+### Bug Fixes
+
+* **ci:** stop the scenario recorder after each spec; one test database, migrated once ([#3233](https://github.com/Jaal-Yantra-Textiles/v2/issues/3233)) ([95f2447](https://github.com/Jaal-Yantra-Textiles/v2/commit/95f24478df0451a61d54ed02f679c83977f8713c)), closes [#3230](https://github.com/Jaal-Yantra-Textiles/v2/issues/3230)
+
 # [13.215.0](https://github.com/Jaal-Yantra-Textiles/v2/compare/v13.214.0...v13.215.0) (2027-01-02)
 
 
