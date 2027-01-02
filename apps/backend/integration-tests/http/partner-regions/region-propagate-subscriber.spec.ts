@@ -183,6 +183,23 @@ async function getStoreSupportedCurrencies(container: any, storeId: string) {
   )
 }
 
+// The app's own subscriber runs beside the handler the test calls, and either
+// of the two may be the one that has to add the currency again: wait for it.
+async function waitForStoreCurrency(
+  container: any,
+  storeId: string,
+  code: string,
+  timeoutMs = 5000
+) {
+  const start = Date.now()
+  let currencies = await getStoreSupportedCurrencies(container, storeId)
+  while (!currencies.includes(code) && Date.now() - start < timeoutMs) {
+    await new Promise((r) => setTimeout(r, 100))
+    currencies = await getStoreSupportedCurrencies(container, storeId)
+  }
+  return currencies
+}
+
 setupSharedTestSuite(() => {
   const { api, getContainer } = getSharedTestEnv()
 
@@ -223,16 +240,47 @@ setupSharedTestSuite(() => {
       ).toBe(1)
 
       // Both stores now include aud in supported_currencies.
-      const aCurrencies = await getStoreSupportedCurrencies(
+      const aCurrencies = await waitForStoreCurrency(
         container,
-        partnerA.storeId
+        partnerA.storeId,
+        "aud"
       )
-      const bCurrencies = await getStoreSupportedCurrencies(
+      const bCurrencies = await waitForStoreCurrency(
         container,
-        partnerB.storeId
+        partnerB.storeId,
+        "aud"
       )
       expect(aCurrencies).toContain("aud")
       expect(bCurrencies).toContain("aud")
+    })
+
+    it("two runs at once leave every store with the new currency", async () => {
+      const partners = [
+        await createPartnerWithStore(api, adminHeaders),
+        await createPartnerWithStore(api, adminHeaders),
+        await createPartnerWithStore(api, adminHeaders),
+      ]
+      const container = getContainer()
+      // A currency no store has used yet: both runs then try to create its
+      // price preference, and the one that is refused must not take the other
+      // one's currency back out of the store.
+      const region = await createAdminRegion(api, adminHeaders, {
+        name: "Sub Region JP",
+        currency_code: "jpy",
+        countries: ["jp"],
+      })
+      const run = () =>
+        regionPropagateHandler({
+          event: { name: "region.updated", data: { id: region.id } },
+          container,
+        } as any)
+      await Promise.all([run(), run()])
+
+      for (const partner of partners) {
+        expect(
+          await waitForStoreCurrency(container, partner.storeId, "jpy")
+        ).toEqual(expect.arrayContaining(["inr", "jpy"]))
+      }
     })
 
     it("is idempotent — re-invoking does not duplicate links or currencies", async () => {

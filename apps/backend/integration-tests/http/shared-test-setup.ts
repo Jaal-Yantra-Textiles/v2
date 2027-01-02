@@ -5,6 +5,17 @@ import { medusaIntegrationTestRunner } from "@medusajs/test-utils";
 let sharedApi: AxiosInstance | null = null;
 let sharedGetContainer: any = null;
 let sharedDbUtils: any = null;
+let insideSharedApp = false;
+
+/** Spec files loaded inside `load` join the running app instead of booting one. */
+export function joinSharedApp(load: () => void) {
+  insideSharedApp = true;
+  try {
+    load();
+  } finally {
+    insideSharedApp = false;
+  }
+}
 
 const attachHttpLogging = (api: AxiosInstance) => {
   if (!(api as any).__httpLoggingAttached && api?.interceptors?.response) {
@@ -37,6 +48,12 @@ const attachHttpLogging = (api: AxiosInstance) => {
 export function setupSharedTestSuite(
   testSuite: (env: { api: AxiosInstance; getContainer: any; dbUtils: any }) => void
 ) {
+  // Loaded by shared-app/group.spec.ts: the app is already there, use it.
+  if (insideSharedApp) {
+    testSuite(getSharedTestEnv());
+    return;
+  }
+
   return medusaIntegrationTestRunner({
     // One name for the whole run (integration-tests/one-database.js).
     dbName: process.env.TEST_DB_NAME,

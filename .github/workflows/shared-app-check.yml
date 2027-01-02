@@ -1,0 +1,114 @@
+# Run by hand after changing how specs share an app: every spec file that can share an app (scripts/shared-app-files.js),
+# run by the nightly's own runner in two different orders at the same time.
+# `compare` fails unless both orders ran the same tests and all passed.
+name: Shared app check
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: shared-app-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  run:
+    name: order ${{ matrix.seed }} (${{ matrix.shard }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        seed: [0, 2027]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+    services:
+      postgres:
+        image: postgres:latest
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'pnpm'
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter "@jytextiles/medusa-plugin-etsy-sync" build
+      # The next two steps are copied from test-and-release.yml.
+      - name: Setup Database
+        run: |
+          psql -h localhost -U postgres -d postgres -c "CREATE USER runner SUPERUSER CREATEDB CREATEROLE;"
+          psql -h localhost -U postgres -d postgres -c "GRANT ALL PRIVILEGES ON DATABASE postgres TO runner;"
+          psql -h localhost -U postgres -d postgres -c "GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO runner;"
+
+      - name: Create test environment file
+        run: |
+          cat << EOF > apps/backend/.env.test
+          DATABASE_TYPE=postgres
+          DATABASE_URL=postgresql://runner@localhost:5432/postgres
+          REDIS_URL=redis://localhost:6379
+          JWT_SECRET=secret
+          COOKIE_SECRET=secret
+          ADMIN_CORS=http://localhost:7001
+          STORE_CORS=http://localhost:8000
+          NODE_ENV=test
+          # Test-only AES-256 key for the EncryptionService module. Not real
+          # cryptographic material — CI runs against a throwaway DB, no
+          # production data is encrypted with it. Generate prod keys via
+          # openssl rand -base64 32 and store in your secret manager.
+          ENCRYPTION_KEY=bPH59JuZDRQULLeDD62+NiwqwcChpOLN/j7aqu3A+Hw=
+          EOF
+      - name: Run this shard's shared groups
+        env:
+          NODE_ENV: test
+          DATABASE_URL: postgresql://runner@localhost:5432/postgres
+          POSTGRES_USER: runner
+          POSTGRES_PASSWORD: runner
+          SHARED_APP_ONLY: 'true'
+          SHARED_APP_SEED: ${{ matrix.seed }}
+          SHARD_INDEX: ${{ matrix.shard }}
+          SHARD_TOTAL: '8'
+          RESULTS_FILE: ${{ github.workspace }}/results.tsv
+        run: pnpm --filter @jyt/backend test:integration:http:batched
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: order-${{ matrix.seed }}-${{ matrix.shard }}
+          path: results.tsv
+          retention-days: 7
+
+  compare:
+    needs: run
+    if: always() && needs.run.result != 'cancelled'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: results
+      - name: Every file ran, same results in both orders
+        run: |
+          CODE=0
+          node apps/backend/scripts/shared-app-files.js --list | sort > expected.txt
+          echo "Files that share an app: $(wc -l < expected.txt)" | tee -a "$GITHUB_STEP_SUMMARY"
+          for S in 0 2027; do
+            cat results/order-$S-*/results.tsv | sort > "$S.sorted"
+            cut -f2 "$S.sorted" | sort -u > "$S.files"
+            BAD=$(grep -cE '^(failed|no-tests)' "$S.sorted" || true)
+            echo "- order $S: $(wc -l < $S.files) files, $(grep -c '^passed' $S.sorted) passed, $BAD failed" | tee -a "$GITHUB_STEP_SUMMARY"
+            [ "$BAD" -eq 0 ] || { CODE=1; grep -E '^(failed|no-tests)' "$S.sorted"; }
+            diff expected.txt "$S.files" || { echo "::error::order $S did not run every file"; CODE=1; }
+          done
+          diff 0.sorted 2027.sorted && echo "both orders identical" || { echo "::error::the two orders differ"; CODE=1; }
+          exit $CODE
