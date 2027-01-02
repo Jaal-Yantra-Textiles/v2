@@ -1,20 +1,16 @@
-# TRIAL: every spec file that can share an app (scripts/shared-app-files.js),
+# Run by hand after changing how specs share an app: every spec file that can share an app (scripts/shared-app-files.js),
 # run by the nightly's own runner in two different orders at the same time.
 # `compare` fails unless both orders ran the same tests and all passed.
-name: Shared app trial
+name: Shared app check
 
 on:
   workflow_dispatch:
-  pull_request:
-    paths:
-      - 'apps/backend/integration-tests/shared-app/**'
-      - '.github/workflows/shared-app-trial.yml'
 
 permissions:
   contents: read
 
 concurrency:
-  group: shared-app-trial-${{ github.ref }}
+  group: shared-app-check-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:

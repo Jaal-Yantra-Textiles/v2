@@ -62,7 +62,7 @@ const config = {
   sharedApp: process.env.SHARED_APP !== 'off',
   // Files per shared app. One app that dies takes its whole group with it.
   sharedAppSize: parseInt(process.env.SHARED_APP_SIZE) || 25,
-  // Run only the files that share an app (the trial workflow).
+  // Run only the files that share an app (the Shared app check workflow).
   sharedAppOnly: process.env.SHARED_APP_ONLY === 'true',
   parallel: process.env.PARALLEL === 'true',
   parallelCount: parseInt(process.env.PARALLEL_COUNT) || 2,
