@@ -1,3 +1,10 @@
+# [13.215.0](https://github.com/Jaal-Yantra-Textiles/v2/compare/v13.214.0...v13.215.0) (2027-01-02)
+
+
+### Features
+
+* **access:** JYT's own staff roles in watch mode; Company and role/key changes locked to Full access ([#3232](https://github.com/Jaal-Yantra-Textiles/v2/issues/3232)) ([b043219](https://github.com/Jaal-Yantra-Textiles/v2/commit/b04321976faf23947aec4823075524edfc94e1ec))
+
 # [13.214.0](https://github.com/Jaal-Yantra-Textiles/v2/compare/v13.213.0...v13.214.0) (2027-01-01)
 
 
