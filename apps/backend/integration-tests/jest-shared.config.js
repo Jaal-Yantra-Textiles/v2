@@ -5,7 +5,11 @@ module.exports = {
   
   // Override test match to run all http tests together
   testMatch: [
-    "**/integration-tests/http/**/*.spec.ts"
+    "**/integration-tests/http/**/*.spec.ts",
+    // Trial: many files on one app, only when it is told which files.
+    ...(process.env.SHARED_APP_SPECS
+      ? ["**/integration-tests/shared-app/group.spec.ts"]
+      : []),
   ],
   
   // Run tests sequentially to use shared environment

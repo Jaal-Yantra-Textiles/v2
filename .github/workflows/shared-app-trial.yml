@@ -1,0 +1,116 @@
+# TRIAL: the same 20 spec files four ways, at the same time. One app per file
+# (as today), all on ONE app, and all on one app in two shuffled orders.
+# `compare` fails unless every way ran the same tests with the same results.
+# See apps/backend/integration-tests/shared-app/group.spec.ts.
+name: Shared app trial
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'apps/backend/integration-tests/shared-app/**'
+      - '.github/workflows/shared-app-trial.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: shared-app-trial-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  run:
+    name: ${{ matrix.way }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { way: separate, seed: 0 }
+          - { way: shared, seed: 0 }
+          - { way: shared-shuffled-1, seed: 11 }
+          - { way: shared-shuffled-2, seed: 2027 }
+    services:
+      postgres:
+        image: postgres:latest
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'pnpm'
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter "@jytextiles/medusa-plugin-etsy-sync" build
+      - name: Run the 20 files
+        working-directory: apps/backend
+        env:
+          NODE_ENV: test
+          DATABASE_URL: postgresql://postgres@localhost:5432/postgres
+          JWT_SECRET: secret
+          COOKIE_SECRET: secret
+          ADMIN_CORS: http://localhost:7001
+          STORE_CORS: http://localhost:8000
+          WAY: ${{ matrix.way }}
+          SEED: ${{ matrix.seed }}
+          RESULTS_FILE: ${{ github.workspace }}/results.tsv
+          TEST_DB_TIMING: '1'
+        run: |
+          LIST=$(cat integration-tests/shared-app/trial.txt)
+          REPORTERS="--reporters=default --reporters=$PWD/integration-tests/shared-app/results-reporter.js"
+          CODE=0
+          START=$(date +%s)
+          if [ "$WAY" = separate ]; then
+            # Ten files per jest process, as the nightly does.
+            echo "$LIST" | xargs -n 10 pnpm test:integration:http:shared $REPORTERS --runTestsByPath || CODE=1
+          else
+            SHARED_APP_SPECS="$LIST" SHARED_APP_SEED="$SEED" \
+              pnpm test:integration:http:shared $REPORTERS --runTestsByPath integration-tests/shared-app/group.spec.ts || CODE=1
+          fi
+          echo "$(( $(date +%s) - START ))" > "$GITHUB_WORKSPACE/seconds.txt"
+          exit $CODE
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: way-${{ matrix.way }}
+          path: |
+            results.tsv
+            seconds.txt
+          retention-days: 7
+
+  compare:
+    needs: run
+    if: always() && needs.run.result != 'cancelled'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+      - name: Same tests, same results
+        run: |
+          CODE=0
+          {
+            echo "| Way | Passed | Not passed | Test time |"
+            echo "|---|---|---|---|"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          for W in separate shared shared-shuffled-1 shared-shuffled-2; do
+            F=way-$W/results.tsv
+            if [ ! -s "$F" ]; then echo "| $W | no results | | |" | tee -a "$GITHUB_STEP_SUMMARY"; CODE=1; continue; fi
+            sort "$F" > "$W.sorted"
+            P=$(grep -c '^passed' "$F" || true); N=$(grep -vc '^passed' "$F" || true)
+            [ "$P" -gt 0 ] && [ "$N" -eq 0 ] || CODE=1
+            echo "| $W | $P | $N | $(cat way-$W/seconds.txt)s |" | tee -a "$GITHUB_STEP_SUMMARY"
+          done
+          for W in shared shared-shuffled-1 shared-shuffled-2; do
+            diff separate.sorted "$W.sorted" && echo "$W: identical to separate" || { echo "::error::$W differs from separate"; CODE=1; }
+          done
+          exit $CODE

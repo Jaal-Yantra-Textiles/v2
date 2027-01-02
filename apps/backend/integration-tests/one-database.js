@@ -66,6 +66,35 @@ async function timed(label, run) {
   }
 }
 
+/**
+ * Several spec files on one running app (integration-tests/shared-app).
+ * `clean` is a copy of the database as the app left it after starting.
+ */
+const group = {
+  snapshotNext: false,
+  async saveClean(databaseName) {
+    await copyDatabase(databaseName, `${databaseName}-clean`)
+  },
+  async startFile(databaseName, first) {
+    if (first) return
+    const template = require("@medusajs/test-utils/dist/medusa-test-runner-utils/postgres-template")
+    await template.restorePostgresDatabaseFromTemplate({
+      databaseName,
+      templateName: `${databaseName}-clean`,
+    })
+    group.snapshotNext = true
+  },
+  end: (databaseName) => dropDatabases(`${databaseName}-clean`),
+}
+
+function copyDatabase(from, to) {
+  const template = require("@medusajs/test-utils/dist/medusa-test-runner-utils/postgres-template")
+  return template.createPostgresDatabaseTemplate({
+    databaseName: from,
+    templateName: to,
+  })
+}
+
 /** Patches the Medusa test runner. Runs in every spec file's own registry. */
 function install() {
   if (!enabled() && !TIMING) return
@@ -100,8 +129,17 @@ function install() {
         await template.dropPostgresDatabaseTemplate(dbName)
         return create.call(utils, dbName)
       })
-    utils.restore = (o) => timed("restore", () => restore.call(utils, o))
     utils.snapshot = (o) => timed("snapshot", () => snapshot.call(utils, o))
+    utils.restore = (o) => {
+      // Shared app: the runner snapshots only before the first test it sees.
+      // The first test of each LATER file must snapshot too, so that file's own
+      // beforeAll data is what its tests are reset to.
+      if (group.snapshotNext) {
+        group.snapshotNext = false
+        return utils.snapshot(o)
+      }
+      return timed("restore", () => restore.call(utils, o))
+    }
     return utils
   }
 
@@ -158,4 +196,4 @@ async function dropDatabases(...names) {
   })
 }
 
-module.exports = { install, dropDatabases, enabled }
+module.exports = { install, dropDatabases, enabled, group }
